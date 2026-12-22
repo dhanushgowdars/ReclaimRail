@@ -12,6 +12,7 @@ from app.domain.investigation import (
     InvestigationToolObservation,
     InvestigationToolOutcome,
     InvestigationTurnAction,
+    InvestigatorProviderAttempt,
     InvestigatorProviderResponse,
     InvestigatorTurn,
 )
@@ -121,7 +122,7 @@ def make_record() -> SimpleNamespace:
         provider="gemini",
         model_name=None,
         model_version=None,
-        prompt_version="evidence-investigator-v1",
+        prompt_version="evidence-investigator-v2",
         tool_registry_version="recovery-read-tools-v1",
         shadow_mode=True,
         tool_call_count=0,
@@ -438,3 +439,105 @@ async def test_unexpected_tool_failure_is_redacted_and_fails_safe(
     assert result.status is InvestigationStatus.FAILED_SAFE
     assert result.terminal_reason == "tool_failed:RuntimeError"
     assert "secret" not in (result.result_summary or "")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("code", "status", "expected_reason"),
+    [
+        (429, "RESOURCE_EXHAUSTED", "provider_rate_limited"),
+        (400, "INVALID_ARGUMENT", "provider_invalid_request"),
+        (503, "UNAVAILABLE", "provider_route_exhausted"),
+    ],
+)
+async def test_provider_failure_is_labelled_without_repeating_or_leaking_raw_text(
+    monkeypatch: pytest.MonkeyPatch,
+    code: int,
+    status: str,
+    expected_reason: str,
+) -> None:
+    started_at = datetime.now(UTC)
+    record = make_record()
+    record.evidence_cutoff_at = started_at
+    provider = RawProvider(None)
+    provider.next_turn = AsyncMock(
+        side_effect=EvidenceInvestigatorProviderError(
+            "raw-secret-provider-text",
+            code=code,
+            status=status,
+        )
+    )  # type: ignore[method-assign]
+    monkeypatch.setattr(
+        recovery_investigator_service,
+        "_create_or_load_session",
+        AsyncMock(return_value=(record, True)),
+    )
+
+    result = await run_shadow_investigation(
+        FakeSessionFactory(record),  # type: ignore[arg-type]
+        recovery_case_id=CASE_ID,
+        provider=provider,
+        started_at=started_at,
+    )
+
+    assert result.status is InvestigationStatus.FALLBACK
+    assert result.terminal_reason == expected_reason
+    assert "raw-secret" not in (result.result_summary or "")
+    provider.next_turn.assert_awaited_once()
+
+
+def test_quota_in_attempt_trace_is_not_lost_when_last_route_returns_503() -> None:
+    error = EvidenceInvestigatorProviderError(
+        "last route unavailable",
+        code=503,
+        status="UNAVAILABLE",
+        provider_attempts=(
+            InvestigatorProviderAttempt(
+                model_name="primary",
+                attempt_number=1,
+                outcome="failed",
+                latency_ms=1,
+                error_code=429,
+                error_status="RESOURCE_EXHAUSTED",
+            ),
+        ),
+    )
+    reason, summary = recovery_investigator_service._provider_failure_details(error)
+    assert reason == "provider_rate_limited"
+    assert "quota" in summary
+
+
+@pytest.mark.asyncio
+async def test_uncited_supported_hypothesis_never_reaches_persistence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started_at = datetime.now(UTC)
+    record = make_record()
+    record.evidence_cutoff_at = started_at
+    provider = RawProvider(
+        {
+            "action": "abstain",
+            "abstention_reason": "Needs review",
+            "hypotheses": [{"key": "capture", "claim": "Payment captured", "status": "supported"}],
+        }
+    )
+    persisted = AsyncMock()
+    monkeypatch.setattr(
+        recovery_investigator_service,
+        "_create_or_load_session",
+        AsyncMock(return_value=(record, True)),
+    )
+    monkeypatch.setattr(recovery_investigator_service, "_persist_hypotheses", persisted)
+
+    result = await run_shadow_investigation(
+        FakeSessionFactory(record),  # type: ignore[arg-type]
+        recovery_case_id=CASE_ID,
+        provider=provider,
+        started_at=started_at,
+        budgets=InvestigationBudgets(max_model_retries=0),
+    )
+
+    assert result.status is InvestigationStatus.FALLBACK
+    assert result.terminal_reason == "model_retry_budget_exhausted:ValidationError"
+    assert provider.calls == 1
+    persisted.assert_not_awaited()

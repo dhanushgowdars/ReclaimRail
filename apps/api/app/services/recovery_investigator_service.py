@@ -195,6 +195,33 @@ def _validate_citations(turn: InvestigatorTurn, known_evidence: set[str]) -> Non
         raise ValueError("Model cited evidence that was not returned by a tool")
 
 
+def _provider_failure_details(error: EvidenceInvestigatorProviderError) -> tuple[str, str]:
+    if (
+        error.code == 429
+        or error.status == "RESOURCE_EXHAUSTED"
+        or any(
+            attempt.error_code == 429 or attempt.error_status == "RESOURCE_EXHAUSTED"
+            for attempt in error.provider_attempts
+        )
+    ):
+        return (
+            "provider_rate_limited",
+            "Model investigation was incomplete because the provider reported a quota or "
+            "rate limit; deterministic policy remains authoritative.",
+        )
+    if error.code == 400 or error.status == "INVALID_ARGUMENT":
+        return (
+            "provider_invalid_request",
+            "Model investigation was incomplete because the provider rejected the request; "
+            "deterministic policy remains authoritative.",
+        )
+    return (
+        "provider_route_exhausted",
+        "The model provider did not complete the investigation; deterministic policy "
+        "remains authoritative.",
+    )
+
+
 async def _persist_hypotheses(
     session: AsyncSession,
     session_id: UUID,
@@ -328,17 +355,15 @@ async def run_shadow_investigation(
                 summary="Investigation stopped safely at its wall-clock budget.",
                 evidence_ids=tuple(sorted(known_evidence)),
             )
-        except EvidenceInvestigatorProviderError:
+        except EvidenceInvestigatorProviderError as error:
+            failure_reason, failure_summary = _provider_failure_details(error)
             return await _finish(
                 session_factory,
                 session_id=record.id,
                 status=InvestigationStatus.FALLBACK,
-                reason="provider_route_exhausted",
+                reason=failure_reason,
                 completed_at=datetime.now(UTC),
-                summary=(
-                    "Gemini routes were temporarily unavailable; deterministic policy "
-                    "remains authoritative."
-                ),
+                summary=failure_summary,
                 evidence_ids=tuple(sorted(known_evidence)),
             )
         except Exception as error:  # noqa: BLE001 - explicit bounded provider boundary

@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.domain.investigation import (
+    HypothesisUpdate,
     InvestigationBudgets,
     InvestigationToolObservation,
     InvestigationToolOutcome,
@@ -79,3 +80,63 @@ def test_prompt_does_not_accept_a_precomputed_deterministic_answer() -> None:
         build_investigator_prompt(
             {"case": {"deterministic_baseline": {"action": "create_payment_link"}}},
         )
+
+
+@pytest.mark.parametrize(
+    "update",
+    [
+        {"key": "capture", "claim": "Payment captured", "status": "supported"},
+        {"key": "capture", "claim": "Payment captured", "status": "contradicted"},
+        {"key": "capture", "claim": "   ", "status": "open"},
+        {
+            "key": "capture",
+            "claim": "Payment captured",
+            "status": "unresolved",
+            "supporting_evidence_ids": ["e1"],
+            "contradicting_evidence_ids": ["e1"],
+        },
+    ],
+)
+def test_hypothesis_labels_require_consistent_nonblank_evidence_shape(update: object) -> None:
+    with pytest.raises(ValidationError):
+        HypothesisUpdate.model_validate(update)
+
+
+@pytest.mark.parametrize(
+    ("status", "support", "contradiction"),
+    [("supported", ("e1",), ()), ("contradicted", (), ("e2",)), ("unresolved", (), ())],
+)
+def test_hypothesis_accepts_cited_labels_and_explicit_uncertainty(
+    status: str,
+    support: tuple[str, ...],
+    contradiction: tuple[str, ...],
+) -> None:
+    update = HypothesisUpdate.model_validate(
+        {
+            "key": "capture",
+            "claim": "Payment capture requires review",
+            "status": status,
+            "supporting_evidence_ids": support,
+            "contradicting_evidence_ids": contradiction,
+        }
+    )
+    assert update.status.value == status
+
+
+@pytest.mark.parametrize(
+    "turn",
+    [
+        {"action": "complete", "summary": "   ", "evidence_ids": ["e1"]},
+        {"action": "abstain", "abstention_reason": "   "},
+        {
+            "action": "complete",
+            "summary": "Captured",
+            "evidence_ids": ["e1"],
+            "abstention_reason": "Conflicting sources",
+        },
+        {"action": "abstain", "abstention_reason": "Conflicting sources", "summary": "Captured"},
+    ],
+)
+def test_terminal_turn_rejects_blank_and_conflicting_results(turn: object) -> None:
+    with pytest.raises(ValidationError):
+        InvestigatorTurn.model_validate(turn)

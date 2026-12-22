@@ -66,6 +66,18 @@ class HypothesisUpdate(BaseModel):
     missing_questions: tuple[str, ...] = Field(default=(), max_length=10)
     next_observation: str | None = Field(default=None, max_length=200)
 
+    @model_validator(mode="after")
+    def validate_evidence_shape(self) -> Self:
+        if not self.claim.strip():
+            raise ValueError("Hypothesis claim cannot be blank")
+        if self.status is HypothesisStatus.SUPPORTED and not self.supporting_evidence_ids:
+            raise ValueError("Supported hypothesis requires supporting evidence")
+        if self.status is HypothesisStatus.CONTRADICTED and not self.contradicting_evidence_ids:
+            raise ValueError("Contradicted hypothesis requires contradicting evidence")
+        if set(self.supporting_evidence_ids).intersection(self.contradicting_evidence_ids):
+            raise ValueError("The same evidence cannot both support and contradict one hypothesis")
+        return self
+
 
 class InvestigatorTurn(BaseModel):
     """One structured model turn; never stores private chain-of-thought."""
@@ -87,15 +99,19 @@ class InvestigatorTurn(BaseModel):
             if self.summary is not None or self.abstention_reason is not None:
                 raise ValueError("Tool turn cannot contain a terminal result")
         elif self.action is InvestigationTurnAction.COMPLETE:
-            if not self.summary or not self.evidence_ids:
+            if not self.summary or not self.summary.strip() or not self.evidence_ids:
                 raise ValueError("Completed investigation requires summary and evidence")
             if self.tool_name is not None or self.tool_arguments is not None:
                 raise ValueError("Completed investigation cannot request a tool")
+            if self.abstention_reason is not None:
+                raise ValueError("Completed investigation cannot also abstain")
         else:
-            if not self.abstention_reason:
+            if not self.abstention_reason or not self.abstention_reason.strip():
                 raise ValueError("Abstention requires a reason")
             if self.tool_name is not None or self.tool_arguments is not None:
                 raise ValueError("Abstention cannot request a tool")
+            if self.summary is not None:
+                raise ValueError("Abstention cannot contain a completion summary")
         return self
 
 

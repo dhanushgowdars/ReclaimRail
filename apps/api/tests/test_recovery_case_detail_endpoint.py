@@ -215,7 +215,7 @@ def build_detail() -> RecoveryCaseDetail:
                 provider="gemini",
                 model_name="gemini-test",
                 model_version="gemini-test",
-                prompt_version="evidence-investigator-v1",
+                prompt_version="evidence-investigator-v2",
                 tool_registry_version="recovery-read-tools-v1",
                 shadow_mode=True,
                 tool_call_count=1,

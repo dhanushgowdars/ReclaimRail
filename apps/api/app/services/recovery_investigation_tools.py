@@ -1,5 +1,7 @@
 """Allow-listed read-only evidence tools for recovery investigation."""
 
+import hashlib
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -7,13 +9,16 @@ from typing import Final
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, ValidationError
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.incident import RevenueIncident
+from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_truth import PaymentEvidenceRecord, PaymentTruthSnapshotRecord
 from app.db.models.recovery import RecoveryCase
+from app.db.models.recovery_outcome import RecoveryOutcome, RecoveryOutcomeStatus
 from app.domain.investigation import InvestigationToolObservation, InvestigationToolOutcome
+from app.domain.recovery import DEFAULT_RECOVERY_POLICY
 
 TOOL_REGISTRY_VERSION: Final = "recovery-read-tools-v1"
 TOOL_TIMEOUT_SECONDS: Final = 5.0
@@ -66,9 +71,9 @@ TOOL_SPECS: Final = (
     _spec("get_recovery_history", "Read prior recovery evidence"),
     _spec("get_payment_link_status", "Read recovery-link evidence"),
     _spec("get_route_health", "Read case-linked rail incident evidence"),
-    _spec("get_merchant_policy_summary", "Read non-sensitive recovery capability summary"),
+    _spec("get_merchant_policy_summary", "Read case-backed recovery capability summary"),
     _spec("get_customer_contact_capabilities", "Read consent capability without contact values"),
-    _spec("get_similar_outcomes", "Read merchant-scoped aggregate outcomes when scope exists"),
+    _spec("get_similar_outcomes", "Read account-scoped aggregate outcomes when scope exists"),
 )
 
 _TOOLS_BY_NAME: Final = {spec.name: spec for spec in TOOL_SPECS}
@@ -119,6 +124,16 @@ def _evidence_payload(record: PaymentEvidenceRecord) -> dict[str, object]:
         "unavailable_reason": record.unavailable_reason,
         "normalized_fields": _redact(record.normalized_fields),
     }
+
+
+def _derived_evidence_id(kind: str, payload: Mapping[str, object]) -> str:
+    canonical = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    ).encode("utf-8")
+    return f"derived:{kind}:{hashlib.sha256(canonical).hexdigest()}"
 
 
 async def _load_case(session: AsyncSession, case_id: UUID) -> RecoveryCase:
@@ -252,14 +267,25 @@ async def execute_investigation_tool(
                 "last_detected_at": incident.last_detected_at.isoformat(),
             }
     elif tool_name == "get_merchant_policy_summary":
-        evidence_ids = (f"policy:{TOOL_REGISTRY_VERSION}",)
+        policy = DEFAULT_RECOVERY_POLICY
         payload = {
+            "policy_version": "deterministic-v1",
+            "case_version": recovery_case.version,
+            "recovery_attempt_capacity_available": (
+                recovery_case.recovery_attempt_count < policy.maximum_recovery_attempts
+            ),
+            "amount_within_automatic_boundary": (
+                recovery_case.amount_minor <= policy.automatic_amount_limit_minor
+            ),
+            "exact_policy_thresholds_redacted": True,
             "customer_contact_requires_consent": True,
+            "customer_contact_permitted": recovery_case.customer_contact_allowed,
             "payment_truth_required": True,
             "human_approval_may_be_required": True,
             "ai_can_authorize": False,
             "provider_mutation_allowed": False,
         }
+        evidence_ids = (_derived_evidence_id("policy", payload),)
     elif tool_name == "get_customer_contact_capabilities":
         evidence_ids = (f"case:{recovery_case.id}:v{recovery_case.version}",)
         payload = {
@@ -267,7 +293,81 @@ async def execute_investigation_tool(
             "raw_contact_data_exposed": False,
         }
     else:
-        evidence_ids, payload = (), {"available": False, "reason": "merchant_scope_unavailable"}
+        attempt = await session.get(PaymentAttempt, recovery_case.payment_attempt_id)
+        if attempt is None or attempt.account_id is None:
+            evidence_ids, payload = (
+                (),
+                {
+                    "available": False,
+                    "reason": "account_scope_unavailable",
+                },
+            )
+        else:
+            result = await session.execute(
+                select(
+                    func.count(RecoveryOutcome.id),
+                    func.sum(
+                        case(
+                            (RecoveryOutcome.status == RecoveryOutcomeStatus.RECOVERED.value, 1),
+                            else_=0,
+                        ),
+                    ),
+                    func.sum(
+                        case(
+                            (
+                                RecoveryOutcome.status
+                                == RecoveryOutcomeStatus.DUPLICATE_COLLECTION_PREVENTED.value,
+                                1,
+                            ),
+                            else_=0,
+                        ),
+                    ),
+                    func.sum(
+                        case(
+                            (RecoveryOutcome.status == RecoveryOutcomeStatus.UNRESOLVED.value, 1),
+                            else_=0,
+                        ),
+                    ),
+                )
+                .join(
+                    PaymentAttempt,
+                    PaymentAttempt.id == RecoveryOutcome.payment_attempt_id,
+                )
+                .where(
+                    PaymentAttempt.account_id == attempt.account_id,
+                    PaymentAttempt.currency == attempt.currency,
+                    PaymentAttempt.method == attempt.method,
+                    RecoveryOutcome.recovery_case_id != recovery_case.id,
+                    RecoveryOutcome.occurred_at <= evidence_cutoff_at,
+                ),
+            )
+            total, recovered, duplicates_prevented, unresolved = result.one()
+            cohort_size = int(total or 0)
+            if cohort_size < 3:
+                evidence_ids, payload = (
+                    (),
+                    {
+                        "available": False,
+                        "reason": "privacy_minimum_cohort_not_met",
+                        "minimum_cohort_size": 3,
+                    },
+                )
+            else:
+                payload = {
+                    "available": True,
+                    "scope": "same_account_currency_payment_method",
+                    "currency": attempt.currency,
+                    "payment_method": attempt.method,
+                    "cohort_size": cohort_size,
+                    "recovered_count": int(recovered or 0),
+                    "duplicate_collection_prevented_count": int(
+                        duplicates_prevented or 0,
+                    ),
+                    "unresolved_count": int(unresolved or 0),
+                    "evidence_cutoff_at": evidence_cutoff_at.isoformat(),
+                    "contains_case_or_customer_identifiers": False,
+                }
+                evidence_ids = (_derived_evidence_id("similar-outcomes", payload),)
 
     completed = datetime.now(UTC)
     outcome = (

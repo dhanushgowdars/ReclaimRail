@@ -3,6 +3,7 @@ from app.integrations.gemini.evidence_investigator import (
     EvidenceInvestigatorProvider,
     EvidenceInvestigatorProviderError,
     GoogleGenAIEvidenceInvestigator,
+    ResilientEvidenceInvestigator,
     build_investigator_prompt,
     create_gemini_evidence_investigator,
 )
@@ -33,6 +34,7 @@ __all__ = [
     "GeminiRecoveryPlanPayload",
     "GeminiRecoveryPlanProvider",
     "GoogleGenAIEvidenceInvestigator",
+    "ResilientEvidenceInvestigator",
     "GoogleGenAIRecoveryPlanProvider",
     "INVESTIGATOR_PROMPT_VERSION",
     "RecoveryPlannerSource",

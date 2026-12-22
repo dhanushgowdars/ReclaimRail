@@ -15,6 +15,7 @@ from app.domain.investigation import (
     InvestigatorProviderResponse,
     InvestigatorTurn,
 )
+from app.integrations.gemini.evidence_investigator import EvidenceInvestigatorProviderError
 from app.services import recovery_investigator_service
 from app.services.recovery_investigator_service import run_shadow_investigation
 
@@ -54,6 +55,19 @@ class RawProvider:
             model_name="gemini-test",
             input_token_count=self.input_tokens,
             output_token_count=self.output_tokens,
+        )
+
+
+class ExhaustedProvider:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def next_turn(self, request: dict[str, object]) -> InvestigatorProviderResponse:
+        self.calls += 1
+        raise EvidenceInvestigatorProviderError(
+            "Gemini resilient route failed: model_routes_exhausted code=503 status=UNAVAILABLE",
+            code=503,
+            status="UNAVAILABLE",
         )
 
 
@@ -146,7 +160,7 @@ def complete(evidence_ids: tuple[str, ...]) -> InvestigatorTurn:
         ("get_provider_order", "get_route_health", "get_payment_link_status"),
     ],
 )
-async def test_three_cases_follow_different_live_tool_sequences(
+async def test_three_scripted_provider_cases_follow_different_tool_sequences(
     monkeypatch: pytest.MonkeyPatch,
     tool_sequence: tuple[str, ...],
 ) -> None:
@@ -341,6 +355,32 @@ async def test_token_budget_and_malformed_output_fail_to_labelled_fallback(
     assert malformed_result.status is InvestigationStatus.FALLBACK
     assert malformed_result.terminal_reason.startswith("model_retry_budget_exhausted")
     assert malformed_provider.calls == 3
+
+
+@pytest.mark.asyncio
+async def test_exhausted_provider_route_does_not_repeat_entire_cascade(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started_at = datetime.now(UTC)
+    record = make_record()
+    record.evidence_cutoff_at = started_at
+    provider = ExhaustedProvider()
+    monkeypatch.setattr(
+        recovery_investigator_service,
+        "_create_or_load_session",
+        AsyncMock(return_value=(record, True)),
+    )
+
+    result = await run_shadow_investigation(
+        FakeSessionFactory(record),  # type: ignore[arg-type]
+        recovery_case_id=CASE_ID,
+        provider=provider,
+        started_at=started_at,
+    )
+
+    assert result.status is InvestigationStatus.FALLBACK
+    assert result.terminal_reason == "provider_route_exhausted"
+    assert provider.calls == 1
 
 
 @pytest.mark.asyncio

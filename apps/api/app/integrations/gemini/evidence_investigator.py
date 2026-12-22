@@ -2,13 +2,22 @@
 
 import asyncio
 import json
+import random
+import re
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import replace
+from time import perf_counter
 from typing import Protocol
 
 from google import genai
 from google.genai import types
 
 from app.core.config import Settings
-from app.domain.investigation import InvestigatorProviderResponse, InvestigatorTurn
+from app.domain.investigation import (
+    InvestigatorProviderAttempt,
+    InvestigatorProviderResponse,
+    InvestigatorTurn,
+)
 
 INVESTIGATOR_PROMPT_VERSION = "evidence-investigator-v1"
 INVESTIGATOR_SYSTEM_INSTRUCTION = """You are ReclaimRail's bounded evidence investigator.
@@ -21,14 +30,59 @@ concise evidence-linked conclusions suitable for an operator."""
 _FORBIDDEN_BASELINE_KEYS = frozenset(
     {"deterministic_baseline", "required_decision", "baseline_action_types"},
 )
+_SAFE_PROVIDER_STATUS = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+_RETRYABLE_PROVIDER_CODES = frozenset({429, 500, 502, 503, 504})
+_MODEL_FALLBACK_CODES = _RETRYABLE_PROVIDER_CODES | {404}
 
 
 class EvidenceInvestigatorProviderError(RuntimeError):
-    pass
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: int | None = None,
+        status: str | None = None,
+        retryable: bool = False,
+        fallback_eligible: bool = False,
+        provider_attempts: tuple[InvestigatorProviderAttempt, ...] = (),
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status = status
+        self.retryable = retryable
+        self.fallback_eligible = fallback_eligible
+        self.provider_attempts = provider_attempts
 
 
 class EvidenceInvestigatorProvider(Protocol):
     async def next_turn(self, request: dict[str, object]) -> InvestigatorProviderResponse: ...
+
+
+def _safe_provider_error_suffix(error: Exception) -> str:
+    """Return only non-sensitive provider error classification metadata."""
+    code, status = _provider_error_classification(error)
+
+    fields: list[str] = []
+    if code is not None:
+        fields.append(f"code={code}")
+
+    if status is not None:
+        fields.append(f"status={status}")
+
+    return f" {' '.join(fields)}" if fields else ""
+
+
+def _provider_error_classification(error: Exception) -> tuple[int | None, str | None]:
+    code = getattr(error, "code", None)
+    if not isinstance(code, int) or isinstance(code, bool):
+        code = getattr(error, "status_code", None)
+    safe_code = code if isinstance(code, int) and not isinstance(code, bool) else None
+
+    status = getattr(error, "status", None)
+    safe_status = (
+        status if isinstance(status, str) and _SAFE_PROVIDER_STATUS.fullmatch(status) else None
+    )
+    return safe_code, safe_status
 
 
 def _reject_baseline_leakage(value: object) -> None:
@@ -114,28 +168,187 @@ class GoogleGenAIEvidenceInvestigator:
         except EvidenceInvestigatorProviderError:
             raise
         except Exception as error:
-            status_code = getattr(error, "status_code", None)
-            suffix = f" status={status_code}" if isinstance(status_code, int) else ""
+            code, status = _provider_error_classification(error)
+            retryable = isinstance(error, TimeoutError) or code in _RETRYABLE_PROVIDER_CODES
             raise EvidenceInvestigatorProviderError(
-                f"Gemini evidence investigation failed: {type(error).__name__}{suffix}",
+                "Gemini evidence investigation failed: "
+                f"{type(error).__name__}{_safe_provider_error_suffix(error)}",
+                code=code,
+                status=status,
+                retryable=retryable,
+                fallback_eligible=retryable or code in _MODEL_FALLBACK_CODES,
             ) from error
         finally:
             await async_client.aclose()
             client.close()
 
 
+class ResilientEvidenceInvestigator:
+    """Bounded transient retry and model failover for read-only investigation."""
+
+    def __init__(
+        self,
+        routes: Sequence[tuple[str, EvidenceInvestigatorProvider]],
+        *,
+        max_attempts_per_model: int = 2,
+        retry_base_seconds: float = 0.5,
+        retry_max_seconds: float = 4.0,
+        retry_jitter_ratio: float = 0.2,
+        max_route_duration_seconds: float = 25.0,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        random_value: Callable[[], float] = random.random,
+    ) -> None:
+        normalized = tuple((name.strip(), provider) for name, provider in routes)
+        if not normalized or any(not name for name, _ in normalized):
+            raise ValueError("At least one named investigator model route is required")
+        if len({name for name, _ in normalized}) != len(normalized):
+            raise ValueError("Investigator model routes must be unique")
+        if not 1 <= max_attempts_per_model <= 4:
+            raise ValueError("Attempts per investigator model must be between one and four")
+        if retry_base_seconds < 0 or retry_max_seconds < retry_base_seconds:
+            raise ValueError("Investigator retry delays are invalid")
+        if not 0 <= retry_jitter_ratio <= 1:
+            raise ValueError("Investigator retry jitter must be between zero and one")
+        if max_route_duration_seconds <= 0:
+            raise ValueError("Investigator route duration must be positive")
+
+        self._routes = normalized
+        self._max_attempts_per_model = max_attempts_per_model
+        self._retry_base_seconds = retry_base_seconds
+        self._retry_max_seconds = retry_max_seconds
+        self._retry_jitter_ratio = retry_jitter_ratio
+        self._max_route_duration_seconds = max_route_duration_seconds
+        self._sleep = sleep
+        self._random_value = random_value
+
+    async def next_turn(self, request: dict[str, object]) -> InvestigatorProviderResponse:
+        began = perf_counter()
+        trace: list[InvestigatorProviderAttempt] = []
+        last_error: EvidenceInvestigatorProviderError | None = None
+
+        for model_name, provider in self._routes:
+            for attempt_number in range(1, self._max_attempts_per_model + 1):
+                if perf_counter() - began >= self._max_route_duration_seconds:
+                    raise self._route_exhausted(last_error, trace, "duration_budget_exhausted")
+
+                attempt_began = perf_counter()
+                try:
+                    remaining = max(
+                        0.001,
+                        self._max_route_duration_seconds - (perf_counter() - began),
+                    )
+                    async with asyncio.timeout(remaining):
+                        response = await provider.next_turn(request)
+                except TimeoutError:
+                    provider_error = EvidenceInvestigatorProviderError(
+                        "Gemini evidence investigation timed out",
+                        retryable=True,
+                        fallback_eligible=True,
+                    )
+                except EvidenceInvestigatorProviderError as error:
+                    provider_error = error
+                else:
+                    trace.append(
+                        InvestigatorProviderAttempt(
+                            model_name=model_name,
+                            attempt_number=attempt_number,
+                            outcome="succeeded",
+                            latency_ms=int((perf_counter() - attempt_began) * 1000),
+                        ),
+                    )
+                    return replace(response, provider_attempts=tuple(trace))
+
+                last_error = provider_error
+                trace.append(
+                    InvestigatorProviderAttempt(
+                        model_name=model_name,
+                        attempt_number=attempt_number,
+                        outcome=("transient_failure" if provider_error.retryable else "failed"),
+                        latency_ms=int((perf_counter() - attempt_began) * 1000),
+                        error_code=provider_error.code,
+                        error_status=provider_error.status,
+                    ),
+                )
+                if provider_error.retryable and attempt_number < self._max_attempts_per_model:
+                    delay = self._retry_delay(attempt_number)
+                    if perf_counter() - began + delay >= self._max_route_duration_seconds:
+                        raise self._route_exhausted(
+                            last_error,
+                            trace,
+                            "duration_budget_exhausted",
+                        )
+                    await self._sleep(delay)
+                    continue
+                if provider_error.fallback_eligible:
+                    break
+                raise EvidenceInvestigatorProviderError(
+                    str(provider_error),
+                    code=provider_error.code,
+                    status=provider_error.status,
+                    retryable=provider_error.retryable,
+                    fallback_eligible=provider_error.fallback_eligible,
+                    provider_attempts=tuple(trace),
+                ) from provider_error
+
+        raise self._route_exhausted(last_error, trace, "model_routes_exhausted")
+
+    def _retry_delay(self, attempt_number: int) -> float:
+        delay = min(
+            self._retry_max_seconds,
+            self._retry_base_seconds * (2 ** (attempt_number - 1)),
+        )
+        jitter = self._retry_jitter_ratio
+        return float(delay * (1 - jitter + (2 * jitter * self._random_value())))
+
+    @staticmethod
+    def _route_exhausted(
+        last_error: EvidenceInvestigatorProviderError | None,
+        trace: Sequence[InvestigatorProviderAttempt],
+        reason: str,
+    ) -> EvidenceInvestigatorProviderError:
+        code = last_error.code if last_error else None
+        status = last_error.status if last_error else None
+        suffix = ""
+        if code is not None:
+            suffix += f" code={code}"
+        if status is not None:
+            suffix += f" status={status}"
+        return EvidenceInvestigatorProviderError(
+            f"Gemini resilient route failed: {reason}{suffix}",
+            code=code,
+            status=status,
+            retryable=False,
+            fallback_eligible=False,
+            provider_attempts=tuple(trace),
+        )
+
+
 def create_gemini_evidence_investigator(
     settings: Settings,
-) -> GoogleGenAIEvidenceInvestigator | None:
+) -> ResilientEvidenceInvestigator | None:
     if not settings.recovery_investigator_shadow_enabled or settings.gemini_api_key is None:
         return None
     api_key = settings.gemini_api_key.get_secret_value().strip()
     if not api_key:
         return None
-    return GoogleGenAIEvidenceInvestigator(
-        api_key=api_key,
-        model_name=settings.gemini_model_name,
-        temperature=settings.gemini_temperature,
-        max_output_tokens=settings.gemini_max_output_tokens,
-        request_timeout_seconds=settings.gemini_request_timeout_seconds,
+    routes = tuple(
+        (
+            model_name,
+            GoogleGenAIEvidenceInvestigator(
+                api_key=api_key,
+                model_name=model_name,
+                temperature=settings.gemini_temperature,
+                max_output_tokens=settings.gemini_max_output_tokens,
+                request_timeout_seconds=settings.gemini_request_timeout_seconds,
+            ),
+        )
+        for model_name in settings.recovery_investigator_model_names
+    )
+    return ResilientEvidenceInvestigator(
+        routes,
+        max_attempts_per_model=(settings.recovery_investigator_transport_max_attempts_per_model),
+        retry_base_seconds=settings.recovery_investigator_retry_base_seconds,
+        retry_max_seconds=settings.recovery_investigator_retry_max_seconds,
+        retry_jitter_ratio=settings.recovery_investigator_retry_jitter_ratio,
+        max_route_duration_seconds=settings.recovery_investigator_provider_budget_seconds,
     )

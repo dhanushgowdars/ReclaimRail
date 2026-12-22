@@ -120,9 +120,20 @@ class InvestigationToolObservation:
 
 
 @dataclass(frozen=True, slots=True)
+class InvestigatorProviderAttempt:
+    model_name: str
+    attempt_number: int
+    outcome: str
+    latency_ms: int
+    error_code: int | None = None
+    error_status: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class InvestigatorProviderResponse:
     turn: object
     model_name: str
     model_version: str | None = None
     input_token_count: int | None = None
     output_token_count: int | None = None
+    provider_attempts: tuple[InvestigatorProviderAttempt, ...] = ()

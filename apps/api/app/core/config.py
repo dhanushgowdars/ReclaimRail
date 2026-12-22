@@ -38,6 +38,20 @@ class Settings(BaseSettings):
         le=60.0,
     )
     recovery_investigator_shadow_enabled: bool = True
+    recovery_investigator_model_names: tuple[str, ...] = Field(
+        default=("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite"),
+        min_length=1,
+        max_length=5,
+    )
+    recovery_investigator_transport_max_attempts_per_model: int = Field(
+        default=2,
+        ge=1,
+        le=4,
+    )
+    recovery_investigator_retry_base_seconds: float = Field(default=0.5, ge=0.0, le=10.0)
+    recovery_investigator_retry_max_seconds: float = Field(default=4.0, ge=0.0, le=30.0)
+    recovery_investigator_retry_jitter_ratio: float = Field(default=0.2, ge=0.0, le=1.0)
+    recovery_investigator_provider_budget_seconds: float = Field(default=25.0, ge=1.0, le=120.0)
     recovery_investigator_max_tool_calls: int = Field(default=8, ge=1, le=20)
     recovery_investigator_max_model_retries: int = Field(default=2, ge=0, le=5)
     recovery_investigator_max_total_tokens: int = Field(default=12_000, ge=256, le=100_000)
@@ -267,6 +281,26 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_worker_supervision_intervals(self) -> Self:
+        normalized_models = tuple(
+            model_name.strip() for model_name in self.recovery_investigator_model_names
+        )
+        if any(not model_name for model_name in normalized_models):
+            raise ValueError("Investigator model names cannot be empty")
+        if len(set(normalized_models)) != len(normalized_models):
+            raise ValueError("Investigator model names must be unique")
+        self.recovery_investigator_model_names = normalized_models
+        if (
+            self.recovery_investigator_retry_max_seconds
+            < self.recovery_investigator_retry_base_seconds
+        ):
+            raise ValueError("Investigator retry max must not be lower than retry base")
+        if (
+            self.recovery_investigator_provider_budget_seconds
+            > self.recovery_investigator_max_duration_seconds
+        ):
+            raise ValueError(
+                "Investigator provider budget must fit within the investigation duration",
+            )
         if self.worker_heartbeat_ttl_seconds <= self.worker_heartbeat_interval_seconds * 2:
             raise ValueError(
                 "Worker heartbeat TTL must exceed two heartbeat intervals",

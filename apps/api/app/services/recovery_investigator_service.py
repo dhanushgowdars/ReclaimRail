@@ -28,6 +28,7 @@ from app.domain.investigation import (
 from app.integrations.gemini.evidence_investigator import (
     INVESTIGATOR_PROMPT_VERSION,
     EvidenceInvestigatorProvider,
+    EvidenceInvestigatorProviderError,
 )
 from app.services.recovery_investigation_tools import (
     TOOL_REGISTRY_VERSION,
@@ -325,6 +326,19 @@ async def run_shadow_investigation(
                 reason="duration_budget_exhausted",
                 completed_at=datetime.now(UTC),
                 summary="Investigation stopped safely at its wall-clock budget.",
+                evidence_ids=tuple(sorted(known_evidence)),
+            )
+        except EvidenceInvestigatorProviderError:
+            return await _finish(
+                session_factory,
+                session_id=record.id,
+                status=InvestigationStatus.FALLBACK,
+                reason="provider_route_exhausted",
+                completed_at=datetime.now(UTC),
+                summary=(
+                    "Gemini routes were temporarily unavailable; deterministic policy "
+                    "remains authoritative."
+                ),
                 evidence_ids=tuple(sorted(known_evidence)),
             )
         except Exception as error:  # noqa: BLE001 - explicit bounded provider boundary

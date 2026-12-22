@@ -3,7 +3,9 @@ import Link from "next/link";
 
 import { CaseEvidenceTabs } from "@/components/case-evidence-tabs";
 import { DashboardLiveRefresh } from "@/components/dashboard-live-refresh";
+import { InvestigationEvidencePanel } from "@/components/investigation-evidence-panel";
 import { LinkExpiryCountdown } from "@/components/live-time";
+import { PlannerResultSummary } from "@/components/planner-result-summary";
 import { RecoveryNavigation } from "@/components/recovery-navigation";
 import {
   type RecoveryCaseDetail,
@@ -84,38 +86,15 @@ function DecisionTrace({ detail }: { detail: RecoveryCaseDetail }) {
   const evidence = [...new Set([...(trace?.evidence_references ?? []), ...(trace?.evidence_codes ?? [])])];
   const latestApproval = [...detail.approvals].sort((left, right) => right.requested_at.localeCompare(left.requested_at))[0];
   const investigation = [...detail.investigations].sort((left, right) => right.started_at.localeCompare(left.started_at))[0];
-  return <DetailCard eyebrow="AI recovery brain" title="Gemini recommendation under control">
-    <div className="decision-boundary"><strong>AI recommends.</strong><span>Deterministic policy and authorized humans decide what may execute.</span></div>
-    <div className="decision-provider"><span>Planning run {latestRun?.run_number ?? "—"}</span><strong>{latestRun === undefined ? "Awaiting evidence" : trace?.fallback_used ? "Deterministic fallback" : titleCase(latestRun.planner_provider)}</strong></div>
-    <p className="decision-summary">{latestRun?.reasoning_summary ?? "No planner reasoning is available for this case."}</p>
-    <div className="case-ai-readout"><article><span>What Gemini observed</span><strong>{trace?.root_cause_category ? titleCase(trace.root_cause_category) : "No diagnosis recorded"}</strong></article><article><span>What Gemini proposed</span><strong>{trace?.recommended_action ? titleCase(trace.recommended_action) : "No action proposed"}</strong></article><article><span>Who controls money movement</span><strong>Policy, authorised humans, and Razorpay evidence</strong></article></div>
-    {trace?.operator_explanation ? <p className="brain-operator-explanation"><b>Why this recommendation:</b> {trace.operator_explanation}</p> : null}
-    {latestRun ? <dl className="brain-facts"><div><dt>Observed diagnosis</dt><dd>{trace?.root_cause_category ? titleCase(trace.root_cause_category) : "Not classified"}</dd></div><div><dt>Recoverability</dt><dd>{trace?.recoverability_assessment ? titleCase(trace.recoverability_assessment) : "Not assessed"}</dd></div><div><dt>AI recommendation</dt><dd>{trace?.recommended_action ? titleCase(trace.recommended_action) : "No action proposed"}</dd></div><div><dt>Evidence citations</dt><dd>{trace?.evidence_references.length ? `${trace.evidence_references.length} persisted reference${trace.evidence_references.length === 1 ? "" : "s"}` : "Not recorded"}</dd></div></dl> : null}
-    {trace?.fallback_used ? <p className="brain-fallback"><b>Fallback recorded:</b> {trace.fallback_reason ? titleCase(trace.fallback_reason) : "The model result was not used; deterministic recovery logic produced the proposal."}</p> : null}
+  return <DetailCard eyebrow="Recovery planning" title="Saved recovery decision">
+    <PlannerResultSummary run={latestRun} />
     <div className="brain-evidence"><span>Evidence used by the planner</span>{evidence.length === 0 ? <p>No display-safe evidence references were persisted.</p> : <ul>{evidence.map((item) => <li key={item}>{titleCase(item)}</li>)}</ul>}</div>
     {trace?.evidence_citations.length ? <div className="trace-citations">{trace.evidence_citations.map((citation) => <article key={citation.reference}><strong>{citation.label}</strong><span>{citation.observations.join(" · ")}</span></article>)}</div> : null}
     {trace?.reasoning_items.length ? <div className="trace-citations"><b>Evidence-cited decision trace</b>{trace.reasoning_items.map((item, index) => <article key={`${item.interpretation}-${index}`}><strong>{item.interpretation}</strong><span><b>Effect on this plan:</b> {item.action_impact}</span></article>)}</div> : null}
     {trace?.alternatives_considered.length ? <div className="trace-citations"><b>Alternatives evaluated</b>{trace.alternatives_considered.map((item) => <article key={`${item.action_type}-${item.disposition}`}><strong>{titleCase(item.action_type)}</strong><span>{item.reason}</span></article>)}</div> : null}
     {trace?.known_uncertainties.length ? <p className="brain-operator-explanation"><b>Known uncertainty:</b> {trace.known_uncertainties.join(" ")}</p> : null}
     {trace?.evidence_tool_names.length ? <p className="brain-tools"><b>Bounded evidence tools:</b> {trace.evidence_tool_names.map(titleCase).join(" · ")}</p> : null}
-    {investigation ? <div className="trace-citations">
-      <b>Live evidence investigation · {investigation.shadow_mode ? "shadow mode" : "active mode"}</b>
-      <article>
-        <strong><Badge value={investigation.status} /> {investigation.result_summary ?? titleCase(investigation.terminal_reason ?? "Investigation running")}</strong>
-        <span>Case v{investigation.case_version} · truth v{investigation.truth_version} · evidence cutoff {formatTimestamp(investigation.evidence_cutoff_at)}</span>
-        <span>{titleCase(investigation.provider)}{investigation.model_name ? ` · ${investigation.model_name}` : ""} · {investigation.tool_call_count} bounded read-only call{investigation.tool_call_count === 1 ? "" : "s"} · {investigation.input_token_count + investigation.output_token_count} tokens</span>
-      </article>
-      {investigation.steps.map((step) => <article key={`${investigation.session_id}-${step.sequence_number}`}>
-        <strong>{step.sequence_number}. {titleCase(step.tool_name)} · {titleCase(step.outcome)}</strong>
-        <span>{step.evidence_ids.length} ledger citation{step.evidence_ids.length === 1 ? "" : "s"} · cumulative calls {step.cumulative_tool_calls} · {step.elapsed_ms}ms</span>
-        {step.error_code ? <span>Safe failure: {titleCase(step.error_code)}</span> : null}
-      </article>)}
-      {investigation.hypotheses.map((hypothesis) => <article key={`${investigation.session_id}-${hypothesis.hypothesis_key}`}>
-        <strong>{hypothesis.claim} · {titleCase(hypothesis.status)}</strong>
-        <span>{hypothesis.supporting_evidence_ids.length} supporting · {hypothesis.contradicting_evidence_ids.length} contradicting citation{hypothesis.contradicting_evidence_ids.length === 1 ? "" : "s"}</span>
-        {hypothesis.next_observation ? <span>Next observation: {hypothesis.next_observation}</span> : null}
-      </article>)}
-    </div> : <p className="brain-fallback"><b>Evidence investigator:</b> No shadow investigation is recorded for this older case.</p>}
+    {investigation ? <InvestigationEvidencePanel investigation={investigation} detail={detail} /> : <p className="brain-fallback"><b>Evidence investigator:</b> No shadow investigation is recorded for this case.</p>}
     {runs.length > 1 ? <p className="brain-replan"><b>{runs.length} planning runs are recorded.</b> The latest recommendation is shown above; earlier plans remain in the audit chain instead of being overwritten.</p> : null}
     {detail.recovery_case.late_authorization_detected_at ? <p className="brain-replan brain-replan--protected"><b>New provider evidence: late authorization detected.</b> Recovery work must be revalidated and obsolete collection actions may be stopped or cancelled. Check Outcome & audit for the recorded result.</p> : null}
     {latestApproval ? <div className="brain-approval"><span>Human authorization</span><strong>{titleCase(latestApproval.status)}</strong><p><b>Review trigger:</b> {titleCase(latestApproval.request_reason)}.</p>{latestApproval.decision_reason ? <p><b>Recorded decision reason:</b> {latestApproval.decision_reason}</p> : <p>No operator decision has been recorded yet.</p>}{latestApproval.decided_at ? <p><b>Decided:</b> {formatTimestamp(latestApproval.decided_at)}{latestApproval.decided_by ? ` by ${latestApproval.decided_by}` : ""}</p> : null}<p>Approval permits only the reviewed action and never bypasses a hard policy block.</p></div> : null}

@@ -19,6 +19,11 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLink,
     RazorpayPaymentLinkStatus,
 )
+from app.integrations.razorpay.references import (
+    keep_reference_notes,
+    merchant_reference,
+    recovery_action_id,
+)
 from app.integrations.razorpay.webhooks import (
     RazorpayWebhookEnvelope,
 )
@@ -26,11 +31,13 @@ from app.integrations.razorpay.webhooks import (
 EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
 MAX_PROVIDER_TIMESTAMP: Final = 253_402_300_799
 
-PAYMENT_EVENT_STATES: Final[Mapping[str, PaymentState]] = {
-    "payment.authorized": PaymentState.AUTHORIZED,
-    "payment.captured": PaymentState.CAPTURED,
-    "payment.failed": PaymentState.FAILED,
-    "payment.refunded": PaymentState.REFUNDED,
+PAYMENT_EVENT_STATES: Final[Mapping[str, frozenset[PaymentState]]] = {
+    "payment.authorized": frozenset({PaymentState.AUTHORIZED}),
+    "payment.captured": frozenset({PaymentState.CAPTURED}),
+    "payment.failed": frozenset({PaymentState.FAILED}),
+    "payment.refunded": frozenset({PaymentState.REFUNDED}),
+    # A partly refunded payment stays captured.
+    "refund.processed": frozenset({PaymentState.CAPTURED, PaymentState.REFUNDED}),
 }
 
 PAYMENT_LINK_EVENT_STATUSES: Final[Mapping[str, RazorpayPaymentLinkStatus]] = {
@@ -73,6 +80,9 @@ class RazorpayPaymentEntity(BaseModel):
         le=MAX_PROVIDER_TIMESTAMP,
     )
 
+    amount_refunded: int | None = Field(default=None, ge=0)
+    notes: dict[str, str] = Field(default_factory=dict)
+
     error_code: str | None = Field(
         default=None,
         max_length=128,
@@ -104,6 +114,11 @@ class RazorpayPaymentEntity(BaseModel):
     def normalize_currency(cls, value: str) -> str:
         return value.upper()
 
+    @field_validator("notes", mode="before")
+    @classmethod
+    def drop_other_notes(cls, value: object) -> dict[str, str]:
+        return keep_reference_notes(value)
+
 
 class RazorpayPaymentLinkWebhookEvent(BaseModel):
     """Sanitised Payment Link state received through a signed webhook."""
@@ -125,11 +140,11 @@ def normalize_razorpay_payment_event(
     provider_event_id: str,
     envelope: RazorpayWebhookEnvelope,
 ) -> PaymentLifecycleEvent:
-    expected_state = PAYMENT_EVENT_STATES.get(
+    expected_states = PAYMENT_EVENT_STATES.get(
         envelope.event,
     )
 
-    if expected_state is None:
+    if expected_states is None:
         raise UnsupportedPaymentEventError(
             f"Unsupported Razorpay payment event: {envelope.event}",
         )
@@ -164,7 +179,7 @@ def normalize_razorpay_payment_event(
             f"Unsupported Razorpay payment status: {payment.status}",
         ) from error
 
-    if provider_state is not expected_state:
+    if provider_state not in expected_states:
         raise PaymentEventNormalizationError(
             (
                 "Webhook event and payment status do not match: "
@@ -198,6 +213,13 @@ def normalize_razorpay_payment_event(
         error_source=payment.error_source,
         error_step=payment.error_step,
         error_reason=payment.error_reason,
+        merchant_reference=merchant_reference(payment.notes),
+        recovery_action_id=recovery_action_id(payment.notes),
+        amount_refunded_minor=(
+            payment.amount
+            if provider_state is PaymentState.REFUNDED
+            else min(payment.amount_refunded or 0, payment.amount)
+        ),
     )
 
 

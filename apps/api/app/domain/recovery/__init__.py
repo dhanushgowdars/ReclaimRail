@@ -17,6 +17,7 @@ from app.domain.recovery.contracts import (
 )
 from app.domain.recovery.models import (
     CUSTOMER_CONTACT_ACTIONS,
+    TEMPORARY_GUARDRAILS,
     RecoveryActionProposal,
     RecoveryActionType,
     RecoveryCaseSnapshot,
@@ -78,6 +79,7 @@ __all__ = [
     "RecoveryPolicy",
     "RecoveryPolicyCheck",
     "RecoveryReceipt",
+    "TEMPORARY_GUARDRAILS",
     "build_deterministic_recovery_plan",
     "build_recovery_evidence_codes",
     "build_recovery_policy_checks",

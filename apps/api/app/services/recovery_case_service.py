@@ -15,7 +15,7 @@ from app.db.models.recovery import (
 )
 from app.domain.payments import PaymentState
 from app.domain.recovery import RecoveryCaseStatus
-from app.services.purchase_service import lock_purchase_for_attempt
+from app.services.purchase_service import lock_purchase_for_attempt, purchase_join_pending
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
@@ -44,6 +44,7 @@ class RecoveryCaseIneligibilityReason(StrEnum):
     RECOVERY_ALREADY_STOPPED = "recovery_already_stopped"
     NONPOSITIVE_AMOUNT = "nonpositive_amount"
     PURCHASE_ALREADY_PAID = "purchase_already_paid"
+    PURCHASE_JOIN_PENDING = "purchase_join_pending"
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,6 +141,7 @@ async def create_or_get_recovery_case(
             select(RecoveryCase).where(
                 RecoveryCase.purchase_id == purchase.id,
                 RecoveryCase.status.not_in(TERMINAL_CASE_STATUS_VALUES),
+                RecoveryCase.link_withdrawal_reason.is_(None),
             ),
         )
     ).scalar_one_or_none()
@@ -156,6 +158,12 @@ async def create_or_get_recovery_case(
         ineligibility_reasons = (
             *ineligibility_reasons,
             RecoveryCaseIneligibilityReason.PURCHASE_ALREADY_PAID,
+        )
+    if purchase_join_pending(purchase):
+        # The other order of this shop purchase may already be in recovery.
+        ineligibility_reasons = (
+            *ineligibility_reasons,
+            RecoveryCaseIneligibilityReason.PURCHASE_JOIN_PENDING,
         )
 
     if ineligibility_reasons:

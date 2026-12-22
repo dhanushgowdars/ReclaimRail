@@ -127,6 +127,7 @@ async def test_creates_durable_approval_request_and_blocks_action(
         ),
         requested_at=NOW,
         approval_window=timedelta(minutes=15),
+        facts={"purchase.status": "unpaid"},
     )
 
     assert approval.status == RecoveryApprovalStatus.PENDING.value

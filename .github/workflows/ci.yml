@@ -101,6 +101,70 @@ jobs:
       - name: Check migration state
         run: uv run --frozen alembic check
 
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      RECLAIMRAIL_APP_ENV: test
+      RECLAIMRAIL_DATABASE_URL: postgresql+asyncpg://reclaimrail:reclaimrail_ci@127.0.0.1:5432/reclaimrail_browser
+      RECLAIMRAIL_BROWSER_DATABASE_URL: postgresql+asyncpg://reclaimrail:reclaimrail_ci@127.0.0.1:5432/reclaimrail_browser
+
+    services:
+      postgres:
+        image: postgres:17.11-alpine
+        env:
+          POSTGRES_DB: reclaimrail_browser
+          POSTGRES_USER: reclaimrail
+          POSTGRES_PASSWORD: reclaimrail_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U reclaimrail -d reclaimrail_browser"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          version: "0.11.28"
+          python-version: "3.11"
+          working-directory: apps/api
+          enable-cache: false
+
+      - name: Prepare the API and its database
+        working-directory: apps/api
+        run: |
+          uv sync --locked --group dev
+          uv run --frozen alembic upgrade head
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install the web app and Chromium
+        working-directory: apps/web
+        run: |
+          npm install --global npm@11.13.0
+          npm ci --include=optional
+          npx playwright install --with-deps chromium
+
+      - name: Build production application
+        working-directory: apps/web
+        run: npm run build
+
+      - name: Run browser tests
+        working-directory: apps/web
+        run: npm run test:browser
+
   frontend:
     name: Frontend quality
     runs-on: ubuntu-latest

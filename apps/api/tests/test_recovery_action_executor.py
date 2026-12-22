@@ -213,6 +213,7 @@ async def test_prepares_allowed_payment_link_action(
         query_result(recovery_case),
         query_result(create_payment()),
         query_result(None),
+        MagicMock(first=MagicMock(return_value=None)),  # no unconfirmed earlier link
     ]
 
     append_audit = patch_audit(monkeypatch)
@@ -671,8 +672,22 @@ async def test_orchestrator_creates_link_when_reference_is_missing(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status_code", "recorded_by"),
+    [
+        # A clear refusal created nothing. Anything else may have created a link.
+        (429, "fail_recovery_payment_link_action"),
+        (400, "fail_recovery_payment_link_action"),
+        (503, "_record_unknown_link_creation"),
+        (408, "_record_unknown_link_creation"),
+        (200, "_record_unknown_link_creation"),
+        (None, "_record_unknown_link_creation"),
+    ],
+)
 async def test_orchestrator_records_provider_failure(
     monkeypatch: pytest.MonkeyPatch,
+    status_code: int | None,
+    recorded_by: str,
 ) -> None:
     prepared = create_prepared()
 
@@ -686,13 +701,12 @@ async def test_orchestrator_records_provider_failure(
         ),
     )
 
-    fail = AsyncMock(return_value=True)
-
-    monkeypatch.setattr(
-        recovery_action_executor,
-        "fail_recovery_payment_link_action",
-        fail,
-    )
+    recorders = {
+        name: AsyncMock(return_value=True)
+        for name in ("fail_recovery_payment_link_action", "_record_unknown_link_creation")
+    }
+    for name, recorder in recorders.items():
+        monkeypatch.setattr(recovery_action_executor, name, recorder)
 
     provider = MagicMock(
         spec=RazorpayPaymentLinkProvider,
@@ -703,7 +717,7 @@ async def test_orchestrator_records_provider_failure(
             RazorpayPaymentLinkProviderError(
                 "temporary failure",
                 retryable=True,
-                status_code=503,
+                status_code=status_code,
             )
         ),
     )
@@ -719,5 +733,5 @@ async def test_orchestrator_records_provider_failure(
         )
 
     assert caught.value.retryable is True
-    assert caught.value.status_code == 503
-    fail.assert_awaited_once()
+    assert caught.value.status_code == status_code
+    assert [name for name, recorder in recorders.items() if recorder.await_count] == [recorded_by]

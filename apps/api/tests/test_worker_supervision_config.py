@@ -47,3 +47,19 @@ def test_reconciliation_circuit_threshold_must_fit_retry_budget() -> None:
             payment_truth_reconciliation_circuit_failure_threshold=6,
             payment_truth_reconciliation_max_attempts=5,
         )
+
+
+def test_recovery_outside_the_payment_lab_is_off_by_default() -> None:
+    settings = Settings()
+
+    assert settings.recovery_general_intake_enabled is False
+    assert settings.merchant_purchase_from_receipt is False
+
+
+@pytest.mark.parametrize("evidence", [None, "", "   "])
+def test_recovery_outside_the_payment_lab_needs_recorded_evidence(evidence: str | None) -> None:
+    with pytest.raises(ValidationError, match="Test Mode evidence"):
+        Settings(
+            recovery_general_intake_enabled=True,
+            recovery_general_intake_evidence_ref=evidence,
+        )

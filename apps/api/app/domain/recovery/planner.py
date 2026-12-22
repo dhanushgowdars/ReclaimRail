@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Final
 
 from app.domain.incidents import IncidentSeverity
-from app.domain.payments import STOP_RECOVERY_STATES
+from app.domain.payments import STOP_RECOVERY_STATES, next_uncertain_failure_check
 from app.domain.recovery.models import (
     RecoveryActionProposal,
     RecoveryActionType,
@@ -244,6 +244,45 @@ def build_deterministic_recovery_plan(
                 RecoveryActionProposal(
                     action_type=RecoveryActionType.WAIT,
                     reason="Wait for the active payment incident to recover",
+                    execute_after=context.planned_at + policy.incident_recheck_delay,
+                ),
+            ),
+            context=context,
+            policy=policy,
+        )
+
+    if case.uncertain_failure_until is not None and (
+        context.planned_at < case.uncertain_failure_until
+    ):
+        return _bounded_plan(
+            decision=RecoveryPlanDecision.WAIT,
+            reasoning_summary="The failed payment may still succeed; wait before asking again",
+            proposals=(
+                RecoveryActionProposal(
+                    action_type=RecoveryActionType.WAIT,
+                    reason="Wait because the bank's answer to the failed payment is uncertain",
+                    execute_after=next_uncertain_failure_check(
+                        case.uncertain_failure_until,
+                        now=context.planned_at,
+                    ),
+                ),
+            ),
+            context=context,
+            policy=policy,
+        )
+
+    if case.emergency_stops or case.purchase_join_pending:
+        return _bounded_plan(
+            decision=RecoveryPlanDecision.WAIT,
+            reasoning_summary="Recovery is paused; check again later",
+            proposals=(
+                RecoveryActionProposal(
+                    action_type=RecoveryActionType.WAIT,
+                    reason=(
+                        "Wait because an operator stopped recovery"
+                        if case.emergency_stops
+                        else "Wait for another order of this purchase to be joined"
+                    ),
                     execute_after=context.planned_at + policy.incident_recheck_delay,
                 ),
             ),

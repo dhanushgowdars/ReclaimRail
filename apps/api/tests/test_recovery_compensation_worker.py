@@ -1,6 +1,6 @@
 import asyncio
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
@@ -19,10 +19,18 @@ NOW = datetime(2026, 8, 25, 21, 0, tzinfo=UTC)
 CASE_ID = UUID("94000000-0000-0000-0000-000000000001")
 
 
+@pytest.fixture(autouse=True)
+def invariant_check(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    check = AsyncMock(return_value=())
+    monkeypatch.setattr(recovery_compensation_worker, "monitor_recovery_invariants", check)
+    return check
+
+
 def create_settings() -> SimpleNamespace:
     return SimpleNamespace(
         recovery_action_batch_size=25,
         recovery_action_poll_interval_seconds=2.0,
+        recovery_payment_link_expiry_hours=24,
     )
 
 
@@ -108,6 +116,7 @@ async def test_run_once_executes_batch_and_closes_database(
         provider=provider,
         reference_time=NOW,
         batch_size=25,
+        payment_link_lifetime=timedelta(hours=24),
     )
     close_database.assert_awaited_once_with()
 

@@ -157,8 +157,17 @@ class Settings(BaseSettings):
         le=3600,
     )
 
-    # Off until Test Mode confirms how payments on our own links are marked.
+    # Off until Test Mode confirms how payments on our own links are marked. Turning
+    # it on also needs a reference to the recorded evidence, so it cannot be switched
+    # on by accident.
     recovery_general_intake_enabled: bool = False
+    recovery_general_intake_evidence_ref: str | None = Field(default=None, max_length=300)
+
+    # Where a shop writes its own purchase number, so several Razorpay orders for one
+    # purchase share one recovery. The receipt is used only when a shop says that it
+    # repeats the same receipt for the same purchase.
+    merchant_purchase_note_key: str = Field(default="purchase_id", min_length=1, max_length=256)
+    merchant_purchase_from_receipt: bool = False
     recovery_general_intake_settle_seconds: int = Field(
         default=60,
         ge=5,
@@ -318,6 +327,13 @@ class Settings(BaseSettings):
     def validate_worker_supervision_intervals(self) -> Self:
         if self.recovery_investigator_provider_order != "groq":
             raise ValueError("Phase 17B active investigator provider order must be groq")
+        if (
+            self.recovery_general_intake_enabled
+            and not (self.recovery_general_intake_evidence_ref or "").strip()
+        ):
+            raise ValueError(
+                "General recovery intake needs recorded Razorpay Test Mode evidence first",
+            )
         if self.worker_heartbeat_ttl_seconds <= self.worker_heartbeat_interval_seconds * 2:
             raise ValueError(
                 "Worker heartbeat TTL must exceed two heartbeat intervals",

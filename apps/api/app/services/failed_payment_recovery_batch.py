@@ -13,11 +13,12 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.purchase import Purchase, PurchaseStatus
-from app.db.models.recovery import RecoveryCase
+from app.db.models.recovery import RecoveryAction, RecoveryCase
 from app.db.models.webhook import WebhookEvent
 from app.domain.investigation import InvestigationBudgets
 from app.domain.payments import PaymentState
@@ -73,6 +74,19 @@ def _belongs_to_payment_lab() -> ColumnElement[bool]:
     )
 
 
+def _shop_reference_known() -> ColumnElement[bool]:
+    """Whether we know, or have asked Razorpay, which shop purchase the order is for."""
+    order = aliased(Purchase)
+    return or_(
+        PaymentAttempt.merchant_reference.is_not(None),
+        exists().where(
+            order.provider == PaymentAttempt.provider,
+            order.provider_reference == PaymentAttempt.provider_order_id,
+            order.merchant_reference_checked_at.is_not(None),
+        ),
+    )
+
+
 async def discover_unrecovered_failed_payment_ids(
     session: AsyncSession,
     *,
@@ -100,6 +114,15 @@ async def discover_unrecovered_failed_payment_ids(
             func.lower(
                 func.coalesce(WebhookEvent.payload["reclaimrail_evidence_source"].astext, ""),
             ).not_in(CONTROLLED_SYNTHETIC_EVIDENCE_SOURCES),
+            Purchase.joined_at.is_(None),
+            Purchase.joined_into_id.is_(None),
+            _shop_reference_known(),
+            # Four separate marks of a payment made on one of our own links.
+            PaymentAttempt.recovery_action_id.is_(None),
+            ~exists().where(
+                RecoveryAction.provider_order_id.is_not(None),
+                RecoveryAction.provider_order_id == PaymentAttempt.provider_order_id,
+            ),
             entity["notes"]["recovery_action_id"].astext.is_(None),
             ~func.coalesce(entity["description"].astext, "").startswith(
                 RECOVERY_LINK_DESCRIPTION_PREFIX,
@@ -133,6 +156,7 @@ def _is_plannable(reference_time: datetime, claim_timeout: timedelta) -> ColumnE
     return and_(
         RecoveryCase.purchase_id.is_not(None),
         RecoveryCase.active_payment_link_id.is_(None),
+        RecoveryCase.link_withdrawal_reason.is_(None),
         RecoveryCase.updated_at <= reference_time - claim_timeout,
         or_(
             RecoveryCase.status == RecoveryCaseStatus.OPEN.value,

@@ -449,3 +449,32 @@ async def test_rejects_invalid_provider_identifiers(
             await provider.find_payment_link_by_reference(value)
         else:
             await provider.cancel_payment_link(value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("description", "expected"),
+    [
+        ("payment link with given reference_id (rr_1) already exists", True),
+        ("amount is too small", False),
+        (None, False),
+    ],
+)
+async def test_notices_when_a_reference_already_has_a_link(
+    description: str | None, expected: bool
+) -> None:
+    async def handler(request: httpx2.Request) -> httpx2.Response:
+        error = {"code": "BAD_REQUEST_ERROR", "description": description}
+        return httpx2.Response(400, request=request, json={"error": error})
+
+    provider = RazorpayPaymentLinkProvider(
+        key_id="rzp_test_key",
+        key_secret="test-secret",
+        base_url="https://api.razorpay.test",
+        transport=httpx2.MockTransport(handler),
+    )
+
+    with pytest.raises(RazorpayPaymentLinkProviderError) as caught:
+        await provider.create_payment_link(create_request())
+
+    assert caught.value.reference_already_used is expected

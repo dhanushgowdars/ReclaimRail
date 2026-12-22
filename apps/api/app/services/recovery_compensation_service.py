@@ -25,6 +25,7 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkStatus,
 )
 from app.services.purchase_service import (
+    attach_recovery_link_order,
     lock_purchase_for_attempt,
     purchase_blocks_recovery,
     purchase_paid_by_other_payment,
@@ -32,8 +33,12 @@ from app.services.purchase_service import (
 )
 from app.services.recovery_action_executor import (
     DEFAULT_ACTION_CLAIM_TIMEOUT,
-    build_payment_link_reference_id,
+    DEFAULT_PAYMENT_LINK_LIFETIME,
+    LINK_CONFIRMED_ABSENT_BY_PERSON,
+    LINK_SEARCH_DELAYS,
+    payment_link_reference,
 )
+from app.services.recovery_approval_service import RecoveryApprovalInvalidation
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
@@ -42,6 +47,8 @@ from app.services.recovery_audit_store import (
 SessionFactory = async_sessionmaker[AsyncSession]
 
 DEFAULT_COMPENSATION_RETRY_DELAY = timedelta(minutes=1)
+# After the quick searches, an unconfirmed link is looked for until it would have expired.
+UNCONFIRMED_LINK_SEARCH_INTERVAL = timedelta(hours=1)
 POSSIBLE_DOUBLE_PAYMENT_REASON = "possible_duplicate_payment_requires_review"
 
 PENDING_RECOVERY_ACTION_STATUSES = frozenset(
@@ -50,8 +57,15 @@ PENDING_RECOVERY_ACTION_STATUSES = frozenset(
         RecoveryActionStatus.ALLOWED.value,
         RecoveryActionStatus.SCHEDULED.value,
         RecoveryActionStatus.EXECUTING.value,
+        RecoveryActionStatus.NEEDS_CHECK.value,
         RecoveryActionStatus.FAILED.value,
     },
+)
+
+
+OPEN_APPROVAL_STATUSES = (
+    RecoveryApprovalStatus.PENDING.value,
+    RecoveryApprovalStatus.APPROVED.value,
 )
 
 
@@ -155,7 +169,7 @@ async def _lock_actions_before_case(session: AsyncSession, recovery_case_id: UUI
         select(RecoveryApproval.id)
         .where(
             RecoveryApproval.recovery_case_id == recovery_case_id,
-            RecoveryApproval.status == RecoveryApprovalStatus.PENDING.value,
+            RecoveryApproval.status.in_(OPEN_APPROVAL_STATUSES),
         )
         .order_by(RecoveryApproval.id)
         .with_for_update(),
@@ -168,6 +182,14 @@ async def _lock_actions_before_case(session: AsyncSession, recovery_case_id: UUI
     )
 
 
+def _closed_without_link_reason(recovery_case: RecoveryCase) -> str:
+    if recovery_case.late_authorization_detected_at is None and (
+        recovery_case.link_withdrawal_reason is not None
+    ):
+        return recovery_case.link_withdrawal_reason
+    return "payment_completed_without_active_recovery_link"
+
+
 def _may_have_unrecorded_link(action: RecoveryAction) -> bool:
     """A link request was sent, but no provider link ID was stored for it."""
     return (
@@ -177,9 +199,31 @@ def _may_have_unrecorded_link(action: RecoveryAction) -> bool:
         and action.status
         in {
             RecoveryActionStatus.EXECUTING.value,
+            RecoveryActionStatus.NEEDS_CHECK.value,
             RecoveryActionStatus.FAILED.value,
         }
     )
+
+
+def _next_link_search_at(
+    action: RecoveryAction,
+    *,
+    searched_at: datetime,
+    payment_link_lifetime: timedelta,
+) -> datetime | None:
+    """When to look again for a link that no search has shown, or None to stop.
+
+    Empty searches are not proof. While the answer to the request is unknown, a link
+    could still take a second payment, so the search ends only when it must have expired.
+    """
+    if action.provider_lookup_count < len(LINK_SEARCH_DELAYS):
+        return searched_at + LINK_SEARCH_DELAYS[action.provider_lookup_count]
+    if action.unconfirmed_since is None:
+        return None
+    expired_at = (action.started_at or action.unconfirmed_since) + payment_link_lifetime
+    if searched_at >= expired_at:
+        return None
+    return min(searched_at + UNCONFIRMED_LINK_SEARCH_INTERVAL, expired_at)
 
 
 async def _cancel_pending_actions(
@@ -189,6 +233,7 @@ async def _cancel_pending_actions(
     keep_action_id: UUID | None,
     recovery_case_id: UUID,
     cancelled_at: datetime,
+    purchase_paid: bool,
 ) -> list[str]:
     cancelled_action_ids: list[str] = []
     for action in actions:
@@ -199,16 +244,31 @@ async def _cancel_pending_actions(
         action.last_error = None
         cancelled_action_ids.append(str(action.id))
 
+    reason = (
+        RecoveryApprovalInvalidation.PURCHASE_PAID
+        if purchase_paid
+        else RecoveryApprovalInvalidation.FACTS_CHANGED
+    )
+    change = (
+        {"fact": "purchase.status", "before": "unpaid", "after": "paid"}
+        if purchase_paid
+        else {"fact": "purchase.id", "before": "separate order", "after": "joined purchase"}
+    )
+    # A used approval stays as it was; only decisions that never ran are ended.
     await session.execute(
         update(RecoveryApproval)
         .where(
             RecoveryApproval.recovery_case_id == recovery_case_id,
-            RecoveryApproval.status == RecoveryApprovalStatus.PENDING.value,
+            RecoveryApproval.status.in_(OPEN_APPROVAL_STATUSES),
+            RecoveryApproval.recovery_action_id.in_(
+                [action.id for action in actions if str(action.id) in cancelled_action_ids],
+            ),
         )
         .values(
-            status=RecoveryApprovalStatus.EXPIRED.value,
-            decided_at=cancelled_at,
-            decision_reason="The purchase was paid before an operator decision",
+            status=RecoveryApprovalStatus.INVALIDATED.value,
+            invalidated_at=cancelled_at,
+            invalidation_reason=reason.value,
+            invalidation_changes=[change],
             version=RecoveryApproval.version + 1,
         ),
     )
@@ -279,7 +339,10 @@ async def prepare_late_authorization_compensation(
         observed_at=detected_at,
     )
 
-    if not (_payment_requires_recovery_stop(payment_attempt) or purchase_blocks_recovery(purchase)):
+    payment_succeeded = _payment_requires_recovery_stop(
+        payment_attempt
+    ) or purchase_blocks_recovery(purchase, recovery_case_id=recovery_case.id)
+    if not payment_succeeded and recovery_case.link_withdrawal_reason is None:
         raise RecoveryCompensationNotRequiredError(
             f"Payment {payment_attempt.id} does not require recovery compensation",
         )
@@ -325,25 +388,28 @@ async def prepare_late_authorization_compensation(
         keep_action_id=payment_link_action.id if payment_link_action is not None else None,
         recovery_case_id=recovery_case.id,
         cancelled_at=detected_at,
+        purchase_paid=payment_succeeded,
     )
-    first_detection = recovery_case.late_authorization_detected_at is None
-    recovery_case.late_authorization_detected_at = (
-        recovery_case.late_authorization_detected_at
-        or payment_attempt.late_authorization_detected_at
-        or detected_at
-    )
+    first_detection = payment_succeeded and recovery_case.late_authorization_detected_at is None
+    if payment_succeeded:
+        recovery_case.late_authorization_detected_at = (
+            recovery_case.late_authorization_detected_at
+            or payment_attempt.late_authorization_detected_at
+            or detected_at
+        )
     detection_evidence: dict[str, object] = {
         "payment_attempt_id": str(payment_attempt.id),
         "payment_state": payment_attempt.current_state,
         "purchase_id": str(purchase.id),
         "successful_payment_id": purchase.paid_provider_payment_id,
         "cancelled_action_ids": cancelled_action_ids,
+        "withdrawal_reason": recovery_case.link_withdrawal_reason,
     }
 
     if payment_link_action is None:
         recovery_case.status = RecoveryCaseStatus.CANCELLED.value
         recovery_case.closed_at = detected_at
-        recovery_case.close_reason = "payment_completed_without_active_recovery_link"
+        recovery_case.close_reason = _closed_without_link_reason(recovery_case)
         recovery_case.next_action_at = None
         recovery_case.version += 1
 
@@ -351,7 +417,11 @@ async def prepare_late_authorization_compensation(
             session,
             recovery_case_id=recovery_case.id,
             request=RecoveryAuditAppendRequest(
-                event_type=("recovery.late_authorization.closed_without_link"),
+                event_type=(
+                    "recovery.late_authorization.closed_without_link"
+                    if payment_succeeded
+                    else "recovery.joined_purchase.closed_without_link"
+                ),
                 actor_type=RecoveryAuditActor.SYSTEM,
                 event_data=detection_evidence,
                 occurred_at=detected_at,
@@ -409,6 +479,12 @@ async def prepare_late_authorization_compensation(
         )
 
     recovery_case.next_action_at = detected_at
+    refused_by_razorpay = (
+        payment_link_action.status == RecoveryActionStatus.FAILED.value
+        and payment_link_action.last_error != LINK_CONFIRMED_ABSENT_BY_PERSON
+    )
+    if payment_link_id is None and not refused_by_razorpay:
+        payment_link_action.unconfirmed_since = payment_link_action.unconfirmed_since or detected_at
 
     return RecoveryCompensationPreparation(
         prepared=PreparedRecoveryCompensation(
@@ -416,9 +492,7 @@ async def prepare_late_authorization_compensation(
             payment_attempt_id=payment_attempt.id,
             payment_link_action_id=(payment_link_action.id),
             payment_link_id=payment_link_id,
-            reference_id=build_payment_link_reference_id(
-                payment_link_action.id,
-            ),
+            reference_id=payment_link_reference(payment_link_action),
         ),
     )
 
@@ -449,8 +523,9 @@ async def complete_late_authorization_compensation(
     prepared: PreparedRecoveryCompensation,
     payment_link: RazorpayPaymentLink | None,
     completed_at: datetime,
+    payment_link_lifetime: timedelta = DEFAULT_PAYMENT_LINK_LIFETIME,
 ) -> RecoveryCompensationResult:
-    """Record what the provider says about the link. None means none was created."""
+    """Record what the provider says about the link. None means none was found."""
     _require_timezone_aware(completed_at)
     if payment_link is not None:
         _validate_provider_link(
@@ -503,12 +578,45 @@ async def complete_late_authorization_compensation(
         )
 
     if payment_link is None:
+        payment_link_action.provider_lookup_count += 1
+        next_search_at = _next_link_search_at(
+            payment_link_action,
+            searched_at=completed_at,
+            payment_link_lifetime=payment_link_lifetime,
+        )
+        if next_search_at is not None:
+            payment_link_action.status = RecoveryActionStatus.NEEDS_CHECK.value
+            payment_link_action.execute_after = next_search_at
+            recovery_case.next_action_at = next_search_at
+            recovery_case.version += 1
+            await append_recovery_audit_event(
+                session,
+                recovery_case_id=recovery_case.id,
+                request=RecoveryAuditAppendRequest(
+                    event_type="action.payment_link.searched",
+                    actor_type=RecoveryAuditActor.RAZORPAY,
+                    recovery_action_id=payment_link_action.id,
+                    agent_run_id=payment_link_action.agent_run_id,
+                    event_data={
+                        "reference_id": prepared.reference_id,
+                        "empty_searches": payment_link_action.provider_lookup_count,
+                        "next_search_at": next_search_at.isoformat(),
+                    },
+                    occurred_at=completed_at,
+                ),
+            )
+            return RecoveryCompensationResult(
+                recovery_case_id=recovery_case.id,
+                disposition=RecoveryCompensationDisposition.DEFERRED,
+                payment_link_id=None,
+                provider_status=None,
+            )
         payment_link_action.status = RecoveryActionStatus.CANCELLED.value
         payment_link_action.completed_at = completed_at
         recovery_case.status = RecoveryCaseStatus.CANCELLED.value
         recovery_case.next_action_at = None
         recovery_case.closed_at = completed_at
-        recovery_case.close_reason = "payment_completed_without_active_recovery_link"
+        recovery_case.close_reason = _closed_without_link_reason(recovery_case)
         recovery_case.version += 1
         await append_recovery_audit_event(
             session,
@@ -521,6 +629,7 @@ async def complete_late_authorization_compensation(
                 event_data={
                     "reference_id": prepared.reference_id,
                     "reason": "provider_has_no_link_for_reference",
+                    "empty_searches": payment_link_action.provider_lookup_count,
                 },
                 occurred_at=completed_at,
             ),
@@ -532,12 +641,23 @@ async def complete_late_authorization_compensation(
             provider_status=None,
         )
 
+    if payment_link_action.provider_order_id is None:
+        await attach_recovery_link_order(
+            session,
+            action=payment_link_action,
+            recovery_case=recovery_case,
+            provider="razorpay",
+            order_id=payment_link.order_id,
+            observed_at=completed_at,
+        )
+
     if payment_link_action.provider_action_id is None:
         # Store the link the lost answer was about, so the ledger can follow it.
         payment_link_action.provider_action_id = payment_link.payment_link_id
         payment_link_action.provider_action_url = payment_link.short_url
         payment_link_action.status = RecoveryActionStatus.SUCCEEDED.value
         payment_link_action.completed_at = completed_at
+        payment_link_action.unconfirmed_since = None
         recovery_case.active_payment_link_id = payment_link.payment_link_id
         recovery_case.recovery_attempt_count += 1
 
@@ -554,15 +674,19 @@ async def complete_late_authorization_compensation(
             payment_attempt,
             observed_at=completed_at,
         )
-        if payment_link.payment_ids and not purchase_paid_by_other_payment(
+        if (
+            payment_link.payment_ids or recovery_case.late_authorization_detected_at is None
+        ) and not purchase_paid_by_other_payment(
             purchase,
             recovery_payment_ids=payment_link.payment_ids,
+            recovery_case_id=recovery_case.id,
         ):
             record_purchase_success(
                 purchase,
                 source=PurchasePaidSource.RECOVERY_LINK,
                 provider_payment_ids=payment_link.payment_ids,
                 paid_at=completed_at,
+                recovery_case_id=recovery_case.id,
             )
             payment_link_action.provider_action_status = payment_link.status.value
             recovery_case.status = RecoveryCaseStatus.READY.value
@@ -596,6 +720,7 @@ async def complete_late_authorization_compensation(
             source=PurchasePaidSource.RECOVERY_LINK,
             provider_payment_ids=payment_link.payment_ids,
             paid_at=completed_at,
+            recovery_case_id=recovery_case.id,
         )
 
     if payment_link.status in {
@@ -650,7 +775,12 @@ async def complete_late_authorization_compensation(
     recovery_case.active_payment_link_id = None
     recovery_case.next_action_at = None
     recovery_case.closed_at = completed_at
-    recovery_case.close_reason = "late_authorization_payment_link_cancelled"
+    recovery_case.close_reason = (
+        recovery_case.link_withdrawal_reason
+        if recovery_case.late_authorization_detected_at is None
+        and recovery_case.link_withdrawal_reason is not None
+        else "late_authorization_payment_link_cancelled"
+    )
     recovery_case.version += 1
 
     await append_recovery_audit_event(
@@ -664,7 +794,11 @@ async def complete_late_authorization_compensation(
             event_data={
                 "payment_link_id": (payment_link.payment_link_id),
                 "provider_status": (payment_link.status.value),
-                "reason": "late_authorization",
+                "reason": (
+                    "late_authorization"
+                    if recovery_case.late_authorization_detected_at is not None
+                    else recovery_case.link_withdrawal_reason
+                ),
             },
             occurred_at=completed_at,
         ),
@@ -761,6 +895,7 @@ async def compensate_late_authorized_recovery(
     provider: RazorpayPaymentLinkProvider,
     compensated_at: datetime,
     retry_delay: timedelta = (DEFAULT_COMPENSATION_RETRY_DELAY),
+    payment_link_lifetime: timedelta = DEFAULT_PAYMENT_LINK_LIFETIME,
 ) -> RecoveryCompensationResult:
     _require_timezone_aware(compensated_at)
 
@@ -823,4 +958,5 @@ async def compensate_late_authorized_recovery(
             prepared=prepared,
             payment_link=payment_link,
             completed_at=compensated_at,
+            payment_link_lifetime=payment_link_lifetime,
         )

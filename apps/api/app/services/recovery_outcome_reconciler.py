@@ -35,12 +35,13 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkStatus,
 )
 from app.services.purchase_service import (
+    attach_recovery_link_order,
     lock_purchase_for_attempt,
     purchase_paid_by_other_payment,
     record_purchase_success,
 )
 from app.services.recovery_action_executor import (
-    build_payment_link_reference_id,
+    payment_link_reference,
 )
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
@@ -282,9 +283,7 @@ async def prepare_recovery_outcome_reconciliation(
         recovery_action_id=recovery_action.id,
         provider_payment_id=payment_attempt.provider_payment_id,
         payment_link_id=payment_link_id,
-        reference_id=build_payment_link_reference_id(
-            recovery_action.id,
-        ),
+        reference_id=payment_link_reference(recovery_action),
         original_amount_minor=recovery_case.amount_minor,
         currency=recovery_case.currency,
     )
@@ -412,6 +411,7 @@ def _late_success_at(
         if purchase_paid_by_other_payment(
             purchase,
             recovery_payment_ids=payment_link.payment_ids,
+            recovery_case_id=recovery_case.id,
         ):
             return purchase.paid_at
         return None
@@ -556,6 +556,16 @@ async def complete_recovery_outcome_reconciliation(
         session,
         recovery_case_id=prepared.recovery_case_id,
     )
+    if recovery_action.provider_order_id is None:
+        # Razorpay may name the link's order only once the customer opens it.
+        await attach_recovery_link_order(
+            session,
+            action=recovery_action,
+            recovery_case=recovery_case,
+            provider="razorpay",
+            order_id=payment_link.order_id,
+            observed_at=reconciled_at,
+        )
     payment_attempt = await _load_payment_attempt(
         session,
         payment_attempt_id=prepared.payment_attempt_id,
@@ -595,6 +605,7 @@ async def complete_recovery_outcome_reconciliation(
             source=PurchasePaidSource.RECOVERY_LINK,
             provider_payment_ids=payment_link.payment_ids,
             paid_at=proof.occurred_at,
+            recovery_case_id=recovery_case.id,
         )
     persistence = await persist_recovery_outcome_proof(
         session,

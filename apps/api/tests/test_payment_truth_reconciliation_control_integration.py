@@ -16,9 +16,11 @@ from app.db.models.payment_truth import (
 )
 from app.db.models.webhook import WebhookEvent, WebhookProcessingStatus
 from app.integrations.razorpay.orders import (
+    RazorpayOrder,
     RazorpayOrderPayment,
     RazorpayOrderPaymentStatus,
     RazorpayOrderProviderError,
+    RazorpayOrderStatus,
     RazorpayProviderFailureKind,
 )
 from app.services.payment_truth_reconciliation import reconcile_payment_truth_batch
@@ -56,6 +58,19 @@ class RecoveringProvider:
                 kind=RazorpayProviderFailureKind.READ_TIMEOUT,
             )
         return (self.payment,)
+
+    async def fetch_order(self, order_id: str) -> RazorpayOrder:
+        return RazorpayOrder(
+            order_id=order_id,
+            amount_minor=self.payment.amount_minor,
+            amount_paid_minor=0,
+            amount_due_minor=self.payment.amount_minor,
+            currency=self.payment.currency,
+            receipt="receipt-1",
+            status=RazorpayOrderStatus.ATTEMPTED,
+            attempts=1,
+            provider_created_at=self.payment.provider_created_at,
+        )
 
 
 async def _insert_attempt(

@@ -208,6 +208,20 @@ npm run lint
 npm run build
 ```
 
+Browser tests start the real API and web app against a separate database. Its name must end in
+`_browser`, because the tests fill it with simulated payments. Create it once, then:
+
+```powershell
+$env:RECLAIMRAIL_BROWSER_DATABASE_URL = "postgresql+asyncpg://USER:PASSWORD@127.0.0.1:5432/reclaimrail_browser"
+$env:RECLAIMRAIL_DATABASE_URL = $env:RECLAIMRAIL_BROWSER_DATABASE_URL
+cd ..\api
+uv run alembic upgrade head
+cd ..\web
+npx playwright install chromium
+npm run build
+npm run test:browser
+```
+
 The final frontend production build completes successfully with TypeScript validation
 and route generation. Run the complete backend suite locally before release because
 provider credentials and Docker-backed integration state remain environment-specific.

@@ -37,6 +37,21 @@ def _safe_provider_error_code(response: httpx2.Response) -> str | None:
     return normalized[:80] if normalized else None
 
 
+def _names_used_reference(response: httpx2.Response) -> bool:
+    """Whether Razorpay refused the request because the reference already has a link.
+
+    Only the yes or no answer leaves this function. The wording is matched loosely
+    because Razorpay does not document a separate code for it.
+    """
+    try:
+        error = json.loads(response.content).get("error")
+        description = error.get("description") if isinstance(error, dict) else None
+    except (json.JSONDecodeError, TypeError, AttributeError):
+        return False
+    text = description.casefold() if isinstance(description, str) else ""
+    return "reference" in text and ("exist" in text or "unique" in text or "already" in text)
+
+
 class RazorpayPaymentLinkStatus(StrEnum):
     CREATED = "created"
     PARTIALLY_PAID = "partially_paid"
@@ -356,11 +371,13 @@ class RazorpayPaymentLinkProviderError(RuntimeError):
         retryable: bool,
         status_code: int | None = None,
         provider_error_code: str | None = None,
+        reference_already_used: bool = False,
     ) -> None:
         super().__init__(message)
         self.retryable = retryable
         self.status_code = status_code
         self.provider_error_code = provider_error_code
+        self.reference_already_used = reference_already_used
 
 
 class RazorpayPaymentLinkProvider:
@@ -479,6 +496,7 @@ class RazorpayPaymentLinkProvider:
                 retryable=retryable,
                 status_code=response.status_code,
                 provider_error_code=provider_error_code,
+                reference_already_used=_names_used_reference(response),
             )
 
         return response

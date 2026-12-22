@@ -1,0 +1,175 @@
+import { readFileSync } from "node:fs";
+
+import { type Page, expect, test } from "@playwright/test";
+
+import { SCENARIOS_FILE } from "./environment";
+
+type Scenario = { case_id: string; tail: string; account_id: string };
+
+const scenario = (name: string): Scenario =>
+  (JSON.parse(readFileSync(SCENARIOS_FILE, "utf8")) as Record<string, Scenario>)[name];
+
+async function openCase(page: Page, name: string) {
+  const found = scenario(name);
+  await page.goto(`/cases/${found.case_id}`);
+  const purchase = page.getByRole("region", { name: "This purchase" });
+  await expect(purchase).toBeVisible();
+  return { purchase, payment: (letter: string) => `pay_${letter}_${found.tail}` };
+}
+
+const totals = (page: Page) => page.getByRole("navigation", { name: "Totals" });
+
+test("the case page shows every payment try across both orders, and why we wait", async ({ page }) => {
+  const { purchase, payment } = await openCase(page, "two_orders_and_an_uncertain_failure");
+
+  await expect(purchase.getByRole("heading", { name: "Every payment try (3) across 2 orders" })).toBeVisible();
+  const tries = purchase.getByRole("list", { name: "Every payment try" }).getByRole("listitem");
+  await expect(tries).toHaveCount(3);
+  for (const [index, letter] of ["a", "b", "c"].entries()) {
+    await expect(tries.nth(index)).toContainText(payment(letter));
+    await expect(tries.nth(index)).toContainText("Failed");
+  }
+  await expect(tries.nth(0)).toContainText("Started this recovery");
+  await expect(tries.nth(2)).toContainText("may still go through");
+  await expect(purchase.getByRole("list", { name: "Why no new link is sent now" })).toContainText(
+    "Razorpay's failure is not final yet. The payment may still go through. We keep checking until",
+  );
+  await expect(purchase).toContainText("0 of 3 recovery attempts used");
+});
+
+test("an approval that no longer matches the facts is shown as cancelled, with the change", async ({ page }) => {
+  const { purchase, payment } = await openCase(page, "approval_changed");
+  const approval = purchase.getByRole("group", { name: "Approval validity" });
+
+  await expect(approval).toContainText("This approval can no longer be used");
+  await approval.getByText(/What changed/).click();
+  await expect(approval).toContainText(`Payment ${payment("b")}: status: none → Failed`);
+
+  await page.goto("/reviews");
+  await expect(
+    page.getByRole("region", { name: "Approvals cancelled because something changed" }),
+  ).toContainText(/Something changed after this was shown for approval\. .*: status: none → Failed/);
+});
+
+test("a reviewer approves a link and sees how long the approval is valid", async ({ page }) => {
+  await page.goto("/reviews");
+  const { case_id: caseId } = scenario("approval_waiting");
+  const card = page.getByRole("article").filter({ has: page.locator(`a[href="/cases/${caseId}"]`) });
+  await expect(card).toContainText("If any of them changes, it is cancelled.");
+  const approve = card.getByRole("button", { name: "Approve recorded action" });
+  await expect(approve).toBeDisabled();
+  await card.getByLabel("Decision reason").fill("The customer still wants the order");
+  await approve.click();
+  await expect(card).toHaveCount(0);
+
+  const { purchase } = await openCase(page, "approval_waiting");
+  await expect(purchase.getByRole("group", { name: "Approval validity" })).toContainText(
+    /Approved, valid until [\s\S]*The customer still wants the order/,
+  );
+});
+
+test("a person settles a link that Razorpay never confirmed", async ({ page }) => {
+  const { purchase } = await openCase(page, "unconfirmed_link");
+  const link = purchase.getByRole("group", { name: "Unconfirmed link" });
+  await expect(link).toContainText("3 searches found nothing");
+  await expect(link).toContainText("no second link will be sent");
+  await expect(link.getByRole("button", { name: "There is no link" })).toBeDisabled();
+
+  await link.getByLabel("Reason").fill("Looked in the Dashboard, nothing there");
+  await link.getByRole("button", { name: "There is no link" }).click();
+
+  await expect(link).toHaveCount(0);
+});
+
+test("a withdrawn link is never shown as recovered money", async ({ page }) => {
+  const { purchase, payment } = await openCase(page, "link_withdrawn");
+  await expect(purchase.getByRole("heading", { level: 2 })).toHaveText(
+    "Paid by the customer without the recovery link",
+  );
+  await expect(purchase).toContainText(payment("b"));
+  await page.getByRole("tab", { name: "Outcome & audit" }).click();
+  await expect(page.getByRole("tabpanel")).toContainText("Link withdrawn. This is not recovered revenue");
+  await expect(page.locator("body")).not.toContainText(/duplicate collection prevented/i);
+});
+
+test("a double payment claims nothing until a person has checked it", async ({ page }) => {
+  const { purchase, payment } = await openCase(page, "double_payment");
+  await expect(purchase.getByRole("heading", { level: 2 })).toHaveText(
+    "This purchase may have been paid twice",
+  );
+  await expect(purchase).toContainText(`${payment("link")} and ${payment("b")} both succeeded`);
+  await page.getByRole("tab", { name: "Outcome & audit" }).click();
+  await expect(page.getByRole("tabpanel")).toContainText("Possible double payment. Nothing is claimed yet");
+});
+
+test("every total opens to exactly the purchases behind it", async ({ page }) => {
+  await page.goto("/outcomes");
+  const expected = [
+    ["Recovered", "recovered"],
+    ["Link withdrawn", "link_withdrawn"],
+    ["Possible double payment", "double_payment"],
+  ] as const;
+  for (const [label, name] of expected) {
+    const total = totals(page).getByRole("link", { name: new RegExp(`^${label}`) });
+    await expect(total).toContainText("₹3,499");
+    await expect(total).toContainText("1 purchase.");
+    await total.click();
+    const rows = page.getByRole("list", { name: `${label} purchases` }).getByRole("listitem");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.getByRole("link")).toHaveAttribute("href", `/cases/${scenario(name).case_id}`);
+  }
+  await totals(page).getByRole("link", { name: /^Still unpaid/ }).click();
+  const list = page.getByRole("region", { name: "Outcome evidence" });
+  await expect(list.getByRole("button", { name: "Recovered (1)" })).toBeVisible();
+  await expect(list.getByRole("button", { name: "Possible double payment (1)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Still unpaid: 4 purchases" })).toBeVisible();
+  await expect(totals(page).getByRole("link", { name: /^Still unpaid/ })).toContainText("₹13,996");
+});
+
+test("the case page works on a phone without sideways scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { purchase } = await openCase(page, "two_orders_and_an_uncertain_failure");
+  await expect(purchase.getByRole("listitem").first()).toBeVisible();
+  const box = await purchase.boundingBox();
+  expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
+});
+
+test("decisions without a signed-in reviewer are refused", async ({ browser }) => {
+  const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const page = await visitor.newPage();
+  await page.goto("/access");
+  const status = await page.evaluate(async () => {
+    const response = await fetch("/api/recovery/stops", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operator_id: "someone", reason: "not signed in" }),
+    });
+    return response.status;
+  });
+  expect(status).toBe(401);
+  await visitor.close();
+});
+
+// Last on purpose: this stops recovery for every case in the database.
+test("an emergency stop shows everywhere and can be released", async ({ page }) => {
+  await page.goto("/safety-controls");
+  const stops = page.getByRole("region", { name: "Emergency stop" });
+  await expect(stops.getByRole("heading", { name: "Recovery is running" })).toBeVisible();
+  const stopAll = stops.getByRole("button", { name: "Stop all recovery" });
+  await expect(stopAll).toBeDisabled();
+  await stops.getByLabel("Reason").fill("Browser test stop");
+  await stopAll.click();
+  await expect(stops.getByRole("heading", { name: "All recovery is stopped" })).toBeVisible();
+
+  await page.goto("/");
+  await expect(page.getByRole("alert").filter({ hasText: "Emergency stop active" })).toBeVisible();
+  const { purchase } = await openCase(page, "two_orders_and_an_uncertain_failure");
+  await expect(purchase.getByRole("list", { name: "Why no new link is sent now" })).toContainText(
+    "All recovery is stopped by an emergency stop.",
+  );
+
+  await page.goto("/safety-controls");
+  await stops.getByLabel("Reason").fill("Test finished");
+  await stops.getByRole("button", { name: "Release: All recovery" }).click();
+  await expect(stops.getByRole("heading", { name: "Recovery is running" })).toBeVisible();
+});

@@ -4,10 +4,13 @@ import Link from "next/link";
 import { CaseEvidenceTabs } from "@/components/case-evidence-tabs";
 import { DashboardLiveRefresh } from "@/components/dashboard-live-refresh";
 import { LinkExpiryCountdown } from "@/components/live-time";
+import { PurchaseSafety } from "@/components/purchase-safety";
 import { RecoveryNavigation } from "@/components/recovery-navigation";
 import {
   type RecoveryCaseDetail,
+  type RecoveryPurchase,
   loadRecoveryCaseDetail,
+  loadRecoveryPurchase,
 } from "@/lib/recovery-api";
 import { formatMoney, formatTimestamp, titleCase } from "@/lib/presentation";
 
@@ -19,8 +22,8 @@ function shortValue(value: string): string {
 
 function badgeTone(value: string): string {
   if (["recovered", "succeeded", "allow", "allowed", "open"].includes(value)) return "success";
-  if (["blocked", "cancelled", "closed_without_execution", "escalated", "failed", "stopped"].includes(value)) return "danger";
-  if (["waiting", "executing", "scheduled", "payment_link_pending"].includes(value)) return "warning";
+  if (["blocked", "cancelled", "closed_without_execution", "escalated", "failed", "invalidated", "stopped"].includes(value)) return "danger";
+  if (["waiting", "needs_check", "executing", "scheduled", "payment_link_pending"].includes(value)) return "warning";
   if (value === "duplicate_collection_prevented") return "protected";
   return "neutral";
 }
@@ -202,7 +205,7 @@ function ProviderActions({ detail }: { detail: RecoveryCaseDetail }) {
   </DetailCard>;
 }
 
-function OutcomeProof({ detail }: { detail: RecoveryCaseDetail }) {
+function OutcomeProof({ detail, purchase }: { detail: RecoveryCaseDetail; purchase: RecoveryPurchase | null }) {
   const outcome = detail.outcome;
   const latestApproval = [...detail.approvals].sort((left, right) => right.requested_at.localeCompare(left.requested_at))[0];
   const providerAction = detail.actions.find((action) => action.provider_action_id !== null || action.started_at !== null);
@@ -211,7 +214,8 @@ function OutcomeProof({ detail }: { detail: RecoveryCaseDetail }) {
   if (outcome === null && latestApproval?.status === "expired") return <DetailCard eyebrow="Outcome proof" title="Approval expired before execution"><p className="detail-empty">The protected approval window ended before execution. No provider action ran, no provider outcome is expected, and this recovery attempt is closed safely.</p></DetailCard>;
   if (outcome === null && providerAction === undefined) return <DetailCard eyebrow="Outcome proof" title="No provider outcome expected yet"><p className="detail-empty">This case has no recorded provider execution. {detail.recovery_case.status === "escalated" ? "The historical escalation also has no active approval record; it is not in the Human Review queue." : "A provider outcome will appear only after an allowed action executes."}</p></DetailCard>;
   if (outcome === null) return <DetailCard eyebrow="Outcome proof" title="Awaiting payment confirmation"><p className="detail-empty">A provider action was recorded, but Razorpay has not confirmed a recovery payment yet.</p></DetailCard>;
-  const recovered = outcome.gross_recovered_minor - outcome.reversed_minor;
+  const doublePayment = purchase?.possible_double_payment ?? false;
+  const recovered = doublePayment ? 0 : outcome.gross_recovered_minor - outcome.reversed_minor;
   const isRecovered = recovered > 0;
   const duplicatePrevented = outcome.status === "duplicate_collection_prevented";
   const pending = outcome.status === "payment_link_pending";
@@ -219,19 +223,21 @@ function OutcomeProof({ detail }: { detail: RecoveryCaseDetail }) {
   const cancelled = outcome.status === "payment_link_cancelled";
   const lateAuthorizationStop = detail.recovery_case.late_authorization_detected_at !== null && (cancelled || duplicatePrevented);
   const amount = isRecovered ? recovered : duplicatePrevented ? outcome.duplicate_collection_prevented_minor : 0;
-  const title = pending
+  const title = doublePayment
+    ? "Possible double payment. Nothing is claimed yet"
+    : pending
     ? "Awaiting recovery-link payment"
     : lateAuthorizationStop
-      ? "Unsafe duplicate recovery stopped"
+      ? "Link withdrawn after a late payment"
       : expired
         ? "Recovery link expired safely"
         : cancelled
           ? "Recovery link cancelled safely"
           : "Verified recovery result";
   const amountClass = isRecovered ? "outcome-proof__money outcome-proof__money--recovered" : duplicatePrevented ? "outcome-proof__money outcome-proof__money--protected" : "outcome-proof__money";
-  const amountLabel = isRecovered ? "Verified recovered" : duplicatePrevented ? "Duplicate collection prevented" : expired || cancelled ? "Recovered so far" : "Recovered so far";
+  const amountLabel = isRecovered ? "Verified recovered" : duplicatePrevented ? "Link withdrawn. This is not recovered revenue" : "Recovered so far";
   const safetyExplanation = lateAuthorizationStop
-    ? "Original payment authorization arrived after the failure. ReclaimRail stopped the obsolete recovery action and preserved the provider evidence to prevent duplicate collection."
+    ? "Original payment authorization arrived after the failure. ReclaimRail withdrew the recovery link so the customer cannot pay twice."
     : expired
       ? "The provider-confirmed recovery window ended. The link is no longer actionable and no recovered revenue was recorded."
       : cancelled
@@ -258,7 +264,7 @@ function AuditTimeline({ detail }: { detail: RecoveryCaseDetail }) {
   </section>;
 }
 
-function CaseDetail({ detail }: { detail: RecoveryCaseDetail }) {
+function CaseDetail({ detail, purchase }: { detail: RecoveryCaseDetail; purchase: RecoveryPurchase | null }) {
   const latestApproval = [...detail.approvals].sort((left, right) => right.requested_at.localeCompare(left.requested_at))[0];
   const displayStatus = detail.outcome?.status === "payment_link_pending"
     ? "payment_link_pending"
@@ -271,11 +277,12 @@ function CaseDetail({ detail }: { detail: RecoveryCaseDetail }) {
   return <div className="app-shell"><RecoveryNavigation active="case" /><DashboardLiveRefresh /><main className="workspace case-workspace">
     <header className="case-header"><div><Link className="back-link" href="/"><ArrowLeft size={16} /> Command center</Link><p className="kicker">Recovery case evidence</p><h1>CASE-{shortValue(detail.recovery_case.recovery_case_id)}</h1><p>Opened {formatTimestamp(detail.recovery_case.opened_at)} IST</p></div><div className="case-header__hero"><span>Amount under control</span><strong>{formatMoney(detail.recovery_case.amount_minor, detail.recovery_case.currency)}</strong><div><Badge value={displayStatus} /><span>{detail.recovery_case.active_payment_link_id === null ? "No active payment link" : `Test Link ${shortValue(detail.recovery_case.active_payment_link_id)}`}</span></div></div></header>
     <section className="case-summary"><div><span>Original payment</span><strong>{titleCase(detail.payment_lifecycle.current_state)}</strong><small>Recovery: {titleCase(displayStatus)}</small></div><div><span>Recovery attempts</span><strong>{detail.recovery_case.recovery_attempt_count}</strong></div><div><span>Actions planned</span><strong>{detail.actions.length}</strong></div><div><span>Audit events</span><strong>{detail.audit_chain.total_event_count}</strong></div></section>
+    {purchase ? <PurchaseSafety purchase={purchase} /> : <p className="detail-empty">The purchase behind this case could not be read, or it is older than purchase tracking.</p>}
     <CaseEvidenceTabs
       lifecycle={<div className="case-tab-stack"><FailureContext detail={detail} /><PaymentEventProof detail={detail} /></div>}
       decision={<div className="case-tab-grid"><DecisionTrace detail={detail} /><PolicyExecution detail={detail} /></div>}
       provider={<ProviderActions detail={detail} />}
-      outcome={<div className="case-tab-stack"><OutcomeProof detail={detail} /><AuditTimeline detail={detail} /></div>}
+      outcome={<div className="case-tab-stack"><OutcomeProof detail={detail} purchase={purchase} /><AuditTimeline detail={detail} /></div>}
       caseStatus={detail.recovery_case.status}
       outcomeStatus={detail.outcome?.status ?? null}
       providerStatus={latestProviderStatus}
@@ -289,7 +296,10 @@ function CaseUnavailable() {
 
 export default async function RecoveryCasePage({ params }: { params: Promise<{ caseId: string }> }) {
   const { caseId } = await params;
-  const detail = await loadRecoveryCaseDetail(caseId).catch(() => null);
+  const [detail, purchase] = await Promise.all([
+    loadRecoveryCaseDetail(caseId).catch(() => null),
+    loadRecoveryPurchase(caseId).catch(() => null),
+  ]);
   if (detail === null) return <CaseUnavailable />;
-  return <CaseDetail detail={detail} />;
+  return <CaseDetail detail={detail} purchase={purchase} />;
 }

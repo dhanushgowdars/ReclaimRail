@@ -29,7 +29,7 @@ type LiveRecoveryCommandProps = {
   onApprovalDecision: (decision: "approve" | "reject", reason: string) => void;
 };
 
-function humanize(value: string): string { return value.replaceAll("_", " "); }
+function humanize(value: string): string { return value === "duplicate_collection_prevented" ? "link withdrawn" : value.replaceAll("_", " "); }
 function statusLabel(status: PaymentLabLiveRun["steps"][number]["status"]): string {
   if (status === "completed") return "Recorded";
   if (status === "active") return "In progress";

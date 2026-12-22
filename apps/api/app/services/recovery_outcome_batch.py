@@ -1,17 +1,21 @@
 import asyncio
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
 )
 
+from app.db.models.payment import PaymentAttempt
+from app.db.models.purchase import Purchase
 from app.db.models.recovery import (
     RecoveryAction,
     RecoveryActionStatus,
+    RecoveryAuditActor,
+    RecoveryCase,
 )
 from app.db.models.recovery_outcome import (
     RecoveryOutcome,
@@ -20,9 +24,17 @@ from app.db.models.recovery_outcome import (
     RecoveryOutcomeStatus as RecoveryOutcomeModelStatus,
 )
 from app.domain.recovery import RecoveryActionType
-from app.domain.recovery.outcomes import RecoveryOutcomeStatus
+from app.domain.recovery.outcomes import (
+    RecoveryOutcomeAttribution,
+    RecoveryOutcomeProof,
+    RecoveryOutcomeStatus,
+)
 from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProvider,
+)
+from app.services.recovery_audit_store import (
+    RecoveryAuditAppendRequest,
+    append_recovery_audit_event,
 )
 from app.services.recovery_outcome_reconciler import (
     RecoveryOutcomeReconciliationActionNotFoundError,
@@ -32,6 +44,7 @@ from app.services.recovery_outcome_reconciler import (
     RecoveryOutcomeReconciliationResult,
     reconcile_recovery_payment_link_outcome,
 )
+from app.services.recovery_outcome_service import persist_recovery_outcome_proof
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -156,6 +169,123 @@ async def discover_reconcilable_recovery_action_ids(
     return tuple(result.scalars().all())
 
 
+def _refunded_recoveries() -> Select[tuple[UUID]]:
+    """Recovered purchases whose link payment has been refunded further."""
+    return (
+        select(RecoveryOutcome.id)
+        .join(RecoveryCase, RecoveryCase.id == RecoveryOutcome.recovery_case_id)
+        .join(Purchase, Purchase.id == RecoveryCase.purchase_id)
+        .join(
+            PaymentAttempt,
+            and_(
+                PaymentAttempt.provider == Purchase.provider,
+                PaymentAttempt.provider_payment_id == Purchase.paid_provider_payment_id,
+            ),
+        )
+        .where(
+            RecoveryOutcome.status.in_(
+                (
+                    RecoveryOutcomeModelStatus.RECOVERED.value,
+                    RecoveryOutcomeModelStatus.REVERSED.value,
+                ),
+            ),
+            Purchase.paid_recovery_case_id == RecoveryCase.id,
+            func.least(
+                PaymentAttempt.amount_refunded_minor,
+                RecoveryOutcome.gross_recovered_minor,
+            )
+            > RecoveryOutcome.reversed_minor,
+        )
+    )
+
+
+async def settle_recovery_refunds(
+    session_factory: SessionFactory,
+    *,
+    reference_time: datetime,
+    batch_size: int,
+) -> int:
+    """Take refunded money back out of the recovered total."""
+    async with session_factory() as session:
+        outcome_ids = tuple(
+            (await session.execute(_refunded_recoveries().limit(batch_size))).scalars(),
+        )
+    settled = 0
+    for outcome_id in outcome_ids:
+        async with session_factory.begin() as session:
+            case_id = await session.scalar(
+                select(RecoveryOutcome.recovery_case_id).where(RecoveryOutcome.id == outcome_id),
+            )
+            await session.execute(
+                select(RecoveryCase.id).where(RecoveryCase.id == case_id).with_for_update(),
+            )
+            if not (
+                await session.execute(
+                    _refunded_recoveries().where(RecoveryOutcome.id == outcome_id)
+                )
+            ).first():
+                continue
+            outcome = await session.get_one(RecoveryOutcome, outcome_id)
+            payment = (
+                await session.execute(
+                    select(PaymentAttempt)
+                    .join(
+                        Purchase,
+                        Purchase.paid_provider_payment_id == PaymentAttempt.provider_payment_id,
+                    )
+                    # An order joined into another purchase keeps its own payment facts,
+                    # so only the purchase the case belongs to now may answer.
+                    .join(RecoveryCase, RecoveryCase.purchase_id == Purchase.id)
+                    .where(
+                        RecoveryCase.id == case_id,
+                        PaymentAttempt.provider == Purchase.provider,
+                    ),
+                )
+            ).scalar_one()
+            reversed_minor = min(payment.amount_refunded_minor, outcome.gross_recovered_minor)
+            await persist_recovery_outcome_proof(
+                session,
+                proof=RecoveryOutcomeProof(
+                    recovery_case_id=outcome.recovery_case_id,
+                    payment_attempt_id=outcome.payment_attempt_id,
+                    provider_payment_id=outcome.provider_payment_id,
+                    recovery_action_id=outcome.recovery_action_id,
+                    payment_link_id=outcome.payment_link_id,
+                    provider_outcome_id=outcome.provider_outcome_id,
+                    status=RecoveryOutcomeStatus.REVERSED,
+                    attribution=RecoveryOutcomeAttribution.DIRECT_PAYMENT_LINK,
+                    original_amount_minor=outcome.original_amount_minor,
+                    currency=outcome.currency,
+                    gross_recovered_minor=outcome.gross_recovered_minor,
+                    reversed_minor=reversed_minor,
+                    evidence_event_ids=(
+                        f"razorpay:payment:{payment.provider_payment_id}:refunded:{reversed_minor}",
+                    ),
+                    occurred_at=max(
+                        reference_time,
+                        outcome.occurred_at + timedelta(microseconds=1),
+                    ),
+                ),
+            )
+            await append_recovery_audit_event(
+                session,
+                recovery_case_id=outcome.recovery_case_id,
+                request=RecoveryAuditAppendRequest(
+                    event_type="outcome.recovery_refunded",
+                    actor_type=RecoveryAuditActor.RAZORPAY,
+                    recovery_action_id=outcome.recovery_action_id,
+                    event_data={
+                        "refunded_minor": reversed_minor,
+                        "recovered_minor": outcome.gross_recovered_minor,
+                        "provider_payment_id": payment.provider_payment_id,
+                    },
+                    occurred_at=reference_time,
+                ),
+            )
+            settled += 1
+    return settled
+
+
 async def run_recovery_outcome_batch(
     session_factory: SessionFactory,
     *,
@@ -219,6 +349,12 @@ async def run_recovery_outcome_batch(
                     retryable=False,
                 ),
             )
+
+    await settle_recovery_refunds(
+        session_factory,
+        reference_time=reference_time,
+        batch_size=batch_size,
+    )
 
     return RecoveryOutcomeBatchResult(
         discovered_action_ids=action_ids,

@@ -56,6 +56,7 @@ from app.db.models.recovery_outcome import (
     RecoveryOutcomeObservation,
     RecoveryOutcomeStatus,
 )
+from app.db.models.recovery_stop import RecoveryStop, RecoveryStopScope
 from app.db.models.webhook import (
     WebhookDelivery,
     WebhookDeliveryStatus,
@@ -102,6 +103,8 @@ __all__ = [
     "RecoveryOutcomeObservation",
     "RecoveryOutcomeStatus",
     "RecoveryPlannerProvider",
+    "RecoveryStop",
+    "RecoveryStopScope",
     "RevenueIncident",
     "RevenueIncidentStatus",
     "WebhookDelivery",

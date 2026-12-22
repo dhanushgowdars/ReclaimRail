@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
@@ -29,8 +29,13 @@ from app.db.models.recovery import (
     RecoveryCase,
 )
 from app.db.models.recovery_outcome import RecoveryOutcome, RecoveryOutcomeObservation
+from app.db.models.recovery_stop import RecoveryStop
 from app.db.models.webhook import WebhookEvent
-from app.integrations.razorpay.orders import RazorpayOrderPayment, RazorpayOrderProvider
+from app.integrations.razorpay.orders import (
+    RazorpayOrder,
+    RazorpayOrderPayment,
+    RazorpayOrderProvider,
+)
 from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLink,
     RazorpayPaymentLinkProvider,
@@ -64,7 +69,10 @@ from app.services.recovery_compensation_service import (
     compensate_late_authorized_recovery,
 )
 from app.services.recovery_outcome_reconciler import reconcile_recovery_payment_link_outcome
-from app.services.recovery_plan_service import plan_and_persist_recovery_case
+from app.services.recovery_plan_service import (
+    PersistedRecoveryPlan,
+    plan_and_persist_recovery_case,
+)
 
 START = datetime(2026, 8, 26, 15, 0, tzinfo=UTC)
 AMOUNT = 349_900
@@ -82,6 +90,9 @@ class FakePaymentLinks:
     links: dict[str, dict[str, Any]] = field(default_factory=dict)
     calls: list[str] = field(default_factory=list)
     lose_next_create_answer: bool = False
+    lose_next_create_request: bool = False
+    search_is_blind: bool = False
+    search_fails: bool = False
 
     def _view(self, link: dict[str, Any]) -> RazorpayPaymentLink:
         return RazorpayPaymentLink.model_validate(link)
@@ -90,8 +101,14 @@ class FakePaymentLinks:
         self.calls.append("create")
         if any(link["reference_id"] == request.reference_id for link in self.links.values()):
             raise RazorpayPaymentLinkProviderError(
-                "reference already used", retryable=False, status_code=400
+                "reference already used",
+                retryable=False,
+                status_code=400,
+                reference_already_used=True,
             )
+        if self.lose_next_create_request:
+            self.lose_next_create_request = False
+            raise RazorpayPaymentLinkProviderError("timed out", retryable=True)
         link_id = f"plink_{uuid4().hex}"
         self.links[link_id] = {
             "id": link_id,
@@ -110,6 +127,10 @@ class FakePaymentLinks:
 
     async def find_payment_link_by_reference(self, reference_id: str) -> RazorpayPaymentLink | None:
         self.calls.append("find")
+        if self.search_fails:
+            raise RazorpayPaymentLinkProviderError("unavailable", retryable=True, status_code=503)
+        if self.search_is_blind:
+            return None
         for link in self.links.values():
             if link["reference_id"] == reference_id:
                 return self._view(link)
@@ -140,6 +161,26 @@ class FakePaymentLinks:
 @dataclass
 class FakeOrders:
     payments: tuple[RazorpayOrderPayment, ...]
+    notes: dict[str, object] = field(default_factory=dict)
+    receipt: str = "receipt-1"
+    order_reads: int = 0
+
+    async def fetch_order(self, order_id: str) -> RazorpayOrder:
+        self.order_reads += 1
+        return RazorpayOrder.model_validate(
+            {
+                "id": order_id,
+                "amount": AMOUNT,
+                "amount_paid": 0,
+                "amount_due": AMOUNT,
+                "currency": "INR",
+                "receipt": self.receipt,
+                "status": "attempted",
+                "attempts": 1,
+                "created_at": int(START.timestamp()),
+                "notes": self.notes,
+            }
+        )
 
     async def fetch_order_payments(self, order_id: str) -> tuple[RazorpayOrderPayment, ...]:
         return self.payments
@@ -243,16 +284,25 @@ class Shop:
         assert result.recovery_case is not None
         return result.recovery_case.id
 
-    async def plan(self, case_id: UUID, *, approval_threshold_minor: int = 1_000_000) -> UUID:
+    async def replan(
+        self, case_id: UUID, minute: float = 2, *, approval_threshold_minor: int = 1_000_000
+    ) -> PersistedRecoveryPlan:
         async with self.sessions.begin() as session:
-            persisted = await plan_and_persist_recovery_case(
+            return await plan_and_persist_recovery_case(
                 session,
                 recovery_case_id=case_id,
                 available_channels=(),
                 alternate_payment_methods=(),
-                planned_at=at(2),
+                planned_at=at(minute),
                 approval_threshold_minor=approval_threshold_minor,
             )
+
+    async def plan(
+        self, case_id: UUID, minute: float = 2, *, approval_threshold_minor: int = 1_000_000
+    ) -> UUID:
+        persisted = await self.replan(
+            case_id, minute, approval_threshold_minor=approval_threshold_minor
+        )
         (action,) = [
             action for action in persisted.actions if action.action_type == "create_payment_link"
         ]
@@ -336,6 +386,11 @@ class Shop:
             mine = PaymentAttempt.provider_payment_id.like(f"pay_%_{self.order_id[-20:]}")
             attempts = select(PaymentAttempt.id).where(mine)
             cases = select(RecoveryCase.id).where(RecoveryCase.payment_attempt_id.in_(attempts))
+            purchases = or_(
+                Purchase.provider_reference.like(f"order_%{self.order_id[-20:]}"),
+                Purchase.account_id == self.account_id,
+                Purchase.provider_reference.contains(self.order_id[-20:]),
+            )
             outcomes = select(RecoveryOutcome.id).where(RecoveryOutcome.recovery_case_id.in_(cases))
             for statement in (
                 delete(PaymentLabRun).where(PaymentLabRun.provider_order_id == self.order_id),
@@ -358,9 +413,14 @@ class Shop:
                         WebhookEvent.provider_event_id.contains(self.order_id[-20:]),
                     )
                 ),
-                delete(Purchase).where(
-                    Purchase.provider_reference.like(f"order_%{self.order_id[-20:]}")
+                delete(RecoveryStop).where(
+                    or_(
+                        RecoveryStop.account_id == self.account_id,
+                        RecoveryStop.reason.contains(self.account_id),
+                    )
                 ),
+                update(Purchase).where(purchases).values(joined_into_id=None, joined_at=None),
+                delete(Purchase).where(purchases),
             ):
                 await session.execute(statement.execution_options(synchronize_session=False))
 
@@ -463,7 +523,8 @@ async def test_payment_while_waiting_for_approval_closes_the_request(shop: Shop)
                 select(RecoveryApproval).where(RecoveryApproval.recovery_case_id == case_id)
             )
         ).scalar_one()
-    assert approval.status == "expired"
+    assert approval.status == "invalidated"
+    assert approval.invalidation_reason == "purchase_paid"
     assert shop.links.calls == []
 
 
@@ -597,8 +658,13 @@ async def test_guard_waits_for_a_link_request_still_in_flight(shop: Shop) -> Non
 
     # The worker crashed before calling Razorpay, so there is no link to withdraw.
     assert await shop.guard_finds(case_id, 60)
-    assert await shop.guard(case_id, 60) is RecoveryCompensationDisposition.CANCELLED
-    assert shop.links.calls == ["find"]
+    # Empty searches are not proof, so the case closes only once a link must have expired.
+    assert await shop.guard(case_id, 60) is RecoveryCompensationDisposition.DEFERRED
+    assert not await shop.guard_finds(case_id, 61)
+    assert await shop.guard(case_id, 63) is RecoveryCompensationDisposition.DEFERRED
+    assert await shop.guard(case_id, 75) is RecoveryCompensationDisposition.DEFERRED
+    assert await shop.guard(case_id, 3 + 24 * 60) is RecoveryCompensationDisposition.CANCELLED
+    assert shop.links.calls == ["find"] * 4
     assert (await shop.case(case_id)).status == "cancelled"
 
 
@@ -709,7 +775,19 @@ async def test_rejected_provider_evidence_is_rebuilt_once(shop: Shop) -> None:
     assert (await shop.purchase()).status == "paid"
 
 
-async def run_intake(shop: Shop, minute: float) -> tuple[UUID, ...]:
+async def mark_orders_checked(shop: Shop) -> None:
+    """As if Razorpay had been asked which shop purchase each order is for."""
+    async with shop.sessions.begin() as session:
+        await session.execute(
+            update(Purchase)
+            .where(Purchase.provider_reference.contains(shop.order_id[-20:]))
+            .values(merchant_reference_checked_at=START)
+        )
+
+
+async def run_intake(shop: Shop, minute: float, *, orders_checked: bool = True) -> tuple[UUID, ...]:
+    if orders_checked:
+        await mark_orders_checked(shop)
     result = await run_failed_payment_recovery_batch(
         shop.sessions, reference_time=at(minute), batch_size=100
     )

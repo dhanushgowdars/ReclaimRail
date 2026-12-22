@@ -50,6 +50,9 @@ class RecoveryApprovalResponse(BaseModel):
     decided_at: datetime | None
     decided_by: str | None
     decision_reason: str | None
+    invalidated_at: datetime | None = None
+    invalidation_reason: str | None = None
+    invalidation_changes: list[dict[str, object]] | None = None
     version: int = Field(ge=0)
 
 
@@ -157,7 +160,10 @@ async def decide_recovery_approval_endpoint(
             detail=str(error),
         ) from error
 
-    if result.disposition is RecoveryApprovalDecisionDisposition.EXPIRED:
+    if result.disposition in {
+        RecoveryApprovalDecisionDisposition.EXPIRED,
+        RecoveryApprovalDecisionDisposition.INVALIDATED,
+    }:
         response.status_code = status.HTTP_409_CONFLICT
     return RecoveryApprovalDecisionResponse(
         disposition=result.disposition,

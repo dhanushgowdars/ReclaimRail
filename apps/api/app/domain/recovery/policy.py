@@ -233,6 +233,21 @@ def evaluate_recovery_proposal(
             RecoveryGuardrail.INCIDENT_CIRCUIT_BREAKER,
         )
 
+    if proposal.action_type in AUTOMATED_INTERVENTION_ACTIONS:
+        block_guardrails.extend(
+            {
+                "global": RecoveryGuardrail.EMERGENCY_STOP_GLOBAL,
+                "account": RecoveryGuardrail.EMERGENCY_STOP_ACCOUNT,
+            }[scope]
+            for scope in case.emergency_stops
+        )
+        if case.purchase_join_pending:
+            block_guardrails.append(RecoveryGuardrail.PURCHASE_JOIN_PENDING)
+        if case.uncertain_failure_until is not None and (
+            evaluated_at < case.uncertain_failure_until
+        ):
+            block_guardrails.append(RecoveryGuardrail.UNCERTAIN_FAILURE_HOLD)
+
     if proposal.action_type is RecoveryActionType.CREATE_PAYMENT_LINK:
         if case.active_payment_link_id is not None:
             block_guardrails.append(
@@ -388,7 +403,47 @@ def build_recovery_policy_checks(
             "High or critical rail incidents block automated recovery",
             incident not in policy.circuit_breaker_severities,
         )
+        append(
+            "emergency_stop_clear",
+            "Emergency stop",
+            ", ".join(case.emergency_stops) or "None active",
+            "An operator's global or account stop blocks links and messages",
+            not case.emergency_stops,
+        )
+        append(
+            "purchase_orders_joined",
+            "Orders for the purchase are joined",
+            "Another order is being joined" if case.purchase_join_pending else "Complete",
+            "Every order with the same shop purchase number must be joined first",
+            not case.purchase_join_pending,
+        )
+        hold = case.uncertain_failure_until
+        append(
+            "uncertain_failure_hold",
+            "Hold after an uncertain failure",
+            (
+                "No uncertain failure"
+                if hold is None
+                else (
+                    f"Active until {hold.isoformat()}"
+                    if evaluated_at < hold
+                    else f"Ended {hold.isoformat()}"
+                )
+            ),
+            "A payment that may still succeed late is waited for before asking again",
+            hold is None or evaluated_at >= hold,
+        )
     else:
+        for code, label in (
+            ("emergency_stop_clear", "Emergency stop"),
+            ("purchase_orders_joined", "Orders for the purchase are joined"),
+            ("uncertain_failure_hold", "Hold after an uncertain failure"),
+        ):
+            not_applicable(
+                code,
+                label,
+                "Applies to automated provider or customer interventions",
+            )
         not_applicable(
             "incident_circuit_breaker",
             "Payment-rail incident circuit breaker",

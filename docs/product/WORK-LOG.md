@@ -1711,3 +1711,41 @@ it. Two active cases on one purchase stop the migration with the case IDs.
 
 Razorpay in these tests is an in-memory stand-in. Live provider evidence: not run. Frontend
 evidence: none yet (task 1.10).
+
+## 22 December 2026: Stage 1 tasks 1.6 to 1.11, and the two open items
+
+Requirements: F-06, F-07, F-21, F-22, F-24 to F-27, F-29, F-34; P19-01 to 08, P19-10, P20-01 to
+10, P21-10. Status: approved by the owner. Tasks 1.0 to 1.5 were approved
+and committed as `9e5c2d0`.
+
+What changed:
+
+- 1.6: `recovery_approval_service.py` ties each approval to a fingerprint of the facts and checks
+  it at the decision and just before sending.
+- 1.7: `recovery_action_executor.py` has a "needs check" state with spaced searches, a decision by
+  a person, and reuse of an unconfirmed reference.
+- 1.8: `recovery_limits.py`, `failures.py`, `recovery_stop_service.py` and the policy count per
+  purchase, wait after uncertain failures and obey emergency stops.
+- 1.9: `recovery_dashboard_service.py` counts each purchase once.
+- 1.10: case page, reviews, outcome ledger, safety controls and home page show the new facts.
+  Browser tests use the real API and database. Only the payments in them are simulated.
+- 1.11: `test_random_event_sequences_integration.py`, and `recovery_invariant_monitor.py`.
+- Open item 1: orders with the same shop purchase number are joined, in any order of arrival.
+- Open item 2: general intake is tested but refuses to start without recorded evidence.
+- Migration `d5e8a1c94b72`.
+
+Found by the random stories, fixed, each with its own test:
+
+- A used approval was rewritten as cancelled when new payment news arrived.
+- A person who wrongly said "there is no link" could lead to a second link from a later recovery.
+- A refund stopped the outcome worker when the paid order had been joined into another purchase.
+- The monitor would have stopped a shop after an honest double payment across two orders.
+- A case closed after three empty searches while a hidden link could still take a second payment.
+
+Checks: 1,103 backend tests passed, 0 failed, 0 skipped. Migration up, down and up again
+passed. 324 extra random stories passed after the fixes. 19 safety rules were broken one at a time in separate copies, and a test noticed each one. 11 browser tests passed. Frontend types, lint and build passed.
+The copies for the broken-rule check were confirmed to be separate before anything was changed.
+
+Razorpay in all these tests is simulated. Live provider evidence: not run. Known limit: if a
+person says there is no link on the last allowed attempt and is wrong, the case closes and that
+link is not searched for again. A payment on it is still recorded and shown as a double payment.

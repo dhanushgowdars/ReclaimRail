@@ -1,7 +1,7 @@
 import argparse
 import asyncio
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.core.cache import close_redis
 from app.core.config import get_settings
@@ -13,12 +13,16 @@ from app.services.recovery_compensation_batch import (
     RecoveryCompensationBatchResult,
     run_recovery_compensation_batch,
 )
+from app.services.recovery_invariant_monitor import monitor_recovery_invariants
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
 )
 
 LOGGER = logging.getLogger("reclaimrail.recovery-compensation-worker")
+
+
+INVARIANT_CHECK_INTERVAL = timedelta(seconds=30)
 
 
 def utc_now() -> datetime:
@@ -74,6 +78,9 @@ async def run_recovery_compensation_worker(
         "once" if run_once else "continuous",
     )
 
+    next_invariant_check: datetime | None = None
+    violations = 0
+
     await heartbeat.start()
     try:
         while True:
@@ -83,7 +90,16 @@ async def run_recovery_compensation_worker(
                     provider=provider,
                     reference_time=utc_now(),
                     batch_size=settings.recovery_action_batch_size,
+                    payment_link_lifetime=timedelta(
+                        hours=settings.recovery_payment_link_expiry_hours,
+                    ),
                 )
+                now = utc_now()
+                if next_invariant_check is None or now >= next_invariant_check:
+                    next_invariant_check = now + INVARIANT_CHECK_INTERVAL
+                    violations = len(
+                        await monitor_recovery_invariants(session_factory, checked_at=now),
+                    )
             except asyncio.CancelledError:
                 raise
             except Exception as error:
@@ -103,6 +119,8 @@ async def run_recovery_compensation_worker(
                     "discovered": result.discovered,
                     "cancelled": result.cancelled,
                     "escalated": result.escalated,
+                    "joined_purchases": result.joined_purchases,
+                    "impossible_states": violations,
                 },
             )
 

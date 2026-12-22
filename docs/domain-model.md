@@ -164,8 +164,12 @@ The pair `(payment_id, attempt_number)` must be unique.
 
 One thing a customer is buying, across every payment attempt for it. Stored in `purchases`.
 
-- Identity: provider plus the Razorpay order ID, or the payment ID when there is no order. It is
-  never guessed from a name, phone number or amount.
+- Identity: provider plus the shop's own purchase number when the order carries one, otherwise the
+  Razorpay order ID, or the payment ID when there is no order. It is never guessed from a name,
+  phone number or amount.
+- Orders of one purchase point to it with `joined_into_id`. The join waits until payments and
+  cases have moved; until then no new recovery starts. If both had a recovery, one is withdrawn.
+- The order behind our own recovery link is joined to the purchase the link was made for.
 - `unpaid` becomes `paid` when any attempt is authorized, captured or refunded, or when the
   recovery link is paid. It never goes back.
 - `paid_source` separates the customer's own payment from a payment on our recovery link.
@@ -173,7 +177,9 @@ One thing a customer is buying, across every payment attempt for it. Stored in `
   nothing is refunded automatically.
 - At most one recovery case per purchase is active. A unique database index enforces it.
 - Each attempt keeps its own truth. A failed attempt stays failed when another one succeeds.
-- Lock order everywhere: approval, action, case, payment attempt, purchase.
+- Attempts, quiet time and uncertain failures are counted over all cases of the purchase.
+- Lock order everywhere: approval, action, case, payment attempt, purchase (order row, then the
+  purchase it joined).
 
 ## 5. Payment State Machine
 

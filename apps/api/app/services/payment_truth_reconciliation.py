@@ -1,11 +1,12 @@
 import hashlib
 import json
+import logging
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -14,13 +15,16 @@ from app.db.models.payment_truth import (
     PaymentTruthReconciliationState,
     PaymentTruthSnapshotRecord,
 )
+from app.db.models.purchase import Purchase
 from app.db.models.webhook import WebhookEvent, WebhookProcessingStatus
+from app.domain.payments import PaymentState
 from app.domain.recovery.contracts import PaymentEvidenceSource, PaymentTruthState
 from app.integrations.razorpay.orders import (
     RazorpayOrderPayment,
     RazorpayOrderProvider,
     RazorpayOrderProviderError,
 )
+from app.integrations.razorpay.references import merchant_reference, recovery_action_id
 from app.services.payment_truth_service import (
     PaymentEvidenceWrite,
     canonical_sha256,
@@ -32,7 +36,9 @@ from app.services.payment_webhook_processor import (
     PaymentWebhookProcessingResult,
     process_canonical_payment_webhook,
 )
+from app.services.purchase_service import lock_purchase_for_attempt
 
+LOGGER = logging.getLogger("reclaimrail.payment-truth-reconciliation")
 SessionFactory = async_sessionmaker[AsyncSession]
 RECONCILE_AFTER = timedelta(minutes=2)
 CIRCUIT_FAILURE_THRESHOLD = 3
@@ -418,7 +424,15 @@ def _provider_event(payment: RazorpayOrderPayment, observed_at: datetime) -> Web
     return WebhookEvent(
         id=uuid4(),
         provider="razorpay",
-        provider_event_id=f"provider-api:{payment.payment_id}:{payment.status.value}",
+        provider_event_id=(
+            f"provider-api:{payment.payment_id}:{payment.status.value}"
+            # A partial refund changes the amount but not the status.
+            + (
+                f":refunded-{payment.amount_refunded}"
+                if payment.amount_refunded and payment.status.value != PaymentState.REFUNDED.value
+                else ""
+            )
+        ),
         event_type=f"payment.{payment.status.value}",
         provider_created_at=datetime.fromtimestamp(payment.provider_created_at, tz=UTC),
         payload=payload,
@@ -493,13 +507,22 @@ async def _project_sibling_payments(
             or payment.currency != attempt.currency
         ):
             continue
-        known_state = await session.scalar(
-            select(PaymentAttempt.current_state).where(
-                PaymentAttempt.provider == "razorpay",
-                PaymentAttempt.provider_payment_id == payment.payment_id,
-            ),
-        )
-        if known_state == payment.status.value:
+        known = (
+            await session.execute(
+                select(
+                    PaymentAttempt.current_state,
+                    PaymentAttempt.amount_refunded_minor,
+                ).where(
+                    PaymentAttempt.provider == "razorpay",
+                    PaymentAttempt.provider_payment_id == payment.payment_id,
+                ),
+            )
+        ).first()
+        if (
+            known is not None
+            and known.current_state == payment.status.value
+            and known.amount_refunded_minor >= (payment.amount_refunded or 0)
+        ):
             continue
         result = await project_provider_payment(session, payment=payment, observed_at=observed_at)
         if result is None:
@@ -511,6 +534,54 @@ async def _project_sibling_payments(
             )
         projected += 1
     return projected
+
+
+async def _read_shop_reference(
+    session: AsyncSession,
+    *,
+    attempt: PaymentAttempt,
+    provider: RazorpayOrderProvider,
+    observed_at: datetime,
+) -> None:
+    """Learn once per order which shop purchase it belongs to.
+
+    Until this has succeeded, recovery outside the Payment Lab does not start for the
+    order, because another order may already be paying for the same purchase.
+    """
+    checked = await session.scalar(
+        select(
+            exists().where(
+                Purchase.provider == attempt.provider,
+                Purchase.provider_reference == attempt.provider_order_id,
+                Purchase.merchant_reference_checked_at.is_not(None),
+            ),
+        ),
+    )
+    if checked or attempt.provider_order_id is None:
+        return
+    try:
+        order = await provider.fetch_order(attempt.provider_order_id)
+    except RazorpayOrderProviderError as error:
+        LOGGER.warning("Could not read an order's shop reference: %s", error.kind.value)
+        return
+    if order.order_id != attempt.provider_order_id:
+        LOGGER.error("Razorpay answered with a different order than the one asked for")
+        return
+    attempt.merchant_reference = attempt.merchant_reference or merchant_reference(
+        order.notes,
+        receipt=order.receipt,
+    )
+    attempt.recovery_action_id = attempt.recovery_action_id or recovery_action_id(order.notes)
+    await session.flush()
+    await lock_purchase_for_attempt(session, attempt, observed_at=observed_at)
+    await session.execute(
+        update(Purchase)
+        .where(
+            Purchase.provider == attempt.provider,
+            Purchase.provider_reference == attempt.provider_order_id,
+        )
+        .values(merchant_reference_checked_at=observed_at),
+    )
 
 
 async def _reconcile_one(
@@ -563,6 +634,12 @@ async def _reconcile_one(
         return "unavailable"
 
     _record_provider_success(state, observed_at=reference_time)
+    await _read_shop_reference(
+        session,
+        attempt=attempt,
+        provider=provider,
+        observed_at=reference_time,
+    )
     siblings_projected = await _project_sibling_payments(
         session,
         attempt=attempt,

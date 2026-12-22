@@ -42,6 +42,7 @@ def log_batch_result(
             "discovered=%d succeeded=%d "
             "already_succeeded=%d policy_denied=%d "
             "expired_approvals=%d "
+            "needs_check=%d needs_person=%d "
             "retryable_failures=%d "
             "permanent_failures=%d skipped=%d"
         ),
@@ -50,6 +51,8 @@ def log_batch_result(
         result.already_succeeded,
         result.policy_denied,
         result.expired_approvals,
+        result.needs_check,
+        result.needs_person,
         result.retryable_failures,
         result.permanent_failures,
         result.skipped,
@@ -145,6 +148,8 @@ async def run_recovery_action_worker(
                     "succeeded": result.succeeded,
                     "retryable_failures": result.retryable_failures,
                     "expired_approvals": result.expired_approvals,
+                    "needs_check": result.needs_check,
+                    "needs_person": result.needs_person,
                 },
             )
 

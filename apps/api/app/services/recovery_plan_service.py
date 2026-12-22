@@ -21,12 +21,10 @@ from app.db.models.recovery import (
     RecoveryPlannerProvider,
 )
 from app.domain.incidents import IncidentSeverity
-from app.domain.payments import PaymentState
 from app.domain.recovery import (
     PaymentFailureEvidence,
     RecoveryActionProposal,
     RecoveryActionType,
-    RecoveryCaseSnapshot,
     RecoveryCaseStatus,
     RecoveryChannel,
     RecoveryPlan,
@@ -50,6 +48,7 @@ from app.services.recovery_approval_service import (
     DEFAULT_APPROVAL_WINDOW,
     build_recovery_approval_requirement,
     create_recovery_approval_request,
+    load_approval_facts,
 )
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
@@ -58,6 +57,12 @@ from app.services.recovery_audit_store import (
 from app.services.recovery_incident_context import (
     ActiveRecoveryIncidentContext,
     load_active_recovery_incident_context,
+)
+from app.services.recovery_limits import (
+    PurchaseRecoveryLimits,
+    build_recovery_case_snapshot,
+    load_purchase_recovery_limits,
+    temporary_refusal_recheck_at,
 )
 
 PLANNABLE_CASE_STATUSES = frozenset(
@@ -102,42 +107,13 @@ def _serialize_timestamp(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None
 
 
-def _build_case_snapshot(
-    recovery_case: RecoveryCase,
-    payment_attempt: PaymentAttempt,
-    *,
-    incident_severity: IncidentSeverity | None,
-    purchase_paid: bool,
-) -> RecoveryCaseSnapshot:
-    return RecoveryCaseSnapshot(
-        case_id=recovery_case.id,
-        payment_attempt_id=recovery_case.payment_attempt_id,
-        provider_payment_id=payment_attempt.provider_payment_id,
-        payment_state=PaymentState(payment_attempt.current_state),
-        amount_minor=recovery_case.amount_minor,
-        currency=recovery_case.currency,
-        payment_method=recovery_case.payment_method,
-        status=RecoveryCaseStatus(recovery_case.status),
-        recovery_attempt_count=recovery_case.recovery_attempt_count,
-        customer_contact_allowed=recovery_case.customer_contact_allowed,
-        last_customer_contact_at=recovery_case.last_customer_contact_at,
-        active_payment_link_id=recovery_case.active_payment_link_id,
-        active_incident_severity=incident_severity,
-        late_authorization_detected_at=(
-            payment_attempt.late_authorization_detected_at
-            or recovery_case.late_authorization_detected_at
-        ),
-        recovered_at=recovery_case.recovered_at,
-        purchase_paid=purchase_paid,
-    )
-
-
 def _build_planning_context(
     recovery_case: RecoveryCase,
     payment_attempt: PaymentAttempt,
     *,
     incident_severity: IncidentSeverity | None,
     purchase_paid: bool,
+    limits: PurchaseRecoveryLimits,
     available_channels: Sequence[RecoveryChannel],
     alternate_payment_methods: Sequence[str],
     planned_at: datetime,
@@ -145,11 +121,12 @@ def _build_planning_context(
     failure_timestamp = payment_attempt.state_event_created_at
 
     return RecoveryPlanningContext(
-        case=_build_case_snapshot(
+        case=build_recovery_case_snapshot(
             recovery_case,
             payment_attempt,
             incident_severity=incident_severity,
             purchase_paid=purchase_paid,
+            limits=limits,
         ),
         failure=PaymentFailureEvidence(
             error_code=payment_attempt.error_code,
@@ -193,6 +170,9 @@ def _input_snapshot(context: RecoveryPlanningContext) -> dict[str, object]:
             case.late_authorization_detected_at,
         ),
         "purchase_paid": case.purchase_paid,
+        "emergency_stops": list(case.emergency_stops),
+        "uncertain_failure_until": _serialize_timestamp(case.uncertain_failure_until),
+        "purchase_join_pending": case.purchase_join_pending,
     }
 
 
@@ -373,6 +353,7 @@ def _apply_case_projection(
     plan: RecoveryPlan,
     actions: Sequence[RecoveryAction],
     planned_at: datetime,
+    recheck_at: datetime | None,
 ) -> None:
     if any(action.status == RecoveryActionStatus.STOPPED.value for action in actions):
         recovery_case.status = RecoveryCaseStatus.CANCELLED.value
@@ -400,7 +381,7 @@ def _apply_case_projection(
 
     else:
         recovery_case.status = RecoveryCaseStatus.WAITING.value
-        recovery_case.next_action_at = None
+        recovery_case.next_action_at = recheck_at
 
     recovery_case.version += 1
 
@@ -481,6 +462,11 @@ async def load_recovery_planning_context(
         recovery_case,
         payment_attempt,
         purchase_paid=purchase_paid,
+        limits=await load_purchase_recovery_limits(
+            session,
+            purchase_id=payment_attempt.purchase_id,
+            account_id=payment_attempt.account_id,
+        ),
         incident_severity=(incident_context.severity if incident_context is not None else None),
         available_channels=available_channels,
         alternate_payment_methods=alternate_payment_methods,
@@ -583,6 +569,11 @@ async def plan_and_persist_recovery_case(
         recovery_case,
         payment_attempt,
         purchase_paid=purchase.status == PurchaseStatus.PAID.value,
+        limits=await load_purchase_recovery_limits(
+            session,
+            purchase_id=purchase.id,
+            account_id=payment_attempt.account_id,
+        ),
         incident_severity=(incident_context.severity if incident_context is not None else None),
         available_channels=available_channels,
         alternate_payment_methods=alternate_payment_methods,
@@ -667,6 +658,7 @@ async def plan_and_persist_recovery_case(
     await session.flush()
 
     actions: list[RecoveryAction] = []
+    rechecks: list[datetime] = []
     for sequence_number, proposal in enumerate(
         plan.proposals,
         start=1,
@@ -676,6 +668,10 @@ async def plan_and_persist_recovery_case(
             proposal,
             evaluated_at=planned_at,
         )
+
+        recheck_at = temporary_refusal_recheck_at(policy_decision, context.case)
+        if recheck_at is not None:
+            rechecks.append(recheck_at)
 
         status = _action_status(
             proposal,
@@ -738,6 +734,7 @@ async def plan_and_persist_recovery_case(
                 active_incident_severity=(
                     incident_context.severity if incident_context is not None else None
                 ),
+                uncertain_failure=context.case.uncertain_failure_until is not None,
             )
         )
         is not None
@@ -763,6 +760,7 @@ async def plan_and_persist_recovery_case(
         plan=plan,
         actions=actions,
         planned_at=planned_at,
+        recheck_at=min(rechecks, default=None),
     )
 
     audit_event = await append_recovery_audit_event(
@@ -823,6 +821,13 @@ async def plan_and_persist_recovery_case(
                 requirement=approval_requirements[action.id],
                 requested_at=planned_at,
                 approval_window=approval_window,
+                facts=await load_approval_facts(
+                    session,
+                    recovery_case=recovery_case,
+                    action=action,
+                    purchase=purchase,
+                    snapshot=context.case,
+                ),
             ),
         )
 

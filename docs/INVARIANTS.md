@@ -41,7 +41,7 @@ them. A phase cannot be marked complete while its tests violate an invariant.
     concurrency protection.
 17. A lost or ambiguous provider response becomes `IN_FLIGHT` or
     `RECONCILIATION_REQUIRED`; it is not treated as failure and blindly retried.
-18. Reconciliation happens before retry.
+18. Reconciliation happens before retry. An empty search is not proof that no link exists.
 19. Provider action success is verified against provider state before it can become
     an attributed recovery outcome.
 20. Amounts are positive integer minor units; currency and case ownership are

@@ -52,7 +52,6 @@ from app.services.recovery_action_executor import (
     RecoveryActionNotFoundError,
     RecoveryActionPaymentNotFoundError,
     _apply_denied_case_projection,
-    _build_case_snapshot,
     _build_proposal,
     _policy_disposition,
     _policy_status,
@@ -64,6 +63,11 @@ from app.services.recovery_audit_store import (
 )
 from app.services.recovery_incident_context import (
     load_active_recovery_incident_context,
+)
+from app.services.recovery_limits import (
+    build_recovery_case_snapshot,
+    load_purchase_recovery_limits,
+    temporary_refusal_recheck_at,
 )
 
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -274,11 +278,16 @@ async def prepare_recovery_message_action(
         payment_method=recovery_case.payment_method,
     )
 
-    snapshot = _build_case_snapshot(
+    snapshot = build_recovery_case_snapshot(
         recovery_case,
         payment_attempt,
         incident_severity=(incident_context.severity if incident_context is not None else None),
         purchase_paid=purchase.status == PurchaseStatus.PAID.value,
+        limits=await load_purchase_recovery_limits(
+            session,
+            purchase_id=purchase.id,
+            account_id=payment_attempt.account_id,
+        ),
     )
     proposal = _build_proposal(action)
     decision = evaluate_recovery_proposal(snapshot, proposal, evaluated_at=executed_at)
@@ -310,6 +319,7 @@ async def prepare_recovery_message_action(
             recovery_case,
             outcome=decision.outcome,
             executed_at=executed_at,
+            recheck_at=temporary_refusal_recheck_at(decision, snapshot),
         )
 
         await append_recovery_audit_event(

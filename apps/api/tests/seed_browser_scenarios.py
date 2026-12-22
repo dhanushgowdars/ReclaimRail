@@ -1,0 +1,122 @@
+"""Fill an empty, throwaway database with made-up purchases for the browser tests.
+
+Usage: python -m tests.seed_browser_scenarios OUTPUT.json
+
+The payments are simulated. Nothing here talks to Razorpay. To protect real data, it runs
+only on a database whose name ends in "_browser".
+"""
+
+import asyncio
+import json
+import sys
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.core.config import get_settings
+from tests import test_purchase_recovery_integration as purchases
+from tests.test_purchase_recovery_integration import Shop
+from tests.test_safe_core_integration import (
+    UNCERTAIN,
+    approve,
+    lose_answer,
+    run_worker,
+    second_order,
+    shop_number,
+    waiting_for_approval,
+)
+
+
+async def two_orders_and_an_uncertain_failure(shop: Shop) -> UUID:
+    await shop.webhook("a", "failed", 0, extra=shop_number(shop))
+    opened = await shop.open_case("a", 0.5)
+    await shop.webhook("b", "failed", 1, order_id=second_order(shop), extra=shop_number(shop))
+    await shop.webhook("c", "failed", 2, extra=shop_number(shop) | UNCERTAIN)
+    assert opened.recovery_case is not None
+    return opened.recovery_case.id
+
+
+async def approval_waiting(shop: Shop) -> UUID:
+    return (await waiting_for_approval(shop))[0]
+
+
+async def approval_changed(shop: Shop) -> UUID:
+    case_id, action_id = await waiting_for_approval(shop)
+    await shop.webhook("b", "failed", 2.5)
+    await approve(shop, action_id, 3)
+    return case_id
+
+
+async def unconfirmed_link(shop: Shop) -> UUID:
+    case_id, _ = await lose_answer(shop, link_was_created=False)
+    for minute in (4, 10, 30):
+        await run_worker(shop, minute)
+    return case_id
+
+
+async def recovered(shop: Shop) -> UUID:
+    case_id, action_id = await shop.case_with_link()
+    shop.links.pay(shop.payment_id("link"))
+    await shop.reconcile(case_id, action_id, 4)
+    return case_id
+
+
+async def link_withdrawn(shop: Shop) -> UUID:
+    case_id, action_id = await shop.case_with_link()
+    await shop.webhook("b", "captured", 4)
+    await shop.guard(case_id, 5)
+    await shop.reconcile(case_id, action_id, 6)
+    return case_id
+
+
+async def double_payment(shop: Shop) -> UUID:
+    case_id = await recovered(shop)
+    await shop.webhook("b", "captured", 5)
+    return case_id
+
+
+SCENARIOS: tuple[tuple[Callable[[Shop], Awaitable[UUID]], int], ...] = (
+    # Each story starts this many minutes ago, so its waiting times are still running.
+    (two_orders_and_an_uncertain_failure, 3),
+    (approval_waiting, 3),
+    (approval_changed, 4),
+    (unconfirmed_link, 45),
+    (recovered, 10),
+    (link_withdrawn, 10),
+    (double_payment, 10),
+)
+
+
+async def main(output: Path) -> None:
+    configured = get_settings().database_url
+    url = make_url(configured.get_secret_value()) if configured else None
+    if url is None or not (url.database or "").endswith("_browser"):
+        raise SystemExit('Refusing to add made-up data: the database name must end in "_browser"')
+
+    engine = create_async_engine(url)
+    cases: dict[str, dict[str, str]] = {}
+    try:
+        for scenario, minutes_ago in SCENARIOS:
+            purchases.START = datetime.now(UTC) - timedelta(minutes=minutes_ago)
+            suffix = uuid4().hex
+            shop = Shop(
+                sessions=async_sessionmaker(engine, expire_on_commit=False),
+                account_id=f"acc_demo_{suffix}",
+                order_id=f"order_{suffix}",
+            )
+            cases[scenario.__name__] = {
+                "case_id": str(await scenario(shop)),
+                "tail": shop.order_id[-20:],
+                "account_id": shop.account_id,
+            }
+    finally:
+        await engine.dispose()
+    output.write_text(json.dumps(cases, indent=2), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    asyncio.run(main(Path(sys.argv[1])))

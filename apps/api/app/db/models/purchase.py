@@ -6,11 +6,13 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     DateTime,
+    ForeignKey,
     Index,
     Integer,
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -19,8 +21,15 @@ from app.db.base import Base
 
 
 class PurchaseReferenceType(StrEnum):
+    """What identifies the purchase.
+
+    ``merchant`` is the shop's own purchase number, scoped to its account. Several
+    Razorpay orders can carry the same one, and all of them join that purchase.
+    """
+
     ORDER = "order"
     PAYMENT = "payment"
+    MERCHANT = "merchant"
 
 
 class PurchaseStatus(StrEnum):
@@ -50,7 +59,7 @@ class Purchase(Base):
             name="uq_purchases_provider_reference",
         ),
         CheckConstraint(
-            "reference_type IN ('order', 'payment')",
+            "reference_type IN ('order', 'payment', 'merchant')",
             name="ck_purchases_reference_type",
         ),
         CheckConstraint(
@@ -78,6 +87,22 @@ class Purchase(Base):
             "version >= 0",
             name="ck_purchases_version",
         ),
+        CheckConstraint(
+            (
+                "(joined_into_id IS NULL AND joined_at IS NULL) "
+                "OR (joined_into_id IS NOT NULL AND joined_into_id <> id)"
+            ),
+            name="ck_purchases_join",
+        ),
+        CheckConstraint(
+            "paid_recovery_case_id IS NULL OR paid_source = 'recovery_link'",
+            name="ck_purchases_paid_recovery_case",
+        ),
+        Index(
+            "ix_purchases_joined_into",
+            "joined_into_id",
+            postgresql_where=text("joined_into_id IS NOT NULL"),
+        ),
         Index(
             "ix_purchases_status_updated",
             "status",
@@ -92,7 +117,7 @@ class Purchase(Base):
     )
     provider: Mapped[str] = mapped_column(String(32), nullable=False)
     reference_type: Mapped[str] = mapped_column(String(16), nullable=False)
-    provider_reference: Mapped[str] = mapped_column(String(128), nullable=False)
+    provider_reference: Mapped[str] = mapped_column(String(300), nullable=False)
     account_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
@@ -112,12 +137,40 @@ class Purchase(Base):
         String(128),
         nullable=True,
     )
+    # The case whose link was paid. Any other case on the purchase must stop.
+    paid_recovery_case_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey(
+            "recovery_cases.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="fk_purchases_paid_recovery_case_id",
+        ),
+        nullable=True,
+    )
     possible_double_payment_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )
     possible_double_payment_id: Mapped[str | None] = mapped_column(
         String(128),
+        nullable=True,
+    )
+    # Set when this row is another reference to a purchase that already exists.
+    # Without joined_at the join is agreed but its cases have not been moved yet,
+    # and no new link or message may be sent for either purchase.
+    joined_into_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("purchases.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    joined_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    # When the shop's purchase number was last read from the Razorpay order.
+    merchant_reference_checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
         nullable=True,
     )
     version: Mapped[int] = mapped_column(

@@ -184,6 +184,15 @@ def apply_payment_event_to_projection(
         processed_at=processed_at,
     )
 
+    # The shop's purchase number and our own marker are facts about the payment, not
+    # about one event, so the first one seen is kept.
+    attempt.merchant_reference = attempt.merchant_reference or event.merchant_reference
+    attempt.recovery_action_id = attempt.recovery_action_id or event.recovery_action_id
+    attempt.amount_refunded_minor = max(
+        attempt.amount_refunded_minor or 0,
+        event.amount_refunded_minor,
+    )
+
     if decision.applied:
         apply_applied_transition(
             attempt,

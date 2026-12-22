@@ -52,6 +52,10 @@ class RecoveryGuardrail(StrEnum):
     MAX_ATTEMPTS_REACHED = "max_attempts_reached"
     QUIET_PERIOD_ACTIVE = "quiet_period_active"
     INCIDENT_CIRCUIT_BREAKER = "incident_circuit_breaker"
+    EMERGENCY_STOP_GLOBAL = "emergency_stop_global"
+    EMERGENCY_STOP_ACCOUNT = "emergency_stop_account"
+    UNCERTAIN_FAILURE_HOLD = "uncertain_failure_hold"
+    PURCHASE_JOIN_PENDING = "purchase_join_pending"
     DUPLICATE_PAYMENT_LINK = "duplicate_payment_link"
     CONTACT_CONSENT_MISSING = "contact_consent_missing"
     AMOUNT_MISMATCH = "amount_mismatch"
@@ -60,6 +64,18 @@ class RecoveryGuardrail(StrEnum):
     AGENT_REQUESTED_ESCALATION = "agent_requested_escalation"
     AGENT_REQUESTED_STOP = "agent_requested_stop"
 
+
+# Refusals that end by themselves or when an operator releases a stop.
+TEMPORARY_GUARDRAILS: Final = frozenset(
+    {
+        RecoveryGuardrail.QUIET_PERIOD_ACTIVE,
+        RecoveryGuardrail.INCIDENT_CIRCUIT_BREAKER,
+        RecoveryGuardrail.EMERGENCY_STOP_GLOBAL,
+        RecoveryGuardrail.EMERGENCY_STOP_ACCOUNT,
+        RecoveryGuardrail.UNCERTAIN_FAILURE_HOLD,
+        RecoveryGuardrail.PURCHASE_JOIN_PENDING,
+    },
+)
 
 CUSTOMER_CONTACT_ACTIONS: Final = frozenset(
     {
@@ -115,6 +131,12 @@ class RecoveryCaseSnapshot:
     recovered_at: datetime | None = None
     # True when any payment for the purchase succeeded, not only this one.
     purchase_paid: bool = False
+    # Attempts and contact above are counted across the purchase, not only this case.
+    emergency_stops: tuple[str, ...] = ()
+    # End of the hold after an uncertain failure on any payment for the purchase.
+    uncertain_failure_until: datetime | None = None
+    # Another order was found to belong to this purchase and is not merged in yet.
+    purchase_join_pending: bool = False
 
     def __post_init__(self) -> None:
         provider_payment_id = _normalize_required_text(
@@ -180,6 +202,10 @@ class RecoveryCaseSnapshot:
             (
                 "Recovery timestamp",
                 self.recovered_at,
+            ),
+            (
+                "Uncertain failure hold end",
+                self.uncertain_failure_until,
             ),
         )
 

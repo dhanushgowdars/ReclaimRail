@@ -1,0 +1,164 @@
+"""Facts about a whole purchase that every recovery decision must respect.
+
+Planning, approval and execution all read them here, so a limit cannot hold in one
+place and be missed in another. Callers that act on them hold the purchase lock.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from uuid import UUID
+
+from sqlalchemy import exists, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models.payment import PaymentAttempt
+from app.db.models.purchase import Purchase
+from app.db.models.recovery import RecoveryCase
+from app.domain.incidents import IncidentSeverity
+from app.domain.payments import (
+    PaymentState,
+    next_uncertain_failure_check,
+    payment_failure_is_uncertain,
+    uncertain_failure_hold_end,
+)
+from app.domain.recovery import (
+    DEFAULT_RECOVERY_POLICY,
+    TEMPORARY_GUARDRAILS,
+    RecoveryCaseSnapshot,
+    RecoveryCaseStatus,
+    RecoveryGuardrail,
+    RecoveryPolicyDecision,
+)
+from app.services.recovery_stop_service import load_active_stop_scopes
+
+TEMPORARY_REFUSAL_RECHECK = timedelta(minutes=15)
+
+
+@dataclass(frozen=True, slots=True)
+class PurchaseRecoveryLimits:
+    recovery_attempt_count: int = 0
+    last_customer_contact_at: datetime | None = None
+    emergency_stops: tuple[str, ...] = ()
+    uncertain_failure_until: datetime | None = None
+    join_pending: bool = False
+
+
+async def load_purchase_recovery_limits(
+    session: AsyncSession,
+    *,
+    purchase_id: UUID | None,
+    account_id: str | None,
+) -> PurchaseRecoveryLimits:
+    stops = await load_active_stop_scopes(session, account_id=account_id)
+    if purchase_id is None:
+        return PurchaseRecoveryLimits(emergency_stops=stops)
+
+    attempts, last_contact = (
+        await session.execute(
+            select(
+                func.coalesce(func.sum(RecoveryCase.recovery_attempt_count), 0),
+                func.max(RecoveryCase.last_customer_contact_at),
+            ).where(RecoveryCase.purchase_id == purchase_id),
+        )
+    ).one()
+    failures = await session.execute(
+        select(
+            PaymentAttempt.error_code,
+            PaymentAttempt.error_reason,
+            PaymentAttempt.state_event_created_at,
+        ).where(
+            PaymentAttempt.purchase_id == purchase_id,
+            PaymentAttempt.current_state == PaymentState.FAILED.value,
+        ),
+    )
+    join_pending = await session.scalar(
+        select(
+            exists().where(
+                (Purchase.id == purchase_id) | (Purchase.joined_into_id == purchase_id),
+                Purchase.joined_into_id.is_not(None),
+                Purchase.joined_at.is_(None),
+            ),
+        ),
+    )
+    return PurchaseRecoveryLimits(
+        recovery_attempt_count=int(attempts),
+        last_customer_contact_at=last_contact,
+        emergency_stops=stops,
+        uncertain_failure_until=uncertain_failure_hold_end(
+            failed_at
+            for error_code, error_reason, failed_at in failures
+            if payment_failure_is_uncertain(error_code=error_code, error_reason=error_reason)
+        ),
+        join_pending=bool(join_pending),
+    )
+
+
+def build_recovery_case_snapshot(
+    recovery_case: RecoveryCase,
+    payment_attempt: PaymentAttempt,
+    *,
+    incident_severity: IncidentSeverity | None,
+    purchase_paid: bool,
+    limits: PurchaseRecoveryLimits,
+) -> RecoveryCaseSnapshot:
+    contacts = tuple(
+        moment
+        for moment in (recovery_case.last_customer_contact_at, limits.last_customer_contact_at)
+        if moment is not None
+    )
+    return RecoveryCaseSnapshot(
+        case_id=recovery_case.id,
+        payment_attempt_id=recovery_case.payment_attempt_id,
+        provider_payment_id=payment_attempt.provider_payment_id,
+        payment_state=PaymentState(payment_attempt.current_state),
+        amount_minor=recovery_case.amount_minor,
+        currency=recovery_case.currency,
+        payment_method=recovery_case.payment_method,
+        status=RecoveryCaseStatus(recovery_case.status),
+        recovery_attempt_count=max(
+            recovery_case.recovery_attempt_count,
+            limits.recovery_attempt_count,
+        ),
+        customer_contact_allowed=recovery_case.customer_contact_allowed,
+        last_customer_contact_at=max(contacts, default=None),
+        active_payment_link_id=recovery_case.active_payment_link_id,
+        active_incident_severity=incident_severity,
+        late_authorization_detected_at=(
+            payment_attempt.late_authorization_detected_at
+            or recovery_case.late_authorization_detected_at
+        ),
+        recovered_at=recovery_case.recovered_at,
+        purchase_paid=purchase_paid,
+        emergency_stops=limits.emergency_stops,
+        uncertain_failure_until=limits.uncertain_failure_until,
+        purchase_join_pending=limits.join_pending,
+    )
+
+
+def temporary_refusal_recheck_at(
+    decision: RecoveryPolicyDecision,
+    snapshot: RecoveryCaseSnapshot,
+) -> datetime | None:
+    """When to look again at a refusal that ends by itself, or None if it does not."""
+    guardrails = set(decision.guardrails)
+    if not guardrails or not guardrails <= TEMPORARY_GUARDRAILS:
+        return None
+    moments = [decision.evaluated_at + TEMPORARY_REFUSAL_RECHECK]
+    if (
+        RecoveryGuardrail.UNCERTAIN_FAILURE_HOLD in guardrails
+        and snapshot.uncertain_failure_until is not None
+    ):
+        moments.append(
+            next_uncertain_failure_check(
+                snapshot.uncertain_failure_until,
+                now=decision.evaluated_at,
+            ),
+        )
+    if (
+        RecoveryGuardrail.QUIET_PERIOD_ACTIVE in guardrails
+        and snapshot.last_customer_contact_at is not None
+    ):
+        moments.append(
+            snapshot.last_customer_contact_at + DEFAULT_RECOVERY_POLICY.customer_quiet_period,
+        )
+    return max(moments)

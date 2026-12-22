@@ -30,7 +30,17 @@ export function formatClockTime(value: string | Date): string {
   }).format(typeof value === "string" ? new Date(value) : value);
 }
 
+/** Codes whose own name would mislead a reader. */
+const PLAIN_LABELS: Record<string, string> = {
+  duplicate_collection_prevented: "Link withdrawn",
+  needs_check: "Waiting for Razorpay to confirm",
+  invalidated: "Cancelled: facts changed",
+  reversed: "Refunded",
+};
+
 export function titleCase(value: string): string {
+  const label = PLAIN_LABELS[value];
+  if (label) return label;
   return value
     .replaceAll("_", " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase());

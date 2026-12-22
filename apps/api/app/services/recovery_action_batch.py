@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import (
 from app.db.models.recovery import (
     RecoveryAction,
     RecoveryActionStatus,
+    RecoveryCase,
 )
 from app.domain.recovery import RecoveryActionType
 from app.integrations.razorpay.payment_customers import (
@@ -31,6 +32,7 @@ from app.services.recovery_action_executor import (
     RecoveryActionNotExecutableError,
     RecoveryActionProviderFailure,
     execute_recovery_payment_link_action,
+    search_unconfirmed_payment_link,
 )
 from app.services.recovery_approval_service import (
     expire_pending_recovery_approvals,
@@ -86,9 +88,24 @@ class RecoveryActionBatchResult:
             RecoveryActionExecutionDisposition.POLICY_BLOCKED,
             RecoveryActionExecutionDisposition.POLICY_ESCALATED,
             RecoveryActionExecutionDisposition.POLICY_STOPPED,
+            RecoveryActionExecutionDisposition.APPROVAL_INVALIDATED,
         }
 
         return sum(result.disposition in denied for result in self.execution_results)
+
+    @property
+    def needs_check(self) -> int:
+        return sum(
+            result.disposition is RecoveryActionExecutionDisposition.NEEDS_CHECK
+            for result in self.execution_results
+        )
+
+    @property
+    def needs_person(self) -> int:
+        return sum(
+            result.disposition is RecoveryActionExecutionDisposition.NEEDS_PERSON
+            for result in self.execution_results
+        )
 
     @property
     def retryable_failures(self) -> int:
@@ -153,6 +170,8 @@ async def discover_executable_recovery_action_ids(
                 # failure.  Its five-minute cooldown is enforced by
                 # execute_after below.
                 RecoveryAction.last_error.like("%status_code=429%"),
+                # A lost last attempt still has to be looked up.
+                RecoveryAction.status == RecoveryActionStatus.EXECUTING.value,
             ),
             or_(
                 RecoveryAction.status == RecoveryActionStatus.ALLOWED.value,
@@ -190,6 +209,32 @@ async def discover_executable_recovery_action_ids(
     )
 
 
+async def discover_due_link_search_ids(
+    session: AsyncSession,
+    *,
+    reference_time: datetime,
+    batch_size: int,
+) -> tuple[UUID, ...]:
+    """Unconfirmed links that are due another search.
+
+    Links the late-success guard has taken over are searched for by the guard.
+    """
+    _require_timezone_aware(reference_time)
+    result = await session.execute(
+        select(RecoveryAction.id)
+        .join(RecoveryCase, RecoveryCase.id == RecoveryAction.recovery_case_id)
+        .where(
+            RecoveryAction.status == RecoveryActionStatus.NEEDS_CHECK.value,
+            RecoveryAction.execute_after <= reference_time,
+            RecoveryCase.late_authorization_detected_at.is_(None),
+            RecoveryCase.link_withdrawal_reason.is_(None),
+        )
+        .order_by(RecoveryAction.execute_after, RecoveryAction.id)
+        .limit(batch_size),
+    )
+    return tuple(result.scalars())
+
+
 async def run_recovery_action_batch(
     session_factory: SessionFactory,
     *,
@@ -219,6 +264,11 @@ async def run_recovery_action_batch(
             claim_timeout=claim_timeout,
             maximum_attempts=maximum_attempts,
         )
+        search_ids = await discover_due_link_search_ids(
+            discovery_session,
+            reference_time=reference_time,
+            batch_size=batch_size,
+        )
 
     execution_results: list[RecoveryActionExecutionResult] = []
 
@@ -226,18 +276,27 @@ async def run_recovery_action_batch(
 
     skipped_action_ids: list[UUID] = []
 
-    for action_id in action_ids:
+    for action_id in (*search_ids, *action_ids):
         try:
-            result = await execute_recovery_payment_link_action(
-                session_factory,
-                action_id=action_id,
-                provider=provider,
-                customer_provider=customer_provider,
-                executed_at=reference_time,
-                claim_timeout=claim_timeout,
-                maximum_attempts=maximum_attempts,
-                payment_link_lifetime=payment_link_lifetime,
-            )
+            if action_id in search_ids:
+                result = await search_unconfirmed_payment_link(
+                    session_factory,
+                    action_id=action_id,
+                    provider=provider,
+                    searched_at=reference_time,
+                    payment_link_lifetime=payment_link_lifetime,
+                )
+            else:
+                result = await execute_recovery_payment_link_action(
+                    session_factory,
+                    action_id=action_id,
+                    provider=provider,
+                    customer_provider=customer_provider,
+                    executed_at=reference_time,
+                    claim_timeout=claim_timeout,
+                    maximum_attempts=maximum_attempts,
+                    payment_link_lifetime=payment_link_lifetime,
+                )
 
             execution_results.append(
                 result,
@@ -270,7 +329,7 @@ async def run_recovery_action_batch(
             )
 
     return RecoveryActionBatchResult(
-        discovered_action_ids=action_ids,
+        discovered_action_ids=(*search_ids, *action_ids),
         execution_results=tuple(
             execution_results,
         ),

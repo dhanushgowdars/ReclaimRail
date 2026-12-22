@@ -7,6 +7,7 @@ confirmed in Test Mode. The markers checked here are the ones we send ourselves.
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -25,6 +26,7 @@ from app.domain.payments import PaymentState
 from app.domain.recovery import (
     DEFAULT_RECOVERY_PLANNER_POLICY,
     RecoveryCaseStatus,
+    RecoveryChannel,
     RecoveryPlannerPolicy,
 )
 from app.integrations.gemini import EvidenceInvestigatorProvider, GeminiRecoveryPlanProvider
@@ -40,6 +42,7 @@ from app.services.recovery_case_service import (
     create_or_get_recovery_case,
 )
 from app.services.recovery_incident_context import load_active_recovery_incident_context
+from app.services.recovery_limits import link_needs_new_message_plan
 
 LOGGER = logging.getLogger("reclaimrail.failed-payment-recovery")
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -48,6 +51,13 @@ DEFAULT_SETTLE_DELAY = timedelta(seconds=60)
 DEFAULT_CLAIM_TIMEOUT = timedelta(seconds=60)
 MAXIMUM_FAILURE_AGE = timedelta(days=1)
 RECOVERY_LINK_DESCRIPTION_PREFIX = "ReclaimRail recovery for payment"
+
+# The channels this customer agreed to be contacted on. Empty means no contact.
+ContactPermission = Callable[[PaymentAttempt], tuple[RecoveryChannel, ...]]
+
+
+def no_contact(_: PaymentAttempt) -> tuple[RecoveryChannel, ...]:
+    return ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,7 +165,10 @@ async def discover_plannable_case_ids(
 def _is_plannable(reference_time: datetime, claim_timeout: timedelta) -> ColumnElement[bool]:
     return and_(
         RecoveryCase.purchase_id.is_not(None),
-        RecoveryCase.active_payment_link_id.is_(None),
+        or_(
+            RecoveryCase.active_payment_link_id.is_(None),
+            link_needs_new_message_plan(),
+        ),
         RecoveryCase.link_withdrawal_reason.is_(None),
         RecoveryCase.updated_at <= reference_time - claim_timeout,
         or_(
@@ -222,11 +235,13 @@ async def run_failed_payment_recovery_batch(
     approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
     approval_window: timedelta = DEFAULT_APPROVAL_WINDOW,
     planner_policy: RecoveryPlannerPolicy = DEFAULT_RECOVERY_PLANNER_POLICY,
+    contact_permission: ContactPermission = no_contact,
 ) -> FailedPaymentRecoveryBatchResult:
-    """Open and plan recovery. Customers are never contacted from here.
+    """Open and plan recovery.
 
-    No consent is recorded for these customers, so contact stays off. The link is
-    prepared for the operator to share.
+    Without recorded consent the customer is not contacted and the link is prepared for
+    the operator to share. That is the default, and the worker does not change it,
+    because the product does not store consent for these customers yet.
     """
     _require_timezone_aware(reference_time)
     if not 1 <= batch_size <= 100:
@@ -262,7 +277,7 @@ async def run_failed_payment_recovery_batch(
                     session,
                     payment_attempt_id=payment_attempt_id,
                     opened_at=reference_time,
-                    customer_contact_allowed=False,
+                    customer_contact_allowed=bool(contact_permission(attempt)),
                     source_incident_id=incident.incident_id if incident is not None else None,
                 )
                 if (
@@ -292,10 +307,18 @@ async def run_failed_payment_recovery_batch(
     planned: list[UUID] = []
     for recovery_case_id in claimed:
         try:
+            async with session_factory() as session:
+                planned_attempt = await session.scalar(
+                    select(PaymentAttempt)
+                    .join(RecoveryCase, RecoveryCase.payment_attempt_id == PaymentAttempt.id)
+                    .where(RecoveryCase.id == recovery_case_id),
+                )
             await execute_recovery_agent(
                 session_factory,
                 recovery_case_id=recovery_case_id,
-                available_channels=(),
+                available_channels=(
+                    contact_permission(planned_attempt) if planned_attempt is not None else ()
+                ),
                 alternate_payment_methods=(),
                 planned_at=reference_time,
                 provider=provider,

@@ -47,6 +47,7 @@ Each document has one job. Do not record the same fact in two of them.
 | `docs/product/DECISIONS.md` | owner decisions, append-only |
 | `docs/product/WORK-LOG.md` | commands, results and evidence, append-only |
 | `docs/product/FUTURE-FEATURES.md` | deferred and excluded features, with the reason and original requirement ID |
+| `docs/product/MEASUREMENT-PLAN.md` | how the four approaches are compared: definitions, assumptions and scoring |
 
 Read `AGENTS.md`, `docs/INVARIANTS.md`, `PROGRESS.md`, the active stage in
 `MASTER-ROADMAP.md`, its rows in `ACCEPTANCE-MATRIX.md`, `DECISIONS.md`, then the latest
@@ -61,6 +62,31 @@ work and never authorize new work.
 Gate 1A and Gate 2 stay `VERIFIED` and closed; do not rerun their evidence unless new
 repository evidence invalidates it. `DEC-029` still governs the dev-only dependency risk.
 Phase 17B stays `PARTIAL`, and its unmet model-quality thresholds move to Stage 3.
+
+## Session continuity
+
+These documents are the project's memory. Chat history is not.
+
+At the start of every session, before any change:
+
+1. Read `AGENTS.md`, `docs/INVARIANTS.md`, `MASTER-ROADMAP.md`, `PROGRESS.md`, the affected rows
+   of `ACCEPTANCE-MATRIX.md`, `DECISIONS.md` and the latest `WORK-LOG.md` entries.
+2. Compare the "Current session handoff" in `PROGRESS.md` with `git status`, the branch and the
+   latest commit. If they differ, the repository is right: correct the handoff first.
+
+After every completed task:
+
+1. `PROGRESS.md`: task status and the whole "Current session handoff" section (branch, latest
+   verified commit, completed task, next exact task, blockers, pending decisions, test results,
+   uncommitted work).
+2. `ACCEPTANCE-MATRIX.md`: every affected requirement.
+3. `WORK-LOG.md`: what was built and how it was checked.
+4. `DECISIONS.md`: every significant decision.
+5. `FUTURE-FEATURES.md`: anything deferred. `MASTER-ROADMAP.md`: only to match approved scope.
+
+All 17 features and every requirement ID stay. Never remove, downgrade, defer or replace an
+approved feature silently. Write the proposed change under "Pending decisions" in `PROGRESS.md`
+and wait for the owner.
 
 ## Required workflow
 

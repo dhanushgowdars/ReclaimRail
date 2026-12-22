@@ -59,6 +59,7 @@ from app.services.recovery_incident_context import (
 from app.services.recovery_limits import (
     build_recovery_case_snapshot,
     load_purchase_recovery_limits,
+    plan_message_again_if_lost,
     temporary_refusal_recheck_at,
 )
 
@@ -855,6 +856,7 @@ async def complete_recovery_payment_link_action(
         order_id=payment_link.order_id,
         observed_at=completed_at,
     )
+    await plan_message_again_if_lost(session, recovery_case, noticed_at=completed_at)
 
     return RecoveryActionExecutionResult(
         action_id=action.id,

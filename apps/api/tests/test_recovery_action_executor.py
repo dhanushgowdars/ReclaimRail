@@ -430,6 +430,7 @@ async def test_completion_persists_provider_result_and_case_projection(
         query_result(action),
         query_result(recovery_case),
     ]
+    session.scalar.return_value = None  # No message plan was lost.
 
     append_audit = patch_audit(monkeypatch)
     payment_link = create_payment_link()

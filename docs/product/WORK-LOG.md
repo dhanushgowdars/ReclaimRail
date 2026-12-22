@@ -1758,3 +1758,41 @@ install, types, lint, build and 11 browser tests passed. GitHub Actions passed o
 `157ae5d`: 1,103 backend tests and 11 browser tests.
 
 The Stage 2 work order is in `MASTER-ROADMAP.md`. No Stage 2 code exists yet.
+
+## 22 December 2026: Stage 2 tasks 2.0 to 2.5
+
+Built in `apps/api/app/simulation/`, not connected to the running product:
+
+- 2.0: `MEASUREMENT-PLAN.md`. A test keeps its assumption table equal to the code.
+- 2.1: `purchases.py`, `luck.py`. Same seed, same purchases. A test changes only the hidden future
+  and checks that no approach acts differently before that future shows itself.
+- 2.2: `world.py`, `database.py`. Late, repeated and wrongly ordered webhooks, lost answers,
+  outages, refunds and crashes. HTTP calls fail loudly. Each run gets its own temporary database.
+- 2.3: `approaches.py`, `reclaimrail.py`. ReclaimRail is the real Stage 1 code.
+- 2.4: `scoring.py`. `python -m app.simulation check` rebuilds every number from saved logs.
+- 2.5: `tuning.py`. 28 setups on the 40 build purchases, then one lock over settings, assumptions,
+  seeds and measuring code. The final and after-AI purchases have not been opened.
+- `AGENTS.md` now requires the start-of-session and after-task document routine.
+
+Product changes:
+
+- General intake accepts a consent lookup. The worker does not use it, so its behaviour is the
+  same as before (DEC-060).
+- **Defect found by the simulator, fixed (DEC-061).** New payment evidence cancels waiting actions.
+  If a link already existed or was being looked for, its message was never planned again and the
+  customer never heard of the link. Three new tests; two of them fail on the old code, checked in
+  a separate copy. `recovery_limits.py`, `payment_truth_service.py`, `recovery_action_executor.py`.
+
+Mistakes in the measuring code, fixed: overlapping runs could leave HTTP blocked afterwards. This
+broke 16 unrelated tests and changed no result. One existing unit test uses a mocked session and
+now answers one more question; its checks are unchanged.
+
+Results: see `PROGRESS.md`. On the build set ReclaimRail is slightly behind both other active
+approaches. The tuning run after the last fix gave the same 28 results as the one before.
+
+A trial on 40 other, unmeasured purchases (seed `scratch-seed`, not kept as evidence) was used to
+look for defects. There ReclaimRail was Rs 6,241 behind simple rules, mostly one large sale won by
+a reminder, and Rs 7,333 behind the basic agent. Its links caused 0 double payments, against 2
+and 3. Nothing was tuned on it.
+
+Checks: 1,142 backend and 11 browser tests passed, 0 failed, 0 skipped. No provider was called.

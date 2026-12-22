@@ -8,12 +8,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import ColumnElement, and_, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase
-from app.db.models.recovery import RecoveryCase
+from app.db.models.recovery import RecoveryAction, RecoveryActionStatus, RecoveryCase
 from app.domain.incidents import IncidentSeverity
 from app.domain.payments import (
     PaymentState,
@@ -24,6 +24,7 @@ from app.domain.payments import (
 from app.domain.recovery import (
     DEFAULT_RECOVERY_POLICY,
     TEMPORARY_GUARDRAILS,
+    RecoveryActionType,
     RecoveryCaseSnapshot,
     RecoveryCaseStatus,
     RecoveryGuardrail,
@@ -32,6 +33,43 @@ from app.domain.recovery import (
 from app.services.recovery_stop_service import load_active_stop_scopes
 
 TEMPORARY_REFUSAL_RECHECK = timedelta(minutes=15)
+
+
+def link_needs_new_message_plan() -> ColumnElement[bool]:
+    """A link exists, but the message that should carry it was cancelled or refused.
+
+    New evidence cancels every waiting action. Without a new plan the customer would
+    never hear about the link.
+    """
+    messages = exists().where(
+        RecoveryAction.recovery_case_id == RecoveryCase.id,
+        RecoveryAction.action_type == RecoveryActionType.SEND_RECOVERY_MESSAGE.value,
+    )
+    ended = (RecoveryActionStatus.CANCELLED.value, RecoveryActionStatus.BLOCKED.value)
+    return and_(
+        RecoveryCase.active_payment_link_id.is_not(None),
+        RecoveryCase.customer_contact_allowed.is_(True),
+        RecoveryCase.last_customer_contact_at.is_(None),
+        messages.where(RecoveryAction.status.in_(ended)),
+        ~messages.where(RecoveryAction.status.not_in(ended)),
+    )
+
+
+async def plan_message_again_if_lost(
+    session: AsyncSession,
+    recovery_case: RecoveryCase,
+    *,
+    noticed_at: datetime,
+) -> None:
+    """Make a case whose message plan was lost due for planning. Holds the case lock."""
+    await session.flush()
+    if recovery_case.status == RecoveryCaseStatus.READY.value and await session.scalar(
+        select(RecoveryCase.id).where(
+            RecoveryCase.id == recovery_case.id, link_needs_new_message_plan()
+        ),
+    ):
+        recovery_case.status = RecoveryCaseStatus.WAITING.value
+        recovery_case.next_action_at = noticed_at
 
 
 @dataclass(frozen=True, slots=True)

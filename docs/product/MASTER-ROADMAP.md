@@ -92,7 +92,7 @@ sales, with ranges and the cases where ReclaimRail loses. Exit: a fresh copy rep
 number with one command. The AI is measured again after Stage 3 and before submission.
 
 Work order, approved by the owner on 22 December 2026. Tasks 2.0 to 2.5 come first; the owner
-reviews before the final test set is opened.
+reviews before the final test set is opened. Status: `PROGRESS.md`. Method: `MEASUREMENT-PLAN.md`.
 
 | Task | Requirements | Accepted when |
 | --- | --- | --- |

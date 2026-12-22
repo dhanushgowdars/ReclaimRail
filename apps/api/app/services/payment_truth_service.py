@@ -36,6 +36,7 @@ from app.domain.payments.truth import (
 )
 from app.domain.recovery.contracts import PaymentEvidenceSource, PaymentTruthState
 from app.domain.recovery.models import RecoveryActionType, RecoveryCaseStatus
+from app.services.recovery_limits import plan_message_again_if_lost
 
 TRUTH_RESOLVER_VERSION = "payment-truth-v1"
 
@@ -398,6 +399,7 @@ async def _invalidate_stale_recovery_plan(
         # Nothing is left to run, so the case is planned again from the new evidence.
         recovery_case.status = RecoveryCaseStatus.WAITING.value
         recovery_case.next_action_at = resolved_at
+    await plan_message_again_if_lost(session, recovery_case, noticed_at=resolved_at)
     # An approval that was already used stays on the record as it was given.
     await session.execute(
         update(RecoveryApproval)

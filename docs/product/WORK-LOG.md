@@ -1749,3 +1749,12 @@ The copies for the broken-rule check were confirmed to be separate before anythi
 Razorpay in all these tests is simulated. Live provider evidence: not run. Known limit: if a
 person says there is no link on the last allowed attempt and is wrong, the case closes and that
 link is not searched for again. A payment on it is still recorded and shown as a double payment.
+
+## 22 December 2026: dependency maintenance and Stage 2 work order
+
+`157ae5d` clears three advisories in development-only lint tools (`cross-spawn`, `semver`,
+`minimatch`) with `npm audit fix`. Only the lock file changed, with no major upgrade. After a clean
+install, types, lint, build and 11 browser tests passed. GitHub Actions passed on `86a8807` and
+`157ae5d`: 1,103 backend tests and 11 browser tests.
+
+The Stage 2 work order is in `MASTER-ROADMAP.md`. No Stage 2 code exists yet.

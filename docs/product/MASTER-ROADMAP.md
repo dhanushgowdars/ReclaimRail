@@ -91,6 +91,35 @@ a basic agent and ReclaimRail. Report money recovered, double payments, messages
 sales, with ranges and the cases where ReclaimRail loses. Exit: a fresh copy reproduces every
 number with one command. The AI is measured again after Stage 3 and before submission.
 
+Work order, approved by the owner on 22 December 2026. Tasks 2.0 to 2.5 come first; the owner
+reviews before the final test set is opened.
+
+| Task | Requirements | Accepted when |
+| --- | --- | --- |
+| 2.0 Measurement plan | F-31, P23-03, P23-05 | the four approaches, scores, assumptions and their sources, and what counts as a loss are written down before any result exists |
+| 2.1 Purchase generator | F-30, P23-01 | the same seed always gives the same purchases; each has hidden facts (late success, would pay anyway, patience, second order); no approach can read them, and a test proves it |
+| 2.2 Simulated Razorpay and clock | F-30, P23-02 | days run in seconds; delays, repeats, wrong order, lost answers and refunds are covered; it can never reach the real Razorpay |
+| 2.3 Four approaches | F-31, DEMO-08, P23-03 | all face the same customers, luck and information cutoff; ReclaimRail runs the real Stage 1 services on PostgreSQL, not a copy of the rules |
+| 2.4 Scoring | F-31, P23-04, P23-05 | money beyond doing nothing, double payments, messages, lost sales and cases for a person; every case is saved, failed runs stay in the totals, and totals equal the sum of cases |
+| 2.5 Tuning, then freeze | F-31, P23-01 | waiting times are chosen on 40 build purchases only; settings are then locked with a hash; the owner reviews before the test set is opened |
+| 2.6 Final test and stress test | F-31, F-37, P23-05 | 120 new purchases per seed, at least 3 seeds, run once; ranges shown; ReclaimRail is also run without purchase grouping; the assumptions that make it lose are listed |
+| 2.7 Six key scenarios | P23-06 | all six run with a simulated Razorpay; the AI-timeout half of scenario 5 and the real payment in scenario 1 stay open for Stages 3 and 5 |
+| 2.8 One command and results page | F-37, P23-02, P23-04 | one command rebuilds every number from a fresh copy; the page shows them with a "simulation" label and replaces the scripted 48-case totals; browser tests cover it |
+| 2.9 Exit gate | all of the above | full suite and CI pass with no skips; documents updated; a milestone waits for owner review |
+
+Rules for this stage:
+
+- No live Razorpay or AI calls. ReclaimRail is measured with AI off and labelled so. The AI is
+  added as its own comparison after Stage 3, on a second test set that nobody opens before then.
+- The four approaches above replace the four AI-focused ones in archived P23-03. Those
+  comparisons are kept for Stage 3 (F-36).
+- Simulated money is stored apart from real totals and never added to them.
+- No unsafe switch is added to the product. "Without purchase grouping" is made inside the
+  simulator, by hiding the link between payments.
+- Results are reported as they come out, including where ReclaimRail loses. Behaviour rates
+  without a source are called assumptions.
+- The 48 scripted cases stay as rule tests. They are no longer shown as results.
+
 ### Stage 3: AI
 
 Features 4, 5 and 6. Build the claim checker first. Test both the single-call and the

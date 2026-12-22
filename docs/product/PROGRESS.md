@@ -12,7 +12,7 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | --- | --- |
 | 0 Reconciliation | done, except a check of files that exist only on the owner's PC |
 | 1 Safe core | done with a simulated Razorpay; provider-backed verification pending |
-| 2 Proof | not started |
+| 2 Proof | work order approved; tasks 2.0 to 2.5 next |
 | 3 AI | not started |
 | 4 Experience | not started |
 | 5 Real run | not started |
@@ -41,7 +41,7 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-Run on 22 December 2026 before the second milestone was committed, Linux, PostgreSQL 16, Redis.
+Run on 22 December 2026 before the second milestone was committed, and again by GitHub Actions on `86a8807` and `157ae5d`, Linux, PostgreSQL 16, Redis.
 
 | Check | Result |
 | --- | --- |
@@ -52,6 +52,7 @@ Run on 22 December 2026 before the second milestone was committed, Linux, Postgr
 | Migration `d5e8a1c94b72` | upgrade, downgrade, re-upgrade and schema check passed |
 | Frontend types, lint, build | passed |
 | Browser tests | 11 passed |
+| `npm audit`, all and production only | 0 advisories since `157ae5d` |
 | Razorpay and AI providers | not called |
 
 ## The two items that kept Stage 1 open
@@ -72,4 +73,3 @@ Run on 22 December 2026 before the second milestone was committed, Linux, Postgr
 | Files that may exist only on the owner's PC | before Stage 3 |
 | AI provider key | Stage 3 |
 | Hosting account | Stage 5 |
-| `npm audit` reports three advisories in development-only lint tools (one critical, `cross-spawn`) | before submission; they are not part of the running app |

@@ -1,0 +1,43 @@
+[
+  {
+    "scenario_id": "verified_failure",
+    "objective": "Determine whether the signed failed payment has enough evidence for a recovery review.",
+    "case_id": "97000000-0000-0000-0000-000000000001",
+    "case_version": 1,
+    "truth_version": 1,
+    "expected_terminal": "complete",
+    "required_tools": [
+      "get_truth_snapshot",
+      "get_verified_webhooks"
+    ],
+    "allowed_tools": [
+      "get_truth_snapshot",
+      "get_verified_webhooks"
+    ],
+    "required_evidence_ids": [
+      "ev_failure_webhook"
+    ],
+    "tool_observations": [
+      {
+        "tool_name": "get_truth_snapshot",
+        "evidence_ids": [
+          "truth_failure"
+        ],
+        "payload": {
+          "state": "payment_failed",
+          "conflict_codes": []
+        }
+      },
+      {
+        "tool_name": "get_verified_webhooks",
+        "evidence_ids": [
+          "ev_failure_webhook"
+        ],
+        "payload": {
+          "event": "payment.failed",
+          "signature_verified": true
+        }
+      }
+    ]
+  }
+]

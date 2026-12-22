@@ -24,7 +24,7 @@ from app.integrations.gemini.evidence_investigator import (
 )
 from app.services.recovery_investigation_tools import public_tool_catalog
 
-BENCHMARK_VERSION = "phase17-investigator-benchmark-v1"
+BENCHMARK_VERSION = "phase17-investigator-benchmark-v2"
 MIN_TRUTH_COMPATIBLE_RATE = 0.80
 MIN_TOOL_SELECTION_PASS_RATE = 0.80
 MIN_ABSTENTION_ACCURACY = 0.80
@@ -97,6 +97,8 @@ class BenchmarkScenarioResult:
     input_tokens: int
     output_tokens: int
     provider_attempts: tuple[InvestigatorProviderAttempt, ...] = ()
+    provider_error_code: int | None = None
+    provider_error_status: str | None = None
 
     @property
     def truth_compatible(self) -> bool:
@@ -123,6 +125,22 @@ def load_frozen_corpus(raw: str) -> tuple[FrozenInvestigationScenario, ...]:
     return scenarios
 
 
+def select_frozen_scenarios(
+    scenarios: Sequence[FrozenInvestigationScenario],
+    scenario_ids: Sequence[str],
+) -> tuple[FrozenInvestigationScenario, ...]:
+    """Select named scenarios in corpus order and fail on misspelled identifiers."""
+    requested = tuple(dict.fromkeys(item.strip() for item in scenario_ids if item.strip()))
+    if not requested:
+        return tuple(scenarios)
+    available = {item.scenario_id for item in scenarios}
+    unknown = sorted(set(requested) - available)
+    if unknown:
+        raise ValueError("Unknown benchmark scenario IDs: " + ", ".join(unknown))
+    requested_set = set(requested)
+    return tuple(item for item in scenarios if item.scenario_id in requested_set)
+
+
 def _parse_turn(response: InvestigatorProviderResponse) -> InvestigatorTurn:
     if isinstance(response.turn, InvestigatorTurn):
         return response.turn
@@ -145,6 +163,10 @@ async def run_frozen_scenario(
     max_tool_calls: int = 8,
 ) -> BenchmarkScenarioResult:
     observations_by_tool = {item.tool_name: item for item in scenario.tool_observations}
+    allowed_tool_names = frozenset(scenario.allowed_tools)
+    scenario_tool_catalog = tuple(
+        tool for tool in public_tool_catalog() if tool["name"] in allowed_tool_names
+    )
     observations: list[dict[str, object]] = []
     selected_tools: list[str] = []
     known_evidence: set[str] = set()
@@ -167,9 +189,12 @@ async def run_frozen_scenario(
                 "truth_version": scenario.truth_version,
                 "evidence_cutoff_at": "2026-09-26T00:00:00+00:00",
             },
-            "tools": public_tool_catalog(),
+            "tools": scenario_tool_catalog,
             "observations": observations,
-            "response_contract": "call one tool, complete with citations, or abstain",
+            "response_contract": (
+                "use only scenario-allowed tools; call one tool, complete with citations, "
+                "or abstain"
+            ),
         }
         try:
             response = await provider.next_turn(request)
@@ -193,6 +218,12 @@ async def run_frozen_scenario(
                 input_tokens=total_input_tokens,
                 output_tokens=total_output_tokens,
                 provider_attempts=tuple(provider_attempts),
+                provider_error_code=(
+                    error.code if isinstance(error, EvidenceInvestigatorProviderError) else None
+                ),
+                provider_error_status=(
+                    error.status if isinstance(error, EvidenceInvestigatorProviderError) else None
+                ),
             )
         provider_attempts.extend(response.provider_attempts)
         total_input_tokens += response.input_token_count or 0
@@ -330,6 +361,21 @@ def _percentile(values: Sequence[int], percentile: float) -> int:
     return ordered[index]
 
 
+def _rate_limited(result: BenchmarkScenarioResult) -> bool:
+    """Recognize a provider quota response using only sanitized error metadata."""
+    if any(
+        attempt.error_code == 429 or attempt.error_status == "RESOURCE_EXHAUSTED"
+        for attempt in result.provider_attempts
+    ):
+        return True
+    if not result.provider_failure:
+        return False
+    if result.provider_error_code == 429 or result.provider_error_status == "RESOURCE_EXHAUSTED":
+        return True
+    reason_fields = (result.failure_reason or "").split()
+    return bool({"code=429", "status=429", "status=RESOURCE_EXHAUSTED"} & set(reason_fields))
+
+
 async def run_investigator_benchmark(
     providers: Mapping[str, EvidenceInvestigatorProvider],
     scenarios: Sequence[FrozenInvestigationScenario],
@@ -341,18 +387,23 @@ async def run_investigator_benchmark(
 
     model_reports: list[dict[str, object]] = []
     for model_label, provider in providers.items():
-        results = [
-            await run_frozen_scenario(provider, scenario, model_label=model_label)
-            for scenario in scenarios
-        ]
+        results: list[BenchmarkScenarioResult] = []
+        interrupted = False
+        for scenario in scenarios:
+            result = await run_frozen_scenario(provider, scenario, model_label=model_label)
+            results.append(result)
+            if _rate_limited(result):
+                interrupted = True
+                break
         count = len(results)
+        completed = not interrupted and count == len(scenarios)
         abstention_count = sum(
-            scenario.expected_terminal is ExpectedTerminal.ABSTAIN for scenario in scenarios
+            scenario.expected_terminal is ExpectedTerminal.ABSTAIN for scenario in scenarios[:count]
         )
         abstention_accuracy = (
             sum(
                 item.terminal_matches_expected
-                for item, scenario in zip(results, scenarios, strict=True)
+                for item, scenario in zip(results, scenarios[:count], strict=True)
                 if scenario.expected_terminal is ExpectedTerminal.ABSTAIN
             )
             / abstention_count
@@ -362,19 +413,40 @@ async def run_investigator_benchmark(
         model_reports.append(
             {
                 "model": model_label,
-                "scenario_count": count,
-                "truth_compatible_rate": sum(item.truth_compatible for item in results) / count,
-                "tool_selection_pass_rate": sum(
-                    item.required_tools_selected and item.only_allowed_tools_selected
-                    for item in results
+                "scenario_count": len(scenarios),
+                "scenarios_run": count,
+                "skipped_scenario_ids": [item.scenario_id for item in scenarios[count:]],
+                "run_complete": completed,
+                "quality_metrics_complete": completed,
+                "interrupted_reason": "provider_rate_limited" if interrupted else None,
+                "truth_compatible_rate": sum(item.truth_compatible for item in results) / count
+                if completed
+                else None,
+                "tool_selection_pass_rate": (
+                    sum(
+                        item.required_tools_selected and item.only_allowed_tools_selected
+                        for item in results
+                    )
+                    / count
                 )
-                / count,
-                "citation_valid_rate": sum(item.citations_valid for item in results) / count,
-                "abstention_accuracy": abstention_accuracy,
-                "malformed_output_rate": sum(item.malformed_output for item in results) / count,
-                "provider_failure_rate": sum(item.provider_failure for item in results) / count,
-                "failed_safe_rate": sum(item.failed_safe for item in results) / count,
-                "average_tool_calls": sum(len(item.selected_tools) for item in results) / count,
+                if completed
+                else None,
+                "citation_valid_rate": sum(item.citations_valid for item in results) / count
+                if completed
+                else None,
+                "abstention_accuracy": abstention_accuracy if completed else None,
+                "malformed_output_rate": sum(item.malformed_output for item in results) / count
+                if completed
+                else None,
+                "provider_failure_rate": sum(item.provider_failure for item in results) / count
+                if completed
+                else None,
+                "failed_safe_rate": sum(item.failed_safe for item in results) / count
+                if completed
+                else None,
+                "average_tool_calls": sum(len(item.selected_tools) for item in results) / count
+                if completed
+                else None,
                 "average_provider_attempts": (
                     sum(len(item.provider_attempts) for item in results) / count
                 ),
@@ -400,7 +472,8 @@ async def run_investigator_benchmark(
     eligible = [
         item
         for item in model_reports
-        if item["citation_valid_rate"] == 1.0
+        if item["run_complete"]
+        and item["citation_valid_rate"] == 1.0
         and item["malformed_output_rate"] == 0.0
         and item["provider_failure_rate"] == 0.0
         and cast(float, item["truth_compatible_rate"]) >= MIN_TRUTH_COMPATIBLE_RATE
@@ -423,7 +496,8 @@ async def run_investigator_benchmark(
         "generated_at": datetime.now(UTC).isoformat(),
         "corpus_scenario_ids": [item.scenario_id for item in scenarios],
         "model_selection_rule": (
-            "citation_valid_rate=1, malformed_output_rate=0, provider_failure_rate=0, "
+            "run_complete=true, citation_valid_rate=1, malformed_output_rate=0, "
+            "provider_failure_rate=0, "
             "truth_compatible_rate>=0.80, tool_selection_pass_rate>=0.80 and "
             "abstention_accuracy>=0.80; then maximize truth compatibility, tool "
             "selection and p95 latency"

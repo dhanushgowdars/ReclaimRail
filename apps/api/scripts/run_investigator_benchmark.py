@@ -13,6 +13,7 @@ from app.integrations.gemini.evidence_investigator import (
 from app.services.recovery_investigator_benchmark import (
     load_frozen_corpus,
     run_investigator_benchmark,
+    select_frozen_scenarios,
 )
 
 
@@ -31,6 +32,12 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument(
         "--models",
         help="Comma-separated Gemini model names; defaults to GEMINI_MODEL_NAME.",
+    )
+    parser.add_argument(
+        "--scenario-id",
+        action="append",
+        default=[],
+        help="Run one named corpus scenario; repeat to select more than one.",
     )
     return parser.parse_args()
 
@@ -54,7 +61,11 @@ async def _run() -> int:
     if not models:
         raise SystemExit("At least one Gemini model name is required")
 
-    corpus = load_frozen_corpus(args.corpus.read_text(encoding="utf-8"))
+    corpus = load_frozen_corpus(args.corpus.read_text(encoding="utf-8-sig"))
+    try:
+        corpus = select_frozen_scenarios(corpus, args.scenario_id)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     providers = {
         model: ResilientEvidenceInvestigator(
             (

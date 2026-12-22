@@ -160,6 +160,21 @@ Represents the original attempt or a subsequent recovery attempt.
 
 The pair `(payment_id, attempt_number)` must be unique.
 
+### 4.6 Purchase
+
+One thing a customer is buying, across every payment attempt for it. Stored in `purchases`.
+
+- Identity: provider plus the Razorpay order ID, or the payment ID when there is no order. It is
+  never guessed from a name, phone number or amount.
+- `unpaid` becomes `paid` when any attempt is authorized, captured or refunded, or when the
+  recovery link is paid. It never goes back.
+- `paid_source` separates the customer's own payment from a payment on our recovery link.
+- A second, different successful payment sets `possible_double_payment_at`. A person reviews it;
+  nothing is refunded automatically.
+- At most one recovery case per purchase is active. A unique database index enforces it.
+- Each attempt keeps its own truth. A failed attempt stays failed when another one succeeds.
+- Lock order everywhere: approval, action, case, payment attempt, purchase.
+
 ## 5. Payment State Machine
 
 ```mermaid

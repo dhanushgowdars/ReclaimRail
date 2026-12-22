@@ -114,3 +114,18 @@ in force.
 | ID | Decision | Scope and consequence |
 | --- | --- | --- |
 | DEC-042 | Correct `DEC-041`: DEMO-09 is a P1 cause-diagnosis enhancement requiring verified same-case provider fields at the cutoff and `UNKNOWN`/abstention for missing or ambiguous fields. DEMO-10 is a P1 cause-sensitive enhancement requiring two distinct actually verified causes to lead to different feasible intents when policy allows; unsupported cause text cannot force an action. DEMO-11 is optional P1, never a dependency of core recovery: deterministic fact, language, length, credential-request, consent and provenance checks precede insertion of the trusted backend official link; display `PREPARED_NOT_SENT` absent verified delivery. | Preserve SC claim validation, feasible-intent safety and all financial invariants. Do not infer that the account offers two specific failure causes, that any enhancement works, or that Phase 17B passed. Replace the stale current-work wording in Master Execution Plan §23 with the DEC-032 Phase 18 work order while retaining the old Gate 2 instruction as dated history. Documentation-only authorization; no provider call, application change, stage, commit or push. |
+
+## 22 December 2026 Stage 1 decisions
+
+`DEC-031` was used twice in November, for the Gate 2 closure and for a Groq run. Both rows stay
+because this file is append-only. Cite them with their subject.
+
+| ID | Decision | Scope and consequence |
+| --- | --- | --- |
+| DEC-043 | Stages 0-6 replace the Gate and Phase 17B-23 execution order. `0f5533a` is the baseline and `stage1/safe-core` the branch. | Every requirement keeps its row and is mapped to a stage. Safety rules are unchanged. |
+| DEC-044 | One document per job, as listed in `AGENTS.md`. Older plans move to `docs/archive/`. | Archived files are history and never authorize work. |
+| DEC-045 | Defer F-19 with P18-10 to P18-12, F-35 and P19-09. | Recorded in `FUTURE-FEATURES.md`. |
+| DEC-046 | The unit of recovery is the purchase: one Razorpay order, or one payment when there is no order. | One active case per purchase, enforced by a unique index. Attempts keep their own truth. |
+| DEC-047 | An authorized payment counts as paid for recovery purposes. | Asking the customer to pay again would already be unsafe. |
+| DEC-048 | A payment made on our own link is a recovery only if Razorpay names that payment on the link. If the payment cannot be identified and the purchase is already paid, a person reviews it. | The code is correct whether a link reuses the original order or gets its own. The Test Mode experiment is still needed for the pitch. |
+| DEC-049 | Recovery for non-Lab failures stays off by default. | Failures on our own links are recognised only by the notes and description we send. Turn it on after Test Mode shows how Razorpay marks such payments. |

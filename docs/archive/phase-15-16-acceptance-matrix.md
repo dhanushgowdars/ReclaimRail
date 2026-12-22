@@ -1,3 +1,5 @@
+> **Archived 22 December 2026.** History only; it never authorizes new work. Replaced by the [acceptance matrix](../product/ACCEPTANCE-MATRIX.md).
+
 # Phase 15–16 Acceptance Matrix
 
 This file is the merge gate. A feature is complete only when its runtime path and

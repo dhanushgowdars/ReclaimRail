@@ -1,0 +1,137 @@
+# ReclaimRail master roadmap
+
+Approved by the owner in December 2026. This is the only place for the vision, the 17
+features and the stages. Current status lives in [`PROGRESS.md`](PROGRESS.md). Requirement
+status and evidence live in [`ACCEPTANCE-MATRIX.md`](ACCEPTANCE-MATRIX.md).
+
+## Vision
+
+**Recover the purchase, not the payment.**
+
+Razorpay can report a payment as failed and later report that it succeeded. A customer may
+also retry on the same order. If a merchant sends a recovery link in between, the customer
+can pay twice for one purchase. ReclaimRail treats every attempt and every recovery link as
+one purchase. It decides when to wait and when to act, and it asks Razorpay to cancel its own
+link when another payment for the purchase succeeds.
+
+Say "we focus on this". Never claim to be the only project that does. The double-payment risk
+depends on merchant settings and on whether a recovery link has its own Razorpay order. The
+Test Mode order experiment settles the second point.
+
+## Architecture summary
+
+| Layer | Responsibility |
+| --- | --- |
+| Signed webhooks, outbox, Redis workers | receive each Razorpay event once and survive restarts |
+| Payment truth | decide the versioned status of each payment attempt from evidence |
+| Purchase | combine every attempt and recovery link; hold the single recovery slot |
+| AI investigator | read same-case evidence, explain and suggest; it has no authority |
+| Policy, approval | allow, block, escalate or stop; bind a person's approval to the facts they saw |
+| Durable actions | save the intent, call Razorpay, and look up before any retry |
+| Outcome ledger, audit chain | count provider-confirmed money once; make changes detectable |
+
+Details: [`../architecture.md`](../architecture.md), [`../domain-model.md`](../domain-model.md),
+[`../contracts.md`](../contracts.md). Safety rules: [`../INVARIANTS.md`](../INVARIANTS.md).
+
+## The 17 features
+
+| No. | Feature | Stage |
+| --- | --- | --- |
+| 1 | One purchase, one recovery (stand-out) | 1 |
+| 2 | Late-success guard (stand-out) | 1 |
+| 3 | Two-futures demo (stand-out) | 4 |
+| 4 | AI claim checker (stand-out) | 3 |
+| 5 | AI investigator | 3 |
+| 6 | Outage detection | 3 |
+| 7 | Payment truth, viewed across the purchase | 1 |
+| 8 | Rules and stopping limits | 1 |
+| 9 | Approvals that expire when facts change | 1 |
+| 10 | Crash-safe actions | 1 |
+| 11 | Payment links and messages | 4 |
+| 12 | Money ledger | 1 |
+| 13 | Fair measurement | 2 |
+| 14 | Recovery receipt | 4 |
+| 15 | Simpler product | 4 |
+| 16 | One-click online demo | 5 |
+| 17 | Real Razorpay Test Mode run | 5 |
+
+## Stages
+
+One stage at a time. Every stage ends with automated tests, visible frontend evidence and
+owner review.
+
+### Stage 0: Reconciliation
+
+Audit the branches, documents and tests before changing anything. Exit: the owner approves the
+findings and the Stage 1 task list.
+
+### Stage 1: Safe core
+
+Features 1, 2, 7, 8, 9, 10 and 12.
+
+| Task | Accepted when |
+| --- | --- |
+| 1.0 Documents and branch | no requirement ID is lost, links work, no application file changes because of it |
+| 1.1 Record every payment on an order | a later success or failure on the same order is stored, with or without the Payment Lab; no test is skipped |
+| 1.2 Purchase record | existing data is backfilled; a paid purchase never becomes unpaid; a second Razorpay order for the same shop purchase joins it |
+| 1.3 One active recovery per purchase | simultaneous failures create one active case, enforced by the database |
+| 1.4 Recovery for any failed payment | non-Lab failures open one case after a settling time; failures on our own links open none; switched on after the Test Mode experiment |
+| 1.5 Purchase-wide late-success guard | success on any attempt stops an unsent action and withdraws a sent link; paying twice goes to a person |
+| 1.6 Approvals bound to facts | a change in case, truth, purchase, action, amount or evidence cancels the approval |
+| 1.7 Crash-safe link creation | an unknown result is looked up before any retry and never creates a second link |
+| 1.8 Limits and emergency stop | attempts, quiet time and stops count per purchase; uncertain failures wait; every refusal has a fixed code |
+| 1.9 Ledger | each purchase is counted once; "link withdrawn" and "possible double payment" are shown honestly |
+| 1.10 Frontend | the case page shows every attempt, the stop reason and approval validity; browser tests run in CI |
+| 1.11 Exit gate | random event, retry and crash sequences keep every invariant; the full suite passes with no skips |
+
+### Stage 2: Proof
+
+Feature 13. Compare four approaches on the same simulated purchases: do nothing, simple rules,
+a basic agent and ReclaimRail. Report money recovered, double payments, messages and lost
+sales, with ranges and the cases where ReclaimRail loses. Exit: a fresh copy reproduces every
+number with one command. The AI is measured again after Stage 3 and before submission.
+
+### Stage 3: AI
+
+Features 4, 5 and 6. Build the claim checker first. Test both the single-call and the
+multi-step designs on fresh cases before choosing one. The provider stays open until those
+tests show it is reliable. The unmet Phase 17B quality thresholds move here. Exit: new messages
+are scored against simple keyword rules, a false claim is rejected on screen, and the product
+still works with AI switched off.
+
+### Stage 4: Experience
+
+Features 3, 11, 14 and 15. Five pages: Demo, Cases, Reviews, Results and Receipts. Exit: a new
+visitor can explain the idea after one minute.
+
+### Stage 5: Real run
+
+Features 16 and 17. Exit: in Razorpay Test Mode, one payment is recovered, one case is blocked
+and one link is cancelled, with saved proof and a public demo. Late success cannot be produced
+in Test Mode, so it stays simulated and labelled.
+
+The order-ID experiment does not wait for this stage. Run it as soon as Test Mode keys are
+available.
+
+### Stage 6: Submission
+
+README, architecture diagram, results, five-minute video and answers to likely questions.
+Exit: a stranger can run the project from a fresh copy using only the README.
+
+## Requirement IDs by stage
+
+Stages 0-6 replace the Gate and Phase 17B-23 order. No requirement is removed.
+
+| Stage | Requirements |
+| --- | --- |
+| Kept as verified | F-01 to F-05, F-20, Phases 14-16, Gate 1A, Gate 2 |
+| 1 | F-06, F-07, F-21, F-22, F-24 to F-27, F-29, F-34; P19-01 to P19-08, P19-10; P20-01 to P20-10; P21-10 |
+| 2 | F-30, F-31, F-37; P23-01 to P23-06; DEMO-08 |
+| 3 | F-09 to F-18, F-36; P17-01 to P17-16; P17B-01 to P17B-24; P18-01 to P18-09; P21-01 to P21-03, P21-05, P21-06, P21-09; DEMO-09 to DEMO-11 |
+| 4 | F-08, F-23, F-28, F-32, F-33, F-39 to F-44; P21-07, P21-08; P22-01 to P22-10; DEMO-12 |
+| 5 | F-38, F-45 to F-49; P21-04, P21-11; P23-07, P23-08; DEMO-01 to DEMO-07; open G1 and BASE provider rows |
+| 6 | F-50; P23-09 to P23-12 |
+| [Future](FUTURE-FEATURES.md) | F-19, F-35; P18-10 to P18-12; P19-09 |
+
+The original wording of the P-numbered requirements is kept in
+[`../archive/MASTER-EXECUTION-PLAN.md`](../archive/MASTER-EXECUTION-PLAN.md).

@@ -1,3 +1,5 @@
+> **Archived 22 December 2026.** History only; it never authorizes new work. Replaced by the [acceptance matrix](../product/ACCEPTANCE-MATRIX.md).
+
 # Phase 17 Acceptance Matrix
 
 | ID | Implementation evidence | Automated proof | State before final merge |

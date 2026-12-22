@@ -1,3 +1,5 @@
+> **Archived 22 December 2026.** History only; it never authorizes new work. Replaced by [`MASTER-ROADMAP.md`](../product/MASTER-ROADMAP.md) and the [acceptance matrix](../product/ACCEPTANCE-MATRIX.md).
+
 # Phase 15 — Payment Truth Resolver
 
 - **Branch:** `phase-15/payment-truth-resolver`

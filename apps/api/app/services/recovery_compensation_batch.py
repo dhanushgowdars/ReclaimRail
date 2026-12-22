@@ -3,13 +3,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
 )
 
 from app.db.models.payment import PaymentAttempt
+from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
 from app.db.models.recovery import RecoveryCase
 from app.domain.payments import STOP_RECOVERY_STATES
 from app.domain.recovery import RecoveryCaseStatus
@@ -17,6 +18,7 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProvider,
 )
 from app.services.recovery_compensation_service import (
+    POSSIBLE_DOUBLE_PAYMENT_REASON,
     RecoveryCompensationCaseNotFoundError,
     RecoveryCompensationDisposition,
     RecoveryCompensationNotRequiredError,
@@ -28,6 +30,10 @@ from app.services.recovery_compensation_service import (
 SessionFactory = async_sessionmaker[AsyncSession]
 
 COMPENSATABLE_CASE_STATUSES = (
+    RecoveryCaseStatus.OPEN.value,
+    RecoveryCaseStatus.PLANNING.value,
+    RecoveryCaseStatus.AWAITING_APPROVAL.value,
+    RecoveryCaseStatus.ESCALATED.value,
     RecoveryCaseStatus.READY.value,
     RecoveryCaseStatus.EXECUTING.value,
     RecoveryCaseStatus.WAITING.value,
@@ -82,6 +88,13 @@ class RecoveryCompensationBatchResult:
         )
 
     @property
+    def deferred(self) -> int:
+        return sum(
+            result.disposition is RecoveryCompensationDisposition.DEFERRED
+            for result in self.compensation_results
+        )
+
+    @property
     def retryable_failures(self) -> int:
         return sum(failure.retryable for failure in self.failures)
 
@@ -122,18 +135,33 @@ async def discover_compensatable_recovery_case_ids(
             PaymentAttempt,
             PaymentAttempt.id == RecoveryCase.payment_attempt_id,
         )
+        .outerjoin(
+            Purchase,
+            Purchase.id == RecoveryCase.purchase_id,
+        )
         .where(
-            RecoveryCase.active_payment_link_id.is_not(None),
+            # A case already sent to a person for a double payment stays there.
+            RecoveryCase.close_reason.is_distinct_from(POSSIBLE_DOUBLE_PAYMENT_REASON),
             RecoveryCase.status.in_(
                 COMPENSATABLE_CASE_STATUSES,
             ),
             or_(
+                and_(
+                    Purchase.status == PurchaseStatus.PAID.value,
+                    or_(
+                        Purchase.paid_source != PurchasePaidSource.RECOVERY_LINK.value,
+                        Purchase.possible_double_payment_at.is_not(None),
+                    ),
+                ),
+                # Attempts stored before purchases existed have no purchase yet.
                 PaymentAttempt.current_state.in_(
                     STOP_RECOVERY_STATE_VALUES,
                 ),
                 PaymentAttempt.late_authorization_detected_at.is_not(None),
             ),
             or_(
+                # A scheduled follow-up must not delay the first withdrawal.
+                RecoveryCase.late_authorization_detected_at.is_(None),
                 RecoveryCase.next_action_at.is_(None),
                 RecoveryCase.next_action_at <= reference_time,
             ),

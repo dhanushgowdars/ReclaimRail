@@ -32,6 +32,12 @@ from app.db.models.payment_truth import (
     PaymentTruthReconciliationState,
     PaymentTruthSnapshotRecord,
 )
+from app.db.models.purchase import (
+    Purchase,
+    PurchasePaidSource,
+    PurchaseReferenceType,
+    PurchaseStatus,
+)
 from app.db.models.recovery import (
     RecoveryAction,
     RecoveryActionStatus,
@@ -74,6 +80,10 @@ __all__ = [
     "PaymentStateTransition",
     "PaymentTruthReconciliationState",
     "PaymentTruthSnapshotRecord",
+    "Purchase",
+    "PurchasePaidSource",
+    "PurchaseReferenceType",
+    "PurchaseStatus",
     "RecoveryAction",
     "RecoveryActionStatus",
     "RecoveryAgentRun",

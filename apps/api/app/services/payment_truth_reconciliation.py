@@ -29,6 +29,7 @@ from app.services.payment_truth_service import (
 )
 from app.services.payment_webhook_processor import (
     PaymentWebhookDisposition,
+    PaymentWebhookProcessingResult,
     process_canonical_payment_webhook,
 )
 
@@ -429,6 +430,89 @@ def _provider_event(payment: RazorpayOrderPayment, observed_at: datetime) -> Web
     )
 
 
+async def project_provider_payment(
+    session: AsyncSession,
+    *,
+    payment: RazorpayOrderPayment,
+    observed_at: datetime,
+) -> PaymentWebhookProcessingResult | None:
+    """Store and project one payment read from Razorpay's API.
+
+    Returns None when the same evidence was already handled. Evidence that was
+    rejected because an earlier version built it wrongly is rebuilt once.
+    """
+    event = _provider_event(payment, observed_at)
+    existing = await session.scalar(
+        select(WebhookEvent)
+        .where(
+            WebhookEvent.provider == "razorpay",
+            WebhookEvent.provider_event_id == event.provider_event_id,
+        )
+        .with_for_update(),
+    )
+    if existing is None:
+        session.add(event)
+    elif (
+        existing.processing_status == WebhookProcessingStatus.FAILED.value
+        and existing.payload_sha256 != event.payload_sha256
+    ):
+        existing.payload = event.payload
+        existing.payload_sha256 = event.payload_sha256
+        existing.processing_status = WebhookProcessingStatus.RECEIVED.value
+        event = existing
+    else:
+        return None
+    await session.flush()
+    return await process_canonical_payment_webhook(
+        session,
+        event.id,
+        processed_at=observed_at,
+    )
+
+
+async def _project_sibling_payments(
+    session: AsyncSession,
+    *,
+    attempt: PaymentAttempt,
+    payments: Collection[RazorpayOrderPayment],
+    observed_at: datetime,
+) -> int:
+    """Store other payments on the order that no webhook has told us about.
+
+    Without this, a retry that succeeded while its webhook was lost would leave
+    the first failure looking recoverable.
+    """
+    projected = 0
+    for payment in sorted(
+        payments,
+        key=lambda item: (item.provider_created_at, item.payment_id),
+    ):
+        if (
+            payment.order_id != attempt.provider_order_id
+            or payment.payment_id == attempt.provider_payment_id
+            or payment.currency != attempt.currency
+        ):
+            continue
+        known_state = await session.scalar(
+            select(PaymentAttempt.current_state).where(
+                PaymentAttempt.provider == "razorpay",
+                PaymentAttempt.provider_payment_id == payment.payment_id,
+            ),
+        )
+        if known_state == payment.status.value:
+            continue
+        result = await project_provider_payment(session, payment=payment, observed_at=observed_at)
+        if result is None:
+            continue
+        if result.disposition is not PaymentWebhookDisposition.PROJECTED:
+            await session.rollback()
+            raise ProviderEvidencePersistenceError(
+                "Another payment on the order could not be projected",
+            )
+        projected += 1
+    return projected
+
+
 async def _reconcile_one(
     session: AsyncSession,
     *,
@@ -479,6 +563,12 @@ async def _reconcile_one(
         return "unavailable"
 
     _record_provider_success(state, observed_at=reference_time)
+    siblings_projected = await _project_sibling_payments(
+        session,
+        attempt=attempt,
+        payments=payments,
+        observed_at=reference_time,
+    )
     matching = tuple(
         item
         for item in payments
@@ -513,28 +603,18 @@ async def _reconcile_one(
             session, payment_attempt=attempt, resolved_at=reference_time
         )
         await session.commit()
-        return "unchanged"
+        return "projected" if siblings_projected else "unchanged"
 
     payment = max(matching, key=lambda item: item.provider_created_at)
-    event_id = f"provider-api:{payment.payment_id}:{payment.status.value}"
-    existing = await session.scalar(
-        select(WebhookEvent.id).where(
-            WebhookEvent.provider == "razorpay",
-            WebhookEvent.provider_event_id == event_id,
-        ),
-    )
-    if existing is not None:
-        await session.commit()
-        return "unchanged"
-    event = _provider_event(payment, reference_time)
     try:
-        session.add(event)
-        await session.flush()
-        processing_result = await process_canonical_payment_webhook(
+        processing_result = await project_provider_payment(
             session,
-            event.id,
-            processed_at=reference_time,
+            payment=payment,
+            observed_at=reference_time,
         )
+        if processing_result is None:
+            await session.commit()
+            return "projected" if siblings_projected else "unchanged"
         if processing_result.disposition is not PaymentWebhookDisposition.PROJECTED:
             raise ProviderEvidencePersistenceError(
                 "Provider response could not be projected into canonical payment evidence"

@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.payment import PaymentAttempt
+from app.db.models.purchase import PurchaseStatus
 from app.db.models.recovery import (
     RecoveryAction,
     RecoveryActionStatus,
@@ -35,6 +36,7 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProviderError,
     RazorpayPaymentLinkRequest,
 )
+from app.services.purchase_service import lock_purchase_for_attempt
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
@@ -161,6 +163,7 @@ def _build_case_snapshot(
     payment_attempt: PaymentAttempt,
     *,
     incident_severity: IncidentSeverity | None,
+    purchase_paid: bool,
 ) -> RecoveryCaseSnapshot:
     return RecoveryCaseSnapshot(
         case_id=recovery_case.id,
@@ -181,6 +184,7 @@ def _build_case_snapshot(
             or recovery_case.late_authorization_detected_at
         ),
         recovered_at=recovery_case.recovered_at,
+        purchase_paid=purchase_paid,
     )
 
 
@@ -342,6 +346,13 @@ async def prepare_recovery_payment_link_action(
             f"Payment attempt {recovery_case.payment_attempt_id} does not exist",
         )
 
+    # Locking the purchase makes a success on another attempt either visible here
+    # or strictly later, where the late-success guard withdraws the link.
+    purchase = await lock_purchase_for_attempt(
+        session,
+        payment_attempt,
+        observed_at=executed_at,
+    )
     incident_context = await _load_active_incident_context(
         session,
         recovery_case=recovery_case,
@@ -351,10 +362,23 @@ async def prepare_recovery_payment_link_action(
         recovery_case,
         payment_attempt,
         incident_severity=(incident_context.severity if incident_context is not None else None),
+        purchase_paid=purchase.status == PurchaseStatus.PAID.value,
     )
     proposal = _build_proposal(action)
 
     decision = evaluate_recovery_proposal(snapshot, proposal, evaluated_at=executed_at)
+
+    if (
+        purchase.status == PurchaseStatus.PAID.value
+        and action.execution_attempt_count > 0
+        and action.provider_action_id is None
+    ):
+        # An earlier request may have created a link whose answer was lost. Stopping
+        # here would leave that link payable, so the late-success guard takes over:
+        # it looks the link up by reference and withdraws it.
+        raise RecoveryActionNotExecutableError(
+            f"Recovery action {action_id} is left to the late-success guard",
+        )
 
     action.policy_outcome = decision.outcome.value
     action.policy_guardrails = [guardrail.value for guardrail in decision.guardrails]

@@ -1,3 +1,5 @@
+> **Archived 22 December 2026.** History only; it never authorizes new work. Replaced by [`PROGRESS.md`](../product/PROGRESS.md).
+
 # ReclaimRail current state
 
 - Audit date: 31 October 2026

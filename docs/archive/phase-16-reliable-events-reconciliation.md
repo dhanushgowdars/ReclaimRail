@@ -1,3 +1,5 @@
+> **Archived 22 December 2026.** History only; it never authorizes new work. Replaced by [`MASTER-ROADMAP.md`](../product/MASTER-ROADMAP.md) and the [acceptance matrix](../product/ACCEPTANCE-MATRIX.md).
+
 # Phase 16 — Reliable Events and Reconciliation
 
 - **Status:** Complete and merged

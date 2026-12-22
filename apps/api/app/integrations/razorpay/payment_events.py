@@ -241,6 +241,20 @@ def normalize_razorpay_payment_link_event(
             ),
         )
 
+    # The signed payment_link.paid event carries the payment beside the link.
+    payment_wrapper = envelope.payload.get("payment")
+    payment_payload = payment_wrapper.get("entity") if isinstance(payment_wrapper, dict) else None
+    payment_id = payment_payload.get("id") if isinstance(payment_payload, dict) else None
+    if (
+        payment_link.status is RazorpayPaymentLinkStatus.PAID
+        and isinstance(payment_id, str)
+        and 0 < len(payment_id) <= 128
+        and payment_id not in payment_link.payment_ids
+    ):
+        payment_link = payment_link.model_copy(
+            update={"payment_ids": (*payment_link.payment_ids, payment_id)},
+        )
+
     return RazorpayPaymentLinkWebhookEvent(
         provider_event_id=provider_event_id,
         event_type=envelope.event,

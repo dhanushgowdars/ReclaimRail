@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.payment import PaymentAttempt
+from app.db.models.purchase import Purchase, PurchaseStatus
 from app.db.models.recovery import (
     RecoveryAction,
     RecoveryActionStatus,
@@ -43,6 +44,7 @@ from app.integrations.gemini import (
     RecoveryPlannerSource,
     build_recovery_evidence_tools,
 )
+from app.services.purchase_service import lock_purchase_for_attempt
 from app.services.recovery_approval_service import (
     DEFAULT_APPROVAL_THRESHOLD_MINOR,
     DEFAULT_APPROVAL_WINDOW,
@@ -105,6 +107,7 @@ def _build_case_snapshot(
     payment_attempt: PaymentAttempt,
     *,
     incident_severity: IncidentSeverity | None,
+    purchase_paid: bool,
 ) -> RecoveryCaseSnapshot:
     return RecoveryCaseSnapshot(
         case_id=recovery_case.id,
@@ -125,6 +128,7 @@ def _build_case_snapshot(
             or recovery_case.late_authorization_detected_at
         ),
         recovered_at=recovery_case.recovered_at,
+        purchase_paid=purchase_paid,
     )
 
 
@@ -133,6 +137,7 @@ def _build_planning_context(
     payment_attempt: PaymentAttempt,
     *,
     incident_severity: IncidentSeverity | None,
+    purchase_paid: bool,
     available_channels: Sequence[RecoveryChannel],
     alternate_payment_methods: Sequence[str],
     planned_at: datetime,
@@ -144,6 +149,7 @@ def _build_planning_context(
             recovery_case,
             payment_attempt,
             incident_severity=incident_severity,
+            purchase_paid=purchase_paid,
         ),
         failure=PaymentFailureEvidence(
             error_code=payment_attempt.error_code,
@@ -186,6 +192,7 @@ def _input_snapshot(context: RecoveryPlanningContext) -> dict[str, object]:
         "late_authorization_detected_at": _serialize_timestamp(
             case.late_authorization_detected_at,
         ),
+        "purchase_paid": case.purchase_paid,
     }
 
 
@@ -461,9 +468,19 @@ async def load_recovery_planning_context(
         recovery_case=recovery_case,
     )
 
+    # No lock is needed here: persistence re-reads this under the purchase lock.
+    purchase_paid = (
+        payment_attempt.purchase_id is not None
+        and await session.scalar(
+            select(Purchase.status).where(Purchase.id == payment_attempt.purchase_id),
+        )
+        == PurchaseStatus.PAID.value
+    )
+
     return _build_planning_context(
         recovery_case,
         payment_attempt,
+        purchase_paid=purchase_paid,
         incident_severity=(incident_context.severity if incident_context is not None else None),
         available_channels=available_channels,
         alternate_payment_methods=alternate_payment_methods,
@@ -556,9 +573,16 @@ async def plan_and_persist_recovery_case(
         recovery_case=recovery_case,
     )
 
+    purchase = await lock_purchase_for_attempt(
+        session,
+        payment_attempt,
+        observed_at=planned_at,
+    )
+
     context = _build_planning_context(
         recovery_case,
         payment_attempt,
+        purchase_paid=purchase.status == PurchaseStatus.PAID.value,
         incident_severity=(incident_context.severity if incident_context is not None else None),
         available_channels=available_channels,
         alternate_payment_methods=alternate_payment_methods,

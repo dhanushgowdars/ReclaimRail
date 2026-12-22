@@ -14,6 +14,7 @@ from app.integrations.gemini import (
 )
 from app.integrations.groq import create_groq_evidence_investigator
 from app.integrations.razorpay.orders import create_razorpay_order_provider
+from app.services.failed_payment_recovery_batch import run_failed_payment_recovery_batch
 from app.services.payment_lab_provider_verification import (
     verify_payment_lab_provider_evidence_batch,
 )
@@ -180,6 +181,31 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                     ),
                     planner_policy=planner_policy,
                 )
+                if settings.recovery_general_intake_enabled:
+                    intake = await run_failed_payment_recovery_batch(
+                        session_factory,
+                        reference_time=utc_now(),
+                        provider=provider,
+                        investigator_provider=investigator_provider,
+                        investigator_budgets=investigator_budgets,
+                        batch_size=settings.payment_lab_recovery_batch_size,
+                        settle_delay=timedelta(
+                            seconds=settings.recovery_general_intake_settle_seconds,
+                        ),
+                        claim_timeout=claim_timeout,
+                        approval_threshold_minor=settings.recovery_approval_threshold_minor,
+                        approval_window=timedelta(
+                            seconds=settings.recovery_approval_ttl_seconds,
+                        ),
+                        planner_policy=planner_policy,
+                    )
+                    if intake.opened_case_ids or intake.planned_case_ids or intake.failed_ids:
+                        LOGGER.info(
+                            "Failed-payment intake opened=%d planned=%d failed=%d",
+                            len(intake.opened_case_ids),
+                            len(intake.planned_case_ids),
+                            len(intake.failed_ids),
+                        )
             except asyncio.CancelledError:
                 raise
             except Exception as error:

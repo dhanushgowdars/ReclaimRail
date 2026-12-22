@@ -1,14 +1,13 @@
 # ReclaimRail acceptance matrix
 
-The complete F-01–F-50 catalogue and established Gate 1A → Gate 2 → Phase 17B →
-Phases 18–23 order were owner-approved and locked on 18 November 2026. Status rows still
-change only from repository evidence; roadmap approval is not feature-completion evidence.
+This is the only record of requirement status and evidence. Statuses change only from
+repository evidence. `NEEDS INSPECTION` is temporary and never means complete.
 
-This matrix is the only current completion ledger. Older phase documents remain useful
-design history but cannot override these statuses.
-
-`NEEDS INSPECTION` is permitted when current evidence is insufficient to choose another
-classification safely. It is temporary and never means complete.
+**Stage** is the stage in [`MASTER-ROADMAP.md`](MASTER-ROADMAP.md) that must close the row.
+`Done` means it was verified earlier and must keep passing. `Future` means the owner deferred
+it to [`FUTURE-FEATURES.md`](FUTURE-FEATURES.md). P-numbered requirements that have no row here
+keep their original wording in [`../archive/MASTER-EXECUTION-PLAN.md`](../archive/MASTER-EXECUTION-PLAN.md)
+and are mapped to stages in the roadmap.
 
 ## Phase status
 
@@ -41,39 +40,39 @@ classification safely. It is temporary and never means complete.
 
 ## Current release blockers
 
-| ID | Requirement | Status | Acceptance gate |
-| --- | --- | --- | --- |
-| BASE-01 | Preserve Phase 17B staged/unstaged/untracked work | VERIFIED | separate staged/unstaged/combined patches, exact file copies and Git bundle exist; original worktree is frozen; approved clean continuation branch has zero application changes |
-| BASE-02 | Review sanitized-out `.env.example` change | VERIFIED | six investigator settings passed local type/range/order checks; secret-pattern count was zero; no value was exposed |
-| BASE-03 | Current PostgreSQL migration chain | VERIFIED | clean Gate 1 database upgraded base-to-`e7a1c2d3f417`; `current`, `heads` and `check` passed |
-| BASE-04 | Current complete backend suite | VERIFIED | Gate 2 exact candidate: `721 passed, 1 skipped`; skip is retained and no test failed |
-| BASE-05 | Frontend compile/lint | VERIFIED | Gate 2 Next.js 16.4.6 candidate passes ESLint and production build |
-| BASE-06 | Frontend security audit | VERIFIED | npm production audit is zero; `DEC-029` conditionally accepts the single dev-only `picomatch` advisory chain until a compatible upstream fix and requires reassessment before hosted/public deployment or Phase 21 closure |
-| BASE-07 | Backend security audit | VERIFIED | `pip-audit` reports zero known findings for runtime and complete locked Python dependency sets |
-| BASE-08 | Browser behavior and accessibility | PARTIAL | inspected 1024/1440/1920 Gate 1A views are legible; keyboard, contrast and automated E2E proof remain later gates |
-| BASE-09 | Documentation consistency | BROKEN | README/contracts/statuses match current code and evidence |
-| BASE-10 | Owner-only default-branch identity | VERIFIED | future commits repeat the same verification |
-| BASE-11 | Full local controller health | VERIFIED | API ready, 11 processes started and 8/8 workers initially healthy |
-| BASE-12 | Signed webhook idempotency/projection | VERIFIED | `202 accepted`, `200 duplicate`, one canonical event, one applied failed transition |
-| BASE-13 | Provider-truthful persisted case visible in frontend | PARTIAL | controlled deterministic provider-stub case is fully legible; provider-emitted Test Mode provenance remains a separate provider-journey gate |
-| BASE-14 | Bounded provider-read reconciliation | VERIFIED | durable cooldown, budget/circuit, restart containment, evidence idempotency and visible worker metrics passed |
+| ID | Requirement | Status | Acceptance gate | Stage |
+| --- | --- | --- | --- | --- |
+| BASE-01 | Preserve Phase 17B staged/unstaged/untracked work | VERIFIED | separate staged/unstaged/combined patches, exact file copies and Git bundle exist; original worktree is frozen; approved clean continuation branch has zero application changes | Done |
+| BASE-02 | Review sanitized-out `.env.example` change | VERIFIED | six investigator settings passed local type/range/order checks; secret-pattern count was zero; no value was exposed | Done |
+| BASE-03 | Current PostgreSQL migration chain | VERIFIED | head `c1a7e5b20d11`: upgrade, downgrade, re-upgrade and `alembic check` pass on PostgreSQL 16; purchase backfill compared on existing data (22 December 2026 candidate, uncommitted) | Done |
+| BASE-04 | Current complete backend suite | VERIFIED | `986 passed`, no skips, on Linux with PostgreSQL 16 (22 December 2026 candidate, uncommitted); the long-skipped executor test runs again | Done |
+| BASE-05 | Frontend compile/lint | VERIFIED | Gate 2 Next.js 16.4.6 candidate passes ESLint and production build | Done |
+| BASE-06 | Frontend security audit | VERIFIED | npm production audit is zero; `DEC-029` conditionally accepts the single dev-only `picomatch` advisory chain until a compatible upstream fix and requires reassessment before hosted/public deployment or Phase 21 closure | Done |
+| BASE-07 | Backend security audit | VERIFIED | `pip-audit` reports zero known findings for runtime and complete locked Python dependency sets | Done |
+| BASE-08 | Browser behavior and accessibility | PARTIAL | inspected 1024/1440/1920 Gate 1A views are legible; keyboard, contrast and automated E2E proof remain later gates | 4 |
+| BASE-09 | Documentation consistency | PARTIAL | one document per job since Stage 1 task 1.0; README AI claims corrected; full contract check remains | 6 |
+| BASE-10 | Owner-only default-branch identity | VERIFIED | future commits repeat the same verification | Done |
+| BASE-11 | Full local controller health | VERIFIED | API ready, 11 processes started and 8/8 workers initially healthy | Done |
+| BASE-12 | Signed webhook idempotency/projection | VERIFIED | `202 accepted`, `200 duplicate`, one canonical event, one applied failed transition | Done |
+| BASE-13 | Provider-truthful persisted case visible in frontend | PARTIAL | controlled deterministic provider-stub case is fully legible; provider-emitted Test Mode provenance remains a separate provider-journey gate | 5 |
+| BASE-14 | Bounded provider-read reconciliation | VERIFIED | durable cooldown, budget/circuit, restart containment, evidence idempotency and visible worker metrics passed | Done |
 
 ## Gate 1 baseline reproduction
 
-| ID | Requirement | Current status | Evidence / remaining gate |
-| --- | --- | --- | --- |
-| G1-01 | Clean isolated Windows/Docker runtime | VERIFIED | isolated Compose project; healthy PostgreSQL/Redis; original project resources preserved |
-| G1-02 | Base-to-head migrations and schema drift check | VERIFIED | head `e7a1c2d3f417`; no new upgrade operations detected |
-| G1-03 | Backend deterministic quality gate | VERIFIED | format, lint, strict mypy and `686 passed, 1 skipped` |
-| G1-04 | Frontend compile gate | VERIFIED | ESLint and production build passed |
-| G1-05 | Full controller startup | VERIFIED | ready API/web and 8/8 healthy workers |
-| G1-06 | Signed webhook stored/projected exactly once | VERIFIED | one canonical event, delivery count two, one applied transition |
-| G1-07 | Provider-emitted Test Mode provenance | PARTIAL | tested payload was controlled synthetic and locally signed |
-| G1-08 | Bounded reconciliation under provider unavailability | VERIFIED | Gate 1A persisted controls prevent repeat calls/evidence growth and survive restart |
-| G1-09 | Same persisted recovery case visible in frontend | PARTIAL | controlled provider-stub case legibly renders failed/eligible truth; provider-emitted provenance remains absent |
-| G1-10 | No live Gemini corpus | VERIFIED | Gemini shadow disabled; no live call |
-| G1-11 | No provider mutation or money movement | VERIFIED | no case/action/approval/outcome; only repeated read verification occurred |
-| G1-12 | Repository remains unchanged by reproduction | VERIFIED | tracked worktree remained clean; no application file changed |
+| ID | Requirement | Current status | Evidence / remaining gate | Stage |
+| --- | --- | --- | --- | --- |
+| G1-01 | Clean isolated Windows/Docker runtime | VERIFIED | isolated Compose project; healthy PostgreSQL/Redis; original project resources preserved | Done |
+| G1-02 | Base-to-head migrations and schema drift check | VERIFIED | head `e7a1c2d3f417`; no new upgrade operations detected | Done |
+| G1-03 | Backend deterministic quality gate | VERIFIED | format, lint, strict mypy and `686 passed, 1 skipped` | Done |
+| G1-04 | Frontend compile gate | VERIFIED | ESLint and production build passed | Done |
+| G1-05 | Full controller startup | VERIFIED | ready API/web and 8/8 healthy workers | Done |
+| G1-06 | Signed webhook stored/projected exactly once | VERIFIED | one canonical event, delivery count two, one applied transition | Done |
+| G1-07 | Provider-emitted Test Mode provenance | PARTIAL | tested payload was controlled synthetic and locally signed | 5 |
+| G1-08 | Bounded reconciliation under provider unavailability | VERIFIED | Gate 1A persisted controls prevent repeat calls/evidence growth and survive restart | Done |
+| G1-09 | Same persisted recovery case visible in frontend | PARTIAL | controlled provider-stub case legibly renders failed/eligible truth; provider-emitted provenance remains absent | 5 |
+| G1-10 | No live Gemini corpus | VERIFIED | Gemini shadow disabled; no live call | Done |
+| G1-11 | No provider mutation or money movement | VERIFIED | no case/action/approval/outcome; only repeated read verification occurred | Done |
+| G1-12 | Repository remains unchanged by reproduction | VERIFIED | tracked worktree remained clean; no application file changed | Done |
 
 Gate 1 decision after Gate 1A: `VERIFIED` for the bounded-reconciliation acceptance scope.
 `G1-P0-001`, full-controller reproduction, responsive frontend proof and the local closure
@@ -125,32 +124,32 @@ release/submission blocker while `DEC-032` permits deterministic Phase 18 work.
 
 ## Phase 17B acceptance
 
-| ID | Requirement | Current status | Gate |
-| --- | --- | --- | --- |
-| P17B-01 | Preserve and isolate the current benchmark/runtime changes | VERIFIED | committed Phase 17B checkpoint on the approved branch; ignored runtime evidence remains preserved separately |
-| P17B-02 | Supported non-duplicate model route | VERIFIED | Groq `openai/gpt-oss-120b` passed the historical route check; the later isolated Gemini spike does not select a product model or close the live selection gate |
-| P17B-03 | Structured-output contract passes deterministic fixtures | VERIFIED | current focused tests pass |
-| P17B-04 | Bounded provider retry and sanitized diagnostics | VERIFIED | focused retry/failover/quota tests pass; no live-provider claim is implied |
-| P17B-05 | Frozen corpus remains unchanged during diagnosis | VERIFIED | corpus-v2 remains locked at SHA-256 `814ccaab7c8f09b3ef70f41ab7838384ccb1c7a777d0c8070d2ec0b6337839de` |
-| P17B-06 | Provider access/quota preflight | VERIFIED | Groq preflight passed before the single changed-condition revalidation; no application tool executed |
-| P17B-07 | Truth-compatible rate | PARTIAL | threshold is at least 80%; unavailable because neither governed Groq attempt completed the corpus |
-| P17B-08 | Required-tool selection | PARTIAL | threshold is at least 80%; unavailable because neither governed Groq attempt completed the corpus |
-| P17B-09 | Citation validity | PARTIAL | required 100%; unavailable because neither governed Groq attempt completed the corpus |
-| P17B-10 | Abstention accuracy | PARTIAL | threshold is at least 80%; unavailable because neither governed Groq attempt completed the corpus |
-| P17B-11 | Provider and malformed-output selection gate | PARTIAL | no final report or model-selection result exists; Groq is neither selected nor rejected on model quality |
-| P17B-12 | Runtime remains advisory/shadow | VERIFIED | no mutation tool; deterministic pipeline unaffected |
-| P17B-13 | Frontend labels incomplete/fallback/abstained truthfully | PARTIAL | committed UI plus browser evidence |
-| P17B-14 | Final DB, backend, frontend and security gates | VERIFIED | committed branch retains passing offline, PostgreSQL-backed, frontend and security validation; live selection remains separate |
-| P17B-15 | Groq external-blocker receipt observability | PARTIAL | first attempt `3/2/1`; changed-condition revalidation `15/14/1`, 3 completed scenarios, no final report and budget `41/150`; actual request 15 maps to `p17b-04` turn 3, unlike the ideal mocked ordinal schedule; the old receipt lost typed status/reason, while the uncommitted candidate safely adds scenario/turn plus typed allowlisted diagnostics and passes focused `56` plus full backend `871 passed, 1 skipped`; original rejection remains unproved and no full corpus run is authorized |
-| P17B-16 | Bounded p17b-04 diagnostic wrapper | VERIFIED | evaluation-only wrapper uses locked corpus-v2 and `run_frozen_scenario` from turn 1; hard caps three starts offline and six for the separately authorized diagnostic with zero retry/failover; an exclusive process-visible lease blocks concurrent invocations; invalid-citation or `failed_safe=false` terminals exit nonzero; sanitized `citations_valid` plus DEC-034 typed per-turn fields are retained; offline Ruff, strict mypy and focused mocked regression pass with `73 passed`; live v2 run stopped after six tool-call turns as `incomplete_request_ceiling`, with no verdict or provider error |
-| P17B-17 | Owner-authorized p17b-04 diagnostic closure | VERIFIED | Groq returned `6/6` responses with no provider error or validator rejection; all six were model-selected read-only tool calls; the existing `malformed_output=true` flag represented the six-start diagnostic ceiling before a terminal answer, not malformed provider output; corpus verdict and model selection remain unavailable |
-| P17B-18 | Mistral second-provider smoke candidate | PARTIAL | separate read-only Mistral adapter and three-slot smoke runner passed 86 focused mocked tests plus Ruff and strict mypy; one authorized model-list GET returned HTTP 200 but did not list `mistral-large-2512` among chat/function-calling capable models, so the runner stopped before the two chat requests; no quality or selection claim |
-| P17B-19 | Owner-authorized mistral-medium-latest smoke continuation | PARTIAL | prior sanitized model-list identified the candidate as chat/function-calling capable; offline Ruff, strict mypy and 91 focused tests passed; both separately authorized chat slots returned HTTP 429 with zero retries, no completion, no tool call and no token usage; no corpus or quality verdict |
-| P17B-20 | Owner-authorized Gemini 3.8 Flash isolated smoke | PARTIAL | new-key guard, Interactions request serialization, automatic-execution prohibition, one-attempt enforcement, strict function validation, failure mapping and sanitized retention passed Ruff, strict mypy and 170 focused tests; authenticated metadata returned HTTP 200 in 593 ms and confirmed `gemini-3.8-flash`, but the plain request timed out at 60,000 ms with no status, response, usage or quota metadata; the forced-function request was not started; no corpus, tool execution or quality verdict |
-| P17B-21 | Owner-authorized Gemini 4 Hydrogen isolated smoke | PARTIAL | isolated smoke allowlist now accepts only the preserved Gemini 3.8 candidate and `gemini-4-hydrogen`; official Hydrogen settings are low thinking, 256 maximum output tokens and 120-second timeout; future model-list sanitation reads SDK `supported_actions`; Ruff, strict mypy and 175 focused tests passed; the one authorized plain request returned HTTP 503 `provider_unavailable` in 31,891 ms with retry-after 30 seconds, so exact `OK` was not observed and the forced-function request was not started; no corpus, tool execution or quality verdict |
-| P17B-22 | Owner-authorized Gemini controlled-canary diagnostic | PARTIAL | bounded parser reasons added without arguments or IDs; Ruff, strict mypy and 196 focused tests passed; `gemini-3.5-flash` and `gemini-4-hydrogen` each stopped safely on turn 1 with HTTP 503 before a response, so no parser reason, linkage, citation or truth result was exercised; 2/6 starts used, zero retries/failover/tool execution |
-| P17B-23 | Offline Gemini retry/fallback and durable canary reporting | PARTIAL | primary/fallback investigator models are settings-backed; 429/503 retries are bounded to two per model with bounded Retry-After/backoff before fallback; successful requests log only served/requested model; canary report persistence precedes cleanup and cleanup failure cannot replace the saved result; Ruff, strict mypy and 220 focused tests passed; no live request |
-| P17B-24 | Final isolated three-model verification and stop rule | PARTIAL | preserved local receipt records five starts: 3.6 HTTP 200 but exact text mismatch, 3.7 503/504, 3.8 503/503; empty eligible chain, no corpus or model-quality verdict. After one bounded complete evaluation report locked-threshold pass/failure and stop; further provider search or prompt tuning needs a separate owner decision |
+| ID | Requirement | Current status | Gate | Stage |
+| --- | --- | --- | --- | --- |
+| P17B-01 | Preserve and isolate the current benchmark/runtime changes | VERIFIED | committed Phase 17B checkpoint on the approved branch; ignored runtime evidence remains preserved separately | 3 |
+| P17B-02 | Supported non-duplicate model route | VERIFIED | Groq `openai/gpt-oss-120b` passed the historical route check; the later isolated Gemini spike does not select a product model or close the live selection gate | 3 |
+| P17B-03 | Structured-output contract passes deterministic fixtures | VERIFIED | current focused tests pass | 3 |
+| P17B-04 | Bounded provider retry and sanitized diagnostics | VERIFIED | focused retry/failover/quota tests pass; no live-provider claim is implied | 3 |
+| P17B-05 | Frozen corpus remains unchanged during diagnosis | VERIFIED | corpus-v2 remains locked at SHA-256 `814ccaab7c8f09b3ef70f41ab7838384ccb1c7a777d0c8070d2ec0b6337839de` | 3 |
+| P17B-06 | Provider access/quota preflight | VERIFIED | Groq preflight passed before the single changed-condition revalidation; no application tool executed | 3 |
+| P17B-07 | Truth-compatible rate | PARTIAL | threshold is at least 80%; unavailable because neither governed Groq attempt completed the corpus | 3 |
+| P17B-08 | Required-tool selection | PARTIAL | threshold is at least 80%; unavailable because neither governed Groq attempt completed the corpus | 3 |
+| P17B-09 | Citation validity | PARTIAL | required 100%; unavailable because neither governed Groq attempt completed the corpus | 3 |
+| P17B-10 | Abstention accuracy | PARTIAL | threshold is at least 80%; unavailable because neither governed Groq attempt completed the corpus | 3 |
+| P17B-11 | Provider and malformed-output selection gate | PARTIAL | no final report or model-selection result exists; Groq is neither selected nor rejected on model quality | 3 |
+| P17B-12 | Runtime remains advisory/shadow | VERIFIED | no mutation tool; deterministic pipeline unaffected | 3 |
+| P17B-13 | Frontend labels incomplete/fallback/abstained truthfully | PARTIAL | committed UI plus browser evidence | 3 |
+| P17B-14 | Final DB, backend, frontend and security gates | VERIFIED | committed branch retains passing offline, PostgreSQL-backed, frontend and security validation; live selection remains separate | 3 |
+| P17B-15 | Groq external-blocker receipt observability | PARTIAL | first attempt `3/2/1`; changed-condition revalidation `15/14/1`, 3 completed scenarios, no final report and budget `41/150`; actual request 15 maps to `p17b-04` turn 3, unlike the ideal mocked ordinal schedule; the old receipt lost typed status/reason, while the uncommitted candidate safely adds scenario/turn plus typed allowlisted diagnostics and passes focused `56` plus full backend `871 passed, 1 skipped`; original rejection remains unproved and no full corpus run is authorized | 3 |
+| P17B-16 | Bounded p17b-04 diagnostic wrapper | VERIFIED | evaluation-only wrapper uses locked corpus-v2 and `run_frozen_scenario` from turn 1; hard caps three starts offline and six for the separately authorized diagnostic with zero retry/failover; an exclusive process-visible lease blocks concurrent invocations; invalid-citation or `failed_safe=false` terminals exit nonzero; sanitized `citations_valid` plus DEC-034 typed per-turn fields are retained; offline Ruff, strict mypy and focused mocked regression pass with `73 passed`; live v2 run stopped after six tool-call turns as `incomplete_request_ceiling`, with no verdict or provider error | 3 |
+| P17B-17 | Owner-authorized p17b-04 diagnostic closure | VERIFIED | Groq returned `6/6` responses with no provider error or validator rejection; all six were model-selected read-only tool calls; the existing `malformed_output=true` flag represented the six-start diagnostic ceiling before a terminal answer, not malformed provider output; corpus verdict and model selection remain unavailable | 3 |
+| P17B-18 | Mistral second-provider smoke candidate | PARTIAL | separate read-only Mistral adapter and three-slot smoke runner passed 86 focused mocked tests plus Ruff and strict mypy; one authorized model-list GET returned HTTP 200 but did not list `mistral-large-2512` among chat/function-calling capable models, so the runner stopped before the two chat requests; no quality or selection claim | 3 |
+| P17B-19 | Owner-authorized mistral-medium-latest smoke continuation | PARTIAL | prior sanitized model-list identified the candidate as chat/function-calling capable; offline Ruff, strict mypy and 91 focused tests passed; both separately authorized chat slots returned HTTP 429 with zero retries, no completion, no tool call and no token usage; no corpus or quality verdict | 3 |
+| P17B-20 | Owner-authorized Gemini 3.8 Flash isolated smoke | PARTIAL | new-key guard, Interactions request serialization, automatic-execution prohibition, one-attempt enforcement, strict function validation, failure mapping and sanitized retention passed Ruff, strict mypy and 170 focused tests; authenticated metadata returned HTTP 200 in 593 ms and confirmed `gemini-3.8-flash`, but the plain request timed out at 60,000 ms with no status, response, usage or quota metadata; the forced-function request was not started; no corpus, tool execution or quality verdict | 3 |
+| P17B-21 | Owner-authorized Gemini 4 Hydrogen isolated smoke | PARTIAL | isolated smoke allowlist now accepts only the preserved Gemini 3.8 candidate and `gemini-4-hydrogen`; official Hydrogen settings are low thinking, 256 maximum output tokens and 120-second timeout; future model-list sanitation reads SDK `supported_actions`; Ruff, strict mypy and 175 focused tests passed; the one authorized plain request returned HTTP 503 `provider_unavailable` in 31,891 ms with retry-after 30 seconds, so exact `OK` was not observed and the forced-function request was not started; no corpus, tool execution or quality verdict | 3 |
+| P17B-22 | Owner-authorized Gemini controlled-canary diagnostic | PARTIAL | bounded parser reasons added without arguments or IDs; Ruff, strict mypy and 196 focused tests passed; `gemini-3.5-flash` and `gemini-4-hydrogen` each stopped safely on turn 1 with HTTP 503 before a response, so no parser reason, linkage, citation or truth result was exercised; 2/6 starts used, zero retries/failover/tool execution | 3 |
+| P17B-23 | Offline Gemini retry/fallback and durable canary reporting | PARTIAL | primary/fallback investigator models are settings-backed; 429/503 retries are bounded to two per model with bounded Retry-After/backoff before fallback; successful requests log only served/requested model; canary report persistence precedes cleanup and cleanup failure cannot replace the saved result; Ruff, strict mypy and 220 focused tests passed; no live request | 3 |
+| P17B-24 | Final isolated three-model verification and stop rule | PARTIAL | preserved local receipt records five starts: 3.6 HTTP 200 but exact text mismatch, 3.7 503/504, 3.8 503/503; empty eligible chain, no corpus or model-quality verdict. After one bounded complete evaluation report locked-threshold pass/failure and stop; further provider search or prompt tuning needs a separate owner decision | 3 |
 
 ## 25 November submission vertical-slice acceptance
 
@@ -158,24 +157,24 @@ These rows prioritize existing IDs without replacing them. A priority change is 
 runtime proof. `DEMO-*` IDs are cross-cutting demonstration gates; they do not
 renumber Phases 17B–23 or delete any F-01–F-50 requirement.
 
-| ID | Required proof | Status | Acceptance evidence still needed |
-| --- | --- | --- | --- |
-| DEMO-01 | Genuine Test Mode failed payment → verified truth → eligible case; G1-07, F-04, F-38 | PARTIAL | Account-supported failure method; genuine provider order/payment IDs; signed provider webhook or verified fetch; versioned failed truth and case; Command Center/Recovery Cases show identical persisted provenance. Timeout/`UNKNOWN` cannot be treated as failure. |
-| DEMO-02 | Bounded investigation and semantic claims; P17B-07–13, P18-01–09, F-11–F-18 | PARTIAL | Complete locked model gate or visibly labelled deterministic fallback; same-case evidence, cutoff, fact/value, freshness and contradiction validation; accepted/rejected citations and abstention visible in Investigation Room. Phase 18 semantic verifier remains `NOT IMPLEMENTED`. |
-| DEMO-03 | Policy and state-bound Human Review; P19-01–10, F-20–F-23 | PARTIAL | Closed policy reasons; backend amount/currency; grant bound to case/truth/evidence/action/expiry; stale/unknown/captured hard denials; persisted Human Reviews and Investigation Room states. New binding remains `NOT IMPLEMENTED`. |
-| DEMO-04 | Durable official Payment Link and paid evidence; P20-01–09, F-24–F-26 | PARTIAL | Confirm current account create/read/cancel/expiry capability; committed intent before call, lease/idempotency, ambiguity lookup before retry, backend-supplied official link, provider-confirmed paid state; pending action is not recovery. |
-| DEMO-05 | Exactly one attributed Test Mode outcome; P20-10, F-27, F-43 | PARTIAL | Provider payment/link/case references reconcile once to one integer-minor-unit amount/currency; Outcome Ledger and Command Center distinguish action, payment and attributed recovery and survive refresh. |
-| DEMO-06 | Safely blocked same-case path; F-29, P19-08, P20-08 | PARTIAL | Persist captured/unknown/conflicting/stale/consent-denied hard stop; prove no intent/provider mutation; Recovery Cases, Investigation Room and Human Reviews show reason, source and next operator step. |
-| DEMO-07 | Five minimum merchant pages; F-39, F-40, F-23, F-43 | PARTIAL | Command Center, Recovery Cases, Investigation Room, Human Reviews and Outcome Ledger show persisted backend facts, provenance, loading/empty/error/uncertain states, protected actions and visually inspected responsive/reload proof. Build success alone is insufficient. |
-| DEMO-08 | Small same-cutoff rule-only vs AI-assisted comparison; F-31, F-36, P23-02–05 | BROKEN | Current zero control baseline cannot show a difference; paired cases, identical evidence cutoff/policy, case-level truth/citation/abstention/unsafe/availability and honest denominators required. Unsafe naive arm is simulation-only; no simulated recovered money enters provider-backed totals. |
-| DEMO-09 | Cause-specific AI diagnosis; F-07, F-14 | NOT IMPLEMENTED | **P1 enhancement; core same-case claim validation stays SC.** Depends on provider-backed failure-field provenance and Phase 18 validation; planned Phase 18 with Phase 22 display. For every asserted cause, validate each cited provider field is verified, belongs to this case and was available at the frozen evidence cutoff; test missing, unsupported and ambiguous fields yield `UNKNOWN` or abstention, never a specific cause. Test only causes actually available in the account; AI cannot establish payment truth. |
-| DEMO-10 | Cause-sensitive feasible strategy; F-18, F-19, P18-07–12 | NOT IMPLEMENTED | **P1 cause-sensitive enhancement; core feasible-intent safety stays SC.** Depends on DEMO-09 verified causes, Phase 18 validated claims and Phase 19 policy; planned Phases 18–19 with Phase 22 explanation. With the same policy and cutoff, show at least two distinct verified causes yield meaningfully different feasible intent sets or selected intents when policy allows; an unsupported cause cannot force a different action. Backend alone resolves amount, contact and provider IDs. If two causes are unavailable, leave this check unverified; advanced calibrated ranking remains later P1 and says `NOT_CALIBRATED` until evidenced. |
-| DEMO-11 | Optional prepared, unsent customer message; F-16, F-25 | PARTIAL | **Optional P1; not a dependency of core recovery.** Depends on verified same-case facts, consent/policy and backend link lifecycle; planned Phase 22 after Phase 20 link capability. Deterministically reject drafts with facts outside an approved evidence allowlist/cutoff, unsupported language, length above the configured cap, credential/PIN/OTP requests, missing consent or missing provenance. Validate the draft first, then insert the official link from trusted backend data; no model-supplied URL or send side effect. Display `PREPARED_NOT_SENT` unless actual delivery is separately verified. Existing messaging code does not prove this contract. |
-| DEMO-12 | Tamper-evident receipt release gate; F-28, F-44, P21-07/08, P22-10 | NOT IMPLEMENTED | Canonical truth-to-outcome hash chain, verifier API and read-only redacted UI with valid/broken/unavailable and isolated tamper proof. Deferral would keep Phase 21 and release `PARTIAL` and needs owner decision. |
+| ID | Required proof | Status | Acceptance evidence still needed | Stage |
+| --- | --- | --- | --- | --- |
+| DEMO-01 | Genuine Test Mode failed payment → verified truth → eligible case; G1-07, F-04, F-38 | PARTIAL | Account-supported failure method; genuine provider order/payment IDs; signed provider webhook or verified fetch; versioned failed truth and case; Command Center/Recovery Cases show identical persisted provenance. Timeout/`UNKNOWN` cannot be treated as failure. | 5 |
+| DEMO-02 | Bounded investigation and semantic claims; P17B-07–13, P18-01–09, F-11–F-18 | PARTIAL | Complete locked model gate or visibly labelled deterministic fallback; same-case evidence, cutoff, fact/value, freshness and contradiction validation; accepted/rejected citations and abstention visible in Investigation Room. Phase 18 semantic verifier remains `NOT IMPLEMENTED`. | 5 |
+| DEMO-03 | Policy and state-bound Human Review; P19-01–10, F-20–F-23 | PARTIAL | Closed policy reasons; backend amount/currency; grant bound to case/truth/evidence/action/expiry; stale/unknown/captured hard denials; persisted Human Reviews and Investigation Room states. New binding remains `NOT IMPLEMENTED`. | 5 |
+| DEMO-04 | Durable official Payment Link and paid evidence; P20-01–09, F-24–F-26 | PARTIAL | Confirm current account create/read/cancel/expiry capability; committed intent before call, lease/idempotency, ambiguity lookup before retry, backend-supplied official link, provider-confirmed paid state; pending action is not recovery. | 5 |
+| DEMO-05 | Exactly one attributed Test Mode outcome; P20-10, F-27, F-43 | PARTIAL | Provider payment/link/case references reconcile once to one integer-minor-unit amount/currency; Outcome Ledger and Command Center distinguish action, payment and attributed recovery and survive refresh. | 5 |
+| DEMO-06 | Safely blocked same-case path; F-29, P19-08, P20-08 | PARTIAL | Persist captured/unknown/conflicting/stale/consent-denied hard stop; prove no intent/provider mutation; Recovery Cases, Investigation Room and Human Reviews show reason, source and next operator step. | 5 |
+| DEMO-07 | Five minimum merchant pages; F-39, F-40, F-23, F-43 | PARTIAL | Command Center, Recovery Cases, Investigation Room, Human Reviews and Outcome Ledger show persisted backend facts, provenance, loading/empty/error/uncertain states, protected actions and visually inspected responsive/reload proof. Build success alone is insufficient. | 5 |
+| DEMO-08 | Small same-cutoff rule-only vs AI-assisted comparison; F-31, F-36, P23-02–05 | BROKEN | Current zero control baseline cannot show a difference; paired cases, identical evidence cutoff/policy, case-level truth/citation/abstention/unsafe/availability and honest denominators required. Unsafe naive arm is simulation-only; no simulated recovered money enters provider-backed totals. | 2 |
+| DEMO-09 | Cause-specific AI diagnosis; F-07, F-14 | NOT IMPLEMENTED | **P1 enhancement; core same-case claim validation stays SC.** Depends on provider-backed failure-field provenance and Phase 18 validation; planned Phase 18 with Phase 22 display. For every asserted cause, validate each cited provider field is verified, belongs to this case and was available at the frozen evidence cutoff; test missing, unsupported and ambiguous fields yield `UNKNOWN` or abstention, never a specific cause. Test only causes actually available in the account; AI cannot establish payment truth. | 3 |
+| DEMO-10 | Cause-sensitive feasible strategy; F-18, F-19, P18-07–12 | NOT IMPLEMENTED | **P1 cause-sensitive enhancement; core feasible-intent safety stays SC.** Depends on DEMO-09 verified causes, Phase 18 validated claims and Phase 19 policy; planned Phases 18–19 with Phase 22 explanation. With the same policy and cutoff, show at least two distinct verified causes yield meaningfully different feasible intent sets or selected intents when policy allows; an unsupported cause cannot force a different action. Backend alone resolves amount, contact and provider IDs. If two causes are unavailable, leave this check unverified; advanced calibrated ranking remains later P1 and says `NOT_CALIBRATED` until evidenced. | 3 |
+| DEMO-11 | Optional prepared, unsent customer message; F-16, F-25 | PARTIAL | **Optional P1; not a dependency of core recovery.** Depends on verified same-case facts, consent/policy and backend link lifecycle; planned Phase 22 after Phase 20 link capability. Deterministically reject drafts with facts outside an approved evidence allowlist/cutoff, unsupported language, length above the configured cap, credential/PIN/OTP requests, missing consent or missing provenance. Validate the draft first, then insert the official link from trusted backend data; no model-supplied URL or send side effect. Display `PREPARED_NOT_SENT` unless actual delivery is separately verified. Existing messaging code does not prove this contract. | 3 |
+| DEMO-12 | Tamper-evident receipt release gate; F-28, F-44, P21-07/08, P22-10 | NOT IMPLEMENTED | Canonical truth-to-outcome hash chain, verifier API and read-only redacted UI with valid/broken/unavailable and isolated tamper proof. Deferral would keep Phase 21 and release `PARTIAL` and needs owner decision. | 4 |
 
 ## Remaining-phase gate summary
 
-Detailed requirements remain in `MASTER-EXECUTION-PLAN.md`. These are the mandatory
+Detailed requirements remain in `../archive/MASTER-EXECUTION-PLAN.md`. These are the mandatory
 reviewer-visible outcomes that may not be removed.
 
 | Phase | Mandatory outcome gates |
@@ -190,61 +189,61 @@ reviewer-visible outcomes that may not be removed.
 ## Unified F-01 to F-50 feature catalogue
 
 These rows map the proposed feature catalogue to existing implementation and tests. They
-do not create 50 phases and do not override the active Gate 2 work order. `SC` means
+do not create 50 phases. `SC` means
 submission/selection-critical; `P1` is important after the safe core; `P2` is optional.
 
-| ID | Requirement / existing mapping | Priority | Status | Repository evidence and tests | Remaining acceptance gate |
-| --- | --- | --- | --- | --- | --- |
-| F-01 | Signed webhook intake and dedupe; P16-01/02 | SC | VERIFIED | `webhooks.py`, `webhook_ingestion.py`, `webhook.py`; webhook/ingress tests; Gate 1 accepted+duplicate receipt | Provider-emitted Test Mode provenance remains separate under F-38 |
-| F-02 | Transactional outbox and workers; P16-09/11/14 | SC | VERIFIED | outbox model/dispatcher/worker, stream consumer, supervision service; outbox/consumer/health tests | Retain Redis interruption and replay regression coverage |
-| F-03 | Monotonic payment projection; P15/P16 | SC | VERIFIED | payment projector/state machine/reliability modules and projection/state tests | Keep delayed/reordered/captured-stop cases in final regression |
-| F-04 | Evidence-based versioned truth; P15-01–12 | SC | VERIFIED | payment truth models/domain/service, migration chain and truth tests | Provider-backed journey must reuse this resolver, not browser state |
-| F-05 | Durable bounded reconciliation; G1A/P16-17 | SC | VERIFIED | committed Gate 1A migration, reconciliation service/worker, 22 focused passes, full controller and controlled restart evidence | Provider-emitted Test Mode provenance remains separate under F-38 |
-| F-06 | Ghost failure and late-authorization stop | SC | PARTIAL | state machine, compensation/reconciliation services and late-authorization integration tests exist | Current provider-backed cancellation/duplicate-payment race bundle absent |
-| F-07 | Versioned provider failure taxonomy | SC-lite | PARTIAL | Razorpay order error kinds and P16 provider taxonomy tests exist | Confirm mapping/versioning against currently observed provider codes; preserve unknown |
-| F-08 | Revenue-risk register and actionable queue | SC | PARTIAL | recovery queue/dashboard services, routes and UI; queue/dashboard tests | Prove totals, priority inputs, empty/error states and no fabricated rows |
-| F-09 | Rail health radar and incident hold | P1 | PARTIAL | incident detector/persistence/feed plus intelligence UI and tests exist | Fresh DB/runtime evidence and real-vs-drill provenance remain |
-| F-10 | Failure-cohort diagnosis | P1 | PARTIAL | evaluation service and similar-outcomes/investigation paths are precursors | Reproducible sufficient-data comparison and current runtime proof required |
-| F-11 | Case-scoped read-only evidence tools; P17-01/02/12 | SC | PARTIAL | merged investigator tool registry/service and focused tool tests | Current PostgreSQL/runtime and provider-ledger proof for every tool remain |
-| F-12 | Multi-step bounded investigator; P17-03–05 | SC | PARTIAL | durable investigation model/service and three-path deterministic tests | Phase 17B live selection gate is still broken |
-| F-13 | Structured evidence-linked AI claims; P17-06/15 | SC | PARTIAL | Gemini adapter, investigation contracts, API trace and tests exist | Current live citation quality is 30%; reviewer proof remains incomplete |
-| F-14 | Deterministic semantic claim verifier; P18-01–04 | SC | NOT IMPLEMENTED | citation presence/ownership checks are not the Phase 18 semantic validator | Implement same-case, cutoff, fact/value, freshness and contradiction validation |
-| F-15 | Correct abstention/escalation; P17-08/09 | SC | PARTIAL | deterministic abstention/fallback tests exist and fail-safe rate was recorded | Live abstention accuracy was 0%; Phase 17B threshold remains unmet |
-| F-16 | Consent-safe customer message drafter | P1 | PARTIAL | message batch/executor, Resend integration and tests exist | Lock facts, consent, preview, provenance and provider-delivery truth in UI |
-| F-17 | Evidence-grounded explanations | P1 | PARTIAL | case detail and AI trace expose hypotheses/citations/fallback labels | Phase 18 validation and Phase 22 why/why-not/change-my-mind proof remain |
-| F-18 | Allowed coordinate-free action generator; P18-07–09 | SC | NOT IMPLEMENTED | existing planner/policy is reusable input but not proof of the new capability filter | Generate only feasible intents; backend resolves all trusted coordinates |
-| F-19 | Expected-net-recovery ranker; P18-10–12 | P1 | NOT IMPLEMENTED | no accepted calibrated or explicitly `NOT_CALIBRATED` comparative ranker | Store score components, alternatives, exclusions and versioned provenance |
-| F-20 | Deterministic policy engine; P19-01/02 | SC | VERIFIED | bounded policy domain/service and broad policy tests exist | Phase 19 must bind it to current truth/action and state-bound approval without weakening hard stops |
-| F-21 | Versioned safety controls | SC | PARTIAL | config, policy receipts and Safety Controls UI exist | Persist authorized changes, version them, audit them and prove kill switches |
-| F-22 | State-bound approval and invalidation; P19-03–08 | SC | NOT IMPLEMENTED | older token-gated approval is PARTIAL and does not prove the new binding contract | Bind case/truth/evidence/action/amount/expiry; revalidate immediately before execution |
-| F-23 | Escalation queue | SC-lite | PARTIAL | case/review queues and approval UI exist | Uncertain/blocked reasons, ownership and end-to-end operator action need proof |
-| F-24 | Durable provider intent; P20-01–03 | SC | PARTIAL | recovery action persistence/executor/worker are reusable | Prove commit-before-call, deterministic idempotency and lease ownership under concurrency |
-| F-25 | Standard Payment Link lifecycle | SC | PARTIAL | Razorpay link adapter, notifications, recovery action and retrieval tests exist | Verify current Test Mode create/read/cancel/expiry capability and one provider-backed lifecycle |
-| F-26 | Crash-window reconciliation; P20-04–06 | SC | NOT IMPLEMENTED | older retry/idempotency tests do not prove provider-success/application-crash recovery | Required lost-persistence test must discover one accepted action without duplication |
-| F-27 | Provider-backed Outcome Ledger; P20-09/10 | SC | PARTIAL | outcome models/services/reconciler/UI and tests exist | One current provider-confirmed attributed Test Mode outcome and no double count required |
-| F-28 | Tamper-evident Recovery Receipt; P21-07/08 | core SC | NOT IMPLEMENTED | current recovery audit chain is a precursor, not the complete truth-to-outcome receipt | Canonical hash chain, verifier API/UI and tamper detection required |
-| F-29 | Explicit stopping rules | SC | PARTIAL | policy, truth invalidation and compensation paths record several stops | Prove already-paid, stale, consent, quota, expired and incident stops across races |
-| F-30 | Versioned isolated Scenario Lab; P23-01/08 | SC | PARTIAL | controlled evaluation persistence/service/UI and 48-case lab exist | Freeze seeds/cutoffs/ground truth and keep it isolated from provider-backed accounting |
-| F-31 | Comparable strategy/baseline harness; P23-03 | SC | BROKEN | current lab has a zero control baseline and cannot prove incremental recovery | Same frozen evidence/constraints across meaningful arms with case-level export |
-| F-32 | “Race” comparison screen | P2 | NOT IMPLEMENTED | no accepted implementation evidence | Optional only after honest comparable metrics pass |
-| F-33 | Non-overlapping money waterfall; P23-05 | SC-lite | PARTIAL | outcomes/evaluation UI exists | Define one exact denominator partition and prove bucket reconciliation |
-| F-34 | Property-based invariant fuzzing | P1 | NOT IMPLEMENTED | deterministic negative tests exist but no accepted stateful randomized harness | Fuzz event order/concurrency while preserving financial invariants |
-| F-35 | Controlled chaos panel | P2 | NOT IMPLEMENTED | failure tests exist; no isolated operator-facing chaos control | Must never touch provider-backed proof or real accounting |
-| F-36 | AI quality/adversarial evaluation | SC | BROKEN | live report selected no model: 20% truth/tool, 30% citations, 0% abstention | Deterministic diagnostics then one approved frozen live run meeting locked thresholds |
-| F-37 | Reproducible results report | SC | PARTIAL | 23 November versioned-prompt report retained ten denominators, 37 starts and five retries, but local day token guard refused transport for the last two cases | Thresholds failed; the ten-row report is not a complete provider evaluation; owner review required before another run |
-| F-38 | Guided real Razorpay Test Mode Live Run | SC | PARTIAL | Payment Lab route/services/UI and provider verification code exist | Complete genuine failure→case→action→paid link→attributed outcome path absent |
-| F-39 | Merchant Command Center | SC | PARTIAL | dashboard service/API and command-center UI compile and render | Current live-data, empty/error, responsive and protected-action evidence required |
-| F-40 | Investigation Room | SC | PARTIAL | deep case page/evidence tabs are a substantial precursor | Phase 22 alternatives, validation, receipt, stale-state and accessibility gates remain |
-| F-41 | Rail Radar UI | P1 | PARTIAL | intelligence route/panel and incident feed exist | Show only observed/drill-labelled signals with fresh runtime proof |
-| F-42 | Safety Controls UI | SC | PARTIAL | rulebook and Gate 1A worker counters are visible | Responsive/keyboard proof plus authorized persisted/audited edits remain |
-| F-43 | Outcomes and waterfall UI | SC | PARTIAL | Outcome Ledger and evaluation dashboards exist | Correct attribution, denominator partition and drilldown proof remain |
-| F-44 | Receipt verification UI | SC | NOT IMPLEMENTED | no accepted receipt-verifier surface | P22-10 remains mandatory: read-only redacted valid/broken/unavailable result and isolated tamper demo required before release |
-| F-45 | Verified provider-backed run replay | SC | NOT IMPLEMENTED | no accepted genuine completed-run replay evidence | Replay must be read-only, labelled and produce no new actions/metrics |
-| F-46 | Protected lab/operator access | SC | PARTIAL | Gate 2 candidate adds signed reviewer sessions, same-origin checks, bounded login attempts and protected reads while retaining specialized mutation tokens | Hosted proxy validation, durable/distributed abuse control and production identity/tenant model remain |
-| F-47 | Health, queues, correlation and redacted observability | SC | PARTIAL | public live/ready and protected workers/queues, supervised workers and Gate 1A metrics pass | End-to-end correlation, redaction, abuse signals and hosted operations evidence remain |
-| F-48 | Clean-clone reproducibility | SC | PARTIAL | locked installs, controller and migration scripts reproduced locally | One-command empty-provider vs seeded-lab bootstrap from a fresh clone remains |
-| F-49 | Protected hosted demo | P1 | NOT IMPLEMENTED | repository is local PowerShell processes plus Compose data services | Deployment/access decision, HTTPS webhook and protected operations required |
-| F-50 | Submission documentation and video | SC | NOT IMPLEMENTED | audit docs exist, but README/video/evidence package are incomplete | Final README, architecture, evaluation, limitations, five-minute video and release gate |
+| ID | Requirement / existing mapping | Priority | Status | Repository evidence and tests | Remaining acceptance gate | Stage |
+| --- | --- | --- | --- | --- | --- | --- |
+| F-01 | Signed webhook intake and dedupe; P16-01/02 | SC | VERIFIED | `webhooks.py`, `webhook_ingestion.py`, `webhook.py`; webhook/ingress tests; Gate 1 accepted+duplicate receipt | Provider-emitted Test Mode provenance remains separate under F-38 | Done |
+| F-02 | Transactional outbox and workers; P16-09/11/14 | SC | VERIFIED | outbox model/dispatcher/worker, stream consumer, supervision service; outbox/consumer/health tests | Retain Redis interruption and replay regression coverage | Done |
+| F-03 | Monotonic payment projection; P15/P16 | SC | VERIFIED | payment projector/state machine/reliability modules and projection/state tests | Keep delayed/reordered/captured-stop cases in final regression | Done |
+| F-04 | Evidence-based versioned truth; P15-01–12 | SC | VERIFIED | payment truth models/domain/service, migration chain and truth tests | Provider-backed journey must reuse this resolver, not browser state | Done |
+| F-05 | Durable bounded reconciliation; G1A/P16-17 | SC | VERIFIED | committed Gate 1A migration, reconciliation service/worker, 22 focused passes, full controller and controlled restart evidence | Provider-emitted Test Mode provenance remains separate under F-38 | Done |
+| F-06 | Ghost failure and late-authorization stop | SC | PARTIAL | success on any attempt of a purchase stops recovery and withdraws the link; `purchase_service.py`, `recovery_compensation_service.py`, `test_purchase_recovery_integration.py` | Frontend evidence, random event-order test, provider-backed proof | 1 |
+| F-07 | Versioned provider failure taxonomy | SC-lite | PARTIAL | Razorpay order error kinds and P16 provider taxonomy tests exist | Confirm mapping/versioning against currently observed provider codes; preserve unknown | 1 |
+| F-08 | Revenue-risk register and actionable queue | SC | PARTIAL | recovery queue/dashboard services, routes and UI; queue/dashboard tests | Prove totals, priority inputs, empty/error states and no fabricated rows | 4 |
+| F-09 | Rail health radar and incident hold | P1 | PARTIAL | incident detector/persistence/feed plus intelligence UI and tests exist | Fresh DB/runtime evidence and real-vs-drill provenance remain | 3 |
+| F-10 | Failure-cohort diagnosis | P1 | PARTIAL | evaluation service and similar-outcomes/investigation paths are precursors | Reproducible sufficient-data comparison and current runtime proof required | 3 |
+| F-11 | Case-scoped read-only evidence tools; P17-01/02/12 | SC | PARTIAL | merged investigator tool registry/service and focused tool tests | Current PostgreSQL/runtime and provider-ledger proof for every tool remain | 3 |
+| F-12 | Multi-step bounded investigator; P17-03–05 | SC | PARTIAL | durable investigation model/service and three-path deterministic tests | Phase 17B live selection gate is still broken | 3 |
+| F-13 | Structured evidence-linked AI claims; P17-06/15 | SC | PARTIAL | Gemini adapter, investigation contracts, API trace and tests exist | Current live citation quality is 30%; reviewer proof remains incomplete | 3 |
+| F-14 | Deterministic semantic claim verifier; P18-01–04 | SC | NOT IMPLEMENTED | citation presence/ownership checks are not the Phase 18 semantic validator | Implement same-case, cutoff, fact/value, freshness and contradiction validation | 3 |
+| F-15 | Correct abstention/escalation; P17-08/09 | SC | PARTIAL | deterministic abstention/fallback tests exist and fail-safe rate was recorded | Live abstention accuracy was 0%; Phase 17B threshold remains unmet | 3 |
+| F-16 | Consent-safe customer message drafter | P1 | PARTIAL | message batch/executor, Resend integration and tests exist | Lock facts, consent, preview, provenance and provider-delivery truth in UI | 3 |
+| F-17 | Evidence-grounded explanations | P1 | PARTIAL | case detail and AI trace expose hypotheses/citations/fallback labels | Phase 18 validation and Phase 22 why/why-not/change-my-mind proof remain | 3 |
+| F-18 | Allowed coordinate-free action generator; P18-07–09 | SC | NOT IMPLEMENTED | existing planner/policy is reusable input but not proof of the new capability filter | Generate only feasible intents; backend resolves all trusted coordinates | 3 |
+| F-19 | Expected-net-recovery ranker; P18-10–12 | P1 | NOT IMPLEMENTED | no accepted calibrated or explicitly `NOT_CALIBRATED` comparative ranker | Store score components, alternatives, exclusions and versioned provenance | Future |
+| F-20 | Deterministic policy engine; P19-01/02 | SC | VERIFIED | bounded policy domain/service and broad policy tests exist | Phase 19 must bind it to current truth/action and state-bound approval without weakening hard stops | Done |
+| F-21 | Versioned safety controls | SC | PARTIAL | config, policy receipts and Safety Controls UI exist | Persist authorized changes, version them, audit them and prove kill switches | 1 |
+| F-22 | State-bound approval and invalidation; P19-03–08 | SC | NOT IMPLEMENTED | older token-gated approval is PARTIAL and does not prove the new binding contract | Bind case/truth/evidence/action/amount/expiry; revalidate immediately before execution | 1 |
+| F-23 | Escalation queue | SC-lite | PARTIAL | case/review queues and approval UI exist | Uncertain/blocked reasons, ownership and end-to-end operator action need proof | 4 |
+| F-24 | Durable provider intent; P20-01–03 | SC | PARTIAL | existing action worker, plus: a link whose answer was lost is looked up and withdrawn when the purchase is paid | Unknown state and lookup before every retry (task 1.7) | 1 |
+| F-25 | Standard Payment Link lifecycle | SC | PARTIAL | Razorpay link adapter, notifications, recovery action and retrieval tests exist | Verify current Test Mode create/read/cancel/expiry capability and one provider-backed lifecycle | 1 |
+| F-26 | Crash-window reconciliation; P20-04–06 | SC | NOT IMPLEMENTED | older retry/idempotency tests do not prove provider-success/application-crash recovery | Required lost-persistence test must discover one accepted action without duplication | 1 |
+| F-27 | Provider-backed Outcome Ledger; P20-09/10 | SC | PARTIAL | outcome models/services/reconciler/UI and tests exist | One current provider-confirmed attributed Test Mode outcome and no double count required | 1 |
+| F-28 | Tamper-evident Recovery Receipt; P21-07/08 | core SC | NOT IMPLEMENTED | current recovery audit chain is a precursor, not the complete truth-to-outcome receipt | Canonical hash chain, verifier API/UI and tamper detection required | 4 |
+| F-29 | Explicit stopping rules | SC | PARTIAL | already-paid stop now covers the whole purchase, before planning, before sending and after sending | Per-purchase attempts and quiet time, emergency stop, fixed codes | 1 |
+| F-30 | Versioned isolated Scenario Lab; P23-01/08 | SC | PARTIAL | controlled evaluation persistence/service/UI and 48-case lab exist | Freeze seeds/cutoffs/ground truth and keep it isolated from provider-backed accounting | 2 |
+| F-31 | Comparable strategy/baseline harness; P23-03 | SC | BROKEN | current lab has a zero control baseline and cannot prove incremental recovery | Same frozen evidence/constraints across meaningful arms with case-level export | 2 |
+| F-32 | “Race” comparison screen | P2 | NOT IMPLEMENTED | no accepted implementation evidence | Optional only after honest comparable metrics pass | 4 |
+| F-33 | Non-overlapping money waterfall; P23-05 | SC-lite | PARTIAL | outcomes/evaluation UI exists | Define one exact denominator partition and prove bucket reconciliation | 4 |
+| F-34 | Property-based invariant fuzzing | P1 | NOT IMPLEMENTED | deterministic negative tests exist but no accepted stateful randomized harness | Fuzz event order/concurrency while preserving financial invariants | 1 |
+| F-35 | Controlled chaos panel | P2 | NOT IMPLEMENTED | failure tests exist; no isolated operator-facing chaos control | Must never touch provider-backed proof or real accounting | Future |
+| F-36 | AI quality/adversarial evaluation | SC | BROKEN | live report selected no model: 20% truth/tool, 30% citations, 0% abstention | Deterministic diagnostics then one approved frozen live run meeting locked thresholds | 3 |
+| F-37 | Reproducible results report | SC | PARTIAL | 23 November versioned-prompt report retained ten denominators, 37 starts and five retries, but local day token guard refused transport for the last two cases | Thresholds failed; the ten-row report is not a complete provider evaluation; owner review required before another run | 2 |
+| F-38 | Guided real Razorpay Test Mode Live Run | SC | PARTIAL | Payment Lab route/services/UI and provider verification code exist | Complete genuine failure→case→action→paid link→attributed outcome path absent | 5 |
+| F-39 | Merchant Command Center | SC | PARTIAL | dashboard service/API and command-center UI compile and render | Current live-data, empty/error, responsive and protected-action evidence required | 4 |
+| F-40 | Investigation Room | SC | PARTIAL | deep case page/evidence tabs are a substantial precursor | Phase 22 alternatives, validation, receipt, stale-state and accessibility gates remain | 4 |
+| F-41 | Rail Radar UI | P1 | PARTIAL | intelligence route/panel and incident feed exist | Show only observed/drill-labelled signals with fresh runtime proof | 4 |
+| F-42 | Safety Controls UI | SC | PARTIAL | rulebook and Gate 1A worker counters are visible | Responsive/keyboard proof plus authorized persisted/audited edits remain | 4 |
+| F-43 | Outcomes and waterfall UI | SC | PARTIAL | Outcome Ledger and evaluation dashboards exist | Correct attribution, denominator partition and drilldown proof remain | 4 |
+| F-44 | Receipt verification UI | SC | NOT IMPLEMENTED | no accepted receipt-verifier surface | P22-10 remains mandatory: read-only redacted valid/broken/unavailable result and isolated tamper demo required before release | 4 |
+| F-45 | Verified provider-backed run replay | SC | NOT IMPLEMENTED | no accepted genuine completed-run replay evidence | Replay must be read-only, labelled and produce no new actions/metrics | 5 |
+| F-46 | Protected lab/operator access | SC | PARTIAL | Gate 2 candidate adds signed reviewer sessions, same-origin checks, bounded login attempts and protected reads while retaining specialized mutation tokens | Hosted proxy validation, durable/distributed abuse control and production identity/tenant model remain | 5 |
+| F-47 | Health, queues, correlation and redacted observability | SC | PARTIAL | public live/ready and protected workers/queues, supervised workers and Gate 1A metrics pass | End-to-end correlation, redaction, abuse signals and hosted operations evidence remain | 5 |
+| F-48 | Clean-clone reproducibility | SC | PARTIAL | locked installs, controller and migration scripts reproduced locally | One-command empty-provider vs seeded-lab bootstrap from a fresh clone remains | 5 |
+| F-49 | Protected hosted demo | P1 | NOT IMPLEMENTED | repository is local PowerShell processes plus Compose data services | Deployment/access decision, HTTPS webhook and protected operations required | 5 |
+| F-50 | Submission documentation and video | SC | NOT IMPLEMENTED | audit docs exist, but README/video/evidence package are incomplete | Final README, architecture, evaluation, limitations, five-minute video and release gate | 6 |
 
 ## Required phase completion record
 

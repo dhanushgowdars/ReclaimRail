@@ -122,6 +122,12 @@ class RecoveryCase(Base):
             "source_incident_id",
             "status",
         ),
+        Index(
+            "uq_recovery_cases_active_purchase",
+            "purchase_id",
+            unique=True,
+            postgresql_where=text("status NOT IN ('recovered', 'exhausted', 'cancelled')"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -136,6 +142,14 @@ class RecoveryCase(Base):
             ondelete="RESTRICT",
         ),
         nullable=False,
+    )
+    purchase_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey(
+            "purchases.id",
+            ondelete="RESTRICT",
+        ),
+        nullable=True,
     )
     source_incident_id: Mapped[UUID | None] = mapped_column(
         PostgreSQLUUID(as_uuid=True),

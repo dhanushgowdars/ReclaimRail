@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.payment import PaymentAttempt
+from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
 from app.db.models.recovery import (
     RecoveryAction,
     RecoveryActionStatus,
@@ -32,6 +33,11 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProvider,
     RazorpayPaymentLinkProviderError,
     RazorpayPaymentLinkStatus,
+)
+from app.services.purchase_service import (
+    lock_purchase_for_attempt,
+    purchase_paid_by_other_payment,
+    record_purchase_success,
 )
 from app.services.recovery_action_executor import (
     build_payment_link_reference_id,
@@ -244,6 +250,10 @@ async def prepare_recovery_outcome_reconciliation(
     This transaction intentionally ends before the Razorpay API call. We do
     not hold database locks while waiting for an external network response.
     """
+    recovery_action = await _load_payment_link_action(
+        session,
+        recovery_action_id=recovery_action_id,
+    )
     recovery_case = await _load_recovery_case(
         session,
         recovery_case_id=recovery_case_id,
@@ -251,10 +261,6 @@ async def prepare_recovery_outcome_reconciliation(
     payment_attempt = await _load_payment_attempt(
         session,
         payment_attempt_id=recovery_case.payment_attempt_id,
-    )
-    recovery_action = await _load_payment_link_action(
-        session,
-        recovery_action_id=recovery_action_id,
     )
 
     _validate_payment_link_action(
@@ -392,13 +398,32 @@ def _build_unresolved_partial_payment_proof(
     )
 
 
+def _late_success_at(
+    *,
+    recovery_case: RecoveryCase,
+    payment_attempt: PaymentAttempt,
+    purchase: Purchase,
+    payment_link: RazorpayPaymentLink,
+) -> datetime | None:
+    """When a payment other than the recovery link's own one succeeded, if any did."""
+    if payment_attempt.late_authorization_detected_at is not None:
+        return payment_attempt.late_authorization_detected_at
+    if purchase.status == PurchaseStatus.PAID.value:
+        if purchase_paid_by_other_payment(
+            purchase,
+            recovery_payment_ids=payment_link.payment_ids,
+        ):
+            return purchase.paid_at
+        return None
+    return recovery_case.late_authorization_detected_at
+
+
 def _build_outcome_proof(
     *,
     prepared: PreparedRecoveryOutcomeReconciliation,
-    recovery_case: RecoveryCase,
-    payment_attempt: PaymentAttempt,
     payment_link: RazorpayPaymentLink,
     reconciled_at: datetime,
+    late_success_at: datetime | None,
 ) -> RecoveryOutcomeProof:
     observed_at = _provider_observed_at(
         payment_link=payment_link,
@@ -437,10 +462,7 @@ def _build_outcome_proof(
         observed_at=observed_at,
         evidence_event_ids=(evidence_event_id,),
         payment_link_paid_amount_minor=payment_link.amount_paid_minor,
-        late_authorization_detected_at=(
-            payment_attempt.late_authorization_detected_at
-            or recovery_case.late_authorization_detected_at
-        ),
+        late_authorization_detected_at=late_success_at,
     )
 
     return reconcile_recovery_outcome(
@@ -526,6 +548,10 @@ async def complete_recovery_outcome_reconciliation(
         payment_link=payment_link,
     )
 
+    recovery_action = await _load_payment_link_action(
+        session,
+        recovery_action_id=prepared.recovery_action_id,
+    )
     recovery_case = await _load_recovery_case(
         session,
         recovery_case_id=prepared.recovery_case_id,
@@ -534,15 +560,17 @@ async def complete_recovery_outcome_reconciliation(
         session,
         payment_attempt_id=prepared.payment_attempt_id,
     )
-    recovery_action = await _load_payment_link_action(
-        session,
-        recovery_action_id=prepared.recovery_action_id,
-    )
 
     _validate_payment_link_action(
         recovery_case=recovery_case,
         payment_attempt=payment_attempt,
         recovery_action=recovery_action,
+    )
+
+    purchase = await lock_purchase_for_attempt(
+        session,
+        payment_attempt,
+        observed_at=reconciled_at,
     )
 
     if recovery_action.provider_action_id != prepared.payment_link_id:
@@ -552,11 +580,22 @@ async def complete_recovery_outcome_reconciliation(
 
     proof = _build_outcome_proof(
         prepared=prepared,
-        recovery_case=recovery_case,
-        payment_attempt=payment_attempt,
         payment_link=payment_link,
         reconciled_at=reconciled_at,
+        late_success_at=_late_success_at(
+            recovery_case=recovery_case,
+            payment_attempt=payment_attempt,
+            purchase=purchase,
+            payment_link=payment_link,
+        ),
     )
+    if payment_link.status is RazorpayPaymentLinkStatus.PAID:
+        record_purchase_success(
+            purchase,
+            source=PurchasePaidSource.RECOVERY_LINK,
+            provider_payment_ids=payment_link.payment_ids,
+            paid_at=proof.occurred_at,
+        )
     persistence = await persist_recovery_outcome_proof(
         session,
         proof=proof,

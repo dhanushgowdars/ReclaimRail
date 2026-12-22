@@ -3,7 +3,7 @@
 **An evidence-first, policy-bounded payment recovery control plane for Razorpay.**
 
 ReclaimRail turns a provider-confirmed payment failure into a controlled recovery
-workflow: Gemini proposes a bounded action, deterministic policy decides whether it is
+workflow: a planner proposes a bounded action, deterministic policy decides whether it is
 allowed, an authorised merchant reviews protected high-value actions, and Razorpay
 provider evidence proves the financial result.
 
@@ -22,7 +22,8 @@ ReclaimRail provides one auditable workflow for deciding **whether**, **when**, 
 
 - Signature-verified Razorpay webhook ingestion and idempotent event processing.
 - Live payment-failure workflow backed by Razorpay Test Mode evidence.
-- Gemini recovery diagnosis with a deterministic fallback and structured trace.
+- Rule-based recovery planning today, with an AI investigator that runs beside it and cannot
+  change the decision. Choosing the AI provider and design is Stage 3 of the roadmap.
 - Deterministic policy checks for payment state, incident state, retry limits, amount,
   currency, active links, and permitted channels.
 - A 24-hour human-review window for protected payment-link actions of ₹10,000 or more.
@@ -40,7 +41,7 @@ allowed, and refuses to count revenue until Razorpay confirms the payment.
 
 | Concern | ReclaimRail response |
 |---|---|
-| AI can be uncertain | Gemini proposes only a schema-constrained action; deterministic fallback keeps the workflow available |
+| AI can be uncertain | AI output is schema-constrained and advisory; rules keep the workflow available without it |
 | A retry may duplicate collection | Current provider state, active links and prior attempts are checked before execution |
 | High-value actions need accountability | Payment-link actions at or above ₹10,000 enter a time-limited human approval gate |
 | Provider incidents make retries unsafe | Incident checks and circuit breakers can defer automated intervention |
@@ -53,7 +54,7 @@ allowed, and refuses to count revenue until Razorpay confirms the payment.
 flowchart TD
     R["Razorpay Test Mode"] --> W["Signed webhook ingress"]
     W --> S["Canonical payment state"]
-    S --> A["Gemini diagnosis + proposal"]
+    S --> A["Planned action + advisory AI evidence"]
     A --> G["Deterministic policy gate"]
     G -->|low risk| X["Idempotent executor"]
     G -->|protected| H["Authorised human review"]
@@ -77,7 +78,7 @@ plane and workers.
 | Redis Streams | Durable-work hand-off, consumer groups, retry scheduling and worker coordination |
 | Recovery workers | Projection, detection, planning, execution, messaging, compensation and reconciliation |
 | Razorpay Test Mode | Payment orders, hosted recovery links and signed financial outcome evidence |
-| Gemini | Structured diagnosis and recommendation only; it has no provider credentials or execution authority |
+| AI provider | Structured diagnosis and recommendation only; it has no provider credentials or execution authority |
 
 Detailed trust boundaries and failure handling are documented in
 [`docs/architecture.md`](docs/architecture.md).
@@ -92,7 +93,7 @@ Detailed trust boundaries and failure handling are documented in
 | **Human reviews** | Protected high-value decisions with an operator reason and expiry boundary |
 | **Outcome ledger** | Pending provider actions separated from provider-confirmed recovered value |
 | **Safety controls** | Executable policy contract, enforcement point, reason and stored proof for each rule |
-| **Recovery Brain** | Evidence observed by Gemini, its proposal, deterministic verdict and final authority |
+| **Recovery Brain** | Evidence observed by the AI, the proposed action, deterministic verdict and final authority |
 | **Evidence Lab** | Repeatable Test Mode scenarios and the exact evidence expected from each run |
 
 ## Technology
@@ -101,7 +102,7 @@ Detailed trust boundaries and failure handling are documented in
 - FastAPI, Python 3.11, SQLAlchemy, Alembic
 - PostgreSQL and Redis
 - Razorpay Test Mode and signed webhooks
-- Gemini structured planning with deterministic fallback
+- Deterministic planning; advisory AI investigation (provider under evaluation)
 - Docker Compose and a tracked Windows PowerShell process controller
 
 ## Local setup
@@ -163,7 +164,7 @@ Razorpay Test Mode dashboard; API keys and source code do not need to change.
 
 1. Start a Razorpay Test Mode payment from **Live demo**.
 2. Produce a provider-recorded failed payment.
-3. Watch ReclaimRail open the recovery case and persist the AI recommendation.
+3. Watch ReclaimRail open the recovery case and save the planned action and any AI evidence.
 4. For an amount of ₹10,000 or more, open **Human reviews**, record a reason, and
    approve or reject the exact protected action.
 5. On approval, inspect the real hosted Razorpay Test Payment Link under
@@ -188,7 +189,7 @@ records that truth and backs off instead of fabricating a link or financial outc
 ## Safety invariants
 
 - Invalid or duplicate webhooks cannot repeat a state transition.
-- Gemini cannot execute provider actions or override deterministic policy.
+- The AI cannot execute provider actions or override deterministic policy.
 - Amount and currency are immutable throughout recovery.
 - Rejected or expired approvals execute no provider action.
 - An authorised, captured, or already-recovered payment cannot receive another link.
@@ -236,7 +237,7 @@ The submission video should show, in this order:
 
 1. The problem and ReclaimRail control boundary.
 2. A provider-recorded failed Test Mode payment.
-3. Gemini's evidence-linked proposal and the deterministic policy verdict.
+3. The evidence-linked proposal and the deterministic policy verdict.
 4. The automatic low-value path or protected high-value approval path.
 5. The hosted Razorpay recovery link and successful Test Mode payment.
 6. The recovered Outcome Ledger entry and tamper-evident case audit chain.
@@ -251,6 +252,8 @@ Demo: <add-video-link>
 
 - [`docs/architecture.md`](docs/architecture.md) — architecture, trust boundaries, and
   end-to-end event flow.
+- [`docs/product/MASTER-ROADMAP.md`](docs/product/MASTER-ROADMAP.md) — vision, features and stages.
+- [`docs/product/PROGRESS.md`](docs/product/PROGRESS.md) — what works today and what is next.
 - [`docs/domain-model.md`](docs/domain-model.md) — payment and recovery domain model.
 - [`docs/contracts.md`](docs/contracts.md) — webhook, agent, and policy contracts.
 - [`docs/operations/local-control-plane.md`](docs/operations/local-control-plane.md) —
@@ -261,5 +264,5 @@ Demo: <add-video-link>
 ## Test-mode notice
 
 ReclaimRail uses synthetic customer data and Razorpay Test Mode. No real money moves.
-Secrets, raw card data, and customer credentials are never sent to Gemini or committed
+Secrets, raw card data, and customer credentials are never sent to an AI provider or committed
 to the repository.

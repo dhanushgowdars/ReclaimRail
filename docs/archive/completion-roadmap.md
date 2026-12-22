@@ -1,3 +1,5 @@
+> **Archived 22 December 2026.** History only; it never authorizes new work. Replaced by [`MASTER-ROADMAP.md`](../product/MASTER-ROADMAP.md).
+
 # ReclaimRail completion roadmap (historical)
 
 > **Superseded on 22 September 2026.** This file preserves the earlier delivery

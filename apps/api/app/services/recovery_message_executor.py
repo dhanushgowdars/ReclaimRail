@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import (
 
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_lab import PaymentLabRun
+from app.db.models.purchase import PurchaseStatus
 from app.db.models.recovery import (
     RecoveryAction,
     RecoveryActionStatus,
@@ -38,6 +39,7 @@ from app.integrations.resend.recovery_email import (
     ResendRecoveryEmailError,
     ResendRecoveryEmailProvider,
 )
+from app.services.purchase_service import lock_purchase_for_attempt
 from app.services.recovery_action_executor import (
     DEFAULT_ACTION_CLAIM_TIMEOUT,
     DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS,
@@ -260,6 +262,11 @@ async def prepare_recovery_message_action(
             f"Payment attempt {recovery_case.payment_attempt_id} does not exist",
         )
 
+    purchase = await lock_purchase_for_attempt(
+        session,
+        payment_attempt,
+        observed_at=executed_at,
+    )
     incident_context = await load_active_recovery_incident_context(
         session,
         source_incident_id=recovery_case.source_incident_id,
@@ -271,6 +278,7 @@ async def prepare_recovery_message_action(
         recovery_case,
         payment_attempt,
         incident_severity=(incident_context.severity if incident_context is not None else None),
+        purchase_paid=purchase.status == PurchaseStatus.PAID.value,
     )
     proposal = _build_proposal(action)
     decision = evaluate_recovery_proposal(snapshot, proposal, evaluated_at=executed_at)

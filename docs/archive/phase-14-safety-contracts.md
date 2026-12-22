@@ -1,3 +1,5 @@
+> **Archived 22 December 2026.** History only; it never authorizes new work. Replaced by [`INVARIANTS.md`](../INVARIANTS.md) and the [acceptance matrix](../product/ACCEPTANCE-MATRIX.md).
+
 # Phase 14 — Safety Invariants and Contracts
 
 - **Branch:** `phase-14/safety-invariants-contracts`

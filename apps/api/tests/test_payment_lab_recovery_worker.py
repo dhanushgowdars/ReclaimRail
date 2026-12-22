@@ -29,6 +29,8 @@ def create_settings() -> SimpleNamespace:
         payment_truth_reconciliation_max_attempts=5,
         payment_truth_reconciliation_circuit_failure_threshold=3,
         payment_truth_reconciliation_circuit_open_seconds=300.0,
+        recovery_general_intake_enabled=False,
+        recovery_general_intake_settle_seconds=60,
         recovery_approval_threshold_minor=300_000,
         recovery_approval_ttl_seconds=900,
         recovery_incident_recheck_delay_seconds=900,

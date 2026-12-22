@@ -45,6 +45,7 @@ class RecoveryPolicyOutcome(StrEnum):
 
 class RecoveryGuardrail(StrEnum):
     PAYMENT_ALREADY_COMPLETED = "payment_already_completed"
+    PURCHASE_ALREADY_PAID = "purchase_already_paid"
     LATE_AUTHORIZATION_DETECTED = "late_authorization_detected"
     CASE_TERMINAL = "case_terminal"
     CASE_ALREADY_ESCALATED = "case_already_escalated"
@@ -112,6 +113,8 @@ class RecoveryCaseSnapshot:
     active_incident_severity: IncidentSeverity | None = None
     late_authorization_detected_at: datetime | None = None
     recovered_at: datetime | None = None
+    # True when any payment for the purchase succeeded, not only this one.
+    purchase_paid: bool = False
 
     def __post_init__(self) -> None:
         provider_payment_id = _normalize_required_text(

@@ -177,6 +177,11 @@ def evaluate_recovery_proposal(
             RecoveryGuardrail.PAYMENT_ALREADY_COMPLETED,
         )
 
+    if case.purchase_paid:
+        stop_guardrails.append(
+            RecoveryGuardrail.PURCHASE_ALREADY_PAID,
+        )
+
     if case.late_authorization_detected_at is not None:
         stop_guardrails.append(
             RecoveryGuardrail.LATE_AUTHORIZATION_DETECTED,
@@ -351,6 +356,13 @@ def build_recovery_policy_checks(
         case.payment_state.value,
         "Completed payment evidence stops recovery",
         case.payment_state not in STOP_RECOVERY_STATES,
+    )
+    append(
+        "purchase_not_paid",
+        "Purchase is not already paid",
+        "Already paid" if case.purchase_paid else "No successful payment recorded",
+        "A successful payment on any attempt for the purchase stops recovery",
+        not case.purchase_paid,
     )
     append(
         "late_authorization_absent",

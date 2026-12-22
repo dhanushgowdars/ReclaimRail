@@ -222,13 +222,13 @@ async def test_prepares_compensation_and_cancels_pending_actions(
     session.execute.side_effect = [
         query_result(recovery_case),
         query_result(payment),
-        query_result(link_action),
         collection_result(
             [
                 link_action,
                 message_action,
             ],
         ),
+        MagicMock(),
     ]
 
     append_audit = patch_audit(monkeypatch)
@@ -362,6 +362,7 @@ async def test_paid_recovery_link_requires_human_escalation(
     session.execute.side_effect = [
         query_result(recovery_case),
         query_result(link_action),
+        MagicMock(scalar_one=MagicMock(return_value=create_payment())),
     ]
 
     append_audit = patch_audit(monkeypatch)

@@ -272,6 +272,27 @@ class RazorpayPaymentLink(BaseModel):
         default=None,
         alias="expire_by",
     )
+    order_id: str | None = Field(default=None, max_length=128)
+    # Razorpay payment IDs only. The rest of each payment object is discarded.
+    payment_ids: tuple[str, ...] = Field(default=(), alias="payments")
+
+    @field_validator("payment_ids", mode="before")
+    @classmethod
+    def keep_payment_ids_only(
+        cls,
+        value: object,
+    ) -> object:
+        if value is None:
+            return ()
+        items = [value] if isinstance(value, dict) else value
+        if not isinstance(items, list | tuple):
+            return ()
+        payment_ids: list[str] = []
+        for item in items:
+            payment_id = item.get("payment_id") if isinstance(item, dict) else item
+            if isinstance(payment_id, str) and 0 < len(payment_id) <= 128:
+                payment_ids.append(payment_id)
+        return tuple(dict.fromkeys(payment_ids))
 
     @field_validator("short_url")
     @classmethod

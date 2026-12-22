@@ -21,6 +21,10 @@ from app.domain.payments import (
 )
 from app.domain.recovery.contracts import PaymentEvidenceSource, PaymentTruthState
 from app.services.payment_truth_service import record_webhook_transition_truth
+from app.services.purchase_service import (
+    PurchaseConflictError,
+    lock_purchase_for_attempt,
+)
 
 
 class PaymentProjectionConflictError(ValueError):
@@ -360,6 +364,15 @@ async def project_payment_lifecycle_event(
 
     session.add(transition)
     await session.flush()
+
+    try:
+        await lock_purchase_for_attempt(
+            session,
+            attempt,
+            observed_at=processed_at,
+        )
+    except PurchaseConflictError as error:
+        raise PaymentProjectionConflictError(str(error)) from error
 
     truth = await record_webhook_transition_truth(
         session,

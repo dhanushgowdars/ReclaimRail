@@ -99,6 +99,7 @@ async def test_creates_case_and_genesis_audit_event(
     session.execute.side_effect = [
         query_result(payment_attempt),
         query_result(None),
+        query_result(None),
     ]
     audit_event = create_audit_event()
     append_audit = AsyncMock(return_value=audit_event)
@@ -189,6 +190,7 @@ async def test_ineligible_payment_is_not_persisted(
     session.execute.side_effect = [
         query_result(payment_attempt),
         query_result(None),
+        query_result(None),
     ]
     append_audit = AsyncMock()
     monkeypatch.setattr(
@@ -210,6 +212,7 @@ async def test_ineligible_payment_is_not_persisted(
         RecoveryCaseIneligibilityReason.PAYMENT_NOT_FAILED,
         RecoveryCaseIneligibilityReason.RECOVERY_NOT_ELIGIBLE,
         RecoveryCaseIneligibilityReason.RECOVERY_ALREADY_STOPPED,
+        RecoveryCaseIneligibilityReason.PURCHASE_ALREADY_PAID,
     )
     session.add.assert_not_called()
     append_audit.assert_not_awaited()

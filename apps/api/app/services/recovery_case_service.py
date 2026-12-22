@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.payment import PaymentAttempt
+from app.db.models.purchase import PurchaseStatus
 from app.db.models.recovery import (
     RecoveryAuditActor,
     RecoveryAuditEvent,
@@ -14,9 +15,16 @@ from app.db.models.recovery import (
 )
 from app.domain.payments import PaymentState
 from app.domain.recovery import RecoveryCaseStatus
+from app.services.purchase_service import lock_purchase_for_attempt
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
+)
+
+TERMINAL_CASE_STATUS_VALUES = (
+    RecoveryCaseStatus.RECOVERED.value,
+    RecoveryCaseStatus.EXHAUSTED.value,
+    RecoveryCaseStatus.CANCELLED.value,
 )
 
 
@@ -35,6 +43,7 @@ class RecoveryCaseIneligibilityReason(StrEnum):
     RECOVERY_NOT_ELIGIBLE = "recovery_not_eligible"
     RECOVERY_ALREADY_STOPPED = "recovery_already_stopped"
     NONPOSITIVE_AMOUNT = "nonpositive_amount"
+    PURCHASE_ALREADY_PAID = "purchase_already_paid"
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,7 +128,35 @@ async def create_or_get_recovery_case(
             audit_event=None,
         )
 
+    # The purchase lock makes concurrent failures of one order queue up here, so
+    # the second one finds the first one's case instead of opening its own.
+    purchase = await lock_purchase_for_attempt(
+        session,
+        payment_attempt,
+        observed_at=opened_at,
+    )
+    active_case = (
+        await session.execute(
+            select(RecoveryCase).where(
+                RecoveryCase.purchase_id == purchase.id,
+                RecoveryCase.status.not_in(TERMINAL_CASE_STATUS_VALUES),
+            ),
+        )
+    ).scalar_one_or_none()
+
+    if active_case is not None:
+        return RecoveryCaseCreationResult(
+            disposition=RecoveryCaseCreationDisposition.EXISTING,
+            recovery_case=active_case,
+            audit_event=None,
+        )
+
     ineligibility_reasons = evaluate_recovery_case_eligibility(payment_attempt)
+    if purchase.status == PurchaseStatus.PAID.value:
+        ineligibility_reasons = (
+            *ineligibility_reasons,
+            RecoveryCaseIneligibilityReason.PURCHASE_ALREADY_PAID,
+        )
 
     if ineligibility_reasons:
         return RecoveryCaseCreationResult(
@@ -132,6 +169,7 @@ async def create_or_get_recovery_case(
     recovery_case = RecoveryCase(
         id=uuid4(),
         payment_attempt_id=payment_attempt.id,
+        purchase_id=purchase.id,
         source_incident_id=source_incident_id,
         status=RecoveryCaseStatus.OPEN.value,
         amount_minor=payment_attempt.amount_minor,
@@ -157,6 +195,7 @@ async def create_or_get_recovery_case(
             actor_type=RecoveryAuditActor.SYSTEM,
             event_data={
                 "payment_attempt_id": payment_attempt.id,
+                "purchase_id": purchase.id,
                 "provider": payment_attempt.provider,
                 "provider_payment_id": payment_attempt.provider_payment_id,
                 "payment_state": payment_attempt.current_state,

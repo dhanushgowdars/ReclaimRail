@@ -1,3 +1,5 @@
+> **Archived 22 December 2026.** History only; it never authorizes new work. Replaced by [`MASTER-ROADMAP.md`](../product/MASTER-ROADMAP.md), Stage 3.
+
 # Phase 17 — Gemini Evidence Investigator
 
 ## Status

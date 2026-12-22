@@ -157,6 +157,13 @@ class Settings(BaseSettings):
         le=3600,
     )
 
+    # Off until Test Mode confirms how payments on our own links are marked.
+    recovery_general_intake_enabled: bool = False
+    recovery_general_intake_settle_seconds: int = Field(
+        default=60,
+        ge=5,
+        le=3600,
+    )
     recovery_action_batch_size: int = Field(
         default=25,
         ge=1,

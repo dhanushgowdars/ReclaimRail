@@ -1668,3 +1668,46 @@ were reviewed after these edits: `git diff --check` passed with exit 0;
 HEAD-to-worktree comparison found zero lost requirement/decision IDs, the
 roadmap still lists all 50 F-IDs, and the added documentation had zero
 secret-shaped matches. Zero paths were staged.
+
+## 22 December 2026: Stage 0 audit
+
+Read-only audit of `0f5533a` and `backup/local-latest`. Baseline: 958 passed, 1 skipped; backup:
+752 passed, 1 skipped; format, lint, types and migrations passed on both. The audit reproduced a
+double-payment gap: when a first attempt failed and a second attempt on the same order
+succeeded, the recovery link stayed active. In the Payment Lab the second payment was also
+rejected and never stored. No file was changed.
+
+## 22 December 2026: Stage 1 tasks 1.0 to 1.5
+
+Requirements: F-06, F-24, F-26 (part), F-29; P20-05, P20-08 (part). Status: candidate, uncommitted,
+awaiting owner review.
+
+What changed:
+
+- `purchases` table, migration `c1a7e5b20d11`, `purchase_service.py`. Every payment projection
+  updates its purchase in the same transaction.
+- The Payment Lab accepts later attempts on its order. A later success completes the run.
+- Both provider checks store every payment found on an order, not only one.
+- One active case per purchase, by lock and unique index.
+- Planning, link sending and messages stop when the purchase is paid.
+- The late-success guard covers every open case status, starts at once despite a scheduled
+  follow-up, waits for a link request in flight, finds a link whose answer was lost, and closes
+  a pending approval.
+- A payment on our own link is counted as recovery, not as a late success. Two successful
+  payments go to a person.
+- `failed_payment_recovery_batch.py`: recovery for non-Lab failures, off by default.
+
+Found while testing, and fixed: the Payment Lab provider check left out the entity type, so its
+evidence was always rejected and then blocked the truth check for the same payment. The old unit
+test replaced the processor with a mock, which hid it. Rejected evidence is rebuilt once.
+
+Commands, from `apps/api`: `ruff format --check`, `ruff check`, `mypy app`,
+`alembic upgrade head`, `alembic check`, `alembic downgrade -1`, `pytest -q`.
+
+Result: 986 passed, 0 failed, 0 skipped. The executor test skipped since `87fc335` runs again.
+Backfill check: five purchases in different states were rebuilt identically after a downgrade and
+upgrade, except that a recovered case has no link payment ID because older versions did not store
+it. Two active cases on one purchase stop the migration with the case IDs.
+
+Razorpay in these tests is an in-memory stand-in. Live provider evidence: not run. Frontend
+evidence: none yet (task 1.10).

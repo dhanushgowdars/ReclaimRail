@@ -1,3 +1,5 @@
+> **Archived 22 December 2026.** History only; it never authorizes new work. Replaced by [`MASTER-ROADMAP.md`](../product/MASTER-ROADMAP.md).
+
 # ReclaimRail Master Execution Plan
 
 > **Audit reset — 31 October 2026:** The status ledger and execution order in the

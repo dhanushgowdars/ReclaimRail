@@ -11,8 +11,9 @@ editing, testing, committing or making a completion claim.
 - Never rewrite history, delete branches, discard local work or remove promised scope
   without an explicit owner decision.
 - The deterministic payment-truth resolver, deterministic policy engine, state-bound
-  approval and provider reconciliation are authoritative. Gemini may investigate and
-  propose; it may not establish financial truth, authorize or execute a money action.
+  approval and provider reconciliation are authoritative. An AI model, from any provider,
+  may investigate and propose; it may not establish financial truth, authorize or execute
+  a money action.
 
 ## Evidence classifications
 
@@ -35,46 +36,46 @@ a mocked happy path, a screenshot, an old CI run or an earlier chat statement.
 
 ## Document authority and navigation
 
-The six audit documents remain authoritative for current state and implementation control.
-`docs/product/UNIFIED-MASTER-ROADMAP.md` is the owner-approved consolidated product
-blueprint and complete feature catalogue. It was locked on 18 November 2026 and remains
-subordinate to current repository evidence for status claims.
+Each document has one job. Do not record the same fact in two of them.
 
-Read in this order:
+| Document | The only place for |
+| --- | --- |
+| `docs/INVARIANTS.md` | the 25 financial and AI safety rules |
+| `docs/product/MASTER-ROADMAP.md` | vision, architecture summary, the 17 features, Stages 0-6 and their acceptance criteria |
+| `docs/product/PROGRESS.md` | current stage and task status, blockers, latest test results and commits |
+| `docs/product/ACCEPTANCE-MATRIX.md` | status and evidence of every requirement ID (F, P, G, DEMO and BASE) |
+| `docs/product/DECISIONS.md` | owner decisions, append-only |
+| `docs/product/WORK-LOG.md` | commands, results and evidence, append-only |
+| `docs/product/FUTURE-FEATURES.md` | deferred and excluded features, with the reason and original requirement ID |
 
-1. `AGENTS.md`;
-2. `docs/product/CURRENT-STATE.md`;
-3. `docs/product/MASTER-EXECUTION-PLAN.md`;
-4. active rows in `docs/product/ACCEPTANCE-MATRIX.md`;
-5. `docs/product/DECISIONS.md`;
-6. latest entries in `docs/product/WORK-LOG.md`; and
-7. `docs/product/UNIFIED-MASTER-ROADMAP.md` for consolidated scope and priorities.
+Read `AGENTS.md`, `docs/INVARIANTS.md`, `PROGRESS.md`, the active stage in
+`MASTER-ROADMAP.md`, its rows in `ACCEPTANCE-MATRIX.md`, `DECISIONS.md`, then the latest
+`WORK-LOG.md` entries. If documents conflict, `INVARIANTS.md` wins on safety, repository
+evidence wins on status, and the newest owner decision wins on scope and order.
 
-The unified roadmap's M0–M8 milestones do not renumber or reorder the established gates.
-Gate 1A is closed by the owner-authorized 23-path local commit recorded in Git history.
-Gate 2 is `VERIFIED` and `CLOSED` by commit
-`652e440495ff0d3a9b8c07baa65a24ae2ed2f023` on
-`gate2/dependency-access-control`. The commit contains exactly 46 paths, uses the required
-`Dhanush R S <dhanushrs981@gmail.com>` identity for author and committer, left a clean
-worktree, was pushed without force, matches its tracked upstream branch, and created no
-pull request, merge or deployment.
-The bounded dev-only dependency risk remains governed by `DEC-029`. Do not rerun Gate 1A
-or Gate 2 evidence unless new repository evidence invalidates the recorded results.
-Phase 17B remains unauthorized until a separate owner decision.
+Stages 0-6 replace the Gate and Phase 17B-23 execution order. They do not delete any
+requirement: every F, P, G, DEMO and BASE identifier keeps its row and is mapped to a
+stage or to `FUTURE-FEATURES.md`. Files in `docs/archive/` are history. They explain past
+work and never authorize new work.
+
+Gate 1A and Gate 2 stay `VERIFIED` and closed; do not rerun their evidence unless new
+repository evidence invalidates it. `DEC-029` still governs the dev-only dependency risk.
+Phase 17B stays `PARTIAL`, and its unmet model-quality thresholds move to Stage 3.
 
 ## Required workflow
 
 1. Start from a clean branch based on the approved baseline.
-2. Read `docs/INVARIANTS.md`, `docs/product/CURRENT-STATE.md`,
-   `docs/product/MASTER-EXECUTION-PLAN.md`, `docs/product/DECISIONS.md`, and the
-   active rows in `docs/product/ACCEPTANCE-MATRIX.md`.
-3. Implement one approved phase only. Do not mix cleanup, dependency upgrades and
-   feature work unless the phase explicitly contains them.
+2. Read the documents in the order given above.
+3. Implement one approved stage only, one task at a time, in task order. Do not mix
+   cleanup, dependency upgrades and feature work unless the task explicitly contains them.
+   Extend existing working code; do not rebuild it.
 4. Implement in this order: contract, persistence, deterministic domain behavior,
    adapters/services, workers/API, negative/race tests, frontend evidence, docs.
 5. Run focused deterministic tests before any live-provider test.
-6. Do not repeatedly run the Gemini frozen corpus. A live run requires a documented
-   reason, fixed corpus, model list, request budget and output path.
+6. Do not repeatedly run a frozen AI corpus against a live provider. A live run requires a
+   documented reason, fixed corpus, model list, request budget and output path. Keep the
+   single-call and multi-step approaches until fresh results select one. Rerun the Stage 2
+   benchmark after Stage 3 and before final submission.
 7. Every provider-read loop requires a persisted retry budget, cooldown/backoff and a
    terminal or operator-visible state. A timestamp must not make identical failure
    evidence unique on every poll. Stop the runtime if provider calls, evidence rows or
@@ -85,8 +86,9 @@ Phase 17B remains unauthorized until a separate owner decision.
 9. All judge-relevant backend behavior must have a truthful, understandable frontend
    representation using persisted backend evidence.
 10. Append the commands and results to `docs/product/WORK-LOG.md`.
-11. Update the acceptance matrix and current-state document in the same phase.
-12. Stop for owner review before beginning another phase.
+11. After each completed task, update `PROGRESS.md` and the affected acceptance rows.
+12. Commit a milestone only after owner review. Stop for owner review before beginning
+    another stage.
 13. Browser evidence must be inspected visually after capture. Record clipped navigation,
     horizontal-scroll-only columns, loading/animation washout and any state that is present
     in JSON or the DOM but not legible in the screenshot; do not promote it to clean visual
@@ -94,9 +96,9 @@ Phase 17B remains unauthorized until a separate owner decision.
 
 ## Completion claim contract
 
-Every phase completion claim must state:
+Every stage completion claim must state:
 
-- phase and requirement IDs;
+- stage, task and requirement IDs;
 - changed files;
 - commands run;
 - exact test/lint/build/migration/security results;
@@ -105,9 +107,9 @@ Every phase completion claim must state:
 - remaining limitations, skipped tests and environmental blockers;
 - branch, commit and author/committer identity.
 
-A phase is not complete while a mandatory check is failing, skipped without an approved
+A stage is not complete while a mandatory check is failing, skipped without an approved
 reason, supported only by ignored local artifacts, or invisible in the frontend.
-An uncommitted candidate may satisfy individual acceptance rows, but the phase remains
+An uncommitted candidate may satisfy individual acceptance rows, but the stage remains
 `PARTIAL` until its required end-to-end rerun, documentation and owner-reviewed commit gate
 are complete.
 
@@ -126,4 +128,4 @@ are complete.
   change the Outcome Ledger to recovered.
 - Provider ambiguity requires reconciliation before retry.
 - Use Windows PowerShell for commands intended for the owner.
-- Do not modify application code during an audit-only phase.
+- Do not modify application code during an audit-only stage.

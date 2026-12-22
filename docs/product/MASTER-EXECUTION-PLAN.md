@@ -8,8 +8,8 @@
 - **Plan version:** 1.0
 - **Locked on:** 23 September 2026
 - **Product:** Evidence-grounded, policy-bounded payment recovery control plane
-- **Current merged baseline:** `67c950c` (Phases 15 and 16 merged through PR #17)
-- **Current phase:** Phase 17 — Gemini Evidence Investigator
+- **Current merged baseline:** `1912645` (Phase 17 core runtime merged through PR #19)
+- **Current phase:** Phase 17 corrective live-model closure
 - **Completed phases:** 1–16
 - **Pending phases:** 17–23
 
@@ -196,7 +196,7 @@ animation may visualize the workflow but may not create a stage or timestamp.
 | 14 | Safety invariants and contracts | **Complete** | PR #15 lineage; typed contracts, ADRs and invariant tests |
 | 15 | Versioned Payment Truth Resolver | **Complete** | PR #16 plus Phase 16 corrective completion |
 | 16 | Reliable events and reconciliation | **Complete** | PR #17, merge `67c950c`; 669 passed/1 skipped; migrations, lint, build and audit passed |
-| 17 | Gemini Evidence Investigator | **In verification** | Runtime, tests and trace implemented; PostgreSQL/CI/merge evidence pending |
+| 17 | Gemini Evidence Investigator | **Corrective closure** | Core runtime merged in PR #19; live frozen-corpus report pending |
 | 18 | Evidence validation and action ranking | Pending | — |
 | 19 | Policy and state-bound approval | Pending | — |
 | 20 | Durable provider execution | Pending | — |
@@ -887,6 +887,27 @@ Append entries; never rewrite old results to look cleaner.
   were not runnable because the workspace had no configured PostgreSQL service.
 - Phase 17 remains in verification until the PostgreSQL, full CI, authorship and merge gates pass.
 
+### 26 September 2026 — Phase 17 core merge and corrective audit
+
+- Phase 17 core runtime merged through PR #19, merge `1912645`, feature `fac8309`.
+- PostgreSQL backend: 686 passed, 1 skipped; Alembic upgrade/check passed at `e7a1c2d3f417`.
+- Ruff, strict mypy, frontend audit/lint/build and four GitHub CI checks passed.
+- Author and committer: `Dhanush R S <dhanushrs981@gmail.com>`.
+- Audit found the original live-model comparison had not been executed, the similar-outcomes tool
+  was unavailable, and policy summary values were static.
+- Corrective closure adds case-backed policy data, privacy-bounded account-scoped outcome aggregates,
+  a ten-scenario corpus and a real Gemini benchmark runner.
+- The runner separates provider failure from malformed model output, records fail-safe frequency and
+  tool efficiency, and refuses to select a model below the locked safety thresholds. Monetary cost is
+  labelled unavailable until model pricing is pinned rather than estimated from mutable pricing.
+- Phase 17 remains open until the generated real-model report is reviewed and recorded.
+- The first live `gemini-3.5-flash` diagnostic returned a sanitized `503 UNAVAILABLE`. Provider
+  guidance requires exponential backoff with jitter, so Phase 17B now adds classified transient
+  retry, ordered model failover, a hard provider-route time budget and per-attempt benchmark trace.
+- Invalid requests, permission failures, malformed turns, citation violations and unsafe tool
+  requests are not transport-retried. Exhausting the route produces one labelled fallback; the
+  outer investigator does not repeat the whole cascade.
+
 ## 21. Priority and scope control
 
 ### Mandatory selection-critical path
@@ -939,16 +960,12 @@ reduce stretch scope, not payment-safety proof.
 
 Only the following work is authorized next:
 
-1. update stale Phase 15/16 document statuses to the verified merged state;
-2. create `phase-17/gemini-evidence-investigator` from clean synchronized `main`;
-3. write the Phase 17 contracts and persistence design;
-4. implement the read-only tool registry and case/temporal guards;
-5. persist investigation sessions, steps and hypotheses;
-6. implement the bounded Gemini loop in shadow mode;
-7. add failure, injection, race and abstention tests;
-8. expose reviewer-safe trace data;
-9. benchmark eligible models on the frozen scenario corpus; and
-10. run the complete Phase 17 exit gate before starting Phase 18.
+1. merge the corrective Phase 17 tool-depth and benchmark harness changes;
+2. run the ten-scenario corpus with the locally configured real Gemini adapter;
+3. inspect failures rather than weakening expected safety properties;
+4. record the model, latency, token, citation, tool-selection and abstention results;
+5. mark Phase 17 complete only after the real report and final repository gates pass; and
+6. create Phase 18 from that verified baseline.
 
 Phase 18 must not begin while any P17 requirement is pending, silently deferred or
 supported only by a screenshot.

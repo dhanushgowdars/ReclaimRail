@@ -1863,3 +1863,17 @@ affected. The test now does the same and also checks that no run leaves a change
 Open when this was committed: 3 messages went out after a payment on an order we did not know yet. This
 is not solved. The owner approved the commit, kept 24 hours and one reminder as the baseline, and
 paused the work before the lock renewal and 2.6 (DEC-079).
+
+## 23 December 2026: Stage 2 task 2.5d, proposal only
+
+2.5c was committed as `cfaa0ef` and pushed; GitHub Actions passed. The owner supplied an independent review.
+Every main finding was checked against the code. Confirmed: unknown failures count as clear, the first message
+does not ask Razorpay, AI labels are wrong, simulation settings are process-wide, seed labels are public. Rejected:
+finding orders by a shared receipt, because receipts must be unique, and "immunity to prompt injection".
+
+Six further points were found, among them a Groq investigation shown as "Gemini" and a fingerprint that misses
+product files. The three messages were looked at again: a check of known orders would have stopped none of them.
+They stay unresolved.
+
+Result: `STAGE-2.5D-PROPOSAL.md`. Read-only work: saved development logs were read again, nothing was played, no
+code or locked file changed, no provider was called. Razorpay's pages could be read only as search summaries.

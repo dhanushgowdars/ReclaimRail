@@ -63,3 +63,12 @@ def test_recovery_outside_the_payment_lab_needs_recorded_evidence(evidence: str 
             recovery_general_intake_enabled=True,
             recovery_general_intake_evidence_ref=evidence,
         )
+
+
+def test_recovery_outside_the_payment_lab_needs_a_key_to_recognise_a_stop() -> None:
+    evidence = {"recovery_general_intake_evidence_ref": "docs/evidence.md"}
+    with pytest.raises(ValidationError, match="fingerprint key"):
+        Settings(recovery_general_intake_enabled=True, **evidence)
+    assert Settings(
+        recovery_general_intake_enabled=True, contact_fingerprint_key="k" * 32, **evidence
+    ).recovery_general_intake_enabled

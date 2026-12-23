@@ -28,6 +28,14 @@ ACTION_ID_THREE = UUID("10000000-0000-0000-0000-000000000003")
 CASE_ID = UUID("20000000-0000-0000-0000-000000000001")
 
 
+@pytest.fixture(autouse=True)
+def no_interrupted_messages(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Proven against PostgreSQL in test_recovery_reminder_integration.py."""
+    settle = AsyncMock(return_value=0)
+    monkeypatch.setattr(recovery_message_batch, "settle_interrupted_messages", settle)
+    return settle
+
+
 def build_execution_result(
     disposition: RecoveryActionExecutionDisposition,
     *,

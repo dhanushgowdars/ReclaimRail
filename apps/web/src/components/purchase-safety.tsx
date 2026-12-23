@@ -3,6 +3,7 @@ import { type RecoveryPurchase } from "@/lib/recovery-api";
 import {
   approvalReason,
   describeChange,
+  reminderReason,
   stopReason,
   withdrawalReason,
 } from "@/lib/plain-words";
@@ -44,6 +45,7 @@ function Attempts({ purchase }: { purchase: RecoveryPurchase }) {
                   {attempt.failure_kind === "uncertain" ? " (may still go through)" : ""}
                 </span>
               ) : null}
+              {paymentChecks(attempt) ? <span>{paymentChecks(attempt)}</span> : null}
               {attempt.refunded_minor > 0 ? (
                 <span>{formatMoney(attempt.refunded_minor, purchase.currency)} refunded</span>
               ) : null}
@@ -60,6 +62,125 @@ function Attempts({ purchase }: { purchase: RecoveryPurchase }) {
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+function paymentChecks(attempt: RecoveryPurchase["attempts"][number]): string | null {
+  const next = attempt.next_check_at === null ? "soon" : formatTimestamp(attempt.next_check_at);
+  switch (attempt.checks) {
+    case "active":
+      return `Asked Razorpay ${formatTimestamp(attempt.last_checked_at)}, next time ${next}`;
+    case "retrying":
+      return `Razorpay did not answer. Next try ${next}`;
+    case "finished":
+      return "Checks are finished. A new message from Razorpay starts them again";
+    case "undecided":
+      return "Checks ended without a clear answer. Look at this payment in Razorpay";
+    default:
+      return null;
+  }
+}
+
+function Reminder({ contact }: { contact: RecoveryPurchase["contact"] }) {
+  const { reminder } = contact;
+  if (reminder === null) return null;
+  const when = formatTimestamp(reminder.due_at);
+  if (reminder.status === "sent") {
+    return (
+      <p>
+        <b>Reminder:</b> sent on {formatTimestamp(reminder.sent_at)}. No more messages will follow.
+      </p>
+    );
+  }
+  if (reminder.status === "skipped") {
+    return (
+      <p>
+        <b>No reminder:</b> {reason(reminder.reason)}
+      </p>
+    );
+  }
+  return (
+    <p>
+      <b>Reminder:</b>{" "}
+      {reminder.reason === null
+        ? `planned for ${when}, for the same link. We check everything again just before.`
+        : `waiting. ${reason(reminder.reason)} We look again on ${when}.`}
+    </p>
+  );
+}
+
+const reason = (code: string | null) => (code === null ? "" : reminderReason(code));
+
+const channelName = (channel: string | null) =>
+  channel === "sms" ? "SMS" : channel === "email" ? "email" : "all messages";
+
+function Contact({ purchase, recoveryCaseId }: { purchase: RecoveryPurchase; recoveryCaseId: string }) {
+  const { contact } = purchase;
+  const stopped = contact.answers[0]?.decision === "withdrawn";
+  const canAgree = !contact.payment_lab && !contact.allowed && purchase.status !== "paid";
+  return (
+    <div className="purchase-safety__block" role="group" aria-label="Contact with the customer">
+      <h3>
+        Contact with the customer{" "}
+        <b className={`badge badge--${contact.allowed ? "success" : "neutral"}`}>
+          {contact.allowed ? "Allowed" : stopped ? "Customer said stop" : "Not allowed"}
+        </b>
+      </h3>
+      {contact.waiting_for_permission_until !== null ? (
+        <p>
+          The shop has not told us that this customer agreed to be contacted, so no link is made.
+          Recovery ends on {formatTimestamp(contact.waiting_for_permission_until)} if nobody records an
+          agreement.
+        </p>
+      ) : null}
+      <p>
+        {contact.messages_sent} of {contact.messages_allowed} messages sent for this purchase.
+      </p>
+      <Reminder contact={contact} />
+      {contact.answers.length > 0 ? (
+        <details>
+          <summary>What was recorded ({contact.answers.length})</summary>
+          <ul aria-label="Recorded answers">
+            {contact.answers.map((answer) => (
+              <li key={`${answer.recorded_at}-${answer.channel}-${answer.decision}`}>
+                {answer.decision === "granted" ? "Agreed to" : "Stop for"} {channelName(answer.channel)},{" "}
+                {formatTimestamp(answer.recorded_at)}.{" "}
+                {answer.source === "shop_order"
+                  ? `The shop wrote it in ${answer.evidence}.`
+                  : `${answer.recorded_by}: ${answer.evidence}`}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {!stopped || canAgree ? (
+        <details>
+          <summary>Record what the customer said</summary>
+          <OperatorDecisionForm
+            url={`/api/recovery/cases/${recoveryCaseId}/contact-permission`}
+            note="A stop works at once. If we already sent this person a message, it also covers their other purchases."
+            choices={[
+              ...(stopped
+                ? []
+                : [{ label: "Customer said stop", body: { decision: "withdrawn" }, secondary: true }]),
+              ...(canAgree
+                ? [
+                    {
+                      label: "Agreed to SMS",
+                      body: { decision: "granted", channel: "sms" },
+                    },
+                    {
+                      label: "Agreed to email",
+                      body: { decision: "granted", channel: "email" },
+                    },
+                  ]
+                : []),
+            ]}
+            done="Recorded."
+          />
+        </details>
+      ) : null}
     </div>
   );
 }
@@ -143,7 +264,13 @@ function UnconfirmedLink({ link }: { link: NonNullable<RecoveryPurchase["unconfi
   );
 }
 
-export function PurchaseSafety({ purchase }: { purchase: RecoveryPurchase }) {
+export function PurchaseSafety({
+  purchase,
+  recoveryCaseId,
+}: {
+  purchase: RecoveryPurchase;
+  recoveryCaseId: string;
+}) {
   return (
     <section
       className={`detail-card purchase-safety ${purchase.possible_double_payment ? "purchase-safety--double" : ""}`}
@@ -186,6 +313,7 @@ export function PurchaseSafety({ purchase }: { purchase: RecoveryPurchase }) {
           </ul>
         </div>
       ) : null}
+      <Contact purchase={purchase} recoveryCaseId={recoveryCaseId} />
       <Attempts purchase={purchase} />
       <Approvals purchase={purchase} />
     </section>

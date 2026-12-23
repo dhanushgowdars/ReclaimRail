@@ -168,6 +168,18 @@ class Settings(BaseSettings):
     # repeats the same receipt for the same purchase.
     merchant_purchase_note_key: str = Field(default="purchase_id", min_length=1, max_length=256)
     merchant_purchase_from_receipt: bool = False
+    # The order note in which a shop says that this customer agreed to be contacted about
+    # this purchase: "sms", "email" or "sms,email".
+    contact_permission_note_key: str = Field(
+        default="recovery_contact",
+        min_length=1,
+        max_length=256,
+    )
+    # Turns a phone number or email address into a fingerprint, so a "stop" can be kept
+    # without keeping the contact. Without it nobody outside the Payment Lab is contacted.
+    contact_fingerprint_key: SecretStr | None = Field(default=None, min_length=32)
+    # At most one reminder per purchase, for the link the customer already has.
+    recovery_reminder_enabled: bool = True
     recovery_general_intake_settle_seconds: int = Field(
         default=60,
         ge=5,
@@ -333,6 +345,10 @@ class Settings(BaseSettings):
         ):
             raise ValueError(
                 "General recovery intake needs recorded Razorpay Test Mode evidence first",
+            )
+        if self.recovery_general_intake_enabled and self.contact_fingerprint_key is None:
+            raise ValueError(
+                "General recovery intake needs a contact fingerprint key to honour stops",
             )
         if self.worker_heartbeat_ttl_seconds <= self.worker_heartbeat_interval_seconds * 2:
             raise ValueError(

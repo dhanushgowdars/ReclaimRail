@@ -17,6 +17,8 @@ const STOP_REASONS: Record<string, string> = {
   purchase_join_pending: "Two orders of this purchase are being joined.",
   duplicate_payment_link: "This purchase already has a payment link.",
   contact_consent_missing: "The customer has not agreed to be contacted.",
+  contact_limit_reached: "This customer already got the two messages we allow for a purchase.",
+  dispute_reported: "The customer's bank reported a dispute. A person has to look at it.",
   amount_mismatch: "The amount does not match the purchase.",
   currency_mismatch: "The currency does not match the purchase.",
   automatic_amount_limit: "The amount is too high to send without a person.",
@@ -31,11 +33,35 @@ const APPROVAL_REASONS: Record<string, string> = {
   payment_evidence_changed: "New information about the payment arrived.",
 };
 
+/** Why a reminder is waiting or was not sent. */
+const REMINDER_REASONS: Record<string, string> = {
+  not_due: "It is too soon after the first message.",
+  outside_contact_hours: "We only send between 9 in the morning and 9 in the evening.",
+  case_busy: "Another step of this recovery is still running.",
+  waiting_for_person: "This recovery is waiting for a person.",
+  payment_being_checked: "A payment for this purchase may be going through. We check it first.",
+  razorpay_unavailable: "Razorpay did not answer, so we could not check that it is still unpaid.",
+  purchase_paid: "The customer has already paid.",
+  case_closed: "This recovery is finished.",
+  link_not_active: "The link the customer got no longer works.",
+  link_ends_soon: "The link ends too soon to be useful.",
+  no_contact_details: "Razorpay has no phone number or email for this customer.",
+  permission_missing: "The customer has not agreed to be contacted.",
+  permission_withdrawn: "The customer asked us to stop.",
+  permission_cannot_be_checked: "We could not check whether this customer asked us to stop.",
+  contact_limit_reached: "The customer already got the two messages we allow.",
+  dispute_reported: "The customer's bank reported a dispute.",
+  rules_refused: "A safety rule does not allow it right now.",
+  message_not_accepted: "Razorpay did not accept the message. We do not try again.",
+  delivery_unknown: "It may have arrived, so we do not send it again.",
+};
+
 const WITHDRAWAL_REASONS: Record<string, string> = {
   purchase_joined_another: "Another order of the same purchase already has a recovery.",
 };
 
 export const stopReason = (code: string) => STOP_REASONS[code] ?? titleCase(code);
+export const reminderReason = (code: string) => REMINDER_REASONS[code] ?? titleCase(code);
 export const approvalReason = (code: string) => APPROVAL_REASONS[code] ?? titleCase(code);
 export const withdrawalReason = (code: string) => WITHDRAWAL_REASONS[code] ?? titleCase(code);
 

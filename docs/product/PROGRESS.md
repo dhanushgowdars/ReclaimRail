@@ -2,34 +2,35 @@
 
 Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.md).
 
-- Current stage: **2, Proof**. Tasks 2.0 to 2.5 are approved; work stops for review after 2.5
-- Last updated: 22 December 2026
+- Current stage: **2, Proof**. Tasks 2.0 to 2.5b are done; 2.5c is next, then owner review before 2.6
+- Last updated: 23 December 2026
 
 ## Current session handoff
 
 | Item | State |
 | --- | --- |
 | Branch | `stage2/recovery-benchmark` |
-| Latest verified commit | this file's own commit holds tasks 2.0 to 2.5; before it `ec55abd`, GitHub Actions passed |
-| Completed task | 2.5: waiting times chosen on the build purchases and everything locked (`cc9b67555896`) |
-| Next exact task | 2.5b, approved by the owner on 22 December 2026: reminder, consent, bounded rechecks, staff-task analysis, re-evaluation on development purchases. Then owner review before 2.6 |
-| Blockers | the owner's approval to open the final purchases |
-| Test results | 1,142 backend tests and 11 browser tests passed, 0 failed, 0 skipped, see "Latest checks" |
+| Latest verified commit | this file's own commit holds task 2.5b, approved by the owner on 23 December 2026; before it `93d5136`, GitHub Actions passed |
+| Completed task | 2.5b: one reminder, stored permission, payment checks that end, staff-task analysis, comparison on development purchases |
+| Next exact task | 2.5c, approved on 23 December 2026: double payments, revenue gap, adaptive waiting times, staff work, reminders. Then owner review. 2.6 needs a separate approval |
+| Blockers | none for 2.5c |
+| Test results | see "Latest checks" |
 | Uncommitted work | none at this commit |
 
 Pending decisions for the owner:
 
-1. **Reminder message.** ReclaimRail sends one message and never a reminder; the two other active
-   approaches do. In a trial on unmeasured purchases this lost a sale of Rs 7,733. Adding one
-   polite reminder is a product change. If it is wanted, it belongs before 2.6, because changing
-   the product after the final purchases were opened would need new ones.
-2. **Consent for customers outside the Payment Lab.** The product cannot store it, so it would
-   message nobody there (DEC-060). Needed before general recovery is switched on.
-3. **Hold after an unclear failure.** The product keeps 24 hours. The written rule picked 48 hours
-   on a tie, which is weak evidence; the unmeasured trial favoured 24. Both are measured in 2.6
-   (DEC-062).
-4. **Checking old payments never ends.** Every payment is read again from Razorpay without an end
-   date, so the number of calls grows with the number of payments. Needs a limit before Stage 5.
+1. **The 24-hour hold after an unclear bank answer costs sales.** On 640 development purchases
+   the new version earned Rs 25,358 less than simple rules, and the hold explains it: customers
+   leave before our first message. The hold also prevents double payments. Keep it (the current
+   default), or approve a separate study of a shorter hold on new development purchases. A change
+   after the final purchases are opened would need new ones.
+2. **Approvals after the hold.** 91 of 109 approvals are ordinary amounts after an unclear answer or
+   an outage. Reviewing all cases of one outage together would save time without dropping a check.
+   It is not built, because it changes how an approval is tied to one set of facts.
+3. **Trying again after a link request that never arrived.** Safe only if Razorpay refuses a
+   reference that was already used. Needs Test Mode proof.
+4. **Permission for real shops.** A shop must send the order note and offer customers a way to
+   stop. Legal points to settle are in `docs/contracts.md`, section 26.
 
 ## Stages
 
@@ -54,13 +55,24 @@ Pending decisions for the owner:
 | 2.2 Simulated Razorpay and clock | done | network blocked, throwaway databases |
 | 2.3 Four approaches | done | ReclaimRail runs the real services, AI off |
 | 2.4 Scoring | done | every case saved, totals rebuilt from logs |
-| 2.5 Tuning, then freeze | done, **owner review** | 28 setups on 40 purchases, run twice with identical results |
+| 2.5 Tuning, then freeze | done, `93d5136` | 28 setups on 40 purchases, run twice with identical results |
+| 2.5b Improvements before the final test | done | DEC-064 to DEC-072 |
 | 2.6 Final test and stress test | not started | needs approval |
 | 2.7 Six key scenarios | not started | |
 | 2.8 One command and results page | not started | the page still shows the old scripted totals |
 | 2.9 Exit gate | not started | |
 
-Build results (simulation, 40 purchases, used for choosing settings and **not proof of anything**):
+Development results (simulation, 640 purchases, not the final result). Details, losses first:
+`MEASUREMENT-PLAN.md`, Amendment 1.
+
+| Approach | Paid | Better than doing nothing | Messages | Messages after payment | Person tasks | Double payments caused |
+| --- | --- | --- | --- | --- | --- | --- |
+| Simple rules | 280 | Rs 206,790 | 627 | 50 | 12 | 5 |
+| Basic agent | 314 | Rs 280,287 | 1,186 | 225 | 25 | 18 |
+| Original ReclaimRail | 278 | Rs 154,124 | 378 | 0 | 183 | 2 |
+| New ReclaimRail, with reminder | 286 | Rs 181,432 | 606 | 0 | 132 | 2 |
+
+Original build results of 2.5 (simulation, 40 purchases, used for choosing settings and **not proof of anything**):
 
 | Approach | Paid | Better than doing nothing | Messages | Messages after payment | Person tasks | Double payments |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -96,16 +108,16 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-Run on 22 December 2026 on the Stage 2 work before it was committed, Linux, PostgreSQL 16, Redis.
+Run on 23 December 2026 on the 2.5b work before it was committed, Linux, PostgreSQL 16, Redis.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 1,142 passed, 0 failed, 0 skipped (includes 27 random stories) |
-| Saved results rebuilt from their logs | 28 of 28 runs, lock `cc9b67555896` |
-| Ruff format and lint, mypy (156 files), migration check | passed |
-| Browser tests, frontend types and lint | 11 passed; passed. Frontend code did not change |
-| Broken-rule check (19 rules) | last run in Stage 1, not repeated |
-| GitHub Actions | passed on `ec55abd`; runs again on every push |
+| Backend tests | 1,250 passed, 0 failed, 0 skipped (includes 27 random stories) |
+| Saved results rebuilt from their logs | 28 of 28 original runs, lock `cc9b67555896`; 48 of 48 comparison runs, lock `613d6b60ad74` |
+| Ruff format and lint, mypy (165 files), migration check, migration up, down, up | passed |
+| Browser tests, frontend types, lint and build | 14 passed; passed; passed; passed |
+| Broken-rule check for the new rules | 17 of 17 noticed, in separate copies |
+| GitHub Actions | passed on `93d5136`; runs again on every push |
 | Razorpay and AI providers | not called |
 
 ## The two items that kept Stage 1 open

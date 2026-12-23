@@ -788,6 +788,7 @@ Approval requirements:
 | `GET` | `/api/v1/recovery-cases/{id}` | Full recovery and agent trace |
 | `GET` | `/recovery/approvals` | List the protected operator approval queue |
 | `POST` | `/recovery/approvals/{id}/decision` | Approve or reject one gated action |
+| `POST` | `/recovery/cases/{id}/contact-permission` | Record what the customer said: agreed to one channel, or stop |
 | `GET` | `/api/v1/metrics/recovery` | Recovery and safety metrics |
 | `POST` | `/api/v1/replay-runs` | Execute a seeded Replay Lab batch |
 | `GET` | `/api/v1/replay-runs/{id}` | Fetch replay comparison |
@@ -883,7 +884,49 @@ Audit records are append-only and contain redacted details.
 9. Stale payment version skips execution.
 10. A repeated action command executes at most once.
 
-## 26. References
+## 26. Contact Permission Contract
+
+### What a shop sends
+
+The shop writes a note on the Razorpay order: `recovery_contact` with `sms`, `email` or
+`sms,email` (the name is configurable). It must mean: this customer agreed, for this purchase,
+to be contacted about an unfinished payment on that channel.
+
+- Only the note on the **order** counts. A note on the payment does not, because the browser can
+  influence it at checkout.
+- No note, an empty note or an unknown word means no permission.
+- Changing or removing the note later does not take back a permission. A stop is recorded with
+  `POST /recovery/cases/{id}/contact-permission`.
+
+### What the product does with it
+
+- Without permission: no plan, no link, no message. The case waits one day and closes as
+  `no_contact_permission`. A person can record a yes in that time.
+- Each answer is a new row in `contact_permissions` with source, evidence, person and time.
+  Nothing is overwritten.
+- A stop covers every channel. If the person already got a message from us, it covers their other
+  purchases at that shop too. They are recognised by a keyed fingerprint; no number or address
+  is stored.
+- Permission is read when a link is planned and again just before each message.
+
+### What the shop stays responsible for
+
+This is a list of requirements, not legal advice. The product does not check these points.
+
+| Requirement | Why |
+| --- | --- |
+| Ask in clear words at checkout, not with a pre-ticked box, and keep proof of what was shown | India's [DPDP Act 2023](https://www.indiacode.nic.in/bitstream/123456789/22037/2/a2023-22.pdf), section 6, asks for a clear and specific consent and puts the burden of proof on the business |
+| Offer a way to stop that is as easy as saying yes | the same section. The matching [DPDP Rules 2025](https://www.scconline.com/blog/post/2025/12/26/digital-personal-data-protection-rules-2025-key-highlights/) on notices apply 18 months after publication, so from May 2027 |
+| Check how the SMS sender and template are registered, and which hours apply | [TRAI rules](https://trai.gov.in/sites/default/files/2025-02/Regulation_12022025.pdf) on commercial messages. Our sources disagree on hours and on the category of a payment reminder, so this must be settled with the SMS provider before real use |
+
+### Known gaps
+
+- Customers cannot stop messages themselves yet. A reply to an SMS goes to Razorpay's sender, not
+  to us, so a person has to record the stop.
+- A stop recorded before any message was sent covers only that purchase, because the person's
+  fingerprint is not known yet.
+
+## 27. References
 
 - [Razorpay — Validate and Test Webhooks](https://razorpay.com/docs/webhooks/validate-test/)
 - [Razorpay — Payments Webhook Events](https://razorpay.com/docs/webhooks/payments/)

@@ -5,6 +5,7 @@ from uuid import UUID
 
 import pytest
 
+from app.domain.recovery import RecoveryPolicyOutcome
 from app.integrations.razorpay.payment_customers import (
     RazorpayPaymentCustomerProviderError,
 )
@@ -32,6 +33,14 @@ NOW = datetime(2026, 8, 25, 12, 0, tzinfo=UTC)
 
 ACTION_ID = UUID("10000000-0000-0000-0000-000000000001")
 CASE_ID = UUID("20000000-0000-0000-0000-000000000001")
+
+
+@pytest.fixture(autouse=True)
+def last_look(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """The check just before sending says yes unless a test changes it."""
+    confirm = AsyncMock(return_value=SimpleNamespace(outcome=RecoveryPolicyOutcome.ALLOW))
+    monkeypatch.setattr(recovery_message_executor, "confirm_recovery_message_send", confirm)
+    return confirm
 
 
 def build_prepared_action(
@@ -63,7 +72,7 @@ def build_session_factory() -> MagicMock:
 
     contexts: list[MagicMock] = []
 
-    for _ in range(3):
+    for _ in range(4):
         context = MagicMock()
         context.__aenter__ = AsyncMock(
             return_value=MagicMock(),
@@ -538,3 +547,27 @@ async def test_notification_provider_failure_is_never_retried_automatically(
     assert failure_error.delivery_attempted is True
     assert failure_error.retryable is False
     assert failure_error.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_a_no_at_the_last_look_sends_nothing(
+    monkeypatch: pytest.MonkeyPatch, last_look: AsyncMock
+) -> None:
+    monkeypatch.setattr(
+        recovery_message_executor,
+        "prepare_recovery_message_action",
+        AsyncMock(return_value=RecoveryMessageActionPreparation(prepared=build_prepared_action())),
+    )
+    last_look.return_value = SimpleNamespace(outcome=RecoveryPolicyOutcome.BLOCK)
+    notifications = build_notification_provider()
+
+    result = await execute_recovery_message_action(
+        build_session_factory(),
+        action_id=ACTION_ID,
+        customer_provider=build_customer_provider(),
+        notification_provider=notifications,
+        executed_at=NOW,
+    )
+
+    notifications.send_notification.assert_not_awaited()
+    assert result.disposition is RecoveryActionExecutionDisposition.POLICY_BLOCKED

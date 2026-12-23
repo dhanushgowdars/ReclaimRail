@@ -7,7 +7,6 @@ confirmed in Test Mode. The markers checked here are the ones we send ourselves.
 
 import asyncio
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -19,23 +18,34 @@ from sqlalchemy.orm import aliased
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.purchase import Purchase, PurchaseStatus
-from app.db.models.recovery import RecoveryAction, RecoveryCase
+from app.db.models.recovery import RecoveryAction, RecoveryAuditActor, RecoveryCase
 from app.db.models.webhook import WebhookEvent
 from app.domain.investigation import InvestigationBudgets
 from app.domain.payments import PaymentState
 from app.domain.recovery import (
     DEFAULT_RECOVERY_PLANNER_POLICY,
     RecoveryCaseStatus,
-    RecoveryChannel,
     RecoveryPlannerPolicy,
 )
 from app.integrations.gemini import EvidenceInvestigatorProvider, GeminiRecoveryPlanProvider
+from app.services.contact_permission_service import (
+    PERMISSION_WAIT,
+    ContactKey,
+    permission_was_given,
+    purchase_channels,
+    waits_for_permission,
+)
+from app.services.payment_check_service import check_purchase_payments_now
 from app.services.payment_lab_recovery_service import reschedule_active_incident_wait
 from app.services.payment_truth_reconciliation import CONTROLLED_SYNTHETIC_EVIDENCE_SOURCES
 from app.services.recovery_agent_service import execute_recovery_agent
 from app.services.recovery_approval_service import (
     DEFAULT_APPROVAL_THRESHOLD_MINOR,
     DEFAULT_APPROVAL_WINDOW,
+)
+from app.services.recovery_audit_store import (
+    RecoveryAuditAppendRequest,
+    append_recovery_audit_event,
 )
 from app.services.recovery_case_service import (
     RecoveryCaseCreationDisposition,
@@ -52,12 +62,7 @@ DEFAULT_CLAIM_TIMEOUT = timedelta(seconds=60)
 MAXIMUM_FAILURE_AGE = timedelta(days=1)
 RECOVERY_LINK_DESCRIPTION_PREFIX = "ReclaimRail recovery for payment"
 
-# The channels this customer agreed to be contacted on. Empty means no contact.
-ContactPermission = Callable[[PaymentAttempt], tuple[RecoveryChannel, ...]]
-
-
-def no_contact(_: PaymentAttempt) -> tuple[RecoveryChannel, ...]:
-    return ()
+NO_PERMISSION_REASON = "no_contact_permission"
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +70,8 @@ class FailedPaymentRecoveryBatchResult:
     opened_case_ids: tuple[UUID, ...]
     planned_case_ids: tuple[UUID, ...]
     failed_ids: tuple[UUID, ...]
+    waiting_for_permission_ids: tuple[UUID, ...] = ()
+    ended_without_permission_ids: tuple[UUID, ...] = ()
 
 
 def _require_timezone_aware(value: datetime) -> None:
@@ -177,8 +184,87 @@ def _is_plannable(reference_time: datetime, claim_timeout: timedelta) -> ColumnE
                 RecoveryCase.status == RecoveryCaseStatus.WAITING.value,
                 RecoveryCase.next_action_at <= reference_time,
             ),
+            and_(waits_for_permission(), permission_was_given()),
         ),
     )
+
+
+async def _wait_for_permission(
+    session: AsyncSession, *, recovery_case_id: UUID, noticed_at: datetime
+) -> None:
+    """Do nothing for a customer nobody may contact, and say so.
+
+    A link nobody can send would only cost a person's approval and stay open for nothing.
+    """
+    recovery_case = await session.scalar(
+        select(RecoveryCase)
+        .where(
+            RecoveryCase.id == recovery_case_id,
+            RecoveryCase.status.in_(
+                (RecoveryCaseStatus.OPEN.value, RecoveryCaseStatus.WAITING.value),
+            ),
+        )
+        .with_for_update(),
+    )
+    if recovery_case is None:
+        return
+    already_waiting = (
+        recovery_case.status == RecoveryCaseStatus.WAITING.value
+        and recovery_case.next_action_at is None
+        and not recovery_case.customer_contact_allowed
+    )
+    recovery_case.status = RecoveryCaseStatus.WAITING.value
+    recovery_case.next_action_at = None
+    recovery_case.customer_contact_allowed = False
+    if already_waiting:
+        return
+    recovery_case.version += 1
+    await append_recovery_audit_event(
+        session,
+        recovery_case_id=recovery_case.id,
+        request=RecoveryAuditAppendRequest(
+            event_type="case.waiting_for_permission",
+            actor_type=RecoveryAuditActor.POLICY,
+            event_data={"until": (recovery_case.opened_at + PERMISSION_WAIT).isoformat()},
+            occurred_at=noticed_at,
+        ),
+    )
+
+
+async def _end_without_permission(
+    session_factory: SessionFactory, *, reference_time: datetime, batch_size: int
+) -> tuple[UUID, ...]:
+    ended = []
+    async with session_factory.begin() as session:
+        for recovery_case in await session.scalars(
+            select(RecoveryCase)
+            .join(PaymentAttempt, PaymentAttempt.id == RecoveryCase.payment_attempt_id)
+            .where(
+                waits_for_permission(),
+                ~permission_was_given(),
+                ~_belongs_to_payment_lab(),
+                RecoveryCase.opened_at <= reference_time - PERMISSION_WAIT,
+            )
+            .order_by(RecoveryCase.opened_at)
+            .limit(batch_size)
+            .with_for_update(of=RecoveryCase, skip_locked=True),
+        ):
+            recovery_case.status = RecoveryCaseStatus.EXHAUSTED.value
+            recovery_case.closed_at = reference_time
+            recovery_case.close_reason = NO_PERMISSION_REASON
+            recovery_case.version += 1
+            await append_recovery_audit_event(
+                session,
+                recovery_case_id=recovery_case.id,
+                request=RecoveryAuditAppendRequest(
+                    event_type="case.ended_without_permission",
+                    actor_type=RecoveryAuditActor.POLICY,
+                    event_data={"close_reason": NO_PERMISSION_REASON},
+                    occurred_at=reference_time,
+                ),
+            )
+            ended.append(recovery_case.id)
+    return tuple(ended)
 
 
 async def _claim_case(
@@ -235,13 +321,12 @@ async def run_failed_payment_recovery_batch(
     approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
     approval_window: timedelta = DEFAULT_APPROVAL_WINDOW,
     planner_policy: RecoveryPlannerPolicy = DEFAULT_RECOVERY_PLANNER_POLICY,
-    contact_permission: ContactPermission = no_contact,
+    contact_key: ContactKey | None = None,
 ) -> FailedPaymentRecoveryBatchResult:
     """Open and plan recovery.
 
-    Without recorded consent the customer is not contacted and the link is prepared for
-    the operator to share. That is the default, and the worker does not change it,
-    because the product does not store consent for these customers yet.
+    Only a customer with a stored yes gets a link. For everyone else the case waits up to
+    a day, in case the shop or an operator records one, and then ends.
     """
     _require_timezone_aware(reference_time)
     if not 1 <= batch_size <= 100:
@@ -261,6 +346,10 @@ async def run_failed_payment_recovery_batch(
             claim_timeout=claim_timeout,
         )
 
+    ended = await _end_without_permission(
+        session_factory, reference_time=reference_time, batch_size=batch_size
+    )
+
     opened: list[UUID] = []
     failed: list[UUID] = []
     for payment_attempt_id in payment_attempt_ids:
@@ -277,7 +366,11 @@ async def run_failed_payment_recovery_batch(
                     session,
                     payment_attempt_id=payment_attempt_id,
                     opened_at=reference_time,
-                    customer_contact_allowed=bool(contact_permission(attempt)),
+                    customer_contact_allowed=bool(
+                        await purchase_channels(
+                            session, purchase_id=attempt.purchase_id, key=contact_key
+                        ),
+                    ),
                     source_incident_id=incident.incident_id if incident is not None else None,
                 )
                 if (
@@ -305,20 +398,38 @@ async def run_failed_payment_recovery_batch(
                 claimed.append(recovery_case_id)
 
     planned: list[UUID] = []
+    waiting_for_permission: list[UUID] = []
     for recovery_case_id in claimed:
         try:
-            async with session_factory() as session:
-                planned_attempt = await session.scalar(
-                    select(PaymentAttempt)
-                    .join(RecoveryCase, RecoveryCase.payment_attempt_id == PaymentAttempt.id)
-                    .where(RecoveryCase.id == recovery_case_id),
+            async with session_factory.begin() as session:
+                claimed_case = await session.scalar(
+                    select(RecoveryCase)
+                    .where(RecoveryCase.id == recovery_case_id)
+                    .with_for_update(),
+                )
+                channels = await purchase_channels(
+                    session,
+                    purchase_id=claimed_case.purchase_id if claimed_case is not None else None,
+                    key=contact_key,
+                )
+                if claimed_case is not None and channels:
+                    claimed_case.customer_contact_allowed = True
+                elif claimed_case is not None:
+                    await _wait_for_permission(
+                        session, recovery_case_id=recovery_case_id, noticed_at=reference_time
+                    )
+                purchase_id = claimed_case.purchase_id if claimed_case is not None else None
+            if purchase_id is None or not channels:
+                waiting_for_permission.append(recovery_case_id)
+                continue
+            async with session_factory.begin() as session:
+                await check_purchase_payments_now(
+                    session, purchase_id=purchase_id, now=reference_time
                 )
             await execute_recovery_agent(
                 session_factory,
                 recovery_case_id=recovery_case_id,
-                available_channels=(
-                    contact_permission(planned_attempt) if planned_attempt is not None else ()
-                ),
+                available_channels=channels,
                 alternate_payment_methods=(),
                 planned_at=reference_time,
                 provider=provider,
@@ -340,4 +451,6 @@ async def run_failed_payment_recovery_batch(
         opened_case_ids=tuple(opened),
         planned_case_ids=tuple(planned),
         failed_ids=tuple(failed),
+        waiting_for_permission_ids=tuple(waiting_for_permission),
+        ended_without_permission_ids=ended,
     )

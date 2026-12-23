@@ -76,10 +76,14 @@ def resolve_payment_truth(
         )
 
     provider_unavailable = any(item.unavailable_reason for item in usable)
-    provider_payment_missing = any(
-        item.fact_name.strip().casefold() == "provider.matching_payment_count"
-        and item.fact_value.strip() == "0"
+    scans = [
+        item
         for item in usable
+        if item.fact_name.strip().casefold() == "provider.matching_payment_count"
+    ]
+    # Only Razorpay's latest list counts. A payment missing at first can appear later.
+    provider_payment_missing = bool(scans) and (
+        max(scans, key=lambda item: item.observed_at).fact_value.strip() == "0"
     )
 
     payment_statuses = {

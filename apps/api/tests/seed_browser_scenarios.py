@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.config import get_settings
 from tests import test_purchase_recovery_integration as purchases
 from tests.test_purchase_recovery_integration import Shop
+from tests.test_recovery_reminder_integration import Razorpay
 from tests.test_safe_core_integration import (
     UNCERTAIN,
     approve,
@@ -79,8 +80,32 @@ async def double_payment(shop: Shop) -> UUID:
     return case_id
 
 
+async def reminder_planned(shop: Shop) -> UUID:
+    return await Razorpay(shop).first_message()
+
+
+async def reminder_sent(shop: Shop) -> UUID:
+    razorpay = Razorpay(shop)
+    case_id = await razorpay.first_message()
+    due = (await shop.case(case_id)).reminder_due_at
+    assert due is not None
+    result = await razorpay.reminders((due - purchases.START) / timedelta(minutes=1))
+    assert result.sent == 1
+    return case_id
+
+
+async def no_permission(shop: Shop) -> UUID:
+    await shop.webhook("a", "failed", 0)
+    (case_id,) = await purchases.run_intake(shop, 2)
+    return case_id
+
+
 SCENARIOS: tuple[tuple[Callable[[Shop], Awaitable[UUID]], int], ...] = (
     # Each story starts this many minutes ago, so its waiting times are still running.
+    # The next three run whole workers, so they come before the other cases exist.
+    (reminder_sent, 20 * 60),
+    (reminder_planned, 5),
+    (no_permission, 5),
     (two_orders_and_an_uncertain_failure, 3),
     (approval_waiting, 3),
     (approval_changed, 4),

@@ -10,6 +10,7 @@ from app.services.recovery_message_batch import (
     RecoveryMessageBatchFailure,
     RecoveryMessageBatchResult,
 )
+from app.services.recovery_reminder_service import RecoveryReminderBatchResult
 from app.workers import recovery_message_worker
 
 
@@ -19,7 +20,22 @@ def build_settings() -> SimpleNamespace:
         recovery_action_claim_timeout_seconds=120,
         recovery_action_max_attempts=3,
         recovery_action_poll_interval_seconds=2.0,
+        recovery_reminder_enabled=True,
+        contact_fingerprint_key=None,
     )
+
+
+@pytest.fixture(autouse=True)
+def reminders(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    for name in (
+        "create_razorpay_payment_link_provider",
+        "create_razorpay_order_provider",
+        "create_resend_recovery_email_provider",
+    ):
+        monkeypatch.setattr(recovery_message_worker, name, MagicMock())
+    run = AsyncMock(return_value=RecoveryReminderBatchResult())
+    monkeypatch.setattr(recovery_message_worker, "run_recovery_reminder_batch", run)
+    return run
 
 
 def build_result(

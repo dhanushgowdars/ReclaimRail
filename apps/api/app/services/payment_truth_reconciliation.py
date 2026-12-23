@@ -12,19 +12,31 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_truth import (
+    PaymentEvidenceRecord,
     PaymentTruthReconciliationState,
     PaymentTruthSnapshotRecord,
 )
 from app.db.models.purchase import Purchase
+from app.db.models.recovery import RecoveryCase
 from app.db.models.webhook import WebhookEvent, WebhookProcessingStatus
-from app.domain.payments import PaymentState
+from app.domain.payments import (
+    SHORTEST_CHECK_GAP,
+    PaymentState,
+    next_payment_check,
+    next_slow_retry,
+)
 from app.domain.recovery.contracts import PaymentEvidenceSource, PaymentTruthState
 from app.integrations.razorpay.orders import (
     RazorpayOrderPayment,
     RazorpayOrderProvider,
     RazorpayOrderProviderError,
 )
-from app.integrations.razorpay.references import merchant_reference, recovery_action_id
+from app.integrations.razorpay.references import (
+    contact_permission_channels,
+    merchant_reference,
+    recovery_action_id,
+)
+from app.services.contact_permission_service import record_shop_permission
 from app.services.payment_truth_service import (
     PaymentEvidenceWrite,
     canonical_sha256,
@@ -36,11 +48,21 @@ from app.services.payment_webhook_processor import (
     PaymentWebhookProcessingResult,
     process_canonical_payment_webhook,
 )
-from app.services.purchase_service import lock_purchase_for_attempt
+from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, lock_purchase_for_attempt
 
 LOGGER = logging.getLogger("reclaimrail.payment-truth-reconciliation")
 SessionFactory = async_sessionmaker[AsyncSession]
-RECONCILE_AFTER = timedelta(minutes=2)
+RECONCILE_AFTER = SHORTEST_CHECK_GAP
+FINISHED_REASON = "checks_complete"
+UNDECIDED_REASON = "undecided_after_checks"
+UNDECIDED_TRUTH = frozenset(
+    {
+        PaymentTruthState.OUTCOME_UNKNOWN.value,
+        PaymentTruthState.SOURCE_CONFLICT.value,
+        PaymentTruthState.MANUAL_INVESTIGATION_REQUIRED.value,
+        PaymentTruthState.PAYMENT_PENDING.value,
+    },
+)
 CIRCUIT_FAILURE_THRESHOLD = 3
 DEFAULT_RETRY_BASE_DELAY = timedelta(seconds=15)
 DEFAULT_RETRY_MAXIMUM_DELAY = timedelta(minutes=5)
@@ -70,6 +92,8 @@ class PaymentTruthReconciliationResult:
     open_circuit_controls: int = 0
     exhausted_controls: int = 0
     synthetic_blocked_controls: int = 0
+    finished_controls: int = 0
+    undecided_controls: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +102,8 @@ class PaymentTruthReconciliationControlCounts:
     open_circuits: int
     exhausted: int
     synthetic_blocked: int
+    finished: int = 0
+    undecided: int = 0
 
 
 class ProviderEvidencePersistenceError(RuntimeError):
@@ -192,7 +218,9 @@ def _defer_reason(
     *,
     reference_time: datetime,
 ) -> str | None:
-    if state.exhausted_at is not None:
+    if state.exhausted_at is not None and (
+        state.next_retry_at is None or state.next_retry_at > reference_time
+    ):
         if state.blocked_reason == "controlled_synthetic":
             return "synthetic_blocked"
         return "exhausted"
@@ -207,16 +235,50 @@ def _record_provider_success(
     state: PaymentTruthReconciliationState,
     *,
     observed_at: datetime,
+    next_check_at: datetime | None,
 ) -> None:
     state.attempt_count = 0
     state.consecutive_failures = 0
-    state.next_retry_at = observed_at + RECONCILE_AFTER
+    state.next_retry_at = next_check_at
     state.circuit_open_until = None
     state.exhausted_at = None
     state.blocked_reason = None
     state.last_attempt_at = observed_at
     state.last_success_at = observed_at
     state.last_failure_fingerprint = None
+
+
+async def _recovery_is_open(session: AsyncSession, attempt: PaymentAttempt) -> bool:
+    return attempt.purchase_id is not None and bool(
+        await session.scalar(
+            select(
+                exists().where(
+                    RecoveryCase.purchase_id == attempt.purchase_id,
+                    RecoveryCase.status.not_in(TERMINAL_CASE_STATUS_VALUES),
+                ),
+            ),
+        ),
+    )
+
+
+async def _finish_checks(
+    session: AsyncSession,
+    *,
+    attempt: PaymentAttempt,
+    state: PaymentTruthReconciliationState,
+    finished_at: datetime,
+) -> None:
+    """Stop asking about a payment. A new webhook starts the checks again."""
+    decided = await session.scalar(
+        select(PaymentTruthSnapshotRecord.state)
+        .where(PaymentTruthSnapshotRecord.payment_attempt_id == attempt.id)
+        .order_by(PaymentTruthSnapshotRecord.version.desc())
+        .limit(1),
+    )
+    state.exhausted_at = finished_at
+    state.blocked_reason = (
+        UNDECIDED_REASON if decided is None or decided in UNDECIDED_TRUTH else FINISHED_REASON
+    )
 
 
 async def _candidate_ids(
@@ -255,23 +317,22 @@ async def _candidate_ids(
             PaymentAttempt.provider_order_id.is_not(None),
             or_(
                 latest.c.id.is_(None),
-                latest.c.state.in_(
-                    (
-                        PaymentTruthState.OUTCOME_UNKNOWN.value,
-                        PaymentTruthState.SOURCE_CONFLICT.value,
-                        PaymentTruthState.MANUAL_INVESTIGATION_REQUIRED.value,
-                        PaymentTruthState.PAYMENT_PENDING.value,
-                    ),
-                ),
+                latest.c.state.in_(UNDECIDED_TRUTH),
                 latest.c.resolved_at <= reference_time - RECONCILE_AFTER,
+                # Read a new order at once: it says which purchase it is for and whether
+                # the customer may be contacted.
+                exists().where(
+                    Purchase.provider == PaymentAttempt.provider,
+                    Purchase.provider_reference == PaymentAttempt.provider_order_id,
+                    Purchase.merchant_reference_checked_at.is_(None),
+                ),
             ),
             or_(
                 control.payment_attempt_id.is_(None),
                 control.payment_state_version != PaymentAttempt.state_version,
                 and_(
-                    control.exhausted_at.is_(None),
                     or_(
-                        control.next_retry_at.is_(None),
+                        and_(control.exhausted_at.is_(None), control.next_retry_at.is_(None)),
                         control.next_retry_at <= reference_time,
                     ),
                     or_(
@@ -309,18 +370,27 @@ async def _control_counts(
             ),
             func.count().filter(
                 PaymentTruthReconciliationState.exhausted_at.is_not(None),
+                PaymentTruthReconciliationState.blocked_reason.is_distinct_from(FINISHED_REASON),
             ),
             func.count().filter(
                 PaymentTruthReconciliationState.blocked_reason == "controlled_synthetic",
             ),
+            func.count().filter(
+                PaymentTruthReconciliationState.blocked_reason == FINISHED_REASON,
+            ),
+            func.count().filter(
+                PaymentTruthReconciliationState.blocked_reason == UNDECIDED_REASON,
+            ),
         ),
     )
-    cooling_down, open_circuits, exhausted, synthetic_blocked = result.one()
+    cooling_down, open_circuits, exhausted, synthetic_blocked, finished, undecided = result.one()
     return PaymentTruthReconciliationControlCounts(
         cooling_down=int(cooling_down or 0),
         open_circuits=int(open_circuits or 0),
         exhausted=int(exhausted or 0),
         synthetic_blocked=int(synthetic_blocked or 0),
+        finished=int(finished or 0),
+        undecided=int(undecided or 0),
     )
 
 
@@ -356,7 +426,17 @@ async def _record_unavailable(
     state.last_failure_fingerprint = failure_fingerprint
     state.exhausted_at = observed_at if exhausted else None
     state.blocked_reason = "retry_budget_exhausted" if exhausted else None
-    state.next_retry_at = None if exhausted else observed_at + retry_delay
+    # A used-up budget ends the quick retries. Slow ones go on for as long as the answer
+    # can still matter, so a short Razorpay outage does not hide a late success for good.
+    state.next_retry_at = (
+        next_slow_retry(
+            attempt.payment_created_at,
+            now=observed_at,
+            failures_after_budget=max(retry_attempt - max_attempts, 0),
+        )
+        if exhausted
+        else observed_at + retry_delay
+    )
     state.circuit_open_until = (
         observed_at + circuit_open_duration if circuit_opened and not exhausted else None
     )
@@ -574,6 +654,21 @@ async def _read_shop_reference(
     attempt.recovery_action_id = attempt.recovery_action_id or recovery_action_id(order.notes)
     await session.flush()
     await lock_purchase_for_attempt(session, attempt, observed_at=observed_at)
+    order_purchase_id = await session.scalar(
+        select(Purchase.id).where(
+            Purchase.provider == attempt.provider,
+            Purchase.provider_reference == attempt.provider_order_id,
+        ),
+    )
+    if order_purchase_id is not None:
+        await record_shop_permission(
+            session,
+            order_purchase_id=order_purchase_id,
+            account_id=attempt.account_id,
+            order_id=attempt.provider_order_id,
+            channels=contact_permission_channels(order.notes),
+            recorded_at=observed_at,
+        )
     await session.execute(
         update(Purchase)
         .where(
@@ -581,6 +676,54 @@ async def _read_shop_reference(
             Purchase.provider_reference == attempt.provider_order_id,
         )
         .values(merchant_reference_checked_at=observed_at),
+    )
+
+
+async def _note_whether_listed(
+    session: AsyncSession, *, attempt: PaymentAttempt, listed: bool, observed_at: datetime
+) -> None:
+    """Save whether Razorpay lists this payment for its order, when that changed.
+
+    The same answer again is not new evidence. It used to be saved at every check, and each
+    time the changed evidence cancelled the recovery plan.
+    """
+    scan = PaymentEvidenceRecord
+    earlier = list(
+        await session.scalars(
+            select(scan)
+            .where(
+                scan.payment_attempt_id == attempt.id,
+                scan.fact_name == "provider.matching_payment_count",
+            )
+            .order_by(scan.observed_at),
+        )
+    )
+    value = "1" if listed else "0"
+    lasting = [item for item in earlier if item.fresh_until is None]
+    if lasting[-1].fact_value == value if lasting else listed:
+        return
+    payload: dict[str, object] = {
+        "order_id": attempt.provider_order_id,
+        "payment_id": attempt.provider_payment_id,
+        "matching_payment_count": int(value),
+    }
+    await record_payment_evidence(
+        session,
+        PaymentEvidenceWrite(
+            payment_attempt_id=attempt.id,
+            source=PaymentEvidenceSource.RECONCILIATION,
+            source_reference=f"provider-scan:{attempt.provider_order_id}:{len(lasting) + 1}",
+            fact_name="provider.matching_payment_count",
+            fact_value=value,
+            content_sha256=canonical_sha256(payload),
+            observed_at=observed_at,
+            normalized_fields=payload,
+            verified=True,
+            reliability="authoritative",
+        ),
+    )
+    await resolve_and_persist_payment_truth(
+        session, payment_attempt=attempt, resolved_at=observed_at
     )
 
 
@@ -633,7 +776,17 @@ async def _reconcile_one(
             return "unavailable_circuit"
         return "unavailable"
 
-    _record_provider_success(state, observed_at=reference_time)
+    next_check_at = next_payment_check(
+        attempt.payment_created_at,
+        now=reference_time,
+        recovery_active=await _recovery_is_open(session, attempt),
+    )
+    _record_provider_success(state, observed_at=reference_time, next_check_at=next_check_at)
+
+    async def finish_when_over() -> None:
+        if next_check_at is None:
+            await _finish_checks(session, attempt=attempt, state=state, finished_at=reference_time)
+
     await _read_shop_reference(
         session,
         attempt=attempt,
@@ -654,31 +807,11 @@ async def _reconcile_one(
         and item.currency == attempt.currency
         and item.payment_id == attempt.provider_payment_id
     )
+    await _note_whether_listed(
+        session, attempt=attempt, listed=bool(matching), observed_at=reference_time
+    )
     if not matching:
-        payload = {
-            "order_id": attempt.provider_order_id,
-            "payment_id": attempt.provider_payment_id,
-            "matching_payment_count": 0,
-        }
-        await record_payment_evidence(
-            session,
-            PaymentEvidenceWrite(
-                payment_attempt_id=attempt.id,
-                source=PaymentEvidenceSource.RECONCILIATION,
-                source_reference=f"provider-scan:{attempt.provider_order_id}:{reference_time.isoformat()}",
-                fact_name="provider.matching_payment_count",
-                fact_value="0",
-                content_sha256=canonical_sha256(payload),
-                observed_at=reference_time,
-                fresh_until=reference_time + RECONCILE_AFTER,
-                normalized_fields=payload,
-                verified=True,
-                reliability="authoritative",
-            ),
-        )
-        await resolve_and_persist_payment_truth(
-            session, payment_attempt=attempt, resolved_at=reference_time
-        )
+        await finish_when_over()
         await session.commit()
         return "projected" if siblings_projected else "unchanged"
 
@@ -690,12 +823,14 @@ async def _reconcile_one(
             observed_at=reference_time,
         )
         if processing_result is None:
+            await finish_when_over()
             await session.commit()
             return "projected" if siblings_projected else "unchanged"
         if processing_result.disposition is not PaymentWebhookDisposition.PROJECTED:
             raise ProviderEvidencePersistenceError(
                 "Provider response could not be projected into canonical payment evidence"
             )
+        await finish_when_over()
         await session.commit()
     except ProviderEvidencePersistenceError:
         await session.rollback()
@@ -816,4 +951,6 @@ async def reconcile_payment_truth_batch(
         open_circuit_controls=control_counts.open_circuits,
         exhausted_controls=control_counts.exhausted,
         synthetic_blocked_controls=control_counts.synthetic_blocked,
+        finished_controls=control_counts.finished,
+        undecided_controls=control_counts.undecided,
     )

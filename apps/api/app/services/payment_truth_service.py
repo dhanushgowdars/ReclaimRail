@@ -38,7 +38,7 @@ from app.domain.recovery.contracts import PaymentEvidenceSource, PaymentTruthSta
 from app.domain.recovery.models import RecoveryActionType, RecoveryCaseStatus
 from app.services.recovery_limits import plan_message_again_if_lost
 
-TRUTH_RESOLVER_VERSION = "payment-truth-v1"
+TRUTH_RESOLVER_VERSION = "payment-truth-v2"
 
 
 @dataclass(frozen=True, slots=True)

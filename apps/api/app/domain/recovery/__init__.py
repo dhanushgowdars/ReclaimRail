@@ -1,3 +1,9 @@
+from app.domain.recovery.contact_permission import (
+    SUPPORTED_CHANNELS,
+    ContactAnswer,
+    ContactRefusal,
+    contact_refusal,
+)
 from app.domain.recovery.contracts import (
     AIClaim,
     ApprovalGrant,
@@ -44,11 +50,33 @@ from app.domain.recovery.policy import (
     build_recovery_policy_checks,
     evaluate_recovery_proposal,
 )
+from app.domain.recovery.reminder import (
+    DEFAULT_REMINDER_POLICY,
+    REMINDER_RECHECK,
+    ReminderDecision,
+    ReminderOutcome,
+    ReminderPolicy,
+    ReminderReason,
+    decide_reminder,
+    first_reminder_time,
+)
 
 __all__ = [
     "AIClaim",
     "ApprovalGrant",
     "CUSTOMER_CONTACT_ACTIONS",
+    "ContactAnswer",
+    "ContactRefusal",
+    "DEFAULT_REMINDER_POLICY",
+    "REMINDER_RECHECK",
+    "ReminderDecision",
+    "ReminderOutcome",
+    "ReminderPolicy",
+    "ReminderReason",
+    "SUPPORTED_CHANNELS",
+    "contact_refusal",
+    "decide_reminder",
+    "first_reminder_time",
     "DEFAULT_RECOVERY_PLANNER_POLICY",
     "DEFAULT_RECOVERY_POLICY",
     "InvestigationHypothesis",

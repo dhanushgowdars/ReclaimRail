@@ -37,6 +37,8 @@ AUTOMATED_INTERVENTION_ACTIONS: Final = frozenset(
 class RecoveryPolicy:
     maximum_recovery_attempts: int = 3
     customer_quiet_period: timedelta = timedelta(hours=4)
+    # One first message and at most one reminder for a whole purchase.
+    maximum_customer_messages: int = 2
     # Hard execution boundary. The lower, independently configured approval
     # threshold pauses an otherwise allowed action for operator review.
     automatic_amount_limit_minor: int = 5_000_000
@@ -55,6 +57,9 @@ class RecoveryPolicy:
             raise ValueError(
                 "Customer quiet period cannot be negative",
             )
+
+        if self.maximum_customer_messages < 1:
+            raise ValueError("Maximum customer messages must be positive")
 
         if self.automatic_amount_limit_minor < 1:
             raise ValueError(
@@ -215,6 +220,14 @@ def evaluate_recovery_proposal(
             evaluated_at=evaluated_at,
         )
 
+    if case.dispute_reported and proposal.action_type in AUTOMATED_INTERVENTION_ACTIONS:
+        # A dispute is settled between people. An automatic link or message could harm it.
+        return _build_decision(
+            outcome=RecoveryPolicyOutcome.ESCALATE,
+            guardrails=(RecoveryGuardrail.DISPUTE_REPORTED,),
+            evaluated_at=evaluated_at,
+        )
+
     if case.recovery_attempt_count >= policy.maximum_recovery_attempts:
         return _build_decision(
             outcome=RecoveryPolicyOutcome.STOP,
@@ -277,6 +290,9 @@ def evaluate_recovery_proposal(
             block_guardrails.append(
                 RecoveryGuardrail.CONTACT_CONSENT_MISSING,
             )
+
+        if case.customer_message_count >= policy.maximum_customer_messages:
+            block_guardrails.append(RecoveryGuardrail.CONTACT_LIMIT_REACHED)
 
         if (
             case.last_customer_contact_at is not None
@@ -433,11 +449,19 @@ def build_recovery_policy_checks(
             "A payment that may still succeed late is waited for before asking again",
             hold is None or evaluated_at >= hold,
         )
+        append(
+            "no_dispute_reported",
+            "No dispute on the purchase",
+            "Reported by Razorpay" if case.dispute_reported else "None reported",
+            "A disputed purchase is handled by a person, never automatically",
+            not case.dispute_reported,
+        )
     else:
         for code, label in (
             ("emergency_stop_clear", "Emergency stop"),
             ("purchase_orders_joined", "Orders for the purchase are joined"),
             ("uncertain_failure_hold", "Hold after an uncertain failure"),
+            ("no_dispute_reported", "No dispute on the purchase"),
         ):
             not_applicable(
                 code,
@@ -510,6 +534,13 @@ def build_recovery_policy_checks(
             "Customer-contact actions require recorded consent",
             case.customer_contact_allowed,
         )
+        append(
+            "customer_message_limit",
+            "Messages for this purchase",
+            f"{case.customer_message_count} of {policy.maximum_customer_messages}",
+            "One first message and at most one reminder for a purchase",
+            case.customer_message_count < policy.maximum_customer_messages,
+        )
         quiet_until = (
             case.last_customer_contact_at + policy.customer_quiet_period
             if case.last_customer_contact_at is not None
@@ -534,6 +565,11 @@ def build_recovery_policy_checks(
         not_applicable(
             "customer_contact_consent",
             "Customer contact consent",
+            "This action does not contact the customer",
+        )
+        not_applicable(
+            "customer_message_limit",
+            "Messages for this purchase",
             "This action does not contact the customer",
         )
         not_applicable(

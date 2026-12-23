@@ -7,6 +7,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -16,7 +17,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -114,6 +115,19 @@ class RecoveryCase(Base):
                 "AND closed_at IS NULL)"
             ),
             name="ck_recovery_cases_lifecycle",
+        ),
+        CheckConstraint(
+            "(reminder_status IS NULL AND reminder_due_at IS NULL AND reminder_reason IS NULL) "
+            "OR (reminder_status = 'waiting' AND reminder_due_at IS NOT NULL) "
+            "OR (reminder_status = 'sent' AND reminder_due_at IS NULL) "
+            "OR (reminder_status = 'skipped' AND reminder_due_at IS NULL "
+            "AND reminder_reason IS NOT NULL)",
+            name="ck_recovery_cases_reminder",
+        ),
+        Index(
+            "ix_recovery_cases_reminder_due",
+            "reminder_due_at",
+            postgresql_where=text("reminder_status = 'waiting'"),
         ),
         Index(
             "ix_recovery_cases_work_queue",
@@ -227,6 +241,13 @@ class RecoveryCase(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    # The one reminder: waiting, sent or skipped. Empty until the first message went out.
+    reminder_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    reminder_due_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    reminder_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     opened_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -422,6 +443,17 @@ class RecoveryAction(Base):
         UniqueConstraint(
             "idempotency_key",
             name="uq_recovery_actions_idempotency_key",
+        ),
+        UniqueConstraint("reminder_of_action_id", name="uq_recovery_actions_reminder_of"),
+        ForeignKeyConstraint(
+            ["reminder_of_action_id"],
+            ["recovery_actions.id"],
+            name="fk_recovery_actions_reminder_of",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "reminder_of_action_id IS NULL OR action_type = 'send_recovery_message'",
+            name="ck_recovery_actions_reminder",
         ),
         CheckConstraint(
             "sequence_number >= 1",
@@ -668,6 +700,22 @@ class RecoveryAction(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    # The first message this one reminds of.
+    reminder_of_action_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        nullable=True,
+    )
+    # Saved just before a message is handed over. After it the message may have arrived.
+    delivery_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    # Who a message went to, as keyed fingerprints, so a later "stop" covers the person.
+    recipient_fingerprints: Mapped[list[str] | None] = mapped_column(
+        ARRAY(String(64)),
+        nullable=True,
+    )
+    recipient_key_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
     last_error: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,

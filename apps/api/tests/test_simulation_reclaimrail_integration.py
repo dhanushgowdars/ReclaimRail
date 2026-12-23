@@ -34,7 +34,7 @@ async def scalar(statement: str) -> Any:
         await engine.dispose()
 
 
-def run(*sets: PurchaseSet) -> list[RunResult]:
+def run(*sets: PurchaseSet, setup: Setup = SETUP) -> list[RunResult]:
     created: list[str] = []
 
     async def play() -> list[RunResult]:
@@ -42,7 +42,7 @@ def run(*sets: PurchaseSet) -> list[RunResult]:
             async with databases.engine() as engine:
                 created.append(str(engine.url.database))
                 assert created[0].startswith(PREFIX)
-            return list(await asyncio.gather(*(run_setup(SETUP, item, databases) for item in sets)))
+            return list(await asyncio.gather(*(run_setup(setup, item, databases) for item in sets)))
 
     results = asyncio.run(play())
     (name,) = created
@@ -140,3 +140,23 @@ def test_a_late_success_withdraws_the_link_before_the_customer_can_pay_twice(
     kinds = [entry["what"] for entry in reclaimrail.log]
     assert kinds.index("message_sent") < kinds.index("link_cancelled")
     assert "link_closed_when_opened" in kinds
+
+
+def test_a_reminder_uses_the_same_link_and_only_people_who_agreed_get_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(world, "END_MINUTES", 1600.0)
+    purchases = build_purchases("scratch-integration", 10)
+    setup = Setup("reclaimrail", {"hold_hours": 6.0, "settle_minutes": 1.0, "reminder": 1.0})
+    (with_reminder,) = run(purchases, setup=setup)
+    (without,) = run(purchases, setup=replace(setup, settings=setup.settings | {"reminder": 0.0}))
+
+    assert with_reminder.problems == without.problems == ()
+    more, fewer = total(with_reminder.cases), total(without.cases)
+    assert more.messages > fewer.messages
+    assert more.messages_without_permission == 0
+    assert more.messages_after_payment == 0
+    assert more.double_payments_from_recovery == 0
+    assert max(case.messages for case in with_reminder.cases) == 2
+    created = [entry for entry in with_reminder.log if entry["what"] == "link_created"]
+    assert len({entry["purchase"] for entry in created}) == len(created)

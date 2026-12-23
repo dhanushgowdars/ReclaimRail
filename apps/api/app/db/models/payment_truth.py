@@ -142,8 +142,8 @@ class PaymentTruthReconciliationState(Base):
         ),
         CheckConstraint(
             (
-                "blocked_reason IS NULL OR "
-                "blocked_reason IN ('controlled_synthetic', 'retry_budget_exhausted')"
+                "blocked_reason IS NULL OR blocked_reason IN ('controlled_synthetic', "
+                "'retry_budget_exhausted', 'checks_complete', 'undecided_after_checks')"
             ),
             name="ck_truth_reconciliation_blocked_reason",
         ),

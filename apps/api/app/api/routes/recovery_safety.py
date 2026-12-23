@@ -1,7 +1,7 @@
 """Emergency stops, the per-purchase safety view, and links nobody could confirm."""
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -12,6 +12,12 @@ from app.api.reviewer_access import require_reviewer_access
 from app.api.routes.recovery_approvals import OperatorTokenHeader, require_operator_access
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
+from app.domain.recovery import RecoveryChannel
+from app.services.contact_permission_service import (
+    ContactAnswerError,
+    contact_key,
+    record_operator_answer,
+)
 from app.services.recovery_action_executor import (
     RecoveryActionNotExecutableError,
     RecoveryActionNotFoundError,
@@ -95,6 +101,9 @@ class PurchaseAttemptResponse(_View):
     failure_kind: str | None
     started_recovery: bool
     made_on_recovery_link: bool
+    checks: str | None
+    last_checked_at: datetime | None
+    next_check_at: datetime | None
 
 
 class PurchaseApprovalResponse(_View):
@@ -118,6 +127,47 @@ class UnconfirmedLinkResponse(_View):
     needs_person: bool
 
 
+class ReminderResponse(_View):
+    status: str
+    due_at: datetime | None
+    reason: str | None
+    sent_at: datetime | None
+
+
+class ContactAnswerResponse(_View):
+    decision: str
+    channel: str | None
+    source: str
+    evidence: str
+    recorded_by: str
+    recorded_at: datetime
+
+
+class ContactResponse(_View):
+    allowed: bool
+    payment_lab: bool
+    waiting_for_permission_until: datetime | None
+    messages_sent: int
+    messages_allowed: int
+    answers: list[ContactAnswerResponse]
+    reminder: ReminderResponse | None
+
+
+class ContactAnswerRequest(BaseModel):
+    decision: Literal["granted", "withdrawn"]
+    channel: Literal["sms", "email"] | None = Field(
+        default=None,
+        description="Needed for a yes. A stop always covers every channel.",
+    )
+    operator_id: str = Field(min_length=1, max_length=128)
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+class ContactAnswerRecorded(BaseModel):
+    recovery_case_id: UUID
+    decision: str
+
+
 class RecoveryPurchaseResponse(_View):
     purchase_id: UUID
     purchase_reference: str
@@ -139,6 +189,7 @@ class RecoveryPurchaseResponse(_View):
     attempts: list[PurchaseAttemptResponse]
     approvals: list[PurchaseApprovalResponse]
     unconfirmed_link: UnconfirmedLinkResponse | None
+    contact: ContactResponse
 
 
 @router.get(
@@ -288,3 +339,39 @@ async def decide_unconfirmed_link(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(error),
         ) from error
+
+
+@router.post(
+    "/cases/{recovery_case_id}/contact-permission",
+    response_model=ContactAnswerRecorded,
+    status_code=status.HTTP_201_CREATED,
+    summary="Record that a customer said stop, or agreed to be contacted",
+)
+async def record_contact_answer(
+    recovery_case_id: UUID,
+    request: ContactAnswerRequest,
+    session: DatabaseSessionDependency,
+    settings: SettingsDependency,
+    access_token: OperatorTokenHeader = None,
+) -> ContactAnswerRecorded:
+    require_operator_access(settings, access_token)
+    try:
+        async with session.begin():
+            await record_operator_answer(
+                session,
+                recovery_case_id=recovery_case_id,
+                granted=request.decision == "granted",
+                channel=RecoveryChannel(request.channel) if request.channel else None,
+                operator_id=request.operator_id,
+                reason=request.reason,
+                recorded_at=datetime.now(UTC),
+                key=contact_key(settings),
+            )
+    except LookupError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Recovery case not found",
+        ) from error
+    except ContactAnswerError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    return ContactAnswerRecorded(recovery_case_id=recovery_case_id, decision=request.decision)

@@ -4,6 +4,8 @@ from collections.abc import Mapping
 from uuid import UUID
 
 from app.core.config import get_settings
+from app.domain.recovery.contact_permission import SUPPORTED_CHANNELS
+from app.domain.recovery.models import RecoveryChannel
 
 RECOVERY_ACTION_NOTE_KEY = "recovery_action_id"
 MAXIMUM_REFERENCE_LENGTH = 128
@@ -17,7 +19,7 @@ def _reference(value: object) -> str | None:
 
 
 def keep_reference_notes(notes: object) -> dict[str, str]:
-    """Drop every note except the shop's purchase number and our own marker.
+    """Keep the shop's purchase number, its contact permission and our own marker.
 
     Razorpay sends an empty list when there are no notes.
     """
@@ -28,7 +30,24 @@ def keep_reference_notes(notes: object) -> dict[str, str]:
         reference = _reference(notes.get(key))
         if reference is not None:
             kept[key] = reference
+    channels = _channels(notes.get(get_settings().contact_permission_note_key))
+    if channels:
+        kept[get_settings().contact_permission_note_key] = ",".join(channels)
     return kept
+
+
+def _channels(value: object) -> tuple[RecoveryChannel, ...]:
+    named = {part.strip().casefold() for part in (_reference(value) or "").split(",")}
+    return tuple(channel for channel in SUPPORTED_CHANNELS if channel.value in named)
+
+
+def contact_permission_channels(order_notes: Mapping[str, str]) -> tuple[RecoveryChannel, ...]:
+    """The channels a shop says the customer agreed to.
+
+    Only an order's notes count: the shop's server writes them. The notes of a payment
+    can be written in the customer's browser.
+    """
+    return _channels(order_notes.get(get_settings().contact_permission_note_key))
 
 
 def merchant_reference(notes: Mapping[str, str], *, receipt: str | None = None) -> str | None:

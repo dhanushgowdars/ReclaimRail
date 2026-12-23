@@ -88,6 +88,29 @@ All 17 features and every requirement ID stay. Never remove, downgrade, defer or
 approved feature silently. Write the proposed change under "Pending decisions" in `PROGRESS.md`
 and wait for the owner.
 
+## Quality directive
+
+Set by the owner in December 2026 (`DEC-063`). It applies to every session, also after context
+compaction or in a new chat.
+
+- There is no limit on development time or AI usage. Correctness, completeness, technical depth
+  and product differentiation come first. Never cut functionality, tests, research, validation
+  or frontend quality to finish faster.
+- Keep every approved feature and stand-out capability.
+- For every real weakness found: find the root cause, explain what it means in practice, fix it
+  within the approved scope, add regression tests, measure the improvement where that is
+  possible, and update the documents.
+- Never manipulate benchmark results, weaken a safety rule, or tune repeatedly against held-out
+  evaluation data.
+- Use extra testing, independent validation, realistic simulation and failure scenarios where
+  they really improve the project. Avoid needless complexity and repeated work without
+  measurable value.
+- Paid external APIs, live payment operations and anything outside the approved scope still need
+  separate approval.
+
+The goal is an exceptional, technically defensible, fully demonstrable Razorpay Track 03 project
+that also works as a flagship portfolio project.
+
 ## Required workflow
 
 1. Start from a clean branch based on the approved baseline.

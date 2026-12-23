@@ -1,13 +1,16 @@
 """Everything a person needs to see about one purchase in recovery. Read only."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TypedDict
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.payment import PaymentAttempt
+from app.db.models.payment_truth import PaymentTruthReconciliationState
 from app.db.models.purchase import Purchase, PurchaseStatus
 from app.db.models.recovery import (
     RecoveryAction,
@@ -21,8 +24,14 @@ from app.domain.recovery import (
     DEFAULT_RECOVERY_POLICY,
     RecoveryActionProposal,
     RecoveryActionType,
+    RecoveryCaseStatus,
     RecoveryPolicyDecision,
     evaluate_recovery_proposal,
+)
+from app.services.contact_permission_service import (
+    PERMISSION_WAIT,
+    belongs_to_payment_lab,
+    permission_history,
 )
 from app.services.purchase_service import purchase_join_pending
 from app.services.recovery_approval_service import approval_refusal, load_approval_facts
@@ -51,6 +60,39 @@ class PurchaseAttemptView:
     failure_kind: str | None
     started_recovery: bool
     made_on_recovery_link: bool
+    # How Razorpay is asked about this payment: active, retrying, finished, undecided,
+    # controlled_synthetic, or None before the first check.
+    checks: str | None
+    last_checked_at: datetime | None
+    next_check_at: datetime | None
+
+
+class _Checks(TypedDict):
+    checks: str | None
+    last_checked_at: datetime | None
+    next_check_at: datetime | None
+
+
+def _checks_of(control: PaymentTruthReconciliationState | None) -> _Checks:
+    if control is None:
+        return {"checks": None, "last_checked_at": None, "next_check_at": None}
+    names = {
+        "checks_complete": "finished",
+        "undecided_after_checks": "undecided",
+        "retry_budget_exhausted": "retrying" if control.next_retry_at else "undecided",
+        "controlled_synthetic": "controlled_synthetic",
+    }
+    return {
+        "checks": (
+            names.get(control.blocked_reason or "", "active")
+            if control.exhausted_at is not None
+            else "retrying"
+            if control.consecutive_failures
+            else "active"
+        ),
+        "last_checked_at": control.last_success_at,
+        "next_check_at": control.next_retry_at,
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +119,38 @@ class UnconfirmedLinkView:
 
 
 @dataclass(frozen=True, slots=True)
+class ReminderView:
+    status: str
+    due_at: datetime | None
+    reason: str | None
+    sent_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class ContactAnswerView:
+    decision: str
+    channel: str | None
+    source: str
+    evidence: str
+    recorded_by: str
+    recorded_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ContactView:
+    """Whether the customer may be contacted, by whose word, and the one reminder."""
+
+    allowed: bool
+    # Payment Lab runs carry their own consent and are not changed here.
+    payment_lab: bool
+    waiting_for_permission_until: datetime | None
+    messages_sent: int
+    messages_allowed: int
+    answers: tuple[ContactAnswerView, ...]
+    reminder: ReminderView | None
+
+
+@dataclass(frozen=True, slots=True)
 class RecoveryPurchaseView:
     purchase_id: UUID
     purchase_reference: str
@@ -99,6 +173,65 @@ class RecoveryPurchaseView:
     attempts: tuple[PurchaseAttemptView, ...]
     approvals: tuple[PurchaseApprovalView, ...]
     unconfirmed_link: UnconfirmedLinkView | None
+    contact: ContactView
+
+
+async def _contact_view(
+    session: AsyncSession,
+    *,
+    recovery_case: RecoveryCase,
+    case_attempt: PaymentAttempt,
+    actions: Sequence[RecoveryAction],
+    messages_sent: int,
+) -> ContactView:
+    answers = (
+        await permission_history(session, purchase_id=recovery_case.purchase_id)
+        if recovery_case.purchase_id is not None
+        else []
+    )
+    reminder = next((item for item in actions if item.reminder_of_action_id is not None), None)
+    waiting = (
+        recovery_case.status == RecoveryCaseStatus.WAITING.value
+        and recovery_case.next_action_at is None
+        and not recovery_case.customer_contact_allowed
+        and recovery_case.last_customer_contact_at is None
+        and recovery_case.active_payment_link_id is None
+    )
+    payment_lab = await belongs_to_payment_lab(session, case_attempt)
+    return ContactView(
+        allowed=recovery_case.customer_contact_allowed,
+        payment_lab=payment_lab,
+        waiting_for_permission_until=(
+            recovery_case.opened_at + PERMISSION_WAIT if waiting and not payment_lab else None
+        ),
+        messages_sent=messages_sent,
+        messages_allowed=DEFAULT_RECOVERY_POLICY.maximum_customer_messages,
+        answers=tuple(
+            ContactAnswerView(
+                decision=item.decision,
+                channel=item.channel,
+                source=item.source,
+                evidence=item.evidence,
+                recorded_by=item.recorded_by,
+                recorded_at=item.recorded_at,
+            )
+            for item in answers
+        ),
+        reminder=(
+            ReminderView(
+                status=recovery_case.reminder_status,
+                due_at=recovery_case.reminder_due_at,
+                reason=recovery_case.reminder_reason,
+                sent_at=(
+                    reminder.completed_at
+                    if reminder is not None and recovery_case.reminder_status == "sent"
+                    else None
+                ),
+            )
+            if recovery_case.reminder_status is not None
+            else None
+        ),
+    )
 
 
 async def load_recovery_purchase_view(
@@ -156,6 +289,16 @@ async def load_recovery_purchase_view(
             .order_by(PaymentAttempt.payment_created_at, PaymentAttempt.provider_payment_id),
         )
     ).all()
+    controls = {
+        item.payment_attempt_id: item
+        for item in await session.scalars(
+            select(PaymentTruthReconciliationState).where(
+                PaymentTruthReconciliationState.payment_attempt_id.in_(
+                    [item.id for item in attempts],
+                ),
+            ),
+        )
+    }
     actions = (
         await session.scalars(
             select(RecoveryAction)
@@ -277,6 +420,7 @@ async def load_recovery_purchase_view(
                     attempt.recovery_action_id is not None
                     or attempt.provider_order_id in link_orders
                 ),
+                **_checks_of(controls.get(attempt.id)),
             )
             for attempt in attempts
         ),
@@ -291,5 +435,12 @@ async def load_recovery_purchase_view(
             )
             if unconfirmed is not None
             else None
+        ),
+        contact=await _contact_view(
+            session,
+            recovery_case=recovery_case,
+            case_attempt=case_attempt,
+            actions=[item for item in actions if item.recovery_case_id == recovery_case.id],
+            messages_sent=limits.customer_message_count,
         ),
     )

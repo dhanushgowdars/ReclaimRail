@@ -17,6 +17,7 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
+from app.db.models.contact_permission import ContactPermission
 from app.db.models.payment import PaymentAttempt, PaymentStateTransition
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.purchase import Purchase
@@ -47,11 +48,8 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProviderError,
     RazorpayPaymentLinkRequest,
 )
-from app.services.failed_payment_recovery_batch import (
-    ContactPermission,
-    no_contact,
-    run_failed_payment_recovery_batch,
-)
+from app.services.contact_permission_service import ContactKey, record_shop_permission
+from app.services.failed_payment_recovery_batch import run_failed_payment_recovery_batch
 from app.services.payment_lab_provider_verification import _verify_one
 from app.services.payment_truth_reconciliation import _reconcile_one
 from app.services.payment_truth_service import _invalidate_stale_recovery_plan
@@ -89,6 +87,7 @@ from app.services.recovery_stop_service import activate_recovery_stop, release_r
 
 START = datetime(2026, 8, 26, 15, 0, tzinfo=UTC)
 AMOUNT = 349_900
+KEY = ContactKey(b"a contact key that only tests use")
 SessionFactory = async_sessionmaker[AsyncSession]
 
 
@@ -132,6 +131,7 @@ class FakePaymentLinks:
             "currency": request.currency,
             "reference_id": request.reference_id,
             "payments": None,
+            "expire_by": int(request.expire_by.timestamp()) if request.expire_by else None,
         }
         if self.lose_next_create_answer:
             self.lose_next_create_answer = False
@@ -281,6 +281,21 @@ class Shop:
                 )
             ).scalar_one()
 
+    async def allow_contact(
+        self, minute: float = 0, channel: RecoveryChannel = RecoveryChannel.SMS
+    ) -> None:
+        """The shop wrote in its Razorpay order that this customer agreed."""
+        purchase = await self.purchase()
+        async with self.sessions.begin() as session:
+            await record_shop_permission(
+                session,
+                order_purchase_id=purchase.id,
+                account_id=self.account_id,
+                order_id=self.order_id,
+                channels=(channel,),
+                recorded_at=at(minute),
+            )
+
     async def open_case(self, name: str, minute: float) -> RecoveryCaseCreationResult:
         attempt = await self.attempt(name)
         async with self.sessions.begin() as session:
@@ -406,6 +421,7 @@ class Shop:
             )
             outcomes = select(RecoveryOutcome.id).where(RecoveryOutcome.recovery_case_id.in_(cases))
             for statement in (
+                delete(ContactPermission).where(ContactPermission.account_id == self.account_id),
                 delete(PaymentLabRun).where(PaymentLabRun.provider_order_id == self.order_id),
                 delete(RecoveryOutcomeObservation).where(
                     RecoveryOutcomeObservation.recovery_outcome_id.in_(outcomes)
@@ -803,7 +819,6 @@ async def run_intake(
     minute: float,
     *,
     orders_checked: bool = True,
-    contact_permission: ContactPermission = no_contact,
 ) -> tuple[UUID, ...]:
     if orders_checked:
         await mark_orders_checked(shop)
@@ -811,10 +826,13 @@ async def run_intake(
         shop.sessions,
         reference_time=at(minute),
         batch_size=100,
-        contact_permission=contact_permission,
+        contact_key=KEY,
     )
     assert result.failed_ids == ()
-    assert set(result.opened_case_ids) <= set(result.planned_case_ids)
+    assert set(result.opened_case_ids) <= {
+        *result.planned_case_ids,
+        *result.waiting_for_permission_ids,
+    }
     async with shop.sessions() as session:
         mine = await session.execute(
             select(RecoveryCase.id)
@@ -828,6 +846,7 @@ async def run_intake(
 async def test_any_failed_payment_gets_one_planned_case(shop: Shop) -> None:
     await shop.webhook("a", "failed", 0)
     await shop.webhook("b", "failed", 0.2)
+    await shop.allow_contact()
 
     assert await run_intake(shop, 0.5) == ()  # still settling
     (case_id,) = await run_intake(shop, 2)
@@ -835,7 +854,7 @@ async def test_any_failed_payment_gets_one_planned_case(shop: Shop) -> None:
 
     case = await shop.case(case_id)
     assert case.status == "ready"
-    assert case.customer_contact_allowed is False
+    assert case.customer_contact_allowed is True
 
 
 @pytest.mark.asyncio
@@ -860,15 +879,18 @@ async def test_a_message_is_planned_only_with_recorded_permission(
     shop: Shop, allowed: bool
 ) -> None:
     await shop.webhook("a", "failed", 0)
-    (case_id,) = await run_intake(
-        shop, 2, contact_permission=lambda _: (RecoveryChannel.SMS,) if allowed else ()
-    )
+    if allowed:
+        await shop.allow_contact()
+    (case_id,) = await run_intake(shop, 2)
     assert (await shop.case(case_id)).customer_contact_allowed is allowed
     async with shop.sessions() as session:
         planned = await session.scalars(
             select(RecoveryAction.action_type).where(RecoveryAction.recovery_case_id == case_id)
         )
-    assert ("send_recovery_message" in set(planned)) is allowed
+        kinds = set(planned)
+    assert ("send_recovery_message" in kinds) is allowed
+    # A link nobody may send would only cost an approval.
+    assert ("create_payment_link" in kinds) is allowed
 
 
 @pytest.mark.asyncio
@@ -877,9 +899,6 @@ async def test_a_link_is_still_sent_after_new_evidence_cancelled_the_message(
     shop: Shop, cancelled: str
 ) -> None:
     """Found by the simulator: the link existed and the customer never heard of it."""
-
-    def sms(_: PaymentAttempt) -> tuple[RecoveryChannel, ...]:
-        return (RecoveryChannel.SMS,)
 
     async def messages(status: str) -> int:
         async with shop.sessions() as session:
@@ -912,8 +931,9 @@ async def test_a_link_is_still_sent_after_new_evidence_cancelled_the_message(
 
     unclear = cancelled == "while the link is unclear"
     await shop.webhook("a", "failed", 0)
+    await shop.allow_contact()
     shop.links.lose_next_create_answer = unclear
-    (case_id,) = await run_intake(shop, 2, contact_permission=sms)
+    (case_id,) = await run_intake(shop, 2)
     await links_worker(2)
     if unclear:
         await new_evidence(2.2)
@@ -928,9 +948,9 @@ async def test_a_link_is_still_sent_after_new_evidence_cancelled_the_message(
         await session.execute(
             update(RecoveryCase).where(RecoveryCase.id == case_id).values(updated_at=at(3))
         )
-    await run_intake(shop, 5, contact_permission=sms)
+    await run_intake(shop, 5)
     assert await messages("allowed") == 1
-    await run_intake(shop, 10, contact_permission=sms)
+    await run_intake(shop, 10)
     assert await messages("allowed") == 1
     assert len(shop.links.links) == 1
 
@@ -938,7 +958,8 @@ async def test_a_link_is_still_sent_after_new_evidence_cancelled_the_message(
 @pytest.mark.asyncio
 async def test_a_message_refused_for_a_while_is_planned_again_later(shop: Shop) -> None:
     await shop.webhook("a", "failed", 0)
-    (case_id,) = await run_intake(shop, 2, contact_permission=lambda _: (RecoveryChannel.SMS,))
+    await shop.allow_contact()
+    (case_id,) = await run_intake(shop, 2)
     await run_recovery_action_batch(
         shop.sessions, provider=shop.links.provider, reference_time=at(2)
     )
@@ -967,6 +988,7 @@ async def test_a_message_refused_for_a_while_is_planned_again_later(shop: Shop) 
         notification_provider=cast(RazorpayPaymentLinkNotificationProvider, None),
         reference_time=at(3),
         batch_size=100,
+        contact_key=KEY,
     )
     assert await message_statuses() == ["blocked"]
     async with shop.sessions.begin() as session:
@@ -976,7 +998,7 @@ async def test_a_message_refused_for_a_while_is_planned_again_later(shop: Shop) 
         await session.execute(
             update(RecoveryCase).where(RecoveryCase.id == case_id).values(updated_at=at(4))
         )
-    await run_intake(shop, 30, contact_permission=lambda _: (RecoveryChannel.SMS,))
+    await run_intake(shop, 30)
     assert await message_statuses() == ["allowed", "blocked"]
 
 
@@ -1000,6 +1022,7 @@ async def test_case_left_unplanned_by_a_crash_is_planned_later(shop: Shop) -> No
     async with shop.sessions.begin() as session:
         case = await session.get_one(RecoveryCase, case_id)
         case.updated_at = at(1)
+    await shop.allow_contact()
 
     await run_intake(shop, 5)
 

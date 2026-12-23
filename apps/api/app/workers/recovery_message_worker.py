@@ -9,18 +9,27 @@ from app.core.database import (
     close_database,
     get_session_factory,
 )
+from app.domain.recovery import DEFAULT_REMINDER_POLICY
+from app.integrations.razorpay.orders import create_razorpay_order_provider
 from app.integrations.razorpay.payment_customers import (
     create_razorpay_payment_customer_provider,
 )
 from app.integrations.razorpay.payment_link_notifications import (
     create_razorpay_payment_link_notification_provider,
 )
+from app.integrations.razorpay.payment_links import create_razorpay_payment_link_provider
 from app.integrations.resend.recovery_email import (
     create_resend_recovery_email_provider,
 )
+from app.services.contact_permission_service import contact_key
 from app.services.recovery_message_batch import (
     RecoveryMessageBatchResult,
     run_recovery_message_batch,
+)
+from app.services.recovery_reminder_service import (
+    RecoveryReminderBatchResult,
+    ReminderProviders,
+    run_recovery_reminder_batch,
 )
 from app.services.worker_supervision_service import (
     WorkerName,
@@ -77,13 +86,20 @@ async def run_recovery_message_worker(
     notification_provider = create_razorpay_payment_link_notification_provider(
         settings,
     )
+    link_provider = create_razorpay_payment_link_provider(settings)
+    order_provider = create_razorpay_order_provider(settings)
     direct_email_provider = create_resend_recovery_email_provider(settings)
     demo_recipient = getattr(settings, "payment_lab_demo_email_recipient", None)
     direct_email_recipient = (
         demo_recipient.get_secret_value().strip() if demo_recipient is not None else None
     )
 
-    if customer_provider is None or notification_provider is None:
+    if (
+        customer_provider is None
+        or notification_provider is None
+        or link_provider is None
+        or order_provider is None
+    ):
         raise RuntimeError(
             ("Razorpay Key ID and Key Secret are required for the recovery message worker"),
         )
@@ -96,6 +112,16 @@ async def run_recovery_message_worker(
 
     claim_timeout = timedelta(
         seconds=settings.recovery_action_claim_timeout_seconds,
+    )
+    key = contact_key(settings)
+    reminder_policy = DEFAULT_REMINDER_POLICY if settings.recovery_reminder_enabled else None
+    reminder_providers = ReminderProviders(
+        links=link_provider,
+        orders=order_provider,
+        customers=customer_provider,
+        notifications=notification_provider,
+        direct_email=direct_email_provider,
+        direct_email_recipient=direct_email_recipient,
     )
 
     LOGGER.info(
@@ -125,7 +151,19 @@ async def run_recovery_message_worker(
                     batch_size=settings.recovery_action_batch_size,
                     claim_timeout=claim_timeout,
                     maximum_attempts=settings.recovery_action_max_attempts,
+                    contact_key=key,
+                    reminder_policy=reminder_policy,
                 )
+                reminders = RecoveryReminderBatchResult()
+                if reminder_policy is not None:
+                    reminders = await run_recovery_reminder_batch(
+                        session_factory,
+                        providers=reminder_providers,
+                        reference_time=utc_now(),
+                        batch_size=settings.recovery_action_batch_size,
+                        policy=reminder_policy,
+                        contact_key=key,
+                    )
             except asyncio.CancelledError:
                 raise
             except Exception as error:
@@ -147,11 +185,25 @@ async def run_recovery_message_worker(
                     "discovered": result.discovered,
                     "succeeded": result.succeeded,
                     "retryable_failures": result.retryable_failures,
+                    "reminders_checked": reminders.checked,
+                    "reminders_sent": reminders.sent,
+                    "reminders_postponed": reminders.postponed,
+                    "reminders_skipped": reminders.skipped,
                 },
             )
 
             if result.discovered > 0:
                 log_batch_result(result)
+
+            if reminders.checked > 0:
+                LOGGER.info(
+                    "Reminders: checked=%d sent=%d postponed=%d skipped=%d not_accepted=%d",
+                    reminders.checked,
+                    reminders.sent,
+                    reminders.postponed,
+                    reminders.skipped,
+                    reminders.not_accepted,
+                )
 
             if run_once:
                 return

@@ -58,6 +58,8 @@ class RecoveryGuardrail(StrEnum):
     PURCHASE_JOIN_PENDING = "purchase_join_pending"
     DUPLICATE_PAYMENT_LINK = "duplicate_payment_link"
     CONTACT_CONSENT_MISSING = "contact_consent_missing"
+    CONTACT_LIMIT_REACHED = "contact_limit_reached"
+    DISPUTE_REPORTED = "dispute_reported"
     AMOUNT_MISMATCH = "amount_mismatch"
     CURRENCY_MISMATCH = "currency_mismatch"
     AUTOMATIC_AMOUNT_LIMIT = "automatic_amount_limit"
@@ -137,6 +139,10 @@ class RecoveryCaseSnapshot:
     uncertain_failure_until: datetime | None = None
     # Another order was found to belong to this purchase and is not merged in yet.
     purchase_join_pending: bool = False
+    # Messages that reached, or may have reached, the customer about this purchase.
+    customer_message_count: int = 0
+    # Razorpay reported a dispute about one of the purchase's payments.
+    dispute_reported: bool = False
 
     def __post_init__(self) -> None:
         provider_payment_id = _normalize_required_text(

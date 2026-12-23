@@ -160,6 +160,10 @@ export type RecoveryPurchase = {
     failure_kind: string | null;
     started_recovery: boolean;
     made_on_recovery_link: boolean;
+    /** active, retrying, finished, undecided, controlled_synthetic, or null before the first check. */
+    checks: string | null;
+    last_checked_at: string | null;
+    next_check_at: string | null;
   }>;
   approvals: Array<{
     approval_id: string;
@@ -180,6 +184,27 @@ export type RecoveryPurchase = {
     next_search_at: string | null;
     needs_person: boolean;
   } | null;
+  contact: {
+    allowed: boolean;
+    payment_lab: boolean;
+    waiting_for_permission_until: string | null;
+    messages_sent: number;
+    messages_allowed: number;
+    answers: Array<{
+      decision: string;
+      channel: string | null;
+      source: string;
+      evidence: string;
+      recorded_by: string;
+      recorded_at: string;
+    }>;
+    reminder: {
+      status: string;
+      due_at: string | null;
+      reason: string | null;
+      sent_at: string | null;
+    } | null;
+  };
 };
 
 export type RecoveryStop = {

@@ -181,6 +181,23 @@ One thing a customer is buying, across every payment attempt for it. Stored in `
 - Lock order everywhere: approval, action, case, payment attempt, purchase (order row, then the
   purchase it joined).
 
+### 4.7 ContactPermission
+
+One recorded answer of a customer, append-only, in `contact_permissions`: purchase, channel (empty
+means all), `granted` or `withdrawn`, source, evidence, who recorded it and when. A stop may also
+carry the person's fingerprint. Rules: `docs/contracts.md`, section 26.
+
+### 4.8 Reminder
+
+At most one per recovery case, stored on the case: `waiting`, `sent` or `skipped`, with the time
+and the reason. It uses the link the customer already has.
+
+### 4.9 End of payment checks
+
+Razorpay is asked about a payment every 2 minutes at first, then every 10, 30 and 180 minutes.
+After 7 days the checks end as `finished` (the answer is known) or `undecided` (a person should
+look). While a recovery is open they do not end. A new webhook starts them again.
+
 ## 5. Payment State Machine
 
 ```mermaid

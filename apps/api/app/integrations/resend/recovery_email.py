@@ -58,6 +58,7 @@ class ResendRecoveryEmailProvider:
         amount_minor: int,
         currency: str,
         idempotency_key: str,
+        reminder: bool = False,
     ) -> ResendRecoveryEmailResult:
         normalized_recipient = recipient.strip()
         normalized_url = payment_link_url.strip()
@@ -75,9 +76,19 @@ class ResendRecoveryEmailProvider:
         payload = {
             "from": RESEND_DEMO_SENDER,
             "to": [normalized_recipient],
-            "subject": "Complete your ReclaimRail recovery payment",
+            "subject": (
+                "A reminder about your ReclaimRail recovery payment"
+                if reminder
+                else "Complete your ReclaimRail recovery payment"
+            ),
             "text": (
-                f"A payment of {currency.upper()} {amount:,.2f} was not completed. "
+                (
+                    "This is a friendly reminder, and the only one we send. If you have "
+                    "already paid or no longer want this purchase, please ignore it.\n\n"
+                    if reminder
+                    else ""
+                )
+                + f"A payment of {currency.upper()} {amount:,.2f} was not completed. "
                 f"Use this secure Razorpay Test Mode link to retry: {normalized_url}\n\n"
                 "This is a controlled ReclaimRail recovery demonstration."
             ),

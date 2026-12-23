@@ -25,6 +25,8 @@ export const API_ENVIRONMENT = {
   RECLAIMRAIL_DATABASE_URL: databaseUrl,
   RECLAIMRAIL_REVIEWER_ACCESS_TOKEN: "browser-test-reviewer-token",
   RECLAIMRAIL_RECOVERY_OPERATOR_ACCESS_TOKEN: "browser-test-operator-token",
+  // Made up, only for the throwaway test database.
+  RECLAIMRAIL_CONTACT_FINGERPRINT_KEY: "browser-test-contact-key-0123456789ab",
 };
 
 export const WEB_ENVIRONMENT = {

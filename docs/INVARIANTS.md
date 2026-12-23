@@ -57,3 +57,12 @@ them. A phase cannot be marked complete while its tests violate an invariant.
 24. Missing denominators produce unavailable metrics, not invented zeroes or
     percentages.
 25. Deterministic fallback is visible and is never reported as a Gemini decision.
+
+## Contact with customers
+
+26. No recovery link is made for a customer and no message is sent without a recorded
+    permission for that purchase and channel. A permission that cannot be checked counts as no.
+27. A stop is always stronger than an earlier permission and works at once.
+28. A purchase gets at most two messages: one first message and one reminder. A reminder
+    never creates a link, and everything is checked again just before it is sent.
+29. A message whose delivery is unknown is never sent again.

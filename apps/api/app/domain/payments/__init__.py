@@ -1,3 +1,8 @@
+from app.domain.payments.check_schedule import (
+    SHORTEST_CHECK_GAP,
+    next_payment_check,
+    next_slow_retry,
+)
 from app.domain.payments.events import PaymentLifecycleEvent
 from app.domain.payments.failures import (
     next_uncertain_failure_check,
@@ -32,6 +37,7 @@ __all__ = [
     "DEFAULT_DELAY_THRESHOLD",
     "MAX_EVENT_AGE",
     "PROVIDER_API_EVIDENCE_LABEL",
+    "SHORTEST_CHECK_GAP",
     "STOP_RECOVERY_STATES",
     "PaymentDeliveryClassification",
     "PaymentEventReliability",
@@ -44,6 +50,8 @@ __all__ = [
     "PaymentTruthEvidenceFact",
     "classify_payment_event_reliability",
     "decide_payment_transition",
+    "next_payment_check",
+    "next_slow_retry",
     "next_uncertain_failure_check",
     "payment_failure_is_uncertain",
     "resolve_payment_truth",

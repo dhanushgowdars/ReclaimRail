@@ -368,3 +368,25 @@ def test_requires_timezone_aware_evaluation_time() -> None:
             create_payment_link_proposal(),
             evaluated_at=datetime(2026, 8, 25, 10, 0),
         )
+
+
+@pytest.mark.parametrize(("sent", "allowed"), [(0, True), (1, True), (2, False), (3, False)])
+def test_a_purchase_gets_at_most_two_messages(sent: int, allowed: bool) -> None:
+    decision = evaluate_recovery_proposal(
+        replace(create_case(), customer_message_count=sent, active_payment_link_id="plink_1"),
+        create_message_proposal(),
+        evaluated_at=NOW,
+    )
+    assert (decision.outcome is RecoveryPolicyOutcome.ALLOW) is allowed
+    assert (RecoveryGuardrail.CONTACT_LIMIT_REACHED in decision.guardrails) is not allowed
+
+
+@pytest.mark.parametrize(
+    "proposal", [create_payment_link_proposal(), create_message_proposal()], ids=["link", "message"]
+)
+def test_a_dispute_goes_to_a_person(proposal: RecoveryActionProposal) -> None:
+    decision = evaluate_recovery_proposal(
+        replace(create_case(), dispute_reported=True), proposal, evaluated_at=NOW
+    )
+    assert decision.outcome is RecoveryPolicyOutcome.ESCALATE
+    assert RecoveryGuardrail.DISPUTE_REPORTED in decision.guardrails

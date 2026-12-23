@@ -1796,3 +1796,42 @@ a reminder, and Rs 7,333 behind the basic agent. Its links caused 0 double payme
 and 3. Nothing was tuned on it.
 
 Checks: 1,142 backend and 11 browser tests passed, 0 failed, 0 skipped. No provider was called.
+
+## 23 December 2026: Stage 2 task 2.5b
+
+The 2.0 to 2.5 milestone was committed as `93d5136`; GitHub Actions passed. Then, on the owner's
+order of 22 December:
+
+- One reminder per purchase for the existing link: `domain/recovery/reminder.py`,
+  `services/recovery_reminder_service.py`, run by the message worker (DEC-066).
+- Permission stored with its source, stops that cover the person: `contact_permissions`,
+  `services/contact_permission_service.py`, `POST /recovery/cases/{id}/contact-permission`
+  (DEC-064, DEC-065). Migration `e7b2c4d90a16`.
+- Payment checks that end: `domain/payments/check_schedule.py` (DEC-067).
+- Case page: permission, messages, reminder and check state; a form to record a stop or a yes.
+- Measuring code amended with a second lock; the first one can still be proved (DEC-071).
+
+Weaknesses found on the way, each fixed with a regression test:
+
+| Weakness | Effect |
+| --- | --- |
+| The process stopped while a message was being sent | the case was stuck for good (DEC-070) |
+| Equal "no match" answers were stored on every check | history grew and waiting plans were cancelled (DEC-069) |
+| Quick retries used up during a short outage | the payment was never checked again (DEC-067) |
+| Old payments were checked for ever | about 720 reads a day for each |
+| A reported dispute was ignored | a customer in a dispute could get a link (DEC-068) |
+| No fresh check between reading the contact and sending | a message could follow a payment or a stop |
+
+Why ReclaimRail needed 12 staff tasks on the build purchases: 5 approvals after an unclear bank
+answer, 4 for the same outage, 1 for a high amount, 2 checks of a link request that never reached
+Razorpay. Three of the twelve were pointless, because those customers may not be contacted. These
+are gone. The other nine protect money and stay (DEC-072).
+
+Comparison on 640 development purchases: the new version is Rs 27,308 better than the original and
+needs 51 fewer person tasks, but sends 228 more messages, and 25 customers left annoyed. It still
+earns less than simple rules and the basic agent. The cause is the 24-hour hold. See
+`MEASUREMENT-PLAN.md`. The final and after-AI purchases were not opened. The first comparison run
+was lost when the machine restarted and was run again with the same code; nothing was changed in
+between and no result had been seen.
+
+Checks: see `PROGRESS.md`.

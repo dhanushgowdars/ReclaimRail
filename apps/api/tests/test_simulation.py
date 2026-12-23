@@ -12,7 +12,9 @@ import httpx2
 import pytest
 
 import app.simulation.__main__ as simulation_command
+import app.simulation.amendments as amendments
 import app.simulation.tuning as tuning
+import app.simulation.versions as versions
 from app.simulation.approaches import BasicAgent, DoNothing, SimpleRules
 from app.simulation.assumptions import DEFAULT_ASSUMPTIONS, Assumptions, assumptions_table
 from app.simulation.purchases import (
@@ -470,3 +472,64 @@ def test_the_saved_choice_follows_the_written_rule() -> None:
     assert tuning.choose_rules(compared).setup.settings == saved["chosen"]["simple_rules"]
     assert tuning.choose_reclaimrail(compared).setup.settings == saved["chosen"]["reclaimrail"]
     assert not any(run["problems"] for run in saved["runs"])
+
+
+def test_the_first_lock_still_holds_with_the_original_files() -> None:
+    saved = json.loads(simulation_command.LOCK_FILE.read_text(encoding="utf-8"))
+    assert amendments.original_measuring_hash() == saved["measuring_code_sha256"]
+    amendments.check_original_lock(saved)
+    with pytest.raises(amendments.AmendmentError, match="lock_sha256"):
+        amendments.check_original_lock(saved | {"settings": {"reclaimrail": {"hold_hours": 1.0}}})
+
+
+def test_the_amendment_covers_only_the_two_named_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A change to any other measuring file breaks the first lock, amendment or not."""
+    saved = json.loads(simulation_command.LOCK_FILE.read_text(encoding="utf-8"))
+    contents = {
+        name: (tuning.SIMULATION_FOLDER / name).read_bytes() for name in tuning.MEASURING_FILES
+    }
+    monkeypatch.setattr(
+        amendments, "_read", lambda: contents | {"scoring.py": contents["scoring.py"] + b"\n#"}
+    )
+    with pytest.raises(amendments.AmendmentError, match="measuring_code"):
+        amendments.check_original_lock(saved)
+
+
+def test_the_amended_lock_fixes_the_plan_for_the_final_purchases() -> None:
+    original = json.loads(simulation_command.LOCK_FILE.read_text(encoding="utf-8"))
+    amended = json.loads(simulation_command.AMENDED_LOCK.read_text(encoding="utf-8"))
+    amendments.check_amended_lock(amended, original["lock_sha256"])
+    assert amended["settings"]["reclaimrail"] == {
+        "hold_hours": 24.0,
+        "settle_minutes": 1.0,
+        "reminder": 1.0,
+    }
+    for unchanged in ("assumptions", "purchase_sets"):
+        assert amended[unchanged] == original[unchanged]
+    with pytest.raises(amendments.AmendmentError, match="comparison_rules"):
+        amendments.check_amended_lock(amended | {"comparison_rules": []}, original["lock_sha256"])
+
+
+def test_development_seeds_are_not_final_or_after_ai_seeds() -> None:
+    assert versions.LOCKED_SEEDS.isdisjoint(amendments.DEVELOPMENT_SEEDS)
+    assert len(versions.LOCKED_SEEDS) == 6
+
+
+def test_the_version_comparison_refuses_changed_logs_and_locked_purchases() -> None:
+    logs = versions.read_logs(simulation_command.VERSIONS_LOGS)
+    run = logs["new"]["runs"][0]
+    run["log"] = run["log"][1:]
+    with pytest.raises(ValueError, match="was changed"):
+        versions.compare_versions(logs)
+    run["seed"] = "final-2026-12-a"
+    with pytest.raises(ValueError, match="must stay closed"):
+        versions.compare_versions(logs)
+
+
+def test_tuning_cannot_overwrite_the_original_baseline() -> None:
+    with pytest.raises(SystemExit, match="never overwritten"):
+        asyncio.run(simulation_command.tune(1))
+    with pytest.raises(SystemExit, match="exists"):
+        simulation_command.lock_amended()

@@ -8,12 +8,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, func, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryAction, RecoveryActionStatus, RecoveryCase
+from app.db.models.webhook import WebhookEvent
 from app.domain.incidents import IncidentSeverity
 from app.domain.payments import (
     PaymentState,
@@ -22,6 +23,7 @@ from app.domain.payments import (
     uncertain_failure_hold_end,
 )
 from app.domain.recovery import (
+    CUSTOMER_CONTACT_ACTIONS,
     DEFAULT_RECOVERY_POLICY,
     TEMPORARY_GUARDRAILS,
     RecoveryActionType,
@@ -33,6 +35,11 @@ from app.domain.recovery import (
 from app.services.recovery_stop_service import load_active_stop_scopes
 
 TEMPORARY_REFUSAL_RECHECK = timedelta(minutes=15)
+# Every dispute event Razorpay documents. A closed dispute still needs a person.
+DISPUTE_EVENTS = tuple(
+    f"payment.dispute.{name}"
+    for name in ("created", "under_review", "action_required", "won", "lost", "closed")
+)
 
 
 def link_needs_new_message_plan() -> ColumnElement[bool]:
@@ -79,6 +86,8 @@ class PurchaseRecoveryLimits:
     emergency_stops: tuple[str, ...] = ()
     uncertain_failure_until: datetime | None = None
     join_pending: bool = False
+    customer_message_count: int = 0
+    dispute_reported: bool = False
 
 
 async def load_purchase_recovery_limits(
@@ -118,6 +127,20 @@ async def load_purchase_recovery_limits(
             ),
         ),
     )
+    messages = await session.scalar(
+        select(func.count())
+        .select_from(RecoveryAction)
+        .join(RecoveryCase, RecoveryCase.id == RecoveryAction.recovery_case_id)
+        .where(
+            RecoveryCase.purchase_id == purchase_id,
+            RecoveryAction.action_type.in_([item.value for item in CUSTOMER_CONTACT_ACTIONS]),
+            # A message with an unknown fate may have arrived, so it counts.
+            or_(
+                RecoveryAction.status == RecoveryActionStatus.SUCCEEDED.value,
+                RecoveryAction.delivery_started_at.is_not(None),
+            ),
+        ),
+    )
     return PurchaseRecoveryLimits(
         recovery_attempt_count=int(attempts),
         last_customer_contact_at=last_contact,
@@ -128,6 +151,28 @@ async def load_purchase_recovery_limits(
             if payment_failure_is_uncertain(error_code=error_code, error_reason=error_reason)
         ),
         join_pending=bool(join_pending),
+        customer_message_count=int(messages or 0),
+        dispute_reported=await _dispute_reported(session, purchase_id),
+    )
+
+
+async def _dispute_reported(session: AsyncSession, purchase_id: UUID) -> bool:
+    entities = WebhookEvent.payload["payload"]
+    payments = select(PaymentAttempt.provider_payment_id).where(
+        PaymentAttempt.purchase_id == purchase_id,
+    )
+    return bool(
+        await session.scalar(
+            select(
+                exists().where(
+                    WebhookEvent.event_type.in_(DISPUTE_EVENTS),
+                    or_(
+                        entities["dispute"]["entity"]["payment_id"].astext.in_(payments),
+                        entities["payment"]["entity"]["id"].astext.in_(payments),
+                    ),
+                ),
+            ),
+        ),
     )
 
 
@@ -170,6 +215,8 @@ def build_recovery_case_snapshot(
         emergency_stops=limits.emergency_stops,
         uncertain_failure_until=limits.uncertain_failure_until,
         purchase_join_pending=limits.join_pending,
+        customer_message_count=limits.customer_message_count,
+        dispute_reported=limits.dispute_reported,
     )
 
 

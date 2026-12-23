@@ -85,6 +85,98 @@ No assumption, score, tuning rule or purchase changed after a result was seen. T
 - Today's product settings (24 hours, 1 minute) are measured in task 2.6 next to the chosen ones.
   This was added before the lock, so the product as it is gets a result too (DEC-062).
 
+## Amendment 1: consent and one reminder
+
+Written on 22 December 2026, after the first lock and before any version below was run on new
+purchases. The owner approved it. The first lock (`cc9b67555896`), its settings and its results
+stay as they are and can still be checked.
+
+**Why.** The product changed in two ways the simulated shop has to take part in: it reads the
+customer's permission from the shop's order, and it can send one reminder.
+
+**What changed in the measuring code.** Two files. `reclaimrail.py` writes the permission every
+approach already reads into the simulated order, and runs the reminder service when asked to.
+`runner.py` passes that setting on. The originals are kept in
+`results/original-measuring-code/`. `python -m app.simulation check` proves that the originals
+and the eight other files still give the first lock.
+
+**What did not change.** Assumptions, scoring, purchases, luck, the simulated Razorpay, the other
+approaches and the tuning rule. No waiting time was tuned again.
+
+**Setups for the final purchases.**
+
+| Setup | Hold | Pause | Reminder | Role |
+| --- | --- | --- | --- | --- |
+| Primary | 24 h | 1 min | on | the product default |
+| Longer hold | 48 h | 1 min | on | separate candidate, chosen by the first tuning |
+| No reminder | 24 h | 1 min | off | shows what the reminder adds |
+
+Next to them: do nothing, simple rules (180 minutes) and the basic agent, unchanged.
+
+**Rules for comparing.**
+
+1. The primary setup stays the primary setup whatever the results are.
+2. Every setup runs on all three final sets with the same customers and the same luck.
+3. Every set is shown by itself, with the total. No set, purchase or failed run is left out.
+4. "Better" is claimed only when the direction is the same in all three sets. Otherwise the result
+   is called mixed.
+5. A lower main score than simple rules or the basic agent on any set is a loss and is named first.
+6. Double payments from a recovery link, messages without permission and messages after a payment
+   are shown for every setup, also when they are zero.
+7. Candidates are shown next to the primary setup, never in its place.
+8. The final sets are run once. A defect found there is fixed and reported with both results.
+
+**Development comparison.** The original product (commit `93d5136`) and the new one play the build
+set and five new sets of 120 purchases (`development-2026-12-1` to `-5`). These seeds are not final
+or after-AI seeds. One script runs both versions and one piece of code scores both.
+
+**Development results.** Run on 23 December 2026, 640 purchases, 0 failed runs. Data:
+`results/v2/development-results.json`. Simulation, not the final result and not income.
+
+| Setup | Paid | Better than doing nothing | Double payments (from recovery) | Messages | Left annoyed | Complaints | Messages without permission / after payment | Person tasks | Person cost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Do nothing | 208 | Rs 0 | 8 (0) | 0 | 0 | 8 | 0 / 0 | 8 | Rs 400 |
+| Simple rules | 280 | Rs 206,790 | 12 (5) | 627 | 31 | 12 | 0 / 50 | 12 | Rs 600 |
+| Basic agent | 314 | Rs 280,287 | 25 (18) | 1,186 | 81 | 25 | 0 / 225 | 25 | Rs 1,250 |
+| Original, 24 h | 278 | Rs 154,124 | 9 (2) | 378 | 0 | 0 | 0 / 0 | 183 | Rs 2,460 |
+| Original, 48 h | 273 | Rs 148,790 | 9 (2) | 378 | 0 | 0 | 0 / 0 | 183 | Rs 2,460 |
+| New, 24 h, no reminder | 278 | Rs 154,695 | 9 (2) | 376 | 0 | 0 | 0 / 0 | 132 | Rs 1,890 |
+| **New, 24 h, reminder (primary)** | 286 | Rs 181,432 | 9 (2) | 606 | 25 | 0 | 0 / 0 | 132 | Rs 1,890 |
+| New, 48 h, reminder | 281 | Rs 176,096 | 9 (2) | 611 | 25 | 0 | 0 / 0 | 132 | Rs 1,890 |
+
+Better than doing nothing, in Rs, set by set:
+
+| Setup | Build | Dev 1 | Dev 2 | Dev 3 | Dev 4 | Dev 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Simple rules | 15,851 | 23,347 | 26,974 | 37,075 | 58,736 | 44,807 |
+| Basic agent | 15,795 | 35,488 | 28,506 | 49,324 | 95,044 | 56,130 |
+| Original, 24 h | 15,706 | 36,137 | 17,018 | 7,953 | 57,698 | 19,612 |
+| New, 24 h, reminder | 15,747 | 36,252 | 29,124 | 13,296 | 66,782 | 20,230 |
+
+What this says, losses first:
+
+- **The new version still loses to simple rules overall, by Rs 25,358**, and on three of six sets.
+  It loses to the basic agent by Rs 98,855, and on four of six sets.
+- Against simple rules the cause is the 24-hour hold after an unclear bank answer. Purchases with
+  a clear failure went Rs 38,034 in our favour. Purchases with an unclear answer or an outage went
+  Rs 63,396 against us: 17 sales there were made by simple rules and not by us, mostly because the
+  customer had left before our first message. One of them was worth Rs 24,203.
+- Simple rules paid for that with 50 messages to people who had already paid and 5 double payments
+  caused by recovery. We caused 2, both after a clear failure that turned out paid hours later,
+  when our link had already been used. The basic agent caused 18.
+- The reminder added Rs 26,737 and 8 sales over the same version without it. Almost all of it
+  comes from three sets; on two sets it cost Rs 4 and Rs 10. It sent 230 more messages and 25
+  customers left annoyed.
+- 48 hours was worse than or equal to 24 on every set.
+- Not making links for customers we may not contact removed 52 pointless person tasks (48 approvals
+  and 4 link checks) and 150 links, and cost no sale. Of the 109 approvals left, 91 are ordinary
+  amounts after an unclear bank answer or an outage. They stay, because they protect money.
+- Unclear failures are 35% of these purchases on purpose. Re-weighted to 4%, the figure planned
+  before any run, the new version beats simple rules on five of six sets and the basic agent on
+  three of six.
+
+Nothing was tuned on these results.
+
 ## Assumptions
 
 Behaviour numbers are judgements unless a source is named. Sources, read on 22 December 2026:
@@ -148,12 +240,14 @@ Price groups (assumption): 45% Rs 200 to 999, 35% Rs 1,000 to 2,999, 14% Rs 3,00
 ## Known simplifications
 
 - One shop that writes its purchase number on every order, so orders can be grouped (DEC-052).
-- ReclaimRail sends one message and never a reminder, because the product has none. The other two
-  active approaches do send reminders.
-- One outage, one currency, messages by SMS only, no quiet hours at night.
+- The original ReclaimRail sends one message and never a reminder. Since Amendment 1 it may send one
+  reminder. Simple rules send one reminder, the basic agent up to two.
+- One outage, one currency, messages by SMS only, no quiet hours at night for first messages. The
+  reminder keeps to 9:00 to 21:00.
 - Razorpay copies a link's notes to the payment made on it. Test Mode has not confirmed this.
 - A second late payment on an already paid order counts as a double payment in every approach.
-- The product cannot store consent for customers outside the Payment Lab yet. The simulation gives
-  ReclaimRail the same consent record the other approaches read (DEC-060).
+- The original product could not store consent outside the Payment Lab, so the simulation handed it
+  the record the other approaches read (DEC-060). Since Amendment 1 it reads the shop's order note.
+  A customer never says "stop" in the simulation; stops are covered by tests only.
 - All failures happen on the first day and are followed for five more. Every approach acts after
   each webhook and every 5 minutes, and from hour 30 every 15 minutes.

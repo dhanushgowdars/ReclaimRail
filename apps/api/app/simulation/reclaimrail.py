@@ -23,7 +23,7 @@ from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryAction, RecoveryApproval, RecoveryCase
 from app.domain.payments import failures as failure_rules
-from app.domain.recovery import RecoveryChannel
+from app.domain.recovery import DEFAULT_REMINDER_POLICY
 from app.integrations.razorpay.orders import (
     RazorpayOrder,
     RazorpayOrderPayment,
@@ -46,6 +46,7 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkRequest,
 )
 from app.integrations.razorpay.webhooks import RazorpayWebhookEnvelope
+from app.services.contact_permission_service import ContactKey
 from app.services.failed_payment_recovery_batch import (
     RECOVERY_LINK_DESCRIPTION_PREFIX,
     run_failed_payment_recovery_batch,
@@ -68,6 +69,11 @@ from app.services.recovery_compensation_batch import run_recovery_compensation_b
 from app.services.recovery_invariant_monitor import find_invariant_violations
 from app.services.recovery_message_batch import run_recovery_message_batch
 from app.services.recovery_outcome_batch import run_recovery_outcome_batch
+from app.services.recovery_reminder_service import (
+    RecoveryReminderBatchResult,
+    ReminderProviders,
+    run_recovery_reminder_batch,
+)
 from app.services.webhook_ingestion import ingest_verified_webhook
 from app.simulation.assumptions import DEFAULT_ASSUMPTIONS, Assumptions
 from app.simulation.luck import Luck
@@ -95,6 +101,8 @@ EXPECTED_FAILURES = frozenset(
         "RecoveryOutcomeReconciliationProviderFailure",
     }
 )
+# Made up. Only fingerprints made with it are stored, in a throwaway database.
+CONTACT_KEY = ContactKey(b"simulation-only-contact-fingerprint-key")
 INDIA_OFFSET_MINUTES = 330
 
 
@@ -217,7 +225,13 @@ class _Orders:
                 "status": "paid" if paid else "attempted",
                 "attempts": len(payments),
                 "created_at": int(moment(payments[0].created_at).timestamp()),
-                "notes": {"purchase_id": number} if number else {},
+                "notes": ({"purchase_id": number} if number else {})
+                # The shop says in the order who agreed to be contacted.
+                | (
+                    {"recovery_contact": "sms"}
+                    if self.tools.contact_allowed(payments[0].payment_id)
+                    else {}
+                ),
             }
         )
 
@@ -252,6 +266,7 @@ class ReclaimRail:
     seed: str
     hold_hours: float = 24
     settle_minutes: float = 1
+    reminder: bool = False
     assumptions: Assumptions = DEFAULT_ASSUMPTIONS
     name: str = "reclaimrail"
     problems: list[str] = field(default_factory=list)
@@ -303,6 +318,8 @@ class ReclaimRail:
         settings, tools, at = self._settings, self._shop(), moment(now)
         links = cast(RazorpayPaymentLinkProvider, _Links(tools))
         customers = cast(RazorpayPaymentCustomerProvider, _Customers(tools))
+        orders = cast(RazorpayOrderProvider, _Orders(tools))
+        notifications = cast(RazorpayPaymentLinkNotificationProvider, _Messages(tools))
         lifetime = timedelta(hours=settings.recovery_payment_link_expiry_hours)
         await self._note_outage(now)
 
@@ -311,7 +328,7 @@ class ReclaimRail:
             self._poll_at = now + (POLL_MINUTES if now < LATER_FROM else LATER_POLL_MINUTES)
             await reconcile_payment_truth_batch(
                 self._sessions,
-                provider=cast(RazorpayOrderProvider, _Orders(tools)),
+                provider=orders,
                 reference_time=at,
                 batch_size=BATCH_SIZE,
             )
@@ -322,9 +339,7 @@ class ReclaimRail:
             settle_delay=timedelta(minutes=self.settle_minutes),
             approval_threshold_minor=settings.recovery_approval_threshold_minor,
             approval_window=timedelta(seconds=settings.recovery_approval_ttl_seconds),
-            contact_permission=lambda attempt: (
-                (RecoveryChannel.SMS,) if tools.contact_allowed(attempt.provider_payment_id) else ()
-            ),
+            contact_key=CONTACT_KEY,
         )
         self.problems += [f"{now:.0f}: could not recover {item}" for item in intake.failed_ids]
         await self._person_answers(now)
@@ -339,10 +354,27 @@ class ReclaimRail:
         messages = await run_recovery_message_batch(
             self._sessions,
             customer_provider=customers,
-            notification_provider=cast(RazorpayPaymentLinkNotificationProvider, _Messages(tools)),
+            notification_provider=notifications,
             reference_time=at,
             batch_size=BATCH_SIZE,
+            contact_key=CONTACT_KEY,
+            reminder_policy=DEFAULT_REMINDER_POLICY if self.reminder else None,
         )
+        reminders = RecoveryReminderBatchResult()
+        if self.reminder:
+            reminders = await run_recovery_reminder_batch(
+                self._sessions,
+                providers=ReminderProviders(
+                    links=links,
+                    orders=orders,
+                    customers=customers,
+                    notifications=notifications,
+                ),
+                reference_time=at,
+                batch_size=BATCH_SIZE,
+                contact_key=CONTACT_KEY,
+            )
+        self.problems += [f"{now:.0f}: reminder {item}" for item in reminders.failed_case_ids]
         guard = await run_recovery_compensation_batch(
             self._sessions,
             provider=links,
@@ -539,5 +571,6 @@ class ReclaimRail:
             "approval_threshold_minor": self._settings.recovery_approval_threshold_minor,
             "approval_window_seconds": self._settings.recovery_approval_ttl_seconds,
             "link_lifetime_hours": self._settings.recovery_payment_link_expiry_hours,
+            "reminder": self.reminder,
             "ai": "off",
         }

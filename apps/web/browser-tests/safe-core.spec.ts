@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 
 import { SCENARIOS_FILE } from "./environment";
 
@@ -122,8 +122,8 @@ test("every total opens to exactly the purchases behind it", async ({ page }) =>
   const list = page.getByRole("region", { name: "Outcome evidence" });
   await expect(list.getByRole("button", { name: "Recovered (1)" })).toBeVisible();
   await expect(list.getByRole("button", { name: "Possible double payment (1)" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Still unpaid: 4 purchases" })).toBeVisible();
-  await expect(totals(page).getByRole("link", { name: /^Still unpaid/ })).toContainText("₹13,996");
+  await expect(page.getByRole("heading", { name: "Still unpaid: 7 purchases" })).toBeVisible();
+  await expect(totals(page).getByRole("link", { name: /^Still unpaid/ })).toContainText("₹24,493");
 });
 
 test("the case page works on a phone without sideways scrolling", async ({ page }) => {
@@ -148,6 +148,46 @@ test("decisions without a signed-in reviewer are refused", async ({ browser }) =
   });
   expect(status).toBe(401);
   await visitor.close();
+});
+
+const contactOf = (purchase: Locator) => purchase.getByRole("group", { name: "Contact with the customer" });
+
+test("a reminder is planned for the same link, and a stop ends it at once", async ({ page }) => {
+  const { purchase } = await openCase(page, "reminder_planned");
+  const contact = contactOf(purchase);
+  await expect(contact.getByRole("heading")).toContainText("Allowed");
+  await expect(contact).toContainText("1 of 2 messages sent");
+  await expect(contact).toContainText(/Reminder: planned for .* for the same link/);
+
+  await contact.getByText("Record what the customer said").click();
+  const stop = contact.getByRole("button", { name: "Customer said stop" });
+  await expect(stop).toBeDisabled();
+  await contact.getByLabel("Reason").fill("Customer phoned and asked us to stop");
+  await stop.click();
+
+  await expect(contact.getByRole("heading")).toContainText("Customer said stop");
+  await expect(contact).toContainText("No reminder: The customer asked us to stop.");
+  await contact.getByText(/What was recorded/).click();
+  await expect(contact.getByRole("list", { name: "Recorded answers" }).getByRole("listitem").first()).toContainText(
+    "Stop for all messages",
+  );
+});
+
+test("a sent reminder is the last message", async ({ page }) => {
+  const { purchase } = await openCase(page, "reminder_sent");
+  await expect(contactOf(purchase)).toContainText("2 of 2 messages sent");
+  await expect(contactOf(purchase)).toContainText(/Reminder: sent on .* No more messages will follow/);
+});
+
+test("without permission no link is made until someone records a yes", async ({ page }) => {
+  const { purchase } = await openCase(page, "no_permission");
+  const contact = contactOf(purchase);
+  await expect(contact.getByRole("heading")).toContainText("Not allowed");
+  await expect(contact).toContainText("so no link is made. Recovery ends on");
+  await contact.getByText("Record what the customer said").click();
+  await contact.getByLabel("Reason").fill("Customer agreed on the phone");
+  await contact.getByRole("button", { name: "Agreed to SMS" }).click();
+  await expect(contact.getByRole("heading")).toContainText("Allowed");
 });
 
 // Last on purpose: this stops recovery for every case in the database.

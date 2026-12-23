@@ -10,7 +10,7 @@ import pytest_asyncio
 from app.core.config import get_settings
 from app.core.database import close_database, get_database_session
 from app.main import app
-from tests.test_purchase_recovery_integration import AMOUNT, Shop, shop
+from tests.test_purchase_recovery_integration import AMOUNT, Shop, run_intake, shop
 from tests.test_safe_core_integration import lose_answer, run_worker, waiting_for_approval
 
 __all__ = ["shop"]
@@ -55,6 +55,7 @@ async def test_every_safety_endpoint_needs_the_right_token(client: httpx2.AsyncC
             f"/recovery/actions/{some_id}/unconfirmed-link",
             WHO | {"decision": "confirm_no_link"},
         ),
+        (f"/recovery/cases/{some_id}/contact-permission", WHO | {"decision": "withdrawn"}),
     ):
         for headers in ({}, REVIEWER, {"X-ReclaimRail-Operator-Token": "wrong"}):
             assert (await client.post(path, json=body, headers=headers)).status_code in {401, 403}
@@ -172,3 +173,38 @@ async def test_each_ledger_total_opens_to_its_purchases(
     assert [item["amount_minor"] for item in mine] == [AMOUNT]
     bad = await client.get("/recovery/dashboard/ledger?entry=guess", headers=REVIEWER)
     assert bad.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_a_stop_is_recorded_shown_and_covers_every_channel(
+    client: httpx2.AsyncClient, shop: Shop
+) -> None:
+    await shop.webhook("a", "failed", 0)
+    await shop.allow_contact()
+    (case_id,) = await run_intake(shop, 2)
+    page = f"/recovery/dashboard/cases/{case_id}/purchase"
+    path = f"/recovery/cases/{case_id}/contact-permission"
+
+    before = (await client.get(page, headers=REVIEWER)).json()["contact"]
+    assert (before["allowed"], before["messages_sent"], before["messages_allowed"]) == (True, 0, 2)
+    assert [(item["decision"], item["channel"]) for item in before["answers"]] == [
+        ("granted", "sms")
+    ]
+
+    stopped = await client.post(path, json=WHO | {"decision": "withdrawn"}, headers=OPERATOR)
+    assert (stopped.status_code, stopped.json()["decision"]) == (201, "withdrawn")
+    after = (await client.get(page, headers=REVIEWER)).json()["contact"]
+    assert after["allowed"] is False
+    assert (after["answers"][0]["decision"], after["answers"][0]["channel"]) == ("withdrawn", None)
+    assert after["answers"][0]["recorded_by"] == "operator-1"
+
+    # A yes needs a channel, and the key that recognises a later stop.
+    granted = WHO | {"decision": "granted"}
+    assert (await client.post(path, json=granted, headers=OPERATOR)).status_code == 409
+    with_channel = granted | {"channel": "sms"}
+    refused = await client.post(path, json=with_channel, headers=OPERATOR)
+    assert (refused.status_code, "fingerprint key" in refused.json()["detail"]) == (409, True)
+    missing = f"/recovery/cases/{uuid4()}/contact-permission"
+    assert (
+        await client.post(missing, json=WHO | {"decision": "withdrawn"}, headers=OPERATOR)
+    ).status_code == 404

@@ -94,6 +94,7 @@ def test_provider_success_schedules_next_bounded_recheck() -> None:
     payment_truth_reconciliation._record_provider_success(  # noqa: SLF001
         state,
         observed_at=NOW,
+        next_check_at=NOW + payment_truth_reconciliation.RECONCILE_AFTER,
     )
 
     assert state.attempt_count == 0

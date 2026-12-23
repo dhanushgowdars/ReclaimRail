@@ -14,6 +14,7 @@ from app.integrations.gemini import (
 )
 from app.integrations.groq import create_groq_evidence_investigator
 from app.integrations.razorpay.orders import create_razorpay_order_provider
+from app.services.contact_permission_service import contact_key
 from app.services.failed_payment_recovery_batch import run_failed_payment_recovery_batch
 from app.services.payment_lab_provider_verification import (
     verify_payment_lab_provider_evidence_batch,
@@ -198,6 +199,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                             seconds=settings.recovery_approval_ttl_seconds,
                         ),
                         planner_policy=planner_policy,
+                        contact_key=contact_key(settings),
                     )
                     if intake.opened_case_ids or intake.planned_case_ids or intake.failed_ids:
                         LOGGER.info(
@@ -255,6 +257,12 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                     ),
                     "truth_reconciliation_exhausted_controls": (
                         reconciliation.exhausted_controls if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_finished_controls": (
+                        reconciliation.finished_controls if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_undecided_controls": (
+                        reconciliation.undecided_controls if reconciliation is not None else 0
                     ),
                     "truth_reconciliation_synthetic_blocked_controls": (
                         reconciliation.synthetic_blocked_controls

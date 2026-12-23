@@ -12,6 +12,7 @@ from app.db.models.recovery import (
 from app.domain.recovery import (
     RecoveryActionType,
     RecoveryCaseStatus,
+    ReminderPolicy,
 )
 from app.integrations.razorpay.payment_customers import (
     RazorpayPaymentCustomerProvider,
@@ -20,6 +21,7 @@ from app.integrations.razorpay.payment_link_notifications import (
     RazorpayPaymentLinkNotificationProvider,
 )
 from app.integrations.resend.recovery_email import ResendRecoveryEmailProvider
+from app.services.contact_permission_service import ContactKey
 from app.services.recovery_action_executor import (
     DEFAULT_ACTION_CLAIM_TIMEOUT,
     DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS,
@@ -31,6 +33,7 @@ from app.services.recovery_message_executor import (
     RecoveryMessageProviderFailure,
     SessionFactory,
     execute_recovery_message_action,
+    settle_interrupted_messages,
 )
 
 
@@ -111,7 +114,16 @@ async def run_recovery_message_batch(
     batch_size: int,
     claim_timeout: timedelta = DEFAULT_ACTION_CLAIM_TIMEOUT,
     maximum_attempts: int = DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS,
+    contact_key: ContactKey | None = None,
+    reminder_policy: ReminderPolicy | None = None,
 ) -> RecoveryMessageBatchResult:
+    await settle_interrupted_messages(
+        session_factory,
+        reference_time=reference_time,
+        claim_timeout=claim_timeout,
+        maximum_attempts=maximum_attempts,
+        reminder_policy=reminder_policy,
+    )
     action_ids = await discover_recovery_message_action_ids(
         session_factory,
         reference_time=reference_time,
@@ -138,6 +150,8 @@ async def run_recovery_message_batch(
                 executed_at=reference_time,
                 claim_timeout=claim_timeout,
                 maximum_attempts=maximum_attempts,
+                contact_key=contact_key,
+                reminder_policy=reminder_policy,
             )
         except RecoveryMessageProviderFailure as error:
             failures.append(

@@ -120,6 +120,7 @@ async def run_setup(
                     purchases.seed,
                     hold_hours=setup.settings["hold_hours"],
                     settle_minutes=setup.settings["settle_minutes"],
+                    reminder=bool(setup.settings.get("reminder", 0)),
                 )
                 log = await play(reclaimrail)
                 problems = reclaimrail.problems

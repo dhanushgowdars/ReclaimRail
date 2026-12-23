@@ -51,6 +51,10 @@ def contact_permission_channels(order_notes: Mapping[str, str]) -> tuple[Recover
 
 
 def merchant_reference(notes: Mapping[str, str], *, receipt: str | None = None) -> str | None:
+    """The shop's own purchase number, from the order's or payment's notes.
+
+    A receipt is unique for every Razorpay order, so it never joins two orders.
+    """
     settings = get_settings()
     reference = _reference(notes.get(settings.merchant_purchase_note_key))
     if reference is None and settings.merchant_purchase_from_receipt:

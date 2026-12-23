@@ -241,6 +241,220 @@ answers at once, and both. It explains the gap to the rivals. No setting is ever
 Result: no hold Rs +61,980, a person who answers at once +22,146, both +93,924. The links then cause
 3, 2 and 6 double payments, against 2.
 
+## Amendment 2: more caution, one fresh check, no shared settings (Stage 2.5d)
+
+Written on 23 December 2026, **before** any of the code below was changed and before any new run.
+Approved by the owner (`DEC-080`). The locks `cc9b67555896` and `613d6b60ad74`, the declarations
+`7c4095e9efa6` and `13dee371460d`, and every saved result stay as they are and can still be checked.
+This amendment does **not** renew the final lock and opens no protected purchase.
+
+**Why.**
+
+1. An unrecognised or missing failure reason counts as clear today. It must mean caution.
+2. `payment_declined` and `payment_failed` do not say whether money moved.
+3. Before the first message only stored facts are read. Razorpay is asked only before a reminder.
+4. The simulation changes product rules for the whole process while it plays.
+
+**What does not change.** Purchases, luck, assumptions, the simulated Razorpay, scoring, the other
+approaches, the tuning rule, and the primary setup: 24 hours, 1 minute, one reminder. The primary score
+stays the primary score.
+
+| File | In the lock? | Change | Expected difference in a run |
+| --- | --- | --- | --- |
+| `domain/payments/failures.py` | product | three classes and an unchangeable `FailurePolicy` | per option A, B or C below; none for the other seven reasons the simulator uses |
+| `services/pre_contact_check.py` (new) | product | one fresh check of the link and all known orders | as in the next row |
+| `services/recovery_message_executor.py`, `recovery_message_batch.py`, `recovery_reminder_service.py`, `workers/recovery_message_worker.py` | product | both messages use it, with a real clock | a payment on a known order whose notice is late stops the first message |
+| `services/recovery_limits.py`, `recovery_purchase_view.py`, `domain/recovery/models.py`, `planner.py` | product | read the policy of their own session; show the class | none |
+| `services/payment_lab_live_run_service.py` and the API and web labels | product | wording and `decision_source` | none |
+| `simulation/reclaimrail.py` | **yes** | passes the policy explicitly, gives the check its providers, can add `error_source` to a notice | as above |
+| the nine other measuring files | **yes** | none | none |
+| `simulation/amendments.py`, `experiments.py`, `resumable.py`, `breakdown.py`; new `fingerprints.py`, `secondary.py` | no | archive, explicit policy, folder lock, wider fingerprint, extra reports | none |
+
+All ten measuring files as they were are kept in `results/amended-measuring-code/`.
+
+**Tests.** Every known and unknown reason with each code and method; no failure may be treated less
+carefully than before; overlapping runs with different policies equal separate runs; timeouts, incomplete
+or old answers, a payment or a stop during the check, two workers, a crash at each step; the old locks
+still check; each new rule is broken on purpose in a separate copy and must be noticed.
+
+### Experiment "classification", declared before its first run
+
+**Question.** What should happen after `payment_declined` and `payment_failed` (with `BAD_REQUEST_ERROR`)?
+
+| Option | Treatment |
+| --- | --- |
+| A. As before | no wait |
+| B. Caution | like an unknown failure: 24 hours, then a person decides |
+| C. Evidence | no wait only when a **card** payment came with `BAD_REQUEST_ERROR` and Razorpay names who refused: `customer`, or `issuer_bank` for `payment_declined`. Anything missing, new or contradictory is treated as in B |
+
+The simulator does not say who refused, and we have no real payload to learn it from. Without that field C is
+exactly B, which a test proves. So C is played once under its most favourable assumption: every card failure
+names the issuing bank. Its real value lies between B and that run.
+
+**Purchases.** The ten known development sets `timing-2026-12-01` to `-10`. The rivals and the product before
+this amendment are not played again: their saved runs are used, because nothing that affects them changes.
+Known sets explain a change well. They do not prove that it is better on new customers.
+
+**Safety criteria, in this order. Money cannot make up for any of them.**
+
+1. A generic reason or code alone never allows an immediate link. (This rules A out as the product default,
+   whatever it earns. A is played to show the price of the choice.)
+2. An option that relies on a Razorpay field may become the default only after real Test Mode payloads have shown
+   how that field is filled.
+3. No more double payments caused by recovery than the product before (1 on these sets).
+4. No message without permission, no broken product rule, and no message after a payment that was already known,
+   or that a fresh read of a known order would have shown.
+5. The strict count of messages after a payment is reported as before. It may not rise above 3, and it is not
+   called satisfied while it is above 0.
+
+Among the options that pass, the more careful one is the default. The result in money is reported, not used to choose.
+
+**Primary measure:** better than doing nothing, unchanged. **Next to it:** the five safety counts above.
+
+**Secondary reports**, computed from saved logs and never used to rank: money against harm; the result for other
+prices of a double payment (Rs 0 to 10,000) and of a message after payment (Rs 0 to 500); break-even prices; every
+set, its median and a paired bootstrap; without amounts of Rs 10,000 or more; the person's work.
+
+**Messages after a payment** get one of three groups. The group never changes the strict count.
+
+| Group | Meaning |
+| --- | --- |
+| Known paid before communication | the notice of the payment had reached us |
+| Discoverable before communication | not yet reported, but the paid order was already known to us, so a fresh read shows it |
+| Unobservable at communication time | the paid order itself had not been reported to us |
+
+### Result of the experiment "classification"
+
+30 runs, 1,200 known development purchases, simulation. Saved in `results/classification/`. A broken product
+rule: 0 in every run. Money is the primary measure of this plan.
+
+| Approach | Paid | Better than doing nothing | Double payments caused | Messages | After payment: known / discoverable / unobservable | Person tasks |
+| --- | --- | --- | --- | --- | --- | --- |
+| Do nothing | 396 | Rs 0 | 0 | 0 | 0 / 0 / 0 | 26 |
+| Simple rules, 180 minutes | 517 | Rs 364,559 | 5 | 1,285 | 134 / 1 / 1 | 31 |
+| Basic agent | 599 | Rs 612,032 | 31 | 2,427 | 499 / 2 / 0 | 56 |
+| ReclaimRail before this amendment | 534 | Rs 401,848 | 1 | 1,208 | 0 / 0 / 3 | 302 |
+| A. As before | 534 | Rs 401,848 | 1 | 1,208 | 0 / 0 / 3 | 302 |
+| **B. Caution (the product now)** | 477 | **Rs 240,199** | 1 | 1,171 | 0 / 0 / 2 | 499 |
+| C. Evidence, best case | 482 | Rs 268,997 | 1 | 1,173 | 0 / 0 / 2 | 480 |
+
+**Losses first.**
+
+- **B earns Rs 161,649 less than before** (Rs 401,848 to Rs 240,199, paid purchases 534 to 477), Rs 16,165 per set (95% range -21,794 to -10,155), worse in 10 of 10 sets.
+- **B is now behind the simple rules** by Rs 12,436 per set (95% range -24,290 to -352), better in 2 of 10 sets. Before,
+  ReclaimRail was ahead by Rs 3,729 per set, with no clear difference (-6,686 to 15,040).
+- B is Rs 37,183 per set behind the basic agent, worse in 10 of 10 sets.
+- Work for a person grows from 302 to 499 tasks. 360 of the 434 approvals come after the customer has left.
+- **B did not avoid a single double payment on these purchases.** It had 1 before and 1 now. The benefit of
+  caution here is a rule we can defend, not a measured saving.
+- 53 customers were annoyed by a message, before 44. The likely reason is that later messages find more people who no longer want one.
+
+**What is gained.** Against simple rules: 4 fewer double payments and 134 fewer messages after a payment. For B to break
+even with them, one avoided double payment must be worth Rs 31,090, or one avoided message Rs 928. We do not claim such a price.
+Against the basic agent the two prices are Rs 12,394 and Rs 745.
+
+**Where the money went.** Every purchase was compared with its own old run.
+
+| First failure | Purchases that went differently | Sales | Change in money |
+| --- | --- | --- | --- |
+| `payment_declined` | 146 | -31 | Rs -120,699 |
+| `payment_failed` | 143 | -24 | Rs -40,345 |
+| Another reason, then a vague failure on the next try | 34 | -2 | Rs -605 |
+| Another simulated time for a worker restart or round | 64 | 0 | Rs 0.50 |
+| Unchanged | 813 | 0 | Rs 0 |
+
+**The other safety changes cost nothing here.** A has the fresh check and everything else, but the old treatment of vague
+failures. 1,199 of 1,200 purchases went exactly as before; the last one differs only by the time of a restart.
+
+**C** recovers Rs 28,798 of the loss, all from cards, and only if every card failure names the bank. It stays behind the
+simple rules too (Rs 9,556 per set; range -20,573 to 1,614). It is not the default, because no real payload has shown the field.
+
+**By the rules written before the run, B is the default.** A fails rule 1, C fails rule 2. Money did not decide. The
+owner keeps B as a **provisional** safety baseline (`DEC-087`). This sample does not show that B is commercially better,
+and it does not prove that B is safer. C stays an experimental candidate that needs actual provider evidence.
+
+**The three messages after a payment are not solved.** The strict count is now 2 of 1,171. The third case (set 02, purchase 86)
+is gone only because it failed with `payment_failed` and now waits. The other two follow clear reasons
+(`insufficient_funds`, `incorrect_pin`): the customer paid on a new order that nobody had reported to us. The fresh
+check cannot see it and would have stopped none of the three. The rule "no message after a payment" is **not fully met**.
+
+**High amounts.** Without purchases of Rs 10,000 or more, B is Rs 100,093 below the product before and Rs 92,655 below the simple rules.
+
+| One double payment costs (extra) | Simple rules | Basic agent | Before | B now |
+| --- | --- | --- | --- | --- |
+| Rs 0 | 1,359,823 | 1,607,295 | 1,397,112 | 1,235,463 |
+| Rs 500 | 1,357,323 | 1,591,795 | 1,396,612 | 1,234,963 |
+| Rs 1,000 | 1,354,823 | 1,576,295 | 1,396,112 | 1,234,463 |
+| Rs 2,500 | 1,347,323 | 1,529,795 | 1,394,612 | 1,232,963 |
+| Rs 5,000 | 1,334,823 | 1,452,295 | 1,392,112 | 1,230,463 |
+| Rs 10,000 | 1,309,823 | 1,297,295 | 1,387,112 | 1,225,463 |
+
+Total money in rupees, with no price for a message. No price up to Rs 10,000 puts B ahead of the simple rules.
+
+**What this does not show.** These sets were known, so they explain the change and prove nothing about new customers.
+The rate of late success (1% after a vague failure) is our assumption. If it is higher in reality, caution is worth more.
+Every setting besides the failure rule is unchanged, and no setting was tuned afterwards.
+
+**More files changed than the table above announced:** `recovery_action_executor.py` (a new failure during a claim
+postpones instead of stopping), `recovery_case_detail_service.py`, new `decision_source.py`, `core/config.py`,
+`integrations/razorpay/references.py` (wording), three API routes. `recovery_message_batch.py` also got a small
+correction: two workers at the same case no longer stop a whole round. Option A shows that none changed a sale.
+
+### Final evaluation: plan only
+
+**Nothing here is done.** No seed was chosen, no lock was renewed, no final or after-AI purchase was built. Each
+of these steps needs its own approval.
+
+**The old labels were public.** The final and after-AI seed labels have been readable in this repository since
+they were written (`simulation/purchases.py`). Anyone, also an AI assistant working here, could have built those
+purchases. The code refuses to do it and there is no sign that it happened, but we cannot prove that it did not.
+So they are retired and will never be used as a test. A hash of a new short label would not help, because short
+labels can be guessed.
+
+**How new seeds are chosen.**
+
+1. Finish and review the code. Save the lock with an **empty** place for the seeds. It names a public randomness
+   service and one exact round that lies in the **future**. Commit and push it.
+2. After the round is published, anyone can compute the seeds:
+   `SHA-256("reclaimrail-final|" + lock hash + "|" + round value + "|" + set number)`, for sets 1 to 20.
+3. Save the round value and a "run started" record before the first purchase is built.
+4. Play once. Publish every set, also a bad or broken one. A technical restart continues the same run.
+5. The after-AI sets get their own later round, named only when the AI version is locked.
+
+Because the lock hash is part of the formula, changing the lock afterwards changes the purchases. If the service
+is not reachable, the owner can use a secret instead: 32 random bytes made outside this workspace, with only their
+SHA-256 in the lock. That is weaker, because others must trust that only one secret was tried.
+
+**Why 20 sets of 120.** In the development sets the difference to the simple rules varies by about Rs 20,900 from set to set, and to the
+basic agent by about Rs 18,800. So the 95% range of the average is about plus or minus Rs 23,700 with 3 sets, Rs 9,200
+with 20 and Rs 6,500 with 40. The differences measured now, Rs 12,436 and Rs 37,183, are larger than Rs 9,200, so 20 sets can
+probably show their direction; 3 sets could not. A small lead such as the earlier Rs 3,729 would need about 100 sets, so 20 sets
+will **not** decide a close result. Double payments caused by us are rare (about 1 in 1,200), so 2,400 purchases show a
+large difference in safety, not an exact rate. 120 purchases per set keep the sets comparable with everything measured so far.
+
+**Time.** One ReclaimRail run of 120 purchases takes about 4.5 minutes with four side by side. Twenty sets with the
+primary setup and its two alternatives are 60 such runs, about 75 minutes. The other approaches need seconds. This is feasible.
+
+**Proposed change of the lock** (from `613d6b60ad74`; built by `proposed_lock()` in `simulation/amendments.py`, which
+saves nothing):
+
+| Entry | Now | Proposed |
+| --- | --- | --- |
+| `measuring_code_sha256` | `9b6aa83533bd` | `9de6401ccea6` (only `reclaimrail.py` differs) |
+| `product_code_sha256` | `d28c5667a8ac` | `1ece772da160` |
+| `fingerprint` | absent | whole product `c41ef8f782d5`, libraries `e24fc52b908d`, Python 3.11.18 |
+| `failure_policy` | absent | 24 hours; vague failures: caution |
+| `purchase_sets` | build, final and after-AI labels | removed; all old labels retired |
+| `final_sets` | 3 sets of 120, public labels | 20 sets of 120; seeds and round **not chosen** |
+| `after_ai_sets` | 3 sets, public labels | **not chosen**; own round later |
+| `comparison_rules` | "same direction in all three sets" | "better" or "worse" only if the paired 95% range over 20 sets does not contain zero |
+| `amendment`, `amends_lock_sha256` | Amendment 1, `cc9b67555896` | Amendment 2, `613d6b60ad74` |
+| `development_sets` | labels of Amendment 1 | removed; they stay in the old lock |
+| `status`, `lock_sha256` | the lock hash | "PROPOSAL, NOT A LOCK"; no hash until it is really saved |
+| `assumptions`, `settings`, `also_measured`, `ai` | | **unchanged** |
+
+Any later change of the product changes these hashes, so they are computed again when the lock is really renewed.
+
 ## Assumptions
 
 Behaviour numbers are judgements unless a source is named. Sources, read on 22 December 2026:

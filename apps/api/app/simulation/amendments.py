@@ -6,11 +6,13 @@ service. This file proves that nothing else changed, and it freezes the plan for
 purchases before anyone has seen them.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Final
 
+from app.domain.payments import DEFAULT_FAILURE_POLICY
+from app.simulation.fingerprints import fingerprint
 from app.simulation.runner import digest
 from app.simulation.tuning import MEASURING_FILES, SIMULATION_FOLDER, frozen_content
 
@@ -63,6 +65,27 @@ DEVELOPMENT_SEEDS: Final = tuple(f"development-2026-12-{number}" for number in r
 DEVELOPMENT_SIZE: Final = 120
 
 
+# All ten measuring files as they were from Amendment 1 to the end of Stage 2.5c.
+AMENDED_CODE: Final = SIMULATION_FOLDER / "results" / "amended-measuring-code"
+SECOND_AMENDMENT: Final[dict[str, Any]] = {
+    "number": 2,
+    "date": "2026-12-23",
+    "approved_by": "the owner, before the change",
+    "why": (
+        "The product treats unknown and vague failures with caution and asks Razorpay before the "
+        "first message too. The simulation no longer changes product rules for the whole process."
+    ),
+    "changed": {
+        "reclaimrail.py": (
+            "gives the failure policy to its own database sessions instead of replacing it in the "
+            "process, hands the order and link readers to the first message, and can add the "
+            "name of the refusing side to a card failure when a declared candidate asks for it"
+        )
+    },
+    "not_changed": sorted(set(MEASURING_FILES) - {"reclaimrail.py"}),
+}
+
+
 class AmendmentError(RuntimeError):
     pass
 
@@ -80,10 +103,26 @@ def _read(folder: Path = SIMULATION_FOLDER) -> dict[str, bytes]:
     return {name: (folder / name).read_bytes() for name in MEASURING_FILES}
 
 
+def _archived(folder: Path, names: Iterable[str]) -> dict[str, bytes]:
+    return {name: (folder / f"{name}.txt").read_bytes() for name in names}
+
+
 def original_measuring_hash() -> str:
     """The original two files together with today's other eight."""
-    originals = {name: (ORIGINAL_CODE / f"{name}.txt").read_bytes() for name in CHANGED_FILES}
-    return _combined(_read() | originals)
+    return _combined(_read() | _archived(ORIGINAL_CODE, CHANGED_FILES))
+
+
+def amended_measuring_hash() -> str:
+    """The code of Amendment 1: the archived file that changed since, with today's other nine.
+
+    Today's files are used on purpose. If one of the nine changed, no old result counts.
+    """
+    return _combined(_read() | _archived(AMENDED_CODE, SECOND_AMENDMENT["changed"]))
+
+
+def known_measuring_hashes() -> frozenset[str]:
+    """Code whose saved runs can still be scored: only the player of ReclaimRail differs."""
+    return frozenset({_combined(_read()), amended_measuring_hash()})
 
 
 def check_original_lock(saved: Mapping[str, Any]) -> bool:
@@ -133,4 +172,59 @@ def amended_lock(original_lock_sha256: str) -> dict[str, Any]:
 
 
 def check_amended_lock(saved: Mapping[str, Any], original_lock_sha256: str) -> bool:
-    return _compare(_amended_content(original_lock_sha256), saved)
+    current = _amended_content(original_lock_sha256) | {
+        "measuring_code_sha256": amended_measuring_hash()
+    }
+    return _compare(current, saved)
+
+
+# ---- the renewal, proposed only ----------------------------------------------------------------
+
+FINAL_SETS: Final = 20
+FINAL_SET_SIZE: Final = 120
+# The rules of Amendment 1 speak of three sets. These would replace them, if the owner agrees.
+PROPOSED_RULES: Final = (
+    RULES[0],
+    "Every setup runs on all 20 final sets with the same customers and the same luck.",
+    RULES[2],
+    "The primary measure is unchanged: better than doing nothing, per set, minus each rival.",
+    "'Better' or 'worse' is claimed only when the paired 95% bootstrap range over the 20 sets "
+    "does not contain zero. Otherwise the result is called 'no clear difference in money'.",
+    "The number of sets won, the median and the result without high amounts are shown next to it "
+    "and never replace it.",
+    RULES[5],
+    "Messages after a payment are counted as before. The three groups are shown next to the "
+    "count and never lower it.",
+    RULES[6],
+    "No set is added after the results are seen. " + RULES[7],
+)
+
+
+def proposed_lock(amended_lock_sha256: str) -> dict[str, Any]:
+    """What a renewed lock would hold. Nothing saves it, and nothing can be played from it.
+
+    The seeds are missing on purpose. They come from a public random number that does not
+    exist yet, in a separate step that the owner has not approved.
+    """
+    content = frozen_content({"reclaimrail": PRIMARY, "simple_rules": SIMPLE_RULES}) | {
+        "also_measured": {name: dict(values) for name, values in CANDIDATES.items()},
+        "failure_policy": {
+            "hold_hours": DEFAULT_FAILURE_POLICY.hold.total_seconds() / 3600,
+            "vague_failures": DEFAULT_FAILURE_POLICY.vague.value,
+        },
+        "fingerprint": fingerprint(),
+        "amendment": SECOND_AMENDMENT,
+        "amends_lock_sha256": amended_lock_sha256,
+        "final_sets": {
+            "sets": FINAL_SETS,
+            "purchases_per_set": FINAL_SET_SIZE,
+            "seeds": "NOT CHOSEN",
+            "public_random_round": "NOT CHOSEN",
+        },
+        "after_ai_sets": "NOT CHOSEN. They get a random round of their own when the AI is locked",
+        "comparison_rules": list(PROPOSED_RULES),
+        "retired": "every final and after-AI label that was ever written in this repository",
+    }
+    # The old labels are not repeated. ``final_sets`` and ``retired`` replace them.
+    del content["purchase_sets"]
+    return content | {"status": "PROPOSAL, NOT A LOCK"}

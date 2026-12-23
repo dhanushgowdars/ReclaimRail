@@ -57,6 +57,7 @@ from app.services.payment_webhook_processor import (
     PaymentWebhookDisposition,
     process_canonical_payment_webhook,
 )
+from app.services.pre_contact_check import PreContactProviders
 from app.services.recovery_action_batch import run_recovery_action_batch
 from app.services.recovery_action_executor import (
     RecoveryActionExecutionDisposition,
@@ -232,7 +233,7 @@ class Shop:
             "created_at": int(event_at.timestamp()),
         }
         if status == "failed":
-            entity |= {"error_code": "BAD_REQUEST_ERROR", "error_reason": "payment_failed"}
+            entity |= {"error_code": "BAD_REQUEST_ERROR", "error_reason": "incorrect_pin"}
         entity |= extra or {}
         event = WebhookEvent(
             id=uuid4(),
@@ -986,6 +987,7 @@ async def test_a_message_refused_for_a_while_is_planned_again_later(shop: Shop) 
         shop.sessions,
         customer_provider=cast(RazorpayPaymentCustomerProvider, None),
         notification_provider=cast(RazorpayPaymentLinkNotificationProvider, None),
+        payment_providers=cast(PreContactProviders, None),
         reference_time=at(3),
         batch_size=100,
         contact_key=KEY,

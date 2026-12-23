@@ -13,32 +13,39 @@ the same. Files from other code are refused, not replaced. Needs RECLAIMRAIL_DAT
 
 import argparse
 import asyncio
+import fcntl
 import gzip
 import json
 import os
 import sys
 import time
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
 from app.core.config import get_settings
+from app.simulation.amendments import known_measuring_hashes
 from app.simulation.breakdown import count_tasks, person_tasks
 from app.simulation.database import SimulationDatabases
 from app.simulation.experiments import (
+    CLASSIFICATION,
     CONTROL,
     EXPERIMENTS,
     TIMING,
     Experiment,
+    judge_classification,
     judge_timing,
     paired,
     play,
     summarize,
 )
+from app.simulation.fingerprints import fingerprint
 from app.simulation.purchases import build_purchases
 from app.simulation.runner import digest
 from app.simulation.scoring import CaseScore, score_cases
+from app.simulation.secondary import report
 from app.simulation.tuning import MEASURING_FILES, SIMULATION_FOLDER, _hash_files, product_hash
 
 RESULTS: Final = SIMULATION_FOLDER / "results"
@@ -56,6 +63,7 @@ def code_version() -> dict[str, str]:
     return {
         "product_code_sha256": product_hash(),
         "measuring_code_sha256": _hash_files([SIMULATION_FOLDER / n for n in MEASURING_FILES]),
+        **fingerprint(),
     }
 
 
@@ -66,6 +74,18 @@ def order_free(log: list[dict[str, Any]] | tuple[Mapping[str, Any], ...]) -> str
     hash of a log differs from run to run although nothing else does.
     """
     return digest(sorted(json.dumps(entry, sort_keys=True) for entry in log))
+
+
+@contextmanager
+def only_one(folder: Path) -> Iterator[None]:
+    """Two starts may not fill one folder. The system frees the lock when a process dies."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / ".lock").open("w") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise SavedRunError(f"Another run is already filling {folder}") from error
+        yield
 
 
 def write_whole(path: Path, content: bytes) -> None:
@@ -179,6 +199,8 @@ async def play_one(experiment: Experiment, task: Task, folder: Path) -> None:
                 "seconds": round(time.time() - started, 1),
                 "log": list(result.log),
                 "log_sha256": result.log_sha256,
+                # The same for every repetition, unlike the hash of the log itself.
+                "outcome_sha256": order_free(result.log),
                 "problems": list(result.problems),
             }
         ),
@@ -252,6 +274,11 @@ async def run_task(experiment: Experiment, task: Task, folder: Path) -> str | No
 
 
 async def run(experiment: Experiment, folder: Path, processes: int) -> Progress:
+    with only_one(folder):
+        return await _run_all(experiment, folder, processes)
+
+
+async def _run_all(experiment: Experiment, folder: Path, processes: int) -> Progress:
     wanted = wanted_version(experiment)
     tasks = tasks_of(experiment)
     progress = Progress(folder, len(tasks))
@@ -298,6 +325,39 @@ async def run(experiment: Experiment, folder: Path, processes: int) -> Progress:
 # ---- results ---------------------------------------------------------------------------------
 
 
+BEFORE: Final = "Before Amendment 2: 24 h"
+FROM_TIMING: Final = {
+    "Do nothing": "Do nothing",
+    "Simple rules, 180 min": "Simple rules, 180 min",
+    "Basic agent": "Basic agent",
+    CONTROL: BEFORE,
+}
+
+
+def with_timing_runs(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The declared comparison: these runs next to the saved ones they are compared with."""
+    check(TIMING)
+    saved = unpack(RESULTS / TIMING.name / "logs.json.gz")["runs"]
+    return [
+        *(
+            item | {"candidate": FROM_TIMING[item["candidate"]]}
+            for item in saved
+            if item["candidate"] in FROM_TIMING
+        ),
+        *runs,
+    ]
+
+
+def saved_report(name: str) -> dict[str, Any]:
+    """The secondary tables of a finished experiment."""
+    runs = unpack(RESULTS / name / "logs.json.gz")["runs"]
+    if name == CLASSIFICATION.name:
+        return report(
+            with_timing_runs(runs), ours=[BEFORE, *(c.name for c in CLASSIFICATION.candidates)]
+        )
+    return report(runs, ours=[CONTROL])
+
+
 def results_of(experiment: Experiment, logs: Mapping[str, Any]) -> dict[str, Any]:
     """Every number, rebuilt from the logs alone."""
     scores: dict[tuple[str, str], tuple[CaseScore, ...]] = {}
@@ -313,7 +373,9 @@ def results_of(experiment: Experiment, logs: Mapping[str, Any]) -> dict[str, Any
         count = counts.setdefault(name, {"customers_annoyed": 0, "complaints": 0})
         count["customers_annoyed"] += sum(e["what"] == "customer_annoyed" for e in item["log"])
         count["complaints"] += sum(e["what"] == "customer_complained" for e in item["log"])
-        tasks.setdefault(name, []).extend(person_tasks(purchases, item["log"]))
+        tasks.setdefault(name, []).extend(
+            person_tasks(purchases, item["log"], experiment.candidate(name).vague)
+        )
     expected = {(task.candidate, task.seed) for task in tasks_of(experiment)}
     if scores.keys() != expected:
         raise SavedRunError(f"{len(expected - scores.keys())} runs are missing")
@@ -333,6 +395,10 @@ def results_of(experiment: Experiment, logs: Mapping[str, Any]) -> dict[str, Any
             rival: paired(scores, CONTROL, rival, seeds)
             for rival in ("Do nothing", "Simple rules, 180 min", "Basic agent")
         }
+    elif experiment is CLASSIFICATION:
+        names = [BEFORE, *(candidate.name for candidate in experiment.candidates)]
+        result["secondary"] = report(with_timing_runs(logs["runs"]), ours=names)
+        result["verdicts"] = judge_classification(result["secondary"], problems, before=BEFORE)
     else:
         result["totals"] = {
             candidate.name: {
@@ -385,8 +451,7 @@ def check(experiment: Experiment) -> str:
     logs = unpack(target / "logs.json.gz")
     if logs["version"]["declaration_sha256"] != declared:
         raise SavedRunError("These runs belong to another declaration")
-    measuring = logs["version"]["measuring_code_sha256"]
-    if measuring != code_version()["measuring_code_sha256"]:
+    if logs["version"]["measuring_code_sha256"] not in known_measuring_hashes():
         raise SavedRunError("The measuring code changed after these runs")
     saved = json.loads((target / "results.json").read_text(encoding="utf-8"))
     if results_of(experiment, logs) != saved:

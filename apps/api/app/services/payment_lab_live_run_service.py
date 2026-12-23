@@ -21,6 +21,13 @@ from app.db.models.recovery import (
 from app.db.models.recovery_outcome import RecoveryOutcome
 from app.domain.payments import STOP_RECOVERY_STATES, PaymentState
 from app.domain.recovery import RecoveryActionType, RecoveryCaseStatus
+from app.services.decision_source import (
+    DecisionSource,
+    DecisionSourceKind,
+    plan_source,
+    provider_name,
+    razorpay_test_mode_source,
+)
 from app.services.money_display import format_minor_amount
 from app.services.recovery_ai_trace import (
     RecoveryAiTrace,
@@ -107,6 +114,7 @@ class PaymentLabPaymentEvidence:
     failure_reason: str | None
     observed_at: datetime
     source: str | None = None
+    decision_source: DecisionSource | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +132,7 @@ class PaymentLabAgentEvidence:
     started_at: datetime | None
     completed_at: datetime | None
     ai_trace: RecoveryAiTrace | None
+    decision_source: DecisionSource | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,6 +228,16 @@ class _DerivedLiveState:
     terminal: bool
 
 
+def _plan_source(agent_run: RecoveryAgentRun) -> DecisionSource:
+    trace = build_recovery_ai_trace(agent_run.evidence)
+    return plan_source(
+        planner_provider=agent_run.planner_provider,
+        model_name=agent_run.model_name,
+        fallback_used=trace.fallback_used,
+        fallback_reason=trace.fallback_reason,
+    )
+
+
 def _fallback_metadata(
     agent_run: RecoveryAgentRun,
 ) -> tuple[bool | None, str | None]:
@@ -240,6 +259,7 @@ def _build_payment_evidence(
         failure_reason=payment_attempt.error_reason,
         observed_at=payment_attempt.state_event_created_at,
         source=run.provider_evidence_source,
+        decision_source=razorpay_test_mode_source(run.provider_evidence_source),
     )
 
 
@@ -273,6 +293,7 @@ def _build_agent_evidence(
         started_at=agent_run.started_at if agent_run is not None else None,
         completed_at=agent_run.completed_at if agent_run is not None else None,
         ai_trace=(build_recovery_ai_trace(agent_run.evidence) if agent_run is not None else None),
+        decision_source=_plan_source(agent_run) if agent_run is not None else None,
     )
 
 
@@ -568,16 +589,9 @@ def _recorded_duration_milliseconds(
 def _agent_step_detail(agent_run: RecoveryAgentRun) -> str:
     """Build a concise explanation from persisted planning evidence only."""
     trace = build_recovery_ai_trace(agent_run.evidence)
-    if trace.fallback_used:
-        reason = (
-            trace.fallback_reason.replace("_", " ")
-            if trace.fallback_reason
-            else "provider fallback"
-        )
-        return (
-            f"Gemini did not return a usable plan ({reason}); deterministic policy produced "
-            "the bounded recommendation instead."
-        )
+    source = _plan_source(agent_run)
+    if source.kind is not DecisionSourceKind.AI_PROPOSAL:
+        return source.detail
 
     recommendation = (
         trace.recommended_action.replace("_", " ")
@@ -590,7 +604,8 @@ def _agent_step_detail(agent_run: RecoveryAgentRun) -> str:
         else "the signed payment failure"
     )
     explanation = f" {trace.operator_explanation}" if trace.operator_explanation else ""
-    return f"Gemini diagnosed {diagnosis} and recommended {recommendation}.{explanation}"
+    name = provider_name(agent_run.planner_provider)
+    return f"{name} diagnosed {diagnosis} and recommended {recommendation}.{explanation}"
 
 
 def _policy_step_detail(action: RecoveryAction) -> str:
@@ -815,7 +830,7 @@ def _build_steps(
         ),
         PaymentLabLiveStep(
             key="agent_recommendation",
-            label="Agent recommendation",
+            label="Proposed action",
             status=agent_status,
             occurred_at=(
                 agent_run.completed_at or agent_run.started_at if agent_run is not None else None
@@ -823,7 +838,7 @@ def _build_steps(
             detail=(
                 (_agent_step_detail(agent_run))
                 if (agent_run is not None and agent_status is PaymentLabLiveStepStatus.COMPLETED)
-                else "Gemini is preparing a bounded proposal"
+                else "The recovery worker is preparing a proposal"
             ),
             duration_milliseconds=(
                 _recorded_duration_milliseconds(

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.reviewer_access import require_reviewer_access
 from app.core.database import get_database_session
+from app.services.decision_source import DecisionSourceKind
 from app.services.recovery_case_detail_service import (
     RecoveryCaseDetailNotFoundError,
     load_recovery_case_detail,
@@ -29,6 +30,14 @@ router = APIRouter(
 
 class ResponseModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+
+class DecisionSourceResponse(ResponseModel):
+    kind: DecisionSourceKind
+    label: str
+    detail: str
+    provider: str | None
+    model: str | None
 
 
 class RecoveryCaseSnapshotResponse(ResponseModel):
@@ -115,6 +124,7 @@ class RecoveryAgentRunSummaryResponse(ResponseModel):
     started_at: datetime
     completed_at: datetime | None
     ai_trace: RecoveryAiTraceResponse
+    decision_source: DecisionSourceResponse
 
 
 class RecoveryActionSummaryResponse(ResponseModel):
@@ -280,6 +290,7 @@ class InvestigationSessionSummaryResponse(ResponseModel):
     input_token_count: int = Field(ge=0)
     output_token_count: int = Field(ge=0)
     terminal_reason: str | None
+    decision_source: DecisionSourceResponse
     result_summary: str | None
     result_evidence_ids: list[str]
     result_digest: str | None

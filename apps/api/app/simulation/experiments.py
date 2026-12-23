@@ -2,20 +2,18 @@
 
 An experiment is declared, with its candidates, rules and safety limits, before its
 purchases are played for the first time. The declaration is locked with a hash, and every
-saved run names that hash. The locked measuring code is used as it is: a candidate only
-sets values from outside, for the length of one run.
+saved run names that hash. A candidate gives its rules to its own run and to nothing else,
+so runs next to each other cannot change one another.
 """
 
-from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import timedelta
 from math import log
 from statistics import mean, stdev
 from typing import Any, Final
-from unittest.mock import patch
 
-from app.domain.payments import failures as failure_rules
+from app.domain.payments import FailurePolicy, VagueFailures
 from app.simulation.assumptions import DEFAULT_ASSUMPTIONS, Assumptions, Band
 from app.simulation.breakdown import HIGH_AMOUNT_MINOR
 from app.simulation.database import SimulationDatabases
@@ -41,6 +39,26 @@ class Candidate:
     hold_by_reason: Mapping[str, float] = field(default_factory=dict)
     # Diagnosis only: the person answers at once, day and night.
     person_at_once: bool = False
+    # The two fields below came with Amendment 2. Older experiments keep the old rule.
+    vague: VagueFailures = VagueFailures.AS_BEFORE
+    who_refused: str | None = None
+
+    @property
+    def failure_policy(self) -> FailurePolicy:
+        return FailurePolicy(
+            hold=timedelta(hours=self.settings["hold_hours"]),
+            vague=self.vague,
+            hold_by_reason={
+                reason: timedelta(hours=hours) for reason, hours in self.hold_by_reason.items()
+            },
+        )
+
+    def declared(self) -> dict[str, Any]:
+        """Without unused new fields, so that older declarations keep their hash."""
+        content = asdict(self)
+        if self.vague is VagueFailures.AS_BEFORE and self.who_refused is None:
+            del content["vague"], content["who_refused"]
+        return content
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +78,7 @@ class Experiment:
 
     def declaration(self) -> dict[str, Any]:
         content: dict[str, Any] = asdict(self)
-        content["candidates"] = list(content["candidates"])
+        content["candidates"] = [candidate.declared() for candidate in self.candidates]
         content["rules"] = list(content["rules"])
         return content | {"declaration_sha256": digest(content)}
 
@@ -140,19 +158,51 @@ TIMING: Final = Experiment(
         "Rivals are shown for comparison. Losing to them does not change the choice.",
     ),
 )
-EXPERIMENTS: Final = {item.name: item for item in (DIAGNOSIS, TIMING)}
+
+# ---- 3. What to do when Razorpay says only "declined" or "failed" (Amendment 2) ------------
+
+AS_BEFORE: Final = "A. As before: no wait"
+CAUTION: Final = "B. Caution: 24 h, then a person"
+EVIDENCE: Final = "C. Evidence, if every card failure named the bank"
+CLASSIFICATION: Final = Experiment(
+    name="classification",
+    purpose=(
+        "Compare three treatments of payment_declined and payment_failed on the ten known "
+        "timing sets, together with the fresh check before the first message."
+    ),
+    seeds=dict(TIMING.seeds),
+    candidates=(
+        Candidate(AS_BEFORE, "reclaimrail", _reclaimrail(24)),
+        Candidate(CAUTION, "reclaimrail", _reclaimrail(24), vague=VagueFailures.CAUTION),
+        Candidate(
+            EVIDENCE,
+            "reclaimrail",
+            _reclaimrail(24),
+            vague=VagueFailures.EVIDENCE,
+            who_refused="issuer_bank",
+        ),
+    ),
+    rules=(
+        "The rivals and the product before Amendment 2 are read from the saved timing runs.",
+        "A generic reason or code alone never allows an immediate link. Option A is played to "
+        "show the price of the choice and cannot become the default.",
+        "An option that relies on a Razorpay field can become the default only after real Test "
+        "Mode payloads have shown how the field is filled. The run of C is its best case; "
+        "without the field C is exactly B.",
+        "An option is out when it causes more double payments than the product before, sends a "
+        "message without permission, breaks a product rule, or sends a message after a payment "
+        "that was known or that a fresh read of a known order would have shown.",
+        "The strict count of messages after a payment is reported unchanged and may not rise "
+        "above 3. It is not satisfied while it is above 0.",
+        "Among the options that pass, the more careful one is the default. Money is reported and "
+        "decides nothing.",
+        "Known purchases explain a change. They do not prove that it is better.",
+    ),
+)
+EXPERIMENTS: Final = {item.name: item for item in (DIAGNOSIS, TIMING, CLASSIFICATION)}
 
 
 # ---- playing one run -----------------------------------------------------------------------
-
-
-@contextmanager
-def hold_by_reason(hours: Mapping[str, float]) -> Iterator[None]:
-    holds = {reason: timedelta(hours=value) for reason, value in hours.items()}
-    if unknown := set(holds) - failure_rules.UNCERTAIN_ERROR_REASONS:
-        raise ValueError(f"Not uncertain failure reasons: {sorted(unknown)}")
-    with patch.object(failure_rules, "UNCERTAIN_FAILURE_HOLD_BY_REASON", holds):
-        yield
 
 
 async def play(
@@ -162,24 +212,29 @@ async def play(
         raise ValueError(f"These purchases stay closed: {seed}")
     purchases = build_purchases(seed, size)
     setup = Setup(candidate.approach, candidate.settings)
-    with hold_by_reason(candidate.hold_by_reason):
-        if not candidate.person_at_once:
-            return await run_setup(setup, purchases, databases)
-        if databases is None or candidate.approach != "reclaimrail":
+    if candidate.approach != "reclaimrail":
+        if candidate.person_at_once:
             raise ValueError("Only ReclaimRail has a person on duty")
-        with no_network():
-            async with databases.engine() as engine:
-                product = ReclaimRail(
-                    engine,
-                    seed,
-                    hold_hours=candidate.settings["hold_hours"],
-                    settle_minutes=candidate.settings["settle_minutes"],
-                    reminder=bool(candidate.settings["reminder"]),
-                    assumptions=replace(
-                        DEFAULT_ASSUMPTIONS, person_answers=(0.0, 0.0), working_hours=(0, 24)
-                    ),
-                )
-                log = tuple(await World(purchases).run(product))
+        return await run_setup(setup, purchases, databases)
+    if databases is None:
+        raise ValueError("ReclaimRail needs a simulation database")
+    with no_network():
+        async with databases.engine() as engine:
+            product = ReclaimRail(
+                engine,
+                seed,
+                hold_hours=candidate.settings["hold_hours"],
+                settle_minutes=candidate.settings["settle_minutes"],
+                reminder=bool(candidate.settings["reminder"]),
+                failure_policy=candidate.failure_policy,
+                who_refused=candidate.who_refused,
+                assumptions=(
+                    replace(DEFAULT_ASSUMPTIONS, person_answers=(0.0, 0.0), working_hours=(0, 24))
+                    if candidate.person_at_once
+                    else DEFAULT_ASSUMPTIONS
+                ),
+            )
+            log = tuple(await World(purchases).run(product))
     errors = [entry["error"] for entry in log if entry["what"] == "approach_error"]
     return RunResult(setup, seed, log, score_cases(purchases, log), (*product.problems, *errors))
 
@@ -314,5 +369,40 @@ def judge_timing(scores: Scores, problems: Mapping[str, int]) -> dict[str, Any]:
             "proven_gain": proven,
             "verdict": "not safe" if reasons else "better" if proven else "no proven gain",
             "against_current": against,
+        }
+    return verdicts
+
+
+def judge_classification(
+    report: Mapping[str, Any], problems: Mapping[str, int], *, before: str
+) -> dict[str, Any]:
+    """Apply the declared rules. Written before the first run."""
+    approaches, verdicts = report["approaches"], {}
+    for candidate in CLASSIFICATION.candidates:
+        found = approaches[candidate.name]
+        groups = found["messages_after_payment_by_group"]
+        avoidable = sum(count for name, count in groups.items() if "unobservable" not in name)
+        reasons = []
+        if candidate.vague is VagueFailures.AS_BEFORE:
+            reasons.append("a generic reason alone allows an immediate link")
+        if candidate.vague is VagueFailures.EVIDENCE:
+            reasons.append("relies on a field that no real payload has confirmed yet")
+        if (
+            found["double_payments_from_recovery"]
+            > approaches[before]["double_payments_from_recovery"]
+        ):
+            reasons.append("more double payments than before")
+        if found["messages_without_permission"]:
+            reasons.append("a message without permission")
+        if problems[candidate.name]:
+            reasons.append("a product rule was broken")
+        if avoidable:
+            reasons.append("a message after a payment that could have been known")
+        if found["messages_after_payment"] > 3:
+            reasons.append("more messages after a payment than before")
+        verdicts[candidate.name] = {
+            "may_be_the_default": not reasons,
+            "not_the_default_because": reasons,
+            "strict_rule_no_message_after_payment_met": not found["messages_after_payment"],
         }
     return verdicts

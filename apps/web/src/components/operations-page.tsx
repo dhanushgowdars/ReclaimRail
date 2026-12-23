@@ -18,7 +18,7 @@ const copy: Record<Section, { eyebrow: string; title: string; description: strin
   queue: { eyebrow: "Recovery operations", title: "Recovery cases", description: "Every case starts from a provider-confirmed payment failure and remains linked to its decision and outcome evidence." },
   reviews: { eyebrow: "Protected automation", title: "Human review queue", description: "High-value or escalated recovery actions cannot execute until an authorized reviewer records a decision." },
   outcomes: { eyebrow: "Financial proof ledger", title: "Outcome ledger", description: "Revenue is counted only after Razorpay confirms that the recovery payment was paid." },
-  controls: { eyebrow: "Policy, rules, and execution boundaries", title: "Safety controls", description: "Inspect the enforceable contract between AI recommendations, deterministic authorization, protected human decisions, provider execution, and financial proof." },
+  controls: { eyebrow: "Policy, rules, and execution boundaries", title: "Safety controls", description: "Inspect the enforceable contract between rules, people and Razorpay: what is proposed, what is allowed, what is carried out, and what is proven." },
   intelligence: { eyebrow: "Payment-rail context", title: "Rail intelligence", description: "Incident signals explain when payment-rail degradation changes or stops recovery behaviour." },
 };
 

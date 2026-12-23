@@ -40,7 +40,7 @@ Each document has one job. Do not record the same fact in two of them.
 
 | Document | The only place for |
 | --- | --- |
-| `docs/INVARIANTS.md` | the 29 financial, AI and customer-contact safety rules |
+| `docs/INVARIANTS.md` | the 31 financial, AI and customer-contact safety rules |
 | `docs/product/MASTER-ROADMAP.md` | vision, architecture summary, the 17 features, Stages 0-6 and their acceptance criteria |
 | `docs/product/PROGRESS.md` | current stage and task status, blockers, latest test results and commits |
 | `docs/product/ACCEPTANCE-MATRIX.md` | status and evidence of every requirement ID (F, P, G, DEMO and BASE) |

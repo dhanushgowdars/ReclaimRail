@@ -17,9 +17,10 @@ from app.db.models.recovery import RecoveryAction, RecoveryActionStatus, Recover
 from app.db.models.webhook import WebhookEvent
 from app.domain.incidents import IncidentSeverity
 from app.domain.payments import (
+    DEFAULT_FAILURE_POLICY,
+    FailedPayment,
+    FailurePolicy,
     PaymentState,
-    next_uncertain_failure_check,
-    uncertain_failure_hold_end,
 )
 from app.domain.recovery import (
     CUSTOMER_CONTACT_ACTIONS,
@@ -33,12 +34,22 @@ from app.domain.recovery import (
 )
 from app.services.recovery_stop_service import load_active_stop_scopes
 
+# A simulated run may put its own policy into the ``info`` of its own sessions. The product
+# never does, so every product session uses the default.
+FAILURE_POLICY_KEY = "failure_policy"
 TEMPORARY_REFUSAL_RECHECK = timedelta(minutes=15)
 # Every dispute event Razorpay documents. A closed dispute still needs a person.
 DISPUTE_EVENTS = tuple(
     f"payment.dispute.{name}"
     for name in ("created", "under_review", "action_required", "won", "lost", "closed")
 )
+
+
+def failure_policy_of(session: AsyncSession) -> FailurePolicy:
+    policy = session.info.get(FAILURE_POLICY_KEY, DEFAULT_FAILURE_POLICY)
+    if not isinstance(policy, FailurePolicy):
+        raise TypeError("The failure policy of a session must be a FailurePolicy")
+    return policy
 
 
 def link_needs_new_message_plan() -> ColumnElement[bool]:
@@ -84,6 +95,7 @@ class PurchaseRecoveryLimits:
     last_customer_contact_at: datetime | None = None
     emergency_stops: tuple[str, ...] = ()
     uncertain_failure_until: datetime | None = None
+    failure_policy: FailurePolicy = DEFAULT_FAILURE_POLICY
     join_pending: bool = False
     customer_message_count: int = 0
     dispute_reported: bool = False
@@ -112,6 +124,8 @@ async def load_purchase_recovery_limits(
             PaymentAttempt.error_code,
             PaymentAttempt.error_reason,
             PaymentAttempt.state_event_created_at,
+            PaymentAttempt.error_source,
+            PaymentAttempt.method,
         ).where(
             PaymentAttempt.purchase_id == purchase_id,
             PaymentAttempt.current_state == PaymentState.FAILED.value,
@@ -140,11 +154,15 @@ async def load_purchase_recovery_limits(
             ),
         ),
     )
+    policy = failure_policy_of(session)
     return PurchaseRecoveryLimits(
         recovery_attempt_count=int(attempts),
         last_customer_contact_at=last_contact,
         emergency_stops=stops,
-        uncertain_failure_until=uncertain_failure_hold_end(failures.tuples()),
+        uncertain_failure_until=policy.hold_end(
+            FailedPayment(*failure) for failure in failures.tuples()
+        ),
+        failure_policy=policy,
         join_pending=bool(join_pending),
         customer_message_count=int(messages or 0),
         dispute_reported=await _dispute_reported(session, purchase_id),
@@ -209,6 +227,7 @@ def build_recovery_case_snapshot(
         purchase_paid=purchase_paid,
         emergency_stops=limits.emergency_stops,
         uncertain_failure_until=limits.uncertain_failure_until,
+        failure_policy=limits.failure_policy,
         purchase_join_pending=limits.join_pending,
         customer_message_count=limits.customer_message_count,
         dispute_reported=limits.dispute_reported,
@@ -229,7 +248,7 @@ def temporary_refusal_recheck_at(
         and snapshot.uncertain_failure_until is not None
     ):
         moments.append(
-            next_uncertain_failure_check(
+            snapshot.failure_policy.next_check(
                 snapshot.uncertain_failure_until,
                 now=decision.evaluated_at,
             ),

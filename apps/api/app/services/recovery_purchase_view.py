@@ -19,7 +19,7 @@ from app.db.models.recovery import (
     RecoveryApprovalStatus,
     RecoveryCase,
 )
-from app.domain.payments import PaymentState, payment_failure_is_uncertain
+from app.domain.payments import PaymentState
 from app.domain.recovery import (
     DEFAULT_RECOVERY_POLICY,
     RecoveryActionProposal,
@@ -408,12 +408,12 @@ async def load_recovery_purchase_view(
                 failure_kind=(
                     None
                     if attempt.current_state != PaymentState.FAILED.value
-                    else "uncertain"
-                    if payment_failure_is_uncertain(
+                    else limits.failure_policy.classify(
                         error_code=attempt.error_code,
                         error_reason=attempt.error_reason,
-                    )
-                    else "clear"
+                        error_source=attempt.error_source,
+                        method=attempt.method,
+                    ).value
                 ),
                 started_recovery=attempt.id == recovery_case.payment_attempt_id,
                 made_on_recovery_link=(

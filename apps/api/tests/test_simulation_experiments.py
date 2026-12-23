@@ -4,31 +4,36 @@ import asyncio
 import json
 from collections.abc import Mapping
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from app.domain.payments import failures, uncertain_failure_hold_end
-from app.simulation import breakdown, experiments, resumable
+from app.domain.payments import DEFAULT_FAILURE_POLICY, VagueFailures
+from app.simulation import amendments, breakdown, experiments, fingerprints, resumable
 from app.simulation.breakdown import LostBecause, gap_lines, person_tasks, summarize
 from app.simulation.experiments import (
     ACCEPTED_LATE_CHANCE,
+    AS_BEFORE,
+    CAUTION,
+    CLASSIFICATION,
     CONTROL,
     DIAGNOSIS,
+    EVIDENCE,
     RIVALS,
     TIMING,
     Candidate,
     Experiment,
     highest_late_chance,
-    hold_by_reason,
+    judge_classification,
     judge_timing,
 )
 from app.simulation.purchases import SPLIT_SEEDS, Split, build_purchases
 from app.simulation.resumable import SavedRunError, Task, describe_progress, load_run
 from app.simulation.runner import RunResult, digest
 from app.simulation.scoring import CaseScore, score_cases
+from app.simulation.secondary import AfterPayment, bootstrap, messages_after_payment, report
 from app.simulation.versions import read_logs
 
 RESULTS = resumable.RESULTS
@@ -116,29 +121,27 @@ def test_every_task_of_the_person_is_counted_once(saved_runs: list[dict[str, Any
     assert len(tasks) == sum(breakdown.count_tasks(tasks).values()) == 132
 
 
-# --- Another hold can be tried, and the product has none. --------------------------------
+# --- A candidate has its own rules. --------------------------------------------------------
 
 
-def test_the_product_waits_24_hours_after_every_uncertain_failure() -> None:
-    assert failures.UNCERTAIN_FAILURE_HOLD_BY_REASON == {}
-    assert {
-        failures.uncertain_failure_hold(reason) for reason in failures.UNCERTAIN_ERROR_REASONS
-    } == {timedelta(hours=24)}
+def test_every_candidate_carries_its_own_unchangeable_policy() -> None:
+    by_reason = next(item for item in TIMING.candidates if item.hold_by_reason)
+    assert dict(by_reason.failure_policy.hold_by_reason) == {
+        "bank_not_available": timedelta(hours=10)
+    }
+    assert by_reason.failure_policy.hold == DEFAULT_FAILURE_POLICY.hold == timedelta(hours=24)
+    # Experiments from before Amendment 2 keep the rule they were declared with.
+    older = [*TIMING.candidates, *DIAGNOSIS.candidates]
+    assert {item.vague for item in older} == {VagueFailures.AS_BEFORE}
+    assert CLASSIFICATION.candidate(CAUTION).failure_policy == DEFAULT_FAILURE_POLICY
+    assert CLASSIFICATION.candidate(AS_BEFORE).failure_policy.vague is VagueFailures.AS_BEFORE
+    assert CLASSIFICATION.candidate(EVIDENCE).failure_policy.vague is VagueFailures.EVIDENCE
 
 
-def test_a_shorter_hold_for_one_reason_never_shortens_another() -> None:
-    first = datetime(2026, 12, 1, tzinfo=UTC)
-    outage = ("GATEWAY_ERROR", "bank_not_available", first + timedelta(hours=1))
-    timeout = ("BAD_REQUEST_ERROR", "payment_timed_out", first)
-    wrong_pin = ("BAD_REQUEST_ERROR", "incorrect_pin", first)
-
-    with hold_by_reason({"bank_not_available": 10}):
-        assert uncertain_failure_hold_end([outage]) == first + timedelta(hours=11)
-        assert uncertain_failure_hold_end([outage, timeout]) == first + timedelta(hours=24)
-        assert uncertain_failure_hold_end([wrong_pin]) is None
-    assert uncertain_failure_hold_end([outage]) == first + timedelta(hours=25)
-    with pytest.raises(ValueError, match="incorrect_pin"), hold_by_reason({"incorrect_pin": 1}):
-        pass
+def test_the_simulation_never_replaces_product_rules_in_the_process() -> None:
+    for name in ("reclaimrail.py", "experiments.py", "resumable.py", "secondary.py"):
+        text = (amendments.SIMULATION_FOLDER / name).read_text(encoding="utf-8")
+        assert "patch" not in text and "setattr" not in text, name
 
 
 # --- An experiment is fixed before it is played. ------------------------------------------
@@ -229,7 +232,7 @@ def test_a_gain_must_repeat_and_not_hang_on_three_purchases() -> None:
     assert lucky["verdict"] == "no proven gain"
 
 
-@pytest.mark.parametrize("name", [DIAGNOSIS.name, TIMING.name])
+@pytest.mark.parametrize("name", [DIAGNOSIS.name, TIMING.name, CLASSIFICATION.name])
 def test_the_saved_experiment_is_what_was_declared_and_rebuilds(name: str) -> None:
     assert resumable.check(experiments.EXPERIMENTS[name]).startswith("OK")
 
@@ -365,6 +368,198 @@ def test_the_same_things_in_another_order_have_the_same_fingerprint() -> None:
     assert digest([first, second]) != digest([second, first])
     assert resumable.order_free([first, second]) == resumable.order_free([second, first])
     assert resumable.order_free([first]) != resumable.order_free([second])
+
+
+def test_two_starts_cannot_fill_one_folder(small: list[Task], tmp_path: Path) -> None:
+    folder = tmp_path / "runs"
+    with resumable.only_one(folder), pytest.raises(SavedRunError, match="already filling"):
+        _play(folder)
+    assert small == []
+    assert _play(folder).done == 4
+
+
+def test_every_part_of_the_product_changes_the_wide_fingerprint(tmp_path: Path) -> None:
+    files = {
+        "app/core/config.py": "a = 1",
+        "app/integrations/razorpay/orders.py": "b = 1",
+        "app/db/models/deep/new.py": "c = 1",
+        "migrations/versions/one.py": "d = 1",
+        "uv.lock": "one",
+    }
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    seen = {digest(fingerprints.fingerprint(tmp_path))}
+    for name in files:
+        (tmp_path / name).write_text("changed")
+        seen.add(digest(fingerprints.fingerprint(tmp_path)))
+    assert len(seen) == 1 + len(files)
+    (tmp_path / "app/simulation").mkdir()
+    (tmp_path / "app/simulation/new.py").write_text("has its own hash")
+    assert digest(fingerprints.fingerprint(tmp_path)) in seen
+    real = fingerprints.product_files()
+    assert {"app/core/config.py", "app/services/pre_contact_check.py"} <= real.keys()
+
+
+# --- The code changed again, and every old result still counts. ----------------------------
+
+
+def test_the_archived_code_is_what_played_the_saved_runs() -> None:
+    saved = resumable.unpack(RESULTS / "timing" / "logs.json.gz")["version"]
+    assert saved["measuring_code_sha256"] == amendments.amended_measuring_hash()
+    assert saved["measuring_code_sha256"] in amendments.known_measuring_hashes()
+    changed = {
+        name
+        for name in amendments.MEASURING_FILES
+        if (amendments.AMENDED_CODE / f"{name}.txt").read_text(encoding="utf-8")
+        != (amendments.SIMULATION_FOLDER / name).read_text(encoding="utf-8")
+    }
+    assert changed == set(amendments.SECOND_AMENDMENT["changed"]) == {"reclaimrail.py"}
+
+
+def test_the_renewal_is_a_proposal_without_seeds() -> None:
+    saved = json.loads((RESULTS / "v2" / "locked-settings.json").read_text(encoding="utf-8"))
+    proposal = amendments.proposed_lock(saved["lock_sha256"])
+    text = json.dumps(proposal)
+    assert "lock_sha256" not in proposal
+    assert proposal["final_sets"]["seeds"] == "NOT CHOSEN"
+    assert not any("three sets" in rule for rule in proposal["comparison_rules"])
+    closed = (*SPLIT_SEEDS[Split.FINAL], *SPLIT_SEEDS[Split.AFTER_AI])
+    assert not any(label in text for label in closed), "a retired label may not be repeated"
+    # What the money is measured with did not move.
+    for part in ("assumptions", "settings", "also_measured", "ai"):
+        assert json.loads(json.dumps(proposal[part])) == saved[part]
+
+
+# --- The secondary tables. ------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def timing_report() -> dict[str, Any]:
+    return resumable.saved_report("timing")
+
+
+def test_the_three_known_messages_are_unobservable_and_still_counted(
+    timing_report: dict[str, Any],
+) -> None:
+    ours = timing_report["approaches"][CONTROL]
+    assert ours["messages_after_payment"] == 3, "the strict count stays"
+    assert ours["messages_after_payment_by_group"] == {
+        AfterPayment.KNOWN.value: 0,
+        AfterPayment.DISCOVERABLE.value: 0,
+        AfterPayment.UNOBSERVABLE.value: 3,
+    }
+    found = timing_report["our_messages_after_payment"][CONTROL]
+    assert [(item["seed"][-2:], item["purchase"]) for item in found] == [
+        ("02", 86),
+        ("08", 108),
+        ("09", 74),
+    ]
+    assert all(item["minutes_until_notice"] > 0 for item in found)
+
+
+def test_a_message_after_a_payment_gets_the_right_group() -> None:
+    purchases = build_purchases("scratch-groups", 1)
+    (purchase,) = purchases.purchases
+    number, failed = purchase.checkout.number, purchase.checkout.failed_at
+
+    def group(via: str, *, new_order: bool, minutes_later: float) -> AfterPayment:
+        hidden = replace(purchase.hidden, own_retry_new_order=new_order)
+        changed = replace(purchases, purchases=(replace(purchase, hidden=hidden),))
+        paid = {
+            "at": failed + 5,
+            "purchase": number,
+            "what": "payment_succeeded",
+            "payment": "pay_x",
+            "via": via,
+        }
+        message = {
+            "at": failed + 5 + minutes_later,
+            "purchase": number,
+            "what": "message_sent",
+            "already_paid": True,
+        }
+        (late,) = messages_after_payment(changed, [paid, message])
+        return late.group
+
+    for new_order in (True, False):
+        assert group("original", new_order=new_order, minutes_later=0) is AfterPayment.DISCOVERABLE
+        assert group("own_retry", new_order=new_order, minutes_later=9999) is AfterPayment.KNOWN
+    assert group("own_retry", new_order=False, minutes_later=0) is AfterPayment.DISCOVERABLE
+    assert group("own_retry", new_order=True, minutes_later=0) is AfterPayment.UNOBSERVABLE
+
+
+def test_the_tables_agree_with_the_primary_score(timing_report: dict[str, Any]) -> None:
+    saved = json.loads((RESULTS / "timing" / "results.json").read_text(encoding="utf-8"))
+    for name, found in timing_report["approaches"].items():
+        totals = saved["candidates"][name]
+        assert found["better_than_nothing_minor"] == totals["better_than_nothing_minor"]
+        assert found["net_minor"] == totals["all_sets"]["net_minor"]
+        prices = found["net_at_other_prices_minor"]
+        assert prices["double payment Rs 0"]["message Rs 0"] == found["net_minor"]
+        doubles = found["double_payments_from_recovery"]
+        assert prices["double payment Rs 1000"]["message Rs 0"] == found["net_minor"] - 100_000 * (
+            doubles
+        )
+    agent = timing_report["ours_minus_theirs"][CONTROL]["Basic agent"]
+    price = agent["break_even_per_double_payment_minor"]
+    assert abs(agent["total_minor"] + price * agent["fewer_double_payments"]) < 100
+    assert (
+        timing_report["ours_minus_theirs"][CONTROL]["Do nothing"]["break_even_per_message_minor"]
+        is None
+    )
+
+
+def test_the_bootstrap_is_repeatable_and_contains_the_average() -> None:
+    values = [-30.0, 10.0, 20.0, 60.0]
+    low, high = bootstrap(values)
+    assert (low, high) == bootstrap(values)
+    assert min(values) <= low < 15 < high <= max(values)
+    assert bootstrap([7.0, 7.0]) == (7, 7)
+
+
+def test_a_report_needs_the_same_sets_for_everybody() -> None:
+    runs = [
+        {"candidate": "Do nothing", "seed": "scratch-1", "size": 1, "log": []},
+        {"candidate": "Do nothing", "seed": "scratch-2", "size": 1, "log": []},
+        {"candidate": "us", "seed": "scratch-1", "size": 1, "log": []},
+    ]
+    with pytest.raises(ValueError, match="same sets"):
+        report(runs, ours=["us"])
+
+
+def test_money_never_makes_an_option_the_default() -> None:
+    def judged(name: str = CAUTION, **changed: Any) -> dict[str, Any]:
+        safe = {
+            "double_payments_from_recovery": 1,
+            "messages_without_permission": 0,
+            "messages_after_payment": 3,
+            "messages_after_payment_by_group": {group.value: 0 for group in AfterPayment},
+            "better_than_nothing_minor": 10**9,
+        }
+        names = [item.name for item in CLASSIFICATION.candidates]
+        approaches = {item: dict(safe) for item in [*names, "before"]}
+        problems = {item: changed.pop("problems", 0) for item in [name]}
+        approaches[name] |= changed
+        verdicts = judge_classification(
+            {"approaches": approaches}, dict.fromkeys(names, 0) | problems, before="before"
+        )
+        found: dict[str, Any] = verdicts[name]
+        return found
+
+    assert judged()["may_be_the_default"] is True
+    assert judged()["strict_rule_no_message_after_payment_met"] is False
+    assert judged(AS_BEFORE)["may_be_the_default"] is False
+    assert judged(EVIDENCE)["may_be_the_default"] is False
+    for harm in (
+        {"double_payments_from_recovery": 2},
+        {"messages_without_permission": 1},
+        {"messages_after_payment": 4},
+        {"messages_after_payment_by_group": {AfterPayment.DISCOVERABLE.value: 1}},
+        {"messages_after_payment_by_group": {AfterPayment.KNOWN.value: 1}},
+        {"problems": 1},
+    ):
+        assert judged(**harm)["may_be_the_default"] is False, harm
 
 
 def test_a_hidden_candidate_name_cannot_be_used_twice() -> None:

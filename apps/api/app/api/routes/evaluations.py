@@ -1,6 +1,6 @@
 from dataclasses import asdict
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -68,6 +68,8 @@ class EvaluationScenarioResponse(BaseModel):
     outcome: str
     observed_condition: str | None
     agent_recommendation: str | None
+    # The recommendation was written by hand for this rule test. No model produced it.
+    source: Literal["scripted"] = "scripted"
     proposed_action: str | None
     expected_policy_outcome: str | None
     policy_outcome: str

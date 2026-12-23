@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final
 
-from app.domain.payments import payment_failure_is_uncertain
+from app.domain.payments import FailureClass, FailurePolicy, VagueFailures
 from app.simulation.purchases import PurchaseSet, SimulatedPurchase
 from app.simulation.scoring import CaseScore, Log, score_cases
 
@@ -62,12 +62,19 @@ class GapLine:
         )
 
 
-def failure_is_uncertain(purchase: SimulatedPurchase) -> bool:
-    """What the product can see, not what is hidden."""
+def failure_is_uncertain(
+    purchase: SimulatedPurchase, vague: VagueFailures = VagueFailures.AS_BEFORE
+) -> bool:
+    """What the product can see, not what is hidden.
+
+    The runs saved up to Stage 2.5c were played with the rule of that time, so their tables
+    keep it.
+    """
     checkout = purchase.checkout
-    return payment_failure_is_uncertain(
+    found = FailurePolicy(vague=vague).classify(
         error_code=checkout.error_code, error_reason=checkout.error_reason
     )
+    return found is not FailureClass.DEFINITE
 
 
 def by_purchase(log: Log) -> dict[int, list[Mapping[str, Any]]]:
@@ -194,7 +201,9 @@ def summarize(lines: Iterable[GapLine]) -> dict[str, Any]:
 # ---- the person's work and the messages ------------------------------------------------
 
 
-def person_tasks(purchases: PurchaseSet, log: Log) -> list[dict[str, Any]]:
+def person_tasks(
+    purchases: PurchaseSet, log: Log, vague: VagueFailures = VagueFailures.AS_BEFORE
+) -> list[dict[str, Any]]:
     """Every task of the person on duty, with what it led to."""
     entries = by_purchase(log)
     found = []
@@ -216,7 +225,7 @@ def person_tasks(purchases: PurchaseSet, log: Log) -> list[dict[str, Any]]:
                     "seed": purchases.seed,
                     "purchase": purchase.checkout.number,
                     "task": task["task"],
-                    "uncertain_failure": failure_is_uncertain(purchase),
+                    "uncertain_failure": failure_is_uncertain(purchase, vague),
                     "reason": purchase.checkout.error_reason,
                     "high_amount": purchase.checkout.amount_minor >= HIGH_AMOUNT_MINOR,
                     "minutes_after_failure": round(task["at"] - purchase.checkout.failed_at),

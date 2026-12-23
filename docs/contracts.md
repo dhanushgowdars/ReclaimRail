@@ -926,7 +926,44 @@ This is a list of requirements, not legal advice. The product does not check the
 - A stop recorded before any message was sent covers only that purchase, because the person's
   fingerprint is not known yet.
 
-## 27. References
+## 27. Purchase and Order Contract
+
+Status: the note and the stored mapping are built. **Order registration is a design only** (`DEC-084`).
+
+### Built today
+
+- **Purchase number.** The shop writes its own number into the note `purchase_id` of **every** Razorpay
+  order (the name is configurable). Orders of one Razorpay account with the same number are one purchase.
+  Name, phone, amount and time never join two orders.
+- **Mapping.** `purchases` holds the purchase, `payment_attempts.provider_order_id` its orders. The fresh check
+  before a message asks Razorpay about all of them.
+- **Receipts do not join orders.** Razorpay says that a receipt [must be unique](https://razorpay.com/docs/api/orders/create/).
+  The old setting `merchant_purchase_from_receipt` stays off; it can only name a purchase with one order.
+
+### The gap
+
+We learn of an order when a first event for it arrives. Between payment and notice, a new order is
+invisible to us, and a message can still leave. All three known incidents are of this kind.
+
+### Order registration (future requirement, not built)
+
+Before opening checkout, the shop's **server** tells ReclaimRail about the new order.
+
+| Point | Requirement |
+| --- | --- |
+| Call | `POST /merchant/orders`, server to server, signed, with a time stamp and a protection against replays |
+| Body | account, order ID, purchase number, amount, currency. No name, phone or e-mail |
+| Trust | the order is read back from Razorpay before it is used; account, amount and the note must match |
+| Repeats | the same order again changes nothing. The same order for another purchase is refused and shown to a person |
+| New attempt | a registered new order is itself a sign that the customer is trying again: planned messages wait |
+| Failure | if the call fails, checkout goes on. The purchase is then marked "known orders only" |
+| Proof | the shop can state "all orders registered since …". Only then may the record say "registered" |
+| Limits | it cannot show a payment on another Razorpay account or outside Razorpay |
+
+A search through recent orders by their notes may be added as a second source. It stays disabled until Test Mode
+shows that the order list contains the notes and new payments quickly enough.
+
+## 28. References
 
 - [Razorpay — Validate and Test Webhooks](https://razorpay.com/docs/webhooks/validate-test/)
 - [Razorpay — Payments Webhook Events](https://razorpay.com/docs/webhooks/payments/)

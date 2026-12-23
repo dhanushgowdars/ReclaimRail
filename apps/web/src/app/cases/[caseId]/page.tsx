@@ -32,48 +32,6 @@ function Badge({ value }: { value: string }) {
   return <span className={`badge badge--${badgeTone(value)}`}>{titleCase(value)}</span>;
 }
 
-type Investigation = RecoveryCaseDetail["investigations"][number];
-
-function investigationPresentation(investigation: Investigation): {
-  heading: string;
-  explanation: string;
-} {
-  if (investigation.provider === "deterministic_fallback") {
-    return {
-      heading: "Evidence investigation · deterministic fallback",
-      explanation: "No Gemini investigation ran. Deterministic payment truth and policy remained authoritative.",
-    };
-  }
-  if (investigation.status === "running") {
-    return {
-      heading: "Gemini evidence investigation · incomplete",
-      explanation: "The read-only investigation has not produced a terminal conclusion.",
-    };
-  }
-  if (investigation.status === "abstained") {
-    return {
-      heading: "Gemini evidence investigation · abstained",
-      explanation: "Gemini declined to conclude because the available evidence was insufficient or conflicting.",
-    };
-  }
-  if (investigation.status === "fallback") {
-    return {
-      heading: "Gemini evidence investigation · fallback used",
-      explanation: "Gemini did not produce an accepted result. Deterministic payment truth and policy remained authoritative.",
-    };
-  }
-  if (investigation.status === "failed_safe") {
-    return {
-      heading: "Gemini evidence investigation · failed safely",
-      explanation: "A safety boundary stopped the investigation without changing payment truth or executing recovery.",
-    };
-  }
-  return {
-    heading: `Gemini evidence investigation · ${investigation.shadow_mode ? "shadow mode" : "advisory mode"}`,
-    explanation: "Gemini investigated stored evidence using bounded read-only tools; deterministic controls still decide every action.",
-  };
-}
-
 function hasExpired(value: string | null): boolean {
   return value !== null && Number.isFinite(Date.parse(value)) && Date.parse(value) <= Date.now();
 }
@@ -129,26 +87,25 @@ function DecisionTrace({ detail }: { detail: RecoveryCaseDetail }) {
   const evidence = [...new Set([...(trace?.evidence_references ?? []), ...(trace?.evidence_codes ?? [])])];
   const latestApproval = [...detail.approvals].sort((left, right) => right.requested_at.localeCompare(left.requested_at))[0];
   const investigation = [...detail.investigations].sort((left, right) => right.started_at.localeCompare(left.started_at))[0];
-  const investigationCopy = investigation ? investigationPresentation(investigation) : null;
-  return <DetailCard eyebrow="AI recovery brain" title="Gemini recommendation under control">
-    <div className="decision-boundary"><strong>AI recommends.</strong><span>Deterministic policy and authorized humans decide what may execute.</span></div>
-    <div className="decision-provider"><span>Planning run {latestRun?.run_number ?? "—"}</span><strong>{latestRun === undefined ? "Awaiting evidence" : trace?.fallback_used ? "Deterministic fallback" : titleCase(latestRun.planner_provider)}</strong></div>
+  return <DetailCard eyebrow="Recovery decision" title="Who proposed what, and who decided">
+    <div className="decision-boundary"><strong>A proposal is not permission.</strong><span>Fixed safety rules and authorized people decide what may execute.</span></div>
+    <div className="decision-provider"><span>Planning run {latestRun?.run_number ?? "—"}</span><strong>{latestRun?.decision_source.label ?? "Awaiting evidence"}</strong></div>
     <p className="decision-summary">{latestRun?.reasoning_summary ?? "No planner reasoning is available for this case."}</p>
-    <div className="case-ai-readout"><article><span>What Gemini observed</span><strong>{trace?.root_cause_category ? titleCase(trace.root_cause_category) : "No diagnosis recorded"}</strong></article><article><span>What Gemini proposed</span><strong>{trace?.recommended_action ? titleCase(trace.recommended_action) : "No action proposed"}</strong></article><article><span>Who controls money movement</span><strong>Policy, authorised humans, and Razorpay evidence</strong></article></div>
+    <div className="case-ai-readout"><article><span>What the record shows</span><strong>{trace?.root_cause_category ? titleCase(trace.root_cause_category) : "No diagnosis recorded"}</strong></article><article><span>What was proposed</span><strong>{trace?.recommended_action ? titleCase(trace.recommended_action) : "No action proposed"}</strong></article><article><span>Who controls money movement</span><strong>Policy, authorised humans, and Razorpay evidence</strong></article></div>
     {trace?.operator_explanation ? <p className="brain-operator-explanation"><b>Why this recommendation:</b> {trace.operator_explanation}</p> : null}
-    {latestRun ? <dl className="brain-facts"><div><dt>Observed diagnosis</dt><dd>{trace?.root_cause_category ? titleCase(trace.root_cause_category) : "Not classified"}</dd></div><div><dt>Recoverability</dt><dd>{trace?.recoverability_assessment ? titleCase(trace.recoverability_assessment) : "Not assessed"}</dd></div><div><dt>AI recommendation</dt><dd>{trace?.recommended_action ? titleCase(trace.recommended_action) : "No action proposed"}</dd></div><div><dt>Evidence citations</dt><dd>{trace?.evidence_references.length ? `${trace.evidence_references.length} persisted reference${trace.evidence_references.length === 1 ? "" : "s"}` : "Not recorded"}</dd></div></dl> : null}
-    {trace?.fallback_used ? <p className="brain-fallback"><b>Fallback recorded:</b> {trace.fallback_reason ? titleCase(trace.fallback_reason) : "The model result was not used; deterministic recovery logic produced the proposal."}</p> : null}
+    {latestRun ? <dl className="brain-facts"><div><dt>Observed diagnosis</dt><dd>{trace?.root_cause_category ? titleCase(trace.root_cause_category) : "Not classified"}</dd></div><div><dt>Recoverability</dt><dd>{trace?.recoverability_assessment ? titleCase(trace.recoverability_assessment) : "Not assessed"}</dd></div><div><dt>Proposal</dt><dd>{trace?.recommended_action ? titleCase(trace.recommended_action) : "No action proposed"}</dd></div><div><dt>Evidence citations</dt><dd>{trace?.evidence_references.length ? `${trace.evidence_references.length} persisted reference${trace.evidence_references.length === 1 ? "" : "s"}` : "Not recorded"}</dd></div></dl> : null}
+    {latestRun ? <p className={latestRun.decision_source.kind === "fallback_rules" ? "brain-fallback" : "brain-tools"}><b>Who decided:</b> {latestRun.decision_source.detail}</p> : null}
     <div className="brain-evidence"><span>Evidence used by the planner</span>{evidence.length === 0 ? <p>No display-safe evidence references were persisted.</p> : <ul>{evidence.map((item) => <li key={item}>{titleCase(item)}</li>)}</ul>}</div>
     {trace?.evidence_citations.length ? <div className="trace-citations">{trace.evidence_citations.map((citation) => <article key={citation.reference}><strong>{citation.label}</strong><span>{citation.observations.join(" · ")}</span></article>)}</div> : null}
     {trace?.reasoning_items.length ? <div className="trace-citations"><b>Evidence-cited decision trace</b>{trace.reasoning_items.map((item, index) => <article key={`${item.interpretation}-${index}`}><strong>{item.interpretation}</strong><span><b>Effect on this plan:</b> {item.action_impact}</span></article>)}</div> : null}
     {trace?.alternatives_considered.length ? <div className="trace-citations"><b>Alternatives evaluated</b>{trace.alternatives_considered.map((item) => <article key={`${item.action_type}-${item.disposition}`}><strong>{titleCase(item.action_type)}</strong><span>{item.reason}</span></article>)}</div> : null}
     {trace?.known_uncertainties.length ? <p className="brain-operator-explanation"><b>Known uncertainty:</b> {trace.known_uncertainties.join(" ")}</p> : null}
     {trace?.evidence_tool_names.length ? <p className="brain-tools"><b>Bounded evidence tools:</b> {trace.evidence_tool_names.map(titleCase).join(" · ")}</p> : null}
-    {investigation && investigationCopy ? <div className="trace-citations" data-investigation-state={investigation.status}>
-      <b>{investigationCopy.heading}</b>
+    {investigation ? <div className="trace-citations" data-investigation-state={investigation.status}>
+      <b>{investigation.decision_source.label}</b>
       <article>
         <strong><Badge value={investigation.status} /> {investigation.result_summary ?? titleCase(investigation.terminal_reason ?? "Investigation running")}</strong>
-        <span>{investigationCopy.explanation}</span>
+        <span>{investigation.decision_source.detail}</span>
         <span>Case v{investigation.case_version} · truth v{investigation.truth_version} · evidence cutoff {formatTimestamp(investigation.evidence_cutoff_at)}</span>
         <span>{titleCase(investigation.provider)}{investigation.model_name ? ` · ${investigation.model_name}` : ""} · {investigation.tool_call_count} bounded read-only call{investigation.tool_call_count === 1 ? "" : "s"} · {investigation.input_token_count + investigation.output_token_count} tokens</span>
       </article>

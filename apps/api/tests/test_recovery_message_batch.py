@@ -148,6 +148,7 @@ async def test_empty_batch_returns_zero_counts(
         MagicMock(),
         customer_provider=MagicMock(),
         notification_provider=MagicMock(),
+        payment_providers=MagicMock(),
         reference_time=NOW,
         batch_size=25,
     )
@@ -209,6 +210,7 @@ async def test_batch_counts_success_duplicate_and_policy_outcomes(
         MagicMock(),
         customer_provider=customer_provider,
         notification_provider=notification_provider,
+        payment_providers=MagicMock(),
         reference_time=NOW,
         batch_size=25,
     )
@@ -271,6 +273,7 @@ async def test_batch_records_retryable_and_permanent_provider_failures(
         MagicMock(),
         customer_provider=MagicMock(),
         notification_provider=MagicMock(),
+        payment_providers=MagicMock(),
         reference_time=NOW,
         batch_size=25,
     )
@@ -314,6 +317,7 @@ async def test_batch_skips_action_that_is_no_longer_due(
         MagicMock(),
         customer_provider=MagicMock(),
         notification_provider=MagicMock(),
+        payment_providers=MagicMock(),
         reference_time=NOW,
         batch_size=25,
     )
@@ -353,6 +357,7 @@ async def test_batch_passes_execution_limits_to_each_action(
         MagicMock(),
         customer_provider=MagicMock(),
         notification_provider=MagicMock(),
+        payment_providers=MagicMock(),
         reference_time=NOW,
         batch_size=10,
         claim_timeout=claim_timeout,

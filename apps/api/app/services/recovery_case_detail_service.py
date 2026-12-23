@@ -21,6 +21,7 @@ from app.db.models.recovery import (
     RecoveryCase,
 )
 from app.db.models.recovery_outcome import RecoveryOutcome
+from app.services.decision_source import DecisionSource, investigation_source, plan_source
 from app.services.recovery_ai_trace import RecoveryAiTrace, build_recovery_ai_trace
 from app.services.recovery_audit import (
     RecoveryAuditChainEntry,
@@ -95,6 +96,7 @@ class RecoveryAgentRunSummary:
     started_at: datetime
     completed_at: datetime | None
     ai_trace: RecoveryAiTrace
+    decision_source: DecisionSource
 
 
 @dataclass(frozen=True, slots=True)
@@ -275,6 +277,7 @@ class InvestigationSessionSummary:
     result_digest: str | None
     started_at: datetime
     completed_at: datetime | None
+    decision_source: DecisionSource
     steps: tuple[InvestigationStepSummary, ...]
     hypotheses: tuple[InvestigationHypothesisSummary, ...]
     provider_attempts: tuple[InvestigationProviderAttemptSummary, ...] = ()
@@ -361,6 +364,7 @@ def build_payment_lifecycle_snapshot(
 
 
 def build_agent_run_summary(agent_run: RecoveryAgentRun) -> RecoveryAgentRunSummary:
+    trace = build_recovery_ai_trace(agent_run.evidence)
     return RecoveryAgentRunSummary(
         agent_run_id=agent_run.id,
         run_number=agent_run.run_number,
@@ -373,7 +377,13 @@ def build_agent_run_summary(agent_run: RecoveryAgentRun) -> RecoveryAgentRunSumm
         failure_code=agent_run.failure_code,
         started_at=agent_run.started_at,
         completed_at=agent_run.completed_at,
-        ai_trace=build_recovery_ai_trace(agent_run.evidence),
+        ai_trace=trace,
+        decision_source=plan_source(
+            planner_provider=agent_run.planner_provider,
+            model_name=agent_run.model_name,
+            fallback_used=trace.fallback_used,
+            fallback_reason=trace.fallback_reason,
+        ),
     )
 
 
@@ -690,6 +700,9 @@ async def load_recovery_case_detail(
                 result_digest=item.result_digest,
                 started_at=item.started_at,
                 completed_at=item.completed_at,
+                decision_source=investigation_source(
+                    provider=item.provider, model_name=item.model_name, status=item.status
+                ),
                 steps=tuple(
                     InvestigationStepSummary(
                         sequence_number=step.sequence_number,

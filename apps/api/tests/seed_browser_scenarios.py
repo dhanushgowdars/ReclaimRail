@@ -14,10 +14,14 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from sqlalchemy import select
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
+from app.db.models.investigation import RecoveryInvestigationSession
+from app.db.models.payment_truth import PaymentTruthSnapshotRecord
+from app.db.models.recovery import RecoveryCase
 from tests import test_purchase_recovery_integration as purchases
 from tests.test_purchase_recovery_integration import Shop
 from tests.test_recovery_reminder_integration import Razorpay
@@ -32,17 +36,64 @@ from tests.test_safe_core_integration import (
 )
 
 
+async def investigated(
+    shop: Shop, case_id: UUID, *, provider: str, model: str | None, status: str
+) -> None:
+    """A stored investigation. No model was asked for it: only the label is looked at."""
+    now = purchases.at(2.5)
+    async with shop.sessions.begin() as session:
+        case = await session.get_one(RecoveryCase, case_id)
+        # The stored evidence is used as it is. New evidence would cancel an open approval.
+        truth = (
+            await session.scalars(
+                select(PaymentTruthSnapshotRecord)
+                .where(PaymentTruthSnapshotRecord.payment_attempt_id == case.payment_attempt_id)
+                .order_by(PaymentTruthSnapshotRecord.version.desc())
+                .limit(1)
+            )
+        ).one()
+        session.add(
+            RecoveryInvestigationSession(
+                recovery_case_id=case_id,
+                payment_attempt_id=case.payment_attempt_id,
+                truth_snapshot_id=truth.id,
+                case_version=0,
+                truth_version=truth.version,
+                evidence_cutoff_at=now,
+                status=status,
+                provider=provider,
+                model_name=model,
+                prompt_version="made-up",
+                tool_registry_version="made-up",
+                shadow_mode=True,
+                max_tool_calls=2,
+                max_model_retries=0,
+                max_total_tokens=512,
+                max_duration_ms=60_000,
+                started_at=now,
+                completed_at=now,
+                terminal_reason="made_up_for_the_browser_test",
+            )
+        )
+
+
 async def two_orders_and_an_uncertain_failure(shop: Shop) -> UUID:
     await shop.webhook("a", "failed", 0, extra=shop_number(shop))
     opened = await shop.open_case("a", 0.5)
     await shop.webhook("b", "failed", 1, order_id=second_order(shop), extra=shop_number(shop))
     await shop.webhook("c", "failed", 2, extra=shop_number(shop) | UNCERTAIN)
     assert opened.recovery_case is not None
-    return opened.recovery_case.id
+    case_id = opened.recovery_case.id
+    await investigated(
+        shop, case_id, provider="deterministic_fallback", model=None, status="fallback"
+    )
+    return case_id
 
 
 async def approval_waiting(shop: Shop) -> UUID:
-    return (await waiting_for_approval(shop))[0]
+    case_id, _ = await waiting_for_approval(shop)
+    await investigated(shop, case_id, provider="groq", model="example-model", status="abstained")
+    return case_id
 
 
 async def approval_changed(shop: Shop) -> UUID:

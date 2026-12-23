@@ -213,3 +213,32 @@ test("an emergency stop shows everywhere and can be released", async ({ page }) 
   await stops.getByRole("button", { name: "Release: All recovery" }).click();
   await expect(stops.getByRole("heading", { name: "Recovery is running" })).toBeVisible();
 });
+
+test("no page claims an AI while fixed rules decide", async ({ page }) => {
+  const found = scenario("two_orders_and_an_uncertain_failure");
+  const pages = ["/", "/payment-lab", "/intelligence", "/safety-controls", "/cases", "/reviews", "/evaluations"];
+  for (const address of [...pages, `/cases/${found.case_id}`]) {
+    await page.goto(address);
+    await expect(page.locator('main[aria-busy="true"]')).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/gemini|groq|AI recommend|AI proposes|AI decision|AI diagnosis/i);
+    // Test Mode is never called live. "Live Test Mode run" may stay: it says both.
+    await expect(page.locator("body")).not.toContainText(/provider-live|\bLIVE\b/);
+  }
+  await expect(page.getByRole("link", { name: "Demo TEST MODE" })).toHaveAttribute("href", "/payment-lab");
+  await page.getByRole("tab", { name: "Decision & policy" }).click();
+  await expect(page.locator("body")).toContainText("No AI investigation ran");
+
+  await openCase(page, "recovered");
+  await page.getByRole("tab", { name: "Decision & policy" }).click();
+  await expect(page.locator("body")).toContainText("Decided by rules");
+  await expect(page.locator("body")).toContainText("Fixed rules made this plan. No AI was asked.");
+});
+
+test("a stored investigation names the provider and model that ran it", async ({ page }) => {
+  await openCase(page, "approval_waiting");
+  await page.getByRole("tab", { name: "Decision & policy" }).click();
+  await expect(page.locator("body")).toContainText("AI-assisted investigation, advice only (Groq, example-model)");
+  await expect(page.locator("body")).toContainText("Decided by rules");
+  await expect(page.locator("body")).not.toContainText(/gemini/i);
+});

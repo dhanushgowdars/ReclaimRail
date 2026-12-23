@@ -13,6 +13,7 @@ them. A phase cannot be marked complete while its tests violate an invariant.
 4. Conflicting sources produce `SOURCE_CONFLICT` or escalation; source order alone
    cannot silently resolve the conflict.
 5. New material evidence creates a new truth version and makes older plans stale.
+   Rule 30 below adds how a failure reason is read.
 
 ## AI authority
 
@@ -66,8 +67,18 @@ them. A phase cannot be marked complete while its tests violate an invariant.
 28. A purchase gets at most two messages: one first message and one reminder. A reminder
     never creates a link, and everything is checked again just before it is sent.
 29. A message whose delivery is unknown is never sent again.
+30. A failed payment counts as over only for an exact reason on the short "definite" list. A vague,
+    new or missing reason is treated like an uncertain one: wait, then a person decides. "Over" never
+    means "the customer was not debited".
+31. No message leaves without a fresh read of our link and of every order we know for the purchase,
+    compared with the stored facts under lock. An error, a timeout, a missing payment, an unknown
+    state or an old answer never counts as "not paid". The record says that only known orders were
+    checked, never that the customer has not paid.
 
-Tests that prove these four rules (`apps/api/tests/`; each name was checked against the code on
+Rules 30 and 31 were approved by the owner on 23 December 2026 (`DEC-080`, `DEC-081`). They do not
+cover an order the shop has not reported to us: that gap stays open.
+
+Tests that prove these six rules (`apps/api/tests/`; each name was checked against the code on
 23 December 2026):
 
 | Rule | Tests |
@@ -76,5 +87,7 @@ Tests that prove these four rules (`apps/api/tests/`; each name was checked agai
 | 27 | `test_contact_permission.py`: `test_the_last_answer_counts_and_a_shop_note_never_undoes_a_no`, `test_a_persons_no_beats_a_yes_for_this_purchase`. `test_recovery_reminder_integration.py`: `test_a_stop_during_the_first_message_stops_that_message_too`, `test_a_stop_covers_the_same_person_on_every_purchase`, `test_a_yes_in_the_order_does_not_undo_a_stop`, `test_a_stop_under_an_older_key_stops_everyone`. `test_recovery_safety_endpoints_integration.py`: `test_a_stop_is_recorded_shown_and_covers_every_channel` |
 | 28 | `test_recovery_policy.py`: `test_a_purchase_gets_at_most_two_messages`. `test_recovery_reminder_integration.py`: `test_one_reminder_goes_out_in_the_morning_for_the_same_link`, `test_two_workers_send_one_reminder`, `test_the_database_refuses_a_second_reminder`, `test_a_reason_that_stays_ends_the_reminder`, `test_a_change_while_razorpay_is_being_asked_stops_the_reminder` |
 | 29 | `test_recovery_reminder_integration.py`: `test_a_reminder_is_tried_once_whatever_happens`, `test_a_first_message_cut_off_by_a_crash_is_settled`. `test_recovery_message_executor.py`: `test_already_succeeded_action_does_not_send_duplicate_message` |
+| 30 | `test_payment_failures.py`: `test_an_unknown_missing_or_vague_reason_waits_with_every_code`, `test_only_an_exact_known_reason_is_definite`, `test_no_failure_is_treated_less_carefully_than_before`, `test_a_second_failure_never_shortens_an_earlier_hold`, `test_the_product_waits_24_hours_and_a_session_uses_only_its_own_policy`. `test_safe_core_integration.py`: `test_weak_failure_evidence_never_leads_to_an_immediate_link`, `test_a_weak_second_failure_stops_a_link_that_was_already_planned` |
+| 31 | `test_pre_contact_check_integration.py`: `test_a_payment_without_a_notice_stops_the_first_message`, `test_a_payment_on_a_second_known_order_stops_both_messages`, `test_silence_and_half_answers_never_count_as_not_paid`, `test_a_payment_without_an_order_can_never_be_called_checked`, `test_a_change_while_razorpay_is_asked_stops_the_first_message`, `test_an_old_answer_is_not_used`, `test_two_workers_send_one_first_message`, `test_an_order_nobody_told_us_about_stays_invisible_and_we_say_so` |
 
 The Payment Lab is the one place where permission comes from the person starting the run.

@@ -6,12 +6,9 @@ only simulated parts are the adapters to Razorpay and the outage notice.
 """
 
 import json
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any, cast
-from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -22,7 +19,7 @@ from app.db.models.incident import RevenueIncident
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryAction, RecoveryApproval, RecoveryCase
-from app.domain.payments import failures as failure_rules
+from app.domain.payments import FailurePolicy
 from app.domain.recovery import DEFAULT_REMINDER_POLICY
 from app.integrations.razorpay.orders import (
     RazorpayOrder,
@@ -53,6 +50,7 @@ from app.services.failed_payment_recovery_batch import (
 )
 from app.services.payment_truth_reconciliation import reconcile_payment_truth_batch
 from app.services.payment_webhook_processor import process_canonical_payment_webhook
+from app.services.pre_contact_check import PreContactProviders
 from app.services.recovery_action_batch import run_recovery_action_batch
 from app.services.recovery_action_executor import (
     UnconfirmedLinkDecision,
@@ -67,6 +65,7 @@ from app.services.recovery_approval_service import (
 )
 from app.services.recovery_compensation_batch import run_recovery_compensation_batch
 from app.services.recovery_invariant_monitor import find_invariant_violations
+from app.services.recovery_limits import FAILURE_POLICY_KEY
 from app.services.recovery_message_batch import run_recovery_message_batch
 from app.services.recovery_outcome_batch import run_recovery_outcome_batch
 from app.services.recovery_reminder_service import (
@@ -104,18 +103,6 @@ EXPECTED_FAILURES = frozenset(
 # Made up. Only fingerprints made with it are stored, in a throwaway database.
 CONTACT_KEY = ContactKey(b"simulation-only-contact-fingerprint-key")
 INDIA_OFFSET_MINUTES = 330
-
-
-@contextmanager
-def uncertain_failure_hold(hours: float) -> Iterator[None]:
-    """Run with another hold. Only the simulation does this; the product has no switch."""
-    hold = timedelta(hours=hours)
-    checks = tuple(check for check in failure_rules.UNCERTAIN_FAILURE_CHECKS if check < hold)
-    with (
-        patch.object(failure_rules, "UNCERTAIN_FAILURE_CHECKS", (*checks, hold)),
-        patch.object(failure_rules, "UNCERTAIN_FAILURE_HOLD", hold),
-    ):
-        yield
 
 
 @dataclass(slots=True)
@@ -208,6 +195,7 @@ class _Messages:
 @dataclass(slots=True)
 class _Orders:
     tools: ShopTools
+    who_refused: str | None = None
 
     async def fetch_order(self, order_id: str) -> RazorpayOrder:
         payments = self.tools.order_payments(order_id)
@@ -248,6 +236,11 @@ class _Orders:
                     "created_at": int(moment(payment.created_at).timestamp()),
                     "error_code": payment.error_code if payment.status == "failed" else None,
                     "error_reason": payment.error_reason if payment.status == "failed" else None,
+                    "error_source": (
+                        self.who_refused
+                        if payment.status == "failed" and payment.method == "card"
+                        else None
+                    ),
                     "amount_refunded": (
                         payment.amount_minor if payment.status == "refunded" else None
                     ),
@@ -268,6 +261,11 @@ class ReclaimRail:
     settle_minutes: float = 1
     reminder: bool = False
     assumptions: Assumptions = DEFAULT_ASSUMPTIONS
+    # The product's rules after a failed payment, with ``hold_hours`` when none are given.
+    # They go into this run's own database sessions and nowhere else.
+    failure_policy: FailurePolicy | None = None
+    # An assumption of one declared candidate: Razorpay names who refused every card payment.
+    who_refused: str | None = None
     name: str = "reclaimrail"
     problems: list[str] = field(default_factory=list)
     _tools: ShopTools | None = None
@@ -282,7 +280,10 @@ class ReclaimRail:
 
     @property
     def _sessions(self) -> async_sessionmaker[AsyncSession]:
-        return async_sessionmaker(self.engine, expire_on_commit=False)
+        policy = self.failure_policy or FailurePolicy(hold=timedelta(hours=self.hold_hours))
+        return async_sessionmaker(
+            self.engine, expire_on_commit=False, info={FAILURE_POLICY_KEY: policy}
+        )
 
     def _shop(self) -> ShopTools:
         assert self._tools is not None
@@ -296,7 +297,15 @@ class ReclaimRail:
 
     async def webhook(self, webhook: Webhook, now: float) -> None:
         self._poll_at = now
-        body = json.dumps(webhook.payload).encode()
+        payload = webhook.payload
+        if (
+            self.who_refused is not None
+            and webhook.payment["status"] == "failed"
+            and webhook.payment["method"] == "card"
+        ):
+            entity = {**webhook.payment, "error_source": self.who_refused}
+            payload = {**payload, "payload": {"payment": {"entity": entity}}}
+        body = json.dumps(payload).encode()
         async with self._sessions() as session:
             received = await ingest_verified_webhook(
                 session,
@@ -311,14 +320,10 @@ class ReclaimRail:
             )
 
     async def tick(self, now: float) -> None:
-        with uncertain_failure_hold(self.hold_hours):
-            await self._run_workers(now)
-
-    async def _run_workers(self, now: float) -> None:
         settings, tools, at = self._settings, self._shop(), moment(now)
         links = cast(RazorpayPaymentLinkProvider, _Links(tools))
         customers = cast(RazorpayPaymentCustomerProvider, _Customers(tools))
-        orders = cast(RazorpayOrderProvider, _Orders(tools))
+        orders = cast(RazorpayOrderProvider, _Orders(tools, self.who_refused))
         notifications = cast(RazorpayPaymentLinkNotificationProvider, _Messages(tools))
         lifetime = timedelta(hours=settings.recovery_payment_link_expiry_hours)
         await self._note_outage(now)
@@ -355,6 +360,7 @@ class ReclaimRail:
             self._sessions,
             customer_provider=customers,
             notification_provider=notifications,
+            payment_providers=PreContactProviders(links=links, orders=orders),
             reference_time=at,
             batch_size=BATCH_SIZE,
             contact_key=CONTACT_KEY,

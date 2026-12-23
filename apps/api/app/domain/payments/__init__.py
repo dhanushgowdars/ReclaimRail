@@ -5,9 +5,11 @@ from app.domain.payments.check_schedule import (
 )
 from app.domain.payments.events import PaymentLifecycleEvent
 from app.domain.payments.failures import (
-    next_uncertain_failure_check,
-    payment_failure_is_uncertain,
-    uncertain_failure_hold_end,
+    DEFAULT_FAILURE_POLICY,
+    FailedPayment,
+    FailureClass,
+    FailurePolicy,
+    VagueFailures,
 )
 from app.domain.payments.reliability import (
     DEFAULT_DELAY_THRESHOLD,
@@ -33,6 +35,11 @@ from app.domain.payments.truth import (
 )
 
 __all__ = [
+    "DEFAULT_FAILURE_POLICY",
+    "FailedPayment",
+    "FailureClass",
+    "FailurePolicy",
+    "VagueFailures",
     "ALLOWED_TRANSITIONS",
     "DEFAULT_DELAY_THRESHOLD",
     "MAX_EVENT_AGE",
@@ -52,8 +59,5 @@ __all__ = [
     "decide_payment_transition",
     "next_payment_check",
     "next_slow_retry",
-    "next_uncertain_failure_check",
-    "payment_failure_is_uncertain",
     "resolve_payment_truth",
-    "uncertain_failure_hold_end",
 ]

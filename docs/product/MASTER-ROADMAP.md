@@ -104,7 +104,8 @@ reviews before the final test set is opened. Status: `PROGRESS.md`. Method: `MEA
 | 2.5 Tuning, then freeze | F-31, P23-01 | waiting times are chosen on 40 build purchases only; settings are then locked with a hash; the owner reviews before the test set is opened |
 | 2.5b Improvements before the final test, approved by the owner on 22 December 2026 | F-05, F-16, F-31 | one controlled reminder; permission stored outside the Payment Lab; payment checks that end; staff tasks explained; original and new version compared on development purchases; the original lock stays provable; the owner reviews |
 | 2.5c Recovery investigation, approved by the owner on 23 December 2026 | F-05, F-16, F-27, F-31 | both double payments reconstructed; the revenue gap explained purchase by purchase; waiting times compared on new development purchases under rules declared first; staff work and reminders measured; the owner reviews |
-| 2.6 Final test and stress test | F-31, F-37, P23-05 | 120 new purchases per seed, at least 3 seeds, run once; ranges shown; ReclaimRail is also run without purchase grouping; the assumptions that make it lose are listed |
+| 2.5d Safety corrections after an independent review, approved by the owner on 23 December 2026 | F-05, F-16, F-31 | unknown and vague failures wait; both messages ask Razorpay about all known orders first; messages after a payment are counted in three groups without changing the strict count; no shared simulation settings; labels say who decided; the lock renewal is only proposed; reviewed by the owner on 23 December 2026 |
+| 2.6 Final test and stress test | F-31, F-37, P23-05 | 120 new purchases per set, 20 sets planned (at least 3; `DEC-083`), run once; ranges shown; ReclaimRail is also run without purchase grouping; the assumptions that make it lose are listed |
 | 2.7 Six key scenarios | P23-06 | all six run with a simulated Razorpay; the AI-timeout half of scenario 5 and the real payment in scenario 1 stay open for Stages 3 and 5 |
 | 2.8 One command and results page | F-37, P23-02, P23-04 | one command rebuilds every number from a fresh copy; the page shows them with a "simulation" label and replaces the scripted 48-case totals; browser tests cover it |
 | 2.9 Exit gate | all of the above | full suite and CI pass with no skips; documents updated; a milestone waits for owner review |
@@ -130,6 +131,19 @@ tests show it is reliable. The unmet Phase 17B quality thresholds move here. Exi
 are scored against simple keyword rules, a false claim is rejected on screen, and the product
 still works with AI switched off.
 
+Research priorities, set by the owner on 23 December 2026 after 2.5d. They guide Stage 3 and are not started:
+
+1. Less unnecessary human review. Today 360 of 434 simulated approvals come after the customer has left.
+2. Understanding customer messages in several languages.
+3. AI recommendations tied to stored evidence.
+4. Support for recovery steps that the rules or a person already allow.
+5. Measure both safety and the contribution to revenue.
+6. Alternatives to long waits that cover every vague failure.
+7. An independent comparison with keyword rules and fixed rules.
+
+None of them lets an AI loosen a safety rule. Whether it may do more than add caution is still an open question
+in `PROGRESS.md`.
+
 ### Stage 4: Experience
 
 Features 3, 11, 14 and 15. Five pages: Demo, Cases, Reviews, Results and Receipts. Exit: a new
@@ -143,6 +157,11 @@ in Test Mode, so it stays simulated and labelled.
 
 The order-ID experiment does not wait for this stage. Run it as soon as Test Mode keys are
 available.
+
+The same session should also store real failure payloads (code, reason, source), try whether an order
+list shows notes and new payments at once, and check if a customer can resume the original order.
+Steps: `STAGE-2.5D-PROPOSAL.md`, section 9. "Resume this order" is a feasibility check, not a promised
+feature (`DEC-085`).
 
 ### Stage 6: Submission
 

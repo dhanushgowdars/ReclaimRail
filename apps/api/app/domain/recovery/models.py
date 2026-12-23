@@ -5,7 +5,7 @@ from typing import Final
 from uuid import UUID
 
 from app.domain.incidents import IncidentSeverity
-from app.domain.payments import PaymentState
+from app.domain.payments import DEFAULT_FAILURE_POLICY, FailurePolicy, PaymentState
 
 
 class RecoveryCaseStatus(StrEnum):
@@ -135,8 +135,10 @@ class RecoveryCaseSnapshot:
     purchase_paid: bool = False
     # Attempts and contact above are counted across the purchase, not only this case.
     emergency_stops: tuple[str, ...] = ()
-    # End of the hold after an uncertain failure on any payment for the purchase.
+    # End of the hold after an uncertain or unknown failure on any payment for the purchase.
     uncertain_failure_until: datetime | None = None
+    # Says when to look again during that hold.
+    failure_policy: FailurePolicy = DEFAULT_FAILURE_POLICY
     # Another order was found to belong to this purchase and is not merged in yet.
     purchase_join_pending: bool = False
     # Messages that reached, or may have reached, the customer about this purchase.

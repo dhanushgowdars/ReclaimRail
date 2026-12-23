@@ -1,0 +1,65 @@
+{
+ "candidates": [
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {},
+   "name": "A. As before: no wait",
+   "person_at_once": false,
+   "settings": {
+    "hold_hours": 24,
+    "reminder": 1.0,
+    "settle_minutes": 1.0
+   }
+  },
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {},
+   "name": "B. Caution: 24 h, then a person",
+   "person_at_once": false,
+   "settings": {
+    "hold_hours": 24,
+    "reminder": 1.0,
+    "settle_minutes": 1.0
+   },
+   "vague": "caution",
+   "who_refused": null
+  },
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {},
+   "name": "C. Evidence, if every card failure named the bank",
+   "person_at_once": false,
+   "settings": {
+    "hold_hours": 24,
+    "reminder": 1.0,
+    "settle_minutes": 1.0
+   },
+   "vague": "evidence",
+   "who_refused": "issuer_bank"
+  }
+ ],
+ "declaration_sha256": "6022572e65309e59f327ec1d27c97587541e96b189516f5105337404722415bb",
+ "name": "classification",
+ "purpose": "Compare three treatments of payment_declined and payment_failed on the ten known timing sets, together with the fresh check before the first message.",
+ "rules": [
+  "The rivals and the product before Amendment 2 are read from the saved timing runs.",
+  "A generic reason or code alone never allows an immediate link. Option A is played to show the price of the choice and cannot become the default.",
+  "An option that relies on a Razorpay field can become the default only after real Test Mode payloads have shown how the field is filled. The run of C is its best case; without the field C is exactly B.",
+  "An option is out when it causes more double payments than the product before, sends a message without permission, breaks a product rule, or sends a message after a payment that was known or that a fresh read of a known order would have shown.",
+  "The strict count of messages after a payment is reported unchanged and may not rise above 3. It is not satisfied while it is above 0.",
+  "Among the options that pass, the more careful one is the default. Money is reported and decides nothing.",
+  "Known purchases explain a change. They do not prove that it is better."
+ ],
+ "seeds": {
+  "timing-2026-12-01": 120,
+  "timing-2026-12-02": 120,
+  "timing-2026-12-03": 120,
+  "timing-2026-12-04": 120,
+  "timing-2026-12-05": 120,
+  "timing-2026-12-06": 120,
+  "timing-2026-12-07": 120,
+  "timing-2026-12-08": 120,
+  "timing-2026-12-09": 120,
+  "timing-2026-12-10": 120
+ }
+}

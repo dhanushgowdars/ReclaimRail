@@ -164,8 +164,9 @@ class Settings(BaseSettings):
     recovery_general_intake_evidence_ref: str | None = Field(default=None, max_length=300)
 
     # Where a shop writes its own purchase number, so several Razorpay orders for one
-    # purchase share one recovery. The receipt is used only when a shop says that it
-    # repeats the same receipt for the same purchase.
+    # purchase share one recovery. Razorpay says that a receipt must be unique, so a receipt
+    # can name one order but can never join two orders of one purchase. Keep this off: it
+    # only gives a purchase with exactly one order its receipt as a name.
     merchant_purchase_note_key: str = Field(default="purchase_id", min_length=1, max_length=256)
     merchant_purchase_from_receipt: bool = False
     # The order note in which a shop says that this customer agreed to be contacted about

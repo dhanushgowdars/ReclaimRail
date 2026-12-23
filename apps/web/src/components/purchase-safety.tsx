@@ -42,7 +42,9 @@ function Attempts({ purchase }: { purchase: RecoveryPurchase }) {
               {attempt.failure_reason ? (
                 <span>
                   {titleCase(attempt.failure_reason)}
-                  {attempt.failure_kind === "uncertain" ? " (may still go through)" : ""}
+                  {attempt.failure_kind === "uncertain" || attempt.failure_kind === "unknown"
+                    ? " (may still go through)"
+                    : ""}
                 </span>
               ) : null}
               {paymentChecks(attempt) ? <span>{paymentChecks(attempt)}</span> : null}

@@ -22,6 +22,7 @@ from app.integrations.resend.recovery_email import (
     create_resend_recovery_email_provider,
 )
 from app.services.contact_permission_service import contact_key
+from app.services.pre_contact_check import PreContactProviders
 from app.services.recovery_message_batch import (
     RecoveryMessageBatchResult,
     run_recovery_message_batch,
@@ -115,6 +116,7 @@ async def run_recovery_message_worker(
     )
     key = contact_key(settings)
     reminder_policy = DEFAULT_REMINDER_POLICY if settings.recovery_reminder_enabled else None
+    payment_providers = PreContactProviders(links=link_provider, orders=order_provider)
     reminder_providers = ReminderProviders(
         links=link_provider,
         orders=order_provider,
@@ -145,9 +147,11 @@ async def run_recovery_message_worker(
                     session_factory,
                     customer_provider=customer_provider,
                     notification_provider=notification_provider,
+                    payment_providers=payment_providers,
                     direct_email_provider=direct_email_provider,
                     direct_email_recipient=direct_email_recipient,
                     reference_time=utc_now(),
+                    clock=utc_now,
                     batch_size=settings.recovery_action_batch_size,
                     claim_timeout=claim_timeout,
                     maximum_attempts=settings.recovery_action_max_attempts,
@@ -160,6 +164,7 @@ async def run_recovery_message_worker(
                         session_factory,
                         providers=reminder_providers,
                         reference_time=utc_now(),
+                        clock=utc_now,
                         batch_size=settings.recovery_action_batch_size,
                         policy=reminder_policy,
                         contact_key=key,
@@ -185,6 +190,7 @@ async def run_recovery_message_worker(
                     "discovered": result.discovered,
                     "succeeded": result.succeeded,
                     "retryable_failures": result.retryable_failures,
+                    "postponed": result.postponed,
                     "reminders_checked": reminders.checked,
                     "reminders_sent": reminders.sent,
                     "reminders_postponed": reminders.postponed,

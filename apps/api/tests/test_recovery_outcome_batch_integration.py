@@ -122,7 +122,7 @@ async def test_batch_reconciles_paid_link_once_and_skips_terminal_outcome(
         error_description="Payment authentication failed",
         error_source="customer",
         error_step="payment_authentication",
-        error_reason="payment_failed",
+        error_reason="incorrect_pin",
         recovery_eligible=True,
     )
 

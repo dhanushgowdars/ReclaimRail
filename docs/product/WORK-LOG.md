@@ -1877,3 +1877,35 @@ They stay unresolved.
 
 Result: `STAGE-2.5D-PROPOSAL.md`. Read-only work: saved development logs were read again, nothing was played, no
 code or locked file changed, no provider was called. Razorpay's pages could be read only as search summaries.
+
+## 23 December 2026: Stage 2 task 2.5d, built
+
+The proposal was committed as `a386bb7`. The owner then answered its seven questions and approved the work on
+development purchases only (DEC-080 to DEC-086). Amendment 2 and the comparison were written down before any code.
+
+- Failures are definite, uncertain or unknown. Vague, new and missing reasons wait 24 hours and go to a person.
+- `services/pre_contact_check.py`: the first message and the reminder ask Razorpay about the link and all known orders.
+  A timeout, an incomplete or old answer, or a payment without an order postpones the message.
+- Older defect found and fixed: when two workers met at one case, the whole round of the second stopped.
+- Labels: a rules decision is no longer shown as "Gemini", and a Groq investigation shows its real provider.
+- Simulation: rules belong to one run, overlapping runs are tested, runs are resumable with a folder lock, the
+  fingerprint covers the whole product. The old measuring code is archived and all old results still check.
+- 30 runs on 1,200 known purchases. Caution costs sales and puts ReclaimRail behind the simple rules. Reported as it is.
+
+About changed tests: nine integration tests and one simulation test used `payment_failed` or `payment_declined` as "some clear failure".
+These now wait, so the test data uses `incorrect_pin` or `insufficient_funds`. What the tests demand is unchanged. New tests
+cover the vague reasons themselves.
+
+Mistakes on the way: the first round of broken-rule checks was partly worthless, because two tests already failed
+without any change; it was repeated from a clean state. Two broken rules were then not noticed (`deemed_transaction` and
+`collect_request_pending` taken off the list), so the test now names every reason.
+
+The owner reviewed the report and approved the commit. In the last review before it:
+
+- Changed tests lost no assertion. One gap was found: vague reasons were tested alone, but no longer through the whole path
+  from the notice to the link. Sixteen tests were added: generic, missing, unknown and contradictory evidence, as the first
+  failure and as a second failure after a link was planned.
+- The badge "LIVE" next to the demo now says "TEST MODE", and three "provider-live" texts name Razorpay Test Mode.
+- Stage 3 research priorities were added to the roadmap. Nothing of Stage 3 was started.
+
+No Razorpay or AI provider was called, no protected purchase was built, no lock was renewed. Checks: see `PROGRESS.md`.

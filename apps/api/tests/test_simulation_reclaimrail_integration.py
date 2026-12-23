@@ -11,9 +11,11 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 import app.simulation.world as world
 from app.core.config import get_settings
-from app.domain.payments import failures
+from app.domain.payments import DEFAULT_FAILURE_POLICY, FailurePolicy, VagueFailures
 from app.simulation.database import PREFIX, SimulationDatabases
 from app.simulation.purchases import PurchaseSet, build_purchases
+from app.simulation.reclaimrail import ReclaimRail
+from app.simulation.resumable import order_free
 from app.simulation.runner import RunResult, Setup, run_setup
 from app.simulation.scoring import total
 
@@ -44,15 +46,13 @@ def run(*sets: PurchaseSet, setup: Setup = SETUP) -> list[RunResult]:
             async with databases.engine() as engine:
                 created.append(str(engine.url.database))
                 assert created[0].startswith(PREFIX)
-            # One at a time, as in the benchmark. A run changes the waiting time for its whole
-            # process, so two runs side by side would change it for each other.
             return [await run_setup(setup, item, databases) for item in sets]
 
     results = asyncio.run(play())
     (name,) = created
     gone = f"SELECT count(*) FROM pg_database WHERE datname = '{name}'"
     assert asyncio.run(scalar(gone)) == 0
-    assert timedelta(hours=24) == failures.UNCERTAIN_FAILURE_HOLD, "a run changed the product"
+    assert FailurePolicy() == DEFAULT_FAILURE_POLICY, "a run changed the product"
     return results
 
 
@@ -124,7 +124,7 @@ def test_a_late_success_withdraws_the_link_before_the_customer_can_pay_twice(
                     contact_allowed=True,
                     amount_minor=50_000,
                     error_code="BAD_REQUEST_ERROR",
-                    error_reason="payment_declined",
+                    error_reason="insufficient_funds",
                     method="card",
                 ),
                 hidden=replace(
@@ -145,6 +145,58 @@ def test_a_late_success_withdraws_the_link_before_the_customer_can_pay_twice(
     kinds = [entry["what"] for entry in reclaimrail.log]
     assert kinds.index("message_sent") < kinds.index("link_cancelled")
     assert "link_closed_when_opened" in kinds
+
+
+def test_runs_with_different_rules_can_overlap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Side by side in one process they do exactly what each of them does alone."""
+    monkeypatch.setattr(world, "END_MINUTES", 700.0)
+    base = build_purchases("scratch-overlap", 2)
+    reasons = ("payment_declined", "payment_timed_out")
+    purchases = replace(
+        base,
+        purchases=tuple(
+            replace(
+                item,
+                checkout=replace(
+                    item.checkout,
+                    contact_allowed=True,
+                    amount_minor=50_000,
+                    error_code="BAD_REQUEST_ERROR",
+                    error_reason=reason,
+                ),
+                hidden=replace(
+                    item.hidden,
+                    late_success_after=None,
+                    own_retry_after=None,
+                    gives_up_after=5000,
+                    returned_after=None,
+                ),
+            )
+            for item, reason in zip(base.purchases, reasons, strict=True)
+        ),
+    )
+    policies = [
+        FailurePolicy(hold=timedelta(hours=1), vague=VagueFailures.AS_BEFORE),
+        FailurePolicy(hold=timedelta(hours=5)),
+        FailurePolicy(),
+    ]
+
+    async def play() -> tuple[list[str], list[str]]:
+        async with SimulationDatabases(database_url()).ready() as databases:
+
+            async def one(policy: FailurePolicy) -> str:
+                async with databases.engine() as engine:
+                    product = ReclaimRail(engine, purchases.seed, failure_policy=policy)
+                    log = await world.World(purchases).run(product)
+                    assert product.problems == []
+                    return order_free(log)
+
+            alone = [await one(policy) for policy in policies]
+            return alone, list(await asyncio.gather(*(one(policy) for policy in policies)))
+
+    alone, together = asyncio.run(play())
+    assert alone == together
+    assert len(set(alone)) == 3, "the rules must matter on these purchases"
 
 
 def test_a_reminder_uses_the_same_link_and_only_people_who_agreed_get_one(

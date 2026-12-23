@@ -22,10 +22,12 @@ from app.integrations.razorpay.payment_link_notifications import (
 )
 from app.integrations.resend.recovery_email import ResendRecoveryEmailProvider
 from app.services.contact_permission_service import ContactKey
+from app.services.pre_contact_check import Clock, PreContactProviders
 from app.services.recovery_action_executor import (
     DEFAULT_ACTION_CLAIM_TIMEOUT,
     DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS,
     RecoveryActionExecutionDisposition,
+    RecoveryActionInProgressError,
     RecoveryActionNotDueError,
     RecoveryActionNotExecutableError,
 )
@@ -53,6 +55,7 @@ class RecoveryMessageBatchResult:
     retryable_failures: int
     permanent_failures: int
     skipped: int
+    postponed: int = 0
     failures: tuple[RecoveryMessageBatchFailure, ...] = ()
 
 
@@ -108,9 +111,11 @@ async def run_recovery_message_batch(
     *,
     customer_provider: RazorpayPaymentCustomerProvider,
     notification_provider: RazorpayPaymentLinkNotificationProvider,
+    payment_providers: PreContactProviders,
     direct_email_provider: ResendRecoveryEmailProvider | None = None,
     direct_email_recipient: str | None = None,
     reference_time: datetime,
+    clock: Clock | None = None,
     batch_size: int,
     claim_timeout: timedelta = DEFAULT_ACTION_CLAIM_TIMEOUT,
     maximum_attempts: int = DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS,
@@ -136,6 +141,7 @@ async def run_recovery_message_batch(
     retryable_failures = 0
     permanent_failures = 0
     skipped = 0
+    postponed = 0
     failures: list[RecoveryMessageBatchFailure] = []
 
     for action_id in action_ids:
@@ -145,9 +151,11 @@ async def run_recovery_message_batch(
                 action_id=action_id,
                 customer_provider=customer_provider,
                 notification_provider=notification_provider,
+                payment_providers=payment_providers,
                 direct_email_provider=direct_email_provider,
                 direct_email_recipient=direct_email_recipient,
-                executed_at=reference_time,
+                executed_at=clock() if clock is not None else reference_time,
+                clock=clock,
                 claim_timeout=claim_timeout,
                 maximum_attempts=maximum_attempts,
                 contact_key=contact_key,
@@ -169,6 +177,8 @@ async def run_recovery_message_batch(
 
             continue
         except (
+            # Another worker is sending this one. The rest of the batch goes on.
+            RecoveryActionInProgressError,
             RecoveryActionNotDueError,
             RecoveryActionNotExecutableError,
         ):
@@ -179,6 +189,10 @@ async def run_recovery_message_batch(
             succeeded += 1
         elif result.disposition is RecoveryActionExecutionDisposition.ALREADY_SUCCEEDED:
             already_succeeded += 1
+        elif result.disposition is RecoveryActionExecutionDisposition.POSTPONED:
+            postponed += 1
+        elif result.disposition is RecoveryActionExecutionDisposition.NEEDS_PERSON:
+            permanent_failures += 1
         else:
             policy_denied += 1
 
@@ -190,5 +204,6 @@ async def run_recovery_message_batch(
         retryable_failures=retryable_failures,
         permanent_failures=permanent_failures,
         skipped=skipped,
+        postponed=postponed,
         failures=tuple(failures),
     )

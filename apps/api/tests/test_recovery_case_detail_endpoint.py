@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.routes import recovery_case_detail
 from app.core.database import get_database_session
 from app.main import app
+from app.services.decision_source import investigation_source, plan_source
 from app.services.recovery_ai_trace import (
     RecoveryAiAlternative,
     RecoveryAiEvidenceCitation,
@@ -102,6 +103,12 @@ def build_detail() -> RecoveryCaseDetail:
                 failure_code=None,
                 started_at=NOW,
                 completed_at=NOW,
+                decision_source=plan_source(
+                    planner_provider="gemini",
+                    model_name="example-model",
+                    fallback_used=False,
+                    fallback_reason=None,
+                ),
                 ai_trace=RecoveryAiTrace(
                     root_cause_category="bank_authorization_failure",
                     recoverability_assessment="recoverable",
@@ -228,6 +235,9 @@ def build_detail() -> RecoveryCaseDetail:
                 result_evidence_ids=("evidence:1",),
                 result_digest="d" * 64,
                 started_at=NOW,
+                decision_source=investigation_source(
+                    provider="groq", model_name="example-model", status="completed"
+                ),
                 completed_at=NOW,
                 steps=(
                     InvestigationStepSummary(
@@ -304,6 +314,11 @@ def test_reads_pii_safe_recovery_case_detail(
     assert body["recovery_case"]["status"] == "recovered"
     assert body["payment_lifecycle"]["payment_attempt_id"] == str(PAYMENT_ID)
     assert body["agent_runs"][0]["planner_provider"] == "gemini"
+    assert (
+        body["agent_runs"][0]["decision_source"]["label"]
+        == "Proposed by AI (Gemini, example-model)"
+    )
+    assert body["investigations"][0]["decision_source"]["provider"] == "groq"
     assert body["actions"][0]["policy_guardrails"] == ["customer_contact_allowed"]
     assert body["actions"][0]["policy_check_results"][0]["result"] == "passed"
     assert body["agent_runs"][0]["ai_trace"]["evidence_citations"][0]["observations"] == [

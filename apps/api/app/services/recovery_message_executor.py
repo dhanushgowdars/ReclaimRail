@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -16,6 +16,7 @@ from app.db.models.recovery import (
     RecoveryAction,
     RecoveryActionStatus,
     RecoveryAuditActor,
+    RecoveryAuditEvent,
     RecoveryCase,
 )
 from app.domain.recovery import (
@@ -47,6 +48,19 @@ from app.services.contact_permission_service import (
     ContactKey,
     Recipient,
     current_contact_refusal,
+)
+from app.services.payment_check_service import check_purchase_payments_now
+from app.services.pre_contact_check import (
+    VISIBILITY,
+    Clock,
+    FreshAnswer,
+    KnownFacts,
+    PreContactProblem,
+    PreContactProviders,
+    ask_razorpay,
+    judge_answer,
+    load_known_facts,
+    next_try,
 )
 from app.services.purchase_service import lock_purchase_for_attempt
 from app.services.recovery_action_executor import (
@@ -80,6 +94,7 @@ from app.services.recovery_limits import (
 )
 
 SessionFactory = async_sessionmaker[AsyncSession]
+POSTPONED_EVENT = "action.recovery_message.postponed"
 
 
 class RecoveryMessageProviderFailure(RuntimeError):
@@ -126,6 +141,7 @@ class PreparedRecoveryMessageAction:
     payment_link_id: str
     medium: RazorpayPaymentLinkNotificationMedium
     attempt_number: int
+    known: KnownFacts
     direct_email_eligible: bool = False
     payment_link_url: str | None = None
     amount_minor: int = 0
@@ -287,14 +303,16 @@ async def confirm_recovery_message_send(
     *,
     prepared: PreparedRecoveryMessageAction,
     recipient: Recipient,
+    answer: FreshAnswer,
     confirmed_at: datetime,
     contact_key: ContactKey | None,
-) -> RecoveryPolicyDecision:
-    """The last look before a message leaves.
+) -> RecoveryActionExecutionDisposition | None:
+    """The last look before a message leaves. Returns None when it may.
 
-    Reading the contact from Razorpay takes time, and the purchase may have been paid or
-    the customer may have said stop meanwhile. The moment of sending is saved first, so a
-    crash after this point is known to be one where the message may have arrived.
+    Asking Razorpay takes time, and the purchase may have been paid or the customer may have
+    said stop meanwhile. So everything stored is read again under lock and compared with what
+    was known when Razorpay was asked. The moment of sending is saved first, so a crash after
+    this point is known to be one where the message may have arrived.
     """
     action = await session.scalar(
         select(RecoveryAction).where(RecoveryAction.id == prepared.action_id).with_for_update(),
@@ -330,9 +348,109 @@ async def confirm_recovery_message_send(
         contact_key=contact_key,
         recipient=recipient,
     )
-    if decision.outcome is RecoveryPolicyOutcome.ALLOW:
-        note_recipient(action, recipient=recipient, key=contact_key, at=confirmed_at)
-    return decision
+    if decision.outcome is not RecoveryPolicyOutcome.ALLOW:
+        return _policy_disposition(decision.outcome)
+    assert payment_attempt.purchase_id is not None
+    problem = judge_answer(
+        answer,
+        await load_known_facts(
+            session,
+            purchase_id=payment_attempt.purchase_id,
+            recovery_case_id=recovery_case.id,
+            link_id=prepared.payment_link_id,
+        ),
+        now=confirmed_at,
+    )
+    if problem is not None:
+        return await _do_not_send_now(
+            session,
+            action=action,
+            recovery_case=recovery_case,
+            known=prepared.known,
+            problem=problem,
+            now=confirmed_at,
+        )
+    note_recipient(action, recipient=recipient, key=contact_key, at=confirmed_at)
+    await append_recovery_audit_event(
+        session,
+        recovery_case_id=recovery_case.id,
+        request=RecoveryAuditAppendRequest(
+            event_type="action.recovery_message.checked",
+            actor_type=RecoveryAuditActor.RAZORPAY,
+            recovery_action_id=action.id,
+            agent_run_id=action.agent_run_id,
+            event_data={
+                "asked_at": answer.asked_at.isoformat(),
+                "orders_checked": len(answer.known.orders),
+                "visibility": VISIBILITY,
+            },
+            occurred_at=confirmed_at,
+        ),
+    )
+    return None
+
+
+async def _do_not_send_now(
+    session: AsyncSession,
+    *,
+    action: RecoveryAction,
+    recovery_case: RecoveryCase,
+    known: KnownFacts,
+    problem: PreContactProblem,
+    now: datetime,
+) -> RecoveryActionExecutionDisposition:
+    """Put the message off, or hand the case to a person when its link will be over.
+
+    Nothing was handed to the customer, so this is not one of the counted attempts.
+    """
+    times_before = await session.scalar(
+        select(func.count())
+        .select_from(RecoveryAuditEvent)
+        .where(
+            RecoveryAuditEvent.recovery_action_id == action.id,
+            RecoveryAuditEvent.event_type == POSTPONED_EVENT,
+        ),
+    )
+    again_at = (
+        None
+        if problem is PreContactProblem.LINK_NOT_ACTIVE
+        else next_try(known, times_before=times_before or 0, now=now)
+    )
+    action.last_error = f"Not sent: {problem.value}"
+    recovery_case.version += 1
+    if again_at is None:
+        action.status = RecoveryActionStatus.FAILED.value
+        action.completed_at = now
+        recovery_case.status = RecoveryCaseStatus.ESCALATED.value
+    else:
+        action.status = RecoveryActionStatus.SCHEDULED.value
+        action.execute_after = again_at
+        action.started_at = None
+        action.execution_attempt_count -= 1
+        recovery_case.status = RecoveryCaseStatus.READY.value
+    recovery_case.next_action_at = again_at
+    await append_recovery_audit_event(
+        session,
+        recovery_case_id=recovery_case.id,
+        request=RecoveryAuditAppendRequest(
+            event_type="action.recovery_message.not_sent" if again_at is None else POSTPONED_EVENT,
+            actor_type=RecoveryAuditActor.POLICY,
+            recovery_action_id=action.id,
+            agent_run_id=action.agent_run_id,
+            event_data={
+                "reason": problem.value,
+                "again_at": again_at.isoformat() if again_at is not None else None,
+                "orders_checked": len(known.orders),
+                "visibility": VISIBILITY,
+            },
+            occurred_at=now,
+        ),
+    )
+    return (
+        RecoveryActionExecutionDisposition.NEEDS_PERSON
+        if again_at is None
+        else RecoveryActionExecutionDisposition.POSTPONED
+    )
 
 
 def note_recipient(
@@ -510,6 +628,13 @@ async def prepare_recovery_message_action(
         medium=medium,
     )
 
+    assert payment_attempt.purchase_id is not None
+    known = await load_known_facts(
+        session,
+        purchase_id=payment_attempt.purchase_id,
+        recovery_case_id=recovery_case.id,
+        link_id=recovery_case.active_payment_link_id,
+    )
     action.status = RecoveryActionStatus.EXECUTING.value
     action.execution_attempt_count += 1
     action.started_at = executed_at
@@ -545,6 +670,7 @@ async def prepare_recovery_message_action(
             payment_link_id=recovery_case.active_payment_link_id,
             medium=medium,
             attempt_number=action.execution_attempt_count,
+            known=known,
             direct_email_eligible=payment_link_url is not None,
             payment_link_url=payment_link_url,
             amount_minor=payment_attempt.amount_minor,
@@ -749,7 +875,9 @@ async def execute_recovery_message_action(
     action_id: UUID,
     customer_provider: RazorpayPaymentCustomerProvider,
     notification_provider: RazorpayPaymentLinkNotificationProvider,
+    payment_providers: PreContactProviders,
     executed_at: datetime,
+    clock: Clock | None = None,
     direct_email_provider: ResendRecoveryEmailProvider | None = None,
     direct_email_recipient: str | None = None,
     claim_timeout: timedelta = DEFAULT_ACTION_CLAIM_TIMEOUT,
@@ -757,8 +885,13 @@ async def execute_recovery_message_action(
     contact_key: ContactKey | None = None,
     reminder_policy: ReminderPolicy | None = None,
 ) -> RecoveryActionExecutionResult:
-    """Execute one policy-approved recovery notification safely."""
+    """Execute one policy-approved recovery notification safely.
+
+    ``clock`` tells the real time while the message is prepared. Without it time stands
+    still at ``executed_at``, which only a simulation or a test may want.
+    """
     _require_timezone_aware(executed_at)
+    clock = clock or (lambda: executed_at)
 
     async with session_factory.begin() as prepare_session:
         preparation = await prepare_recovery_message_action(
@@ -781,20 +914,29 @@ async def execute_recovery_message_action(
         )
 
     async def refused(recipient: Recipient) -> RecoveryActionExecutionResult | None:
+        # Last, so that the answer is as fresh as possible. No lock is held here.
+        answer = await ask_razorpay(payment_providers, prepared.known, clock=clock)
         async with session_factory.begin() as confirm_session:
-            decision = await confirm_recovery_message_send(
+            disposition = await confirm_recovery_message_send(
                 confirm_session,
                 prepared=prepared,
                 recipient=recipient,
-                confirmed_at=executed_at,
+                answer=answer,
+                confirmed_at=clock(),
                 contact_key=contact_key,
             )
-        if decision.outcome is RecoveryPolicyOutcome.ALLOW:
+        if disposition is None:
             return None
+        if answer.problem is PreContactProblem.PAYMENT_BEING_CHECKED:
+            # A transaction of its own: payment checks take their locks in another order.
+            async with session_factory.begin() as check_session:
+                await check_purchase_payments_now(
+                    check_session, purchase_id=prepared.known.purchase_id, now=clock()
+                )
         return RecoveryActionExecutionResult(
             action_id=prepared.action_id,
             recovery_case_id=prepared.recovery_case_id,
-            disposition=_policy_disposition(decision.outcome),
+            disposition=disposition,
         )
 
     try:
@@ -820,7 +962,7 @@ async def execute_recovery_message_action(
                 return await complete_recovery_message_action(
                     completion_session,
                     prepared=prepared,
-                    completed_at=executed_at,
+                    completed_at=clock(),
                     provider_action_id=result.id,
                     provider_action_status="direct_email_accepted",
                     audit_actor=RecoveryAuditActor.SYSTEM,
@@ -878,7 +1020,7 @@ async def execute_recovery_message_action(
             return await complete_recovery_message_action(
                 completion_session,
                 prepared=prepared,
-                completed_at=executed_at,
+                completed_at=clock(),
                 reminder_policy=reminder_policy,
             )
 
@@ -887,7 +1029,7 @@ async def execute_recovery_message_action(
             failure_session,
             prepared=prepared,
             error=provider_error,
-            failed_at=executed_at,
+            failed_at=clock(),
             maximum_attempts=maximum_attempts,
         )
 

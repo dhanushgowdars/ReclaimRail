@@ -152,6 +152,10 @@ async def test_run_once_processes_one_batch_and_closes_resources(
     assert batch_call.args[0] is session_factory
     assert batch_call.kwargs["customer_provider"] is customer_provider
     assert batch_call.kwargs["notification_provider"] is notification_provider
+    # Real time, or an old answer from Razorpay could never be noticed.
+    assert batch_call.kwargs["clock"] is recovery_message_worker.utc_now
+    assert batch_call.kwargs["payment_providers"].links is not None
+    assert batch_call.kwargs["payment_providers"].orders is not None
     assert batch_call.kwargs["batch_size"] == 25
     assert batch_call.kwargs["claim_timeout"] == timedelta(
         seconds=120,

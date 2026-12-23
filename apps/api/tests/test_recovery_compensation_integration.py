@@ -132,7 +132,7 @@ async def test_late_authorization_cancels_active_link_and_pending_actions() -> N
         error_description=("Payment authentication failed"),
         error_source="customer",
         error_step="payment_authentication",
-        error_reason="payment_failed",
+        error_reason="incorrect_pin",
         recovery_eligible=True,
     )
 

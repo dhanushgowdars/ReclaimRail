@@ -191,7 +191,7 @@ async def test_agent_persists_gemini_plan_through_real_policy_transaction() -> N
         error_description=("Payment authentication failed"),
         error_source="customer",
         error_step="payment_authentication",
-        error_reason="payment_failed",
+        error_reason="incorrect_pin",
         recovery_eligible=True,
     )
 

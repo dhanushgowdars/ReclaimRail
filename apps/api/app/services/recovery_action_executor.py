@@ -90,6 +90,8 @@ class RecoveryActionExecutionDisposition(StrEnum):
     # Whether the link exists is unknown. It is searched for, not created again.
     NEEDS_CHECK = "needs_check"
     NEEDS_PERSON = "needs_person"
+    # Nothing was sent. The fresh check could not say that it is safe right now.
+    POSTPONED = "postponed"
 
 
 class RecoveryActionNotFoundError(LookupError):

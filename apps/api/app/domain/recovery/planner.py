@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Final
 
 from app.domain.incidents import IncidentSeverity
-from app.domain.payments import STOP_RECOVERY_STATES, next_uncertain_failure_check
+from app.domain.payments import STOP_RECOVERY_STATES
 from app.domain.recovery.models import (
     RecoveryActionProposal,
     RecoveryActionType,
@@ -260,8 +260,8 @@ def build_deterministic_recovery_plan(
             proposals=(
                 RecoveryActionProposal(
                     action_type=RecoveryActionType.WAIT,
-                    reason="Wait because the bank's answer to the failed payment is uncertain",
-                    execute_after=next_uncertain_failure_check(
+                    reason="Wait because it is not certain that the failed payment is over",
+                    execute_after=case.failure_policy.next_check(
                         case.uncertain_failure_until,
                         now=context.planned_at,
                     ),

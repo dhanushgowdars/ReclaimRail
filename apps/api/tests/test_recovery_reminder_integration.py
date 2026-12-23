@@ -17,6 +17,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.db.models.contact_permission import ContactPermission
+from app.db.models.payment import PaymentAttempt
 from app.db.models.recovery import RecoveryAction, RecoveryAuditEvent, RecoveryCase
 from app.db.models.webhook import WebhookEvent
 from app.domain.recovery import DEFAULT_REMINDER_POLICY, RecoveryChannel
@@ -35,8 +36,12 @@ from app.services.contact_permission_service import (
     ContactKey,
     record_operator_answer,
 )
+from app.services.pre_contact_check import Clock, PreContactProviders
 from app.services.recovery_action_batch import run_recovery_action_batch
-from app.services.recovery_message_batch import run_recovery_message_batch
+from app.services.recovery_message_batch import (
+    RecoveryMessageBatchResult,
+    run_recovery_message_batch,
+)
 from app.services.recovery_reminder_service import (
     RecoveryReminderBatchResult,
     ReminderProviders,
@@ -64,14 +69,30 @@ class Razorpay:
     phone: str | None = PHONE
     payments: tuple[RazorpayOrderPayment, ...] = ()
     orders_fail: bool = False
+    # Razorpay leaves out a payment that it told us about before.
+    hides_known_payments: bool = False
+    asked: list[str] = field(default_factory=list)
+    before_orders: Callable[[], Awaitable[None]] | None = None
     sent: list[str] = field(default_factory=list)
     send_problem: BaseException | None = None
     before_contact: Callable[[], Awaitable[None]] | None = None
 
     async def fetch_order_payments(self, order_id: str) -> tuple[RazorpayOrderPayment, ...]:
+        self.asked.append(order_id)
+        if self.before_orders is not None:
+            hook, self.before_orders = self.before_orders, None
+            await hook()
         if self.orders_fail:
             raise RazorpayOrderProviderError("unavailable", retryable=True)
-        return self.payments
+        if self.hides_known_payments:
+            return self.payments
+        async with self.shop.sessions() as session:
+            known = await session.execute(
+                select(PaymentAttempt.provider_payment_id, PaymentAttempt.current_state).where(
+                    PaymentAttempt.provider_order_id == order_id
+                )
+            )
+        return (*(payment(name, state, order_id) for name, state in known), *self.payments)
 
     async def fetch_payment_customer(self, payment_id: str) -> SimpleNamespace:
         if self.before_contact is not None:
@@ -84,11 +105,17 @@ class Razorpay:
         if self.send_problem is not None:
             raise self.send_problem
 
-    async def messages(self, minute: float, *, key: ContactKey | None = KEY) -> None:
-        await run_recovery_message_batch(
+    async def messages(
+        self, minute: float, *, key: ContactKey | None = KEY, clock: Clock | None = None
+    ) -> RecoveryMessageBatchResult:
+        return await run_recovery_message_batch(
             self.shop.sessions,
             customer_provider=cast(RazorpayPaymentCustomerProvider, self),
             notification_provider=cast(RazorpayPaymentLinkNotificationProvider, self),
+            payment_providers=PreContactProviders(
+                links=self.shop.links.provider, orders=cast(RazorpayOrderProvider, self)
+            ),
+            clock=clock,
             reference_time=at(minute),
             batch_size=100,
             contact_key=key,
@@ -96,7 +123,7 @@ class Razorpay:
         )
 
     async def reminders(
-        self, minute: float, *, key: ContactKey | None = KEY
+        self, minute: float, *, key: ContactKey | None = KEY, clock: Clock | None = None
     ) -> RecoveryReminderBatchResult:
         result = await run_recovery_reminder_batch(
             self.shop.sessions,
@@ -106,6 +133,7 @@ class Razorpay:
                 customers=cast(RazorpayPaymentCustomerProvider, self),
                 notifications=cast(RazorpayPaymentLinkNotificationProvider, self),
             ),
+            clock=clock,
             reference_time=at(minute),
             batch_size=100,
             contact_key=key,
@@ -113,14 +141,19 @@ class Razorpay:
         assert result.failed_case_ids == []
         return result
 
-    async def first_message(self) -> UUID:
-        """A failed payment, a link and one accepted message."""
+    async def link_is_ready(self) -> UUID:
+        """A failed payment and a link. The first message is due."""
         await self.shop.webhook("a", "failed", 0)
         await self.shop.allow_contact()
         (case_id,) = await run_intake(self.shop, 2)
         await run_recovery_action_batch(
             self.shop.sessions, provider=self.shop.links.provider, reference_time=at(2)
         )
+        return case_id
+
+    async def first_message(self) -> UUID:
+        """A failed payment, a link and one accepted message."""
+        case_id = await self.link_is_ready()
         await self.messages(3)
         assert len(self.sent) == 1
         return case_id
@@ -131,14 +164,14 @@ def razorpay(shop: Shop) -> Razorpay:  # noqa: F811
     return Razorpay(shop)
 
 
-def payment(name: str, status: str) -> RazorpayOrderPayment:
+def payment(name: str, status: str, order_id: str = "order_x") -> RazorpayOrderPayment:
     return RazorpayOrderPayment.model_validate(
         {
-            "id": f"pay_{name}",
+            "id": name if name.startswith("pay_") else f"pay_{name}",
             "amount": AMOUNT,
             "currency": "INR",
             "status": status,
-            "order_id": "order_x",
+            "order_id": order_id,
             "method": "upi",
             "created_at": int(at(100).timestamp()),
         }

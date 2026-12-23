@@ -125,7 +125,7 @@ async def test_paid_payment_link_reconciles_once_and_closes_case() -> None:
         error_description="Payment authentication failed",
         error_source="customer",
         error_step="payment_authentication",
-        error_reason="payment_failed",
+        error_reason="incorrect_pin",
         recovery_eligible=True,
     )
 

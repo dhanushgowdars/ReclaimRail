@@ -1,9 +1,9 @@
 """Send the one reminder a customer may get, for the link they already have.
 
 Every reminder is judged twice. First by the stored facts. Then Razorpay is asked about
-the link, every order of the purchase and the contact, and the stored facts are judged
-again under lock just before sending. The intent is saved before the message leaves, so a
-crash can lose a reminder but never send two. Nothing here can create a link.
+the contact, the link and every order of the purchase (``pre_contact_check``), and the stored
+facts are judged again under lock just before sending. The intent is saved before the
+message leaves, so a crash can lose a reminder but never send two. Nothing here can create a link.
 """
 
 import asyncio
@@ -41,11 +41,7 @@ from app.domain.recovery import (
 )
 from app.domain.recovery.contact_permission import ContactRefusal
 from app.domain.recovery.reminder import later
-from app.integrations.razorpay.orders import (
-    RazorpayOrderPaymentStatus,
-    RazorpayOrderProvider,
-    RazorpayOrderProviderError,
-)
+from app.integrations.razorpay.orders import RazorpayOrderProvider
 from app.integrations.razorpay.payment_customers import (
     RazorpayPaymentCustomerProvider,
     RazorpayPaymentCustomerProviderError,
@@ -55,11 +51,7 @@ from app.integrations.razorpay.payment_link_notifications import (
     RazorpayPaymentLinkNotificationMedium,
     RazorpayPaymentLinkNotificationProvider,
 )
-from app.integrations.razorpay.payment_links import (
-    RazorpayPaymentLinkProvider,
-    RazorpayPaymentLinkProviderError,
-    RazorpayPaymentLinkStatus,
-)
+from app.integrations.razorpay.payment_links import RazorpayPaymentLinkProvider
 from app.integrations.resend.recovery_email import (
     ResendRecoveryEmailError,
     ResendRecoveryEmailProvider,
@@ -70,6 +62,17 @@ from app.services.contact_permission_service import (
     current_contact_refusal,
 )
 from app.services.payment_check_service import check_purchase_payments_now
+from app.services.pre_contact_check import (
+    VISIBILITY,
+    Clock,
+    FreshAnswer,
+    KnownFacts,
+    PreContactProblem,
+    PreContactProviders,
+    ask_razorpay,
+    judge_answer,
+    load_known_facts,
+)
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, lock_purchase_for_attempt
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
@@ -114,7 +117,8 @@ class _Facts:
     attempt: PaymentAttempt
     first_message: RecoveryAction
     purchase_id: UUID
-    order_ids: tuple[str, ...]
+    # None only when the case has no link, and then nothing is sent.
+    known: KnownFacts | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,14 +251,6 @@ async def _load_facts(
                 ContactRefusal.CANNOT_CHECK: ReminderReason.PERMISSION_CANNOT_BE_CHECKED,
             }[refusal],
         )
-    orders = await session.scalars(
-        select(PaymentAttempt.provider_order_id)
-        .where(
-            PaymentAttempt.purchase_id == purchase.id,
-            PaymentAttempt.provider_order_id.is_not(None),
-        )
-        .distinct(),
-    )
     return _Facts(
         decision=decision,
         rules=rules,
@@ -266,10 +262,15 @@ async def _load_facts(
         attempt=attempt,
         first_message=first_message,
         purchase_id=purchase.id,
-        order_ids=tuple(
-            sorted(
-                {*filter(None, orders), *filter(None, [link.provider_order_id if link else None])}
-            ),
+        known=(
+            await load_known_facts(
+                session,
+                purchase_id=purchase.id,
+                recovery_case_id=recovery_case_id,
+                link_id=recovery_case.active_payment_link_id,
+            )
+            if recovery_case.active_payment_link_id is not None
+            else None
         ),
     )
 
@@ -278,39 +279,33 @@ def _never(reason: ReminderReason) -> ReminderDecision:
     return ReminderDecision(ReminderOutcome.NEVER, reason)
 
 
-async def _ask_razorpay(
+def _problem_decision(problem: PreContactProblem, *, now: datetime) -> ReminderDecision:
+    """Anything unclear postpones the reminder. Only a link that is over ends it."""
+    if problem is PreContactProblem.LINK_NOT_ACTIVE:
+        return _never(ReminderReason.LINK_NOT_ACTIVE)
+    moved = {PreContactProblem.PAYMENT_BEING_CHECKED, PreContactProblem.FACTS_CHANGED}
+    return later(
+        ReminderReason.PAYMENT_BEING_CHECKED
+        if problem in moved
+        else ReminderReason.RAZORPAY_UNAVAILABLE,
+        now + REMINDER_RECHECK,
+    )
+
+
+async def _find_recipient(
     providers: ReminderProviders,
     *,
-    link_id: str,
-    order_ids: tuple[str, ...],
     provider_payment_id: str,
     direct_email: bool,
     channel: RecoveryChannel,
     now: datetime,
 ) -> ReminderDecision | Recipient:
-    """What only Razorpay knows right now. Anything unclear postpones the reminder."""
-    check_at = now + REMINDER_RECHECK
+    if direct_email:
+        return Recipient(email=providers.direct_email_recipient)
     try:
-        link = await providers.links.fetch_payment_link(link_id)
-        if link.payment_link_id != link_id:
-            return later(ReminderReason.RAZORPAY_UNAVAILABLE, check_at)
-        if link.status in {RazorpayPaymentLinkStatus.EXPIRED, RazorpayPaymentLinkStatus.CANCELLED}:
-            return _never(ReminderReason.LINK_NOT_ACTIVE)
-        if link.status is not RazorpayPaymentLinkStatus.CREATED:
-            return later(ReminderReason.PAYMENT_BEING_CHECKED, check_at)
-        for order_id in order_ids:
-            for payment in await providers.orders.fetch_order_payments(order_id):
-                if payment.status is not RazorpayOrderPaymentStatus.FAILED:
-                    return later(ReminderReason.PAYMENT_BEING_CHECKED, check_at)
-        if direct_email:
-            return Recipient(email=providers.direct_email_recipient)
         customer = await providers.customers.fetch_payment_customer(provider_payment_id)
-    except (
-        RazorpayPaymentLinkProviderError,
-        RazorpayOrderProviderError,
-        RazorpayPaymentCustomerProviderError,
-    ):
-        return later(ReminderReason.RAZORPAY_UNAVAILABLE, check_at)
+    except RazorpayPaymentCustomerProviderError:
+        return _problem_decision(PreContactProblem.RAZORPAY_UNAVAILABLE, now=now)
     reachable = customer.email if channel is RecoveryChannel.EMAIL else customer.contact
     if reachable is None:
         return _never(ReminderReason.NO_CONTACT_DETAILS)
@@ -393,6 +388,7 @@ async def _save_intent(
     session.add(action)
     await session.flush()
     assert first.channel is not None and recovery_case.active_payment_link_id is not None
+    assert facts.known is not None
     await append_recovery_audit_event(
         session,
         recovery_case_id=recovery_case.id,
@@ -405,7 +401,8 @@ async def _save_intent(
                 "channel": first.channel,
                 "provider_action_id": recovery_case.active_payment_link_id,
                 "reminder_of_action_id": str(first.id),
-                "orders_checked": len(facts.order_ids),
+                "orders_checked": len(facts.known.orders),
+                "visibility": VISIBILITY,
             },
             occurred_at=now,
         ),
@@ -501,10 +498,16 @@ async def run_one_reminder(
     recovery_case_id: UUID,
     providers: ReminderProviders,
     now: datetime,
+    clock: Clock | None = None,
     policy: ReminderPolicy = DEFAULT_REMINDER_POLICY,
     contact_key: ContactKey | None = None,
 ) -> ReminderDecision | None:
-    """Returns the decision, or None when the case has no waiting reminder any more."""
+    """Returns the decision, or None when the case has no waiting reminder any more.
+
+    ``clock`` tells the real time while Razorpay is asked. Without it time stands still at
+    ``now``, which only a simulation or a test may want.
+    """
+    clock = clock or (lambda: now)
     async with session_factory.begin() as session:
         facts = await _load_facts(
             session,
@@ -533,19 +536,24 @@ async def run_one_reminder(
         )
         link_id = facts.recovery_case.active_payment_link_id
         assert link_id is not None
-        order_ids, payment_id = facts.order_ids, facts.attempt.provider_payment_id
+        known, payment_id = facts.known, facts.attempt.provider_payment_id
         purchase_id = facts.purchase_id
+        assert known is not None
 
-    # No lock is held while Razorpay is asked.
-    answer = await _ask_razorpay(
+    # No lock is held while Razorpay is asked. The payments come last, to be as fresh as possible.
+    recipient = await _find_recipient(
         providers,
-        link_id=link_id,
-        order_ids=order_ids,
         provider_payment_id=payment_id,
         direct_email=email_url is not None,
         channel=channel,
         now=now,
     )
+    answer: FreshAnswer | None = None
+    if isinstance(recipient, Recipient):
+        answer = await ask_razorpay(
+            PreContactProviders(links=providers.links, orders=providers.orders), known, clock=clock
+        )
+        now = clock()
 
     async with session_factory.begin() as session:
         facts = await _load_facts(
@@ -554,32 +562,31 @@ async def run_one_reminder(
             now=now,
             policy=policy,
             key=contact_key,
-            recipient=answer if isinstance(answer, Recipient) else None,
+            recipient=recipient if isinstance(recipient, Recipient) else None,
         )
         if facts is None:
             return None
         decision = facts.decision
-        if decision.outcome is ReminderOutcome.SEND and isinstance(answer, ReminderDecision):
-            decision = answer
-        if (
-            decision.outcome is ReminderOutcome.SEND
-            and facts.order_ids == order_ids
-            and facts.recovery_case.active_payment_link_id == link_id
-        ):
-            assert isinstance(answer, Recipient)
-            outgoing: _Outgoing | None = await _save_intent(
+        outgoing: _Outgoing | None = None
+        if decision.outcome is ReminderOutcome.SEND:
+            if isinstance(recipient, ReminderDecision):
+                decision = recipient
+            else:
+                assert answer is not None and facts.known is not None
+                problem = judge_answer(answer, facts.known, now=now)
+                if problem is not None:
+                    decision = _problem_decision(problem, now=now)
+        if decision.outcome is ReminderOutcome.SEND:
+            assert isinstance(recipient, Recipient)
+            outgoing = await _save_intent(
                 session,
                 facts,
-                recipient=answer,
+                recipient=recipient,
                 key=contact_key,
                 direct_email_url=email_url,
                 now=now,
             )
         else:
-            outgoing = None
-            if decision.outcome is ReminderOutcome.SEND:
-                # The purchase changed while we asked, so the answers are already old.
-                decision = later(ReminderReason.PAYMENT_BEING_CHECKED, now + REMINDER_RECHECK)
             await _apply_no_send(session, facts.recovery_case, decision, now=now)
 
     if outgoing is None:
@@ -589,10 +596,11 @@ async def run_one_reminder(
                 await check_purchase_payments_now(session, purchase_id=purchase_id, now=now)
         return decision
 
-    provider_id, problem = await _send(providers, outgoing)
+    provider_id, not_sent = await _send(providers, outgoing)
+    now = clock()
     async with session_factory.begin() as session:
-        await _finish(session, outgoing, provider_id=provider_id, problem=problem, now=now)
-    return decision if problem is None else _never(problem)
+        await _finish(session, outgoing, provider_id=provider_id, problem=not_sent, now=now)
+    return decision if not_sent is None else _never(not_sent)
 
 
 async def run_recovery_reminder_batch(
@@ -600,6 +608,7 @@ async def run_recovery_reminder_batch(
     *,
     providers: ReminderProviders,
     reference_time: datetime,
+    clock: Clock | None = None,
     batch_size: int = 25,
     policy: ReminderPolicy = DEFAULT_REMINDER_POLICY,
     contact_key: ContactKey | None = None,
@@ -619,7 +628,8 @@ async def run_recovery_reminder_batch(
                 session_factory,
                 recovery_case_id=case_id,
                 providers=providers,
-                now=reference_time,
+                now=clock() if clock is not None else reference_time,
+                clock=clock,
                 policy=policy,
                 contact_key=contact_key,
             )

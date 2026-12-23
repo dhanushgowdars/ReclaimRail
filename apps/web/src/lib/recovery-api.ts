@@ -157,7 +157,7 @@ export type RecoveryPurchase = {
     payment_method: string | null;
     created_at: string;
     failure_reason: string | null;
-    failure_kind: string | null;
+    failure_kind: "definite" | "uncertain" | "unknown" | null;
     started_recovery: boolean;
     made_on_recovery_link: boolean;
     /** active, retrying, finished, undecided, controlled_synthetic, or null before the first check. */
@@ -238,6 +238,15 @@ export type LedgerPurchase = {
   extra_payment_id: string | null;
 };
 
+/** Who made a proposal. The server works it out from the stored record; pages only show it. */
+export type DecisionSource = {
+  kind: "rules" | "fallback_rules" | "ai_proposal" | "ai_investigation" | "no_ai_investigation" | "test_mode";
+  label: string;
+  detail: string;
+  provider: string | null;
+  model: string | null;
+};
+
 export type RecoveryCaseDetail = {
   recovery_case: {
     recovery_case_id: string;
@@ -313,6 +322,7 @@ export type RecoveryCaseDetail = {
       fallback_used: boolean | null;
       fallback_reason: string | null;
     };
+    decision_source: DecisionSource;
   }>;
   actions: Array<{
     recovery_action_id: string;
@@ -433,6 +443,7 @@ export type RecoveryCaseDetail = {
     input_token_count: number;
     output_token_count: number;
     terminal_reason: string | null;
+    decision_source: DecisionSource;
     result_summary: string | null;
     result_evidence_ids: string[];
     result_digest: string | null;

@@ -125,7 +125,7 @@ async def test_payment_link_action_is_executed_and_replayed_idempotently() -> No
         error_description=("Payment authentication failed"),
         error_source="customer",
         error_step="payment_authentication",
-        error_reason="payment_failed",
+        error_reason="incorrect_pin",
         recovery_eligible=True,
     )
 

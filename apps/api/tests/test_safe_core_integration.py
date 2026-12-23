@@ -640,6 +640,61 @@ async def test_uncertain_failure_waits_and_then_needs_a_person(shop: Shop) -> No
     assert "uncertain_failure" in str((await approval_of(shop, action.id)).request_context)
 
 
+# A person must be asked, and only after the wait. Each kind of weak evidence on its own.
+WEAK_EVIDENCE = {
+    "generic decline": {"error_reason": "payment_declined"},
+    "generic failure": {"error_reason": "payment_failed"},
+    "reason missing": {"error_reason": None},
+    "code and reason missing": {"error_code": None, "error_reason": None},
+    "unknown reason": {"error_reason": "a_reason_razorpay_adds_later"},
+    "unknown code and reason": {"error_code": "NEW_ERROR", "error_reason": "something_new"},
+    "the code contradicts who refused": {
+        "error_code": "GATEWAY_ERROR",
+        "error_reason": "payment_declined",
+        "error_source": "customer",
+        "method": "card",
+    },
+    "the bank refused, but the payment is still open": {
+        "error_reason": "deemed_transaction",
+        "error_source": "issuer_bank",
+        "method": "card",
+    },
+}
+
+
+@pytest.mark.parametrize("extra", WEAK_EVIDENCE.values(), ids=WEAK_EVIDENCE)
+@pytest.mark.asyncio
+async def test_weak_failure_evidence_never_leads_to_an_immediate_link(
+    shop: Shop, extra: dict[str, object]
+) -> None:
+    await shop.webhook("a", "failed", 0, extra=extra)
+    opened = await shop.open_case("a", 1)
+    assert opened.recovery_case is not None
+    case_id = opened.recovery_case.id
+
+    for minute in (2, 61, 24 * 60 - 1):
+        plan = await shop.replan(case_id, minute)
+        assert all(action.action_type != "create_payment_link" for action in plan.actions)
+
+    plan = await shop.replan(case_id, 24 * 60 + 1)
+    (action,) = [a for a in plan.actions if a.action_type == "create_payment_link"]
+    assert action.status == "approval_required"
+    assert shop.links.calls == []
+
+
+@pytest.mark.parametrize("extra", WEAK_EVIDENCE.values(), ids=WEAK_EVIDENCE)
+@pytest.mark.asyncio
+async def test_a_weak_second_failure_stops_a_link_that_was_already_planned(
+    shop: Shop, extra: dict[str, object]
+) -> None:
+    action_id = await shop.plan(await shop.failed_case())
+    await shop.webhook("b", "failed", 2.5, extra=extra)
+
+    assert await outcome_of_sending(shop, action_id, 3) is Disposition.POLICY_BLOCKED
+    assert shop.links.calls == []
+    assert (await shop.action(action_id)).policy_guardrails == ["uncertain_failure_hold"]
+
+
 @pytest.mark.asyncio
 async def test_uncertain_second_failure_holds_back_a_planned_link(shop: Shop) -> None:
     case_id = await shop.failed_case()

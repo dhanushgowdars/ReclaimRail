@@ -9,13 +9,13 @@ const tabs = [
     label: "Lifecycle",
     icon: CreditCard,
     helper: "Verify the payment state and the signed failure evidence.",
-    next: "Review the agent recommendation once the failure is eligible.",
+    next: "Review the proposed action once the failure is eligible.",
   },
   {
     id: "decision",
-    label: "Agent & policy",
+    label: "Decision & policy",
     icon: BrainCircuit,
-    helper: "Inspect the recorded planner recommendation and the deterministic safety decision.",
+    helper: "Inspect the proposed action, who made it, and the deterministic safety decision.",
     next: "Only an allowed action can move to Razorpay execution.",
   },
   {

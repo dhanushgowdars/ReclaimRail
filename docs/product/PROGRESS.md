@@ -2,8 +2,7 @@
 
 Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.md).
 
-- Current stage: **2, Proof**. Tasks 2.0 to 2.5c are done, with one open safety finding. The 2.5d proposal
-  waits for the owner; paused before 2.6
+- Current stage: **2, Proof**. Tasks 2.0 to 2.5d are done. **Paused before 2.6**, which is not approved
 - Last updated: 23 December 2026
 
 ## Current session handoff
@@ -11,33 +10,27 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | Item | State |
 | --- | --- |
 | Branch | `stage2/recovery-benchmark` |
-| Latest verified commit | this file's own commit holds only the 2.5d documents, approved for saving by the owner on 23 December 2026; before it `cfaa0ef` (2.5c), GitHub Actions passed |
-| Completed task | 2.5c: double payments, revenue gap, waiting times, staff work, reminders. Report: [`RECOVERY-INVESTIGATION-2.5C.md`](RECOVERY-INVESTIGATION-2.5C.md) |
-| Current task | 2.5d, documents only: the independent review checked against the code, with a proposal: [`STAGE-2.5D-PROPOSAL.md`](STAGE-2.5D-PROPOSAL.md) |
-| Next exact task | **wait for the owner's decisions on the proposal**, section 12. Not approved yet: any 2.5d code, Amendment 2, renewing the lock, new seeds, opening the final purchases, 2.6, Stage 3, any provider call or paid use |
-| Retained baseline | 24-hour wait after an uncertain failure and one reminder. No other policy change |
-| Open safety finding | 3 messages were sent after a payment on the new purchases. **Not resolved.** See "Open points" |
+| Latest verified commit | this file's own commit (2.5d), approved by the owner on 23 December 2026; before it `a386bb7` (2.5d proposal) |
+| Completed task | 2.5d: failure classes, one check before every message, Amendment 2 with a declared comparison, isolated simulation settings, extra reports, honest labels |
+| Next exact task | **wait for the owner.** Needed before 2.6: see the first two decisions below |
+| Not approved | another 2.5 improvement round, renewing the lock, new seeds, opening final or after-AI purchases, 2.6, Stage 3, any provider call or paid use, a page redesign |
+| Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
+| Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). **Not resolved.** See "Open points" |
 | Blockers | none |
 | Test results | see "Latest checks" |
-| Uncommitted work | none at this commit. The proposal itself is still waiting for review; no code changed |
+| Uncommitted work | none at this commit |
 
 Pending decisions for the owner:
 
-1. **Waiting time: settled for now, 24 hours are kept.** 48 hours lost money, 6 hours broke the risk limit,
-   and a wait by failure reason was not proven. The hold is the largest cause of lost sales but not
-   the only one; approval of high amounts comes second.
-2. **Approvals after the hold.** Most ordinary approvals after an uncertain failure come when the
-   customer has already left. Reviewing all cases of one outage together would save time without
-   dropping a check. It is not built, because it changes how an approval is tied to one set of facts.
-3. **Trying again after a link request that never arrived.** Safe only if Razorpay refuses a
-   reference that was already used. Needs Test Mode proof.
-4. **Permission for real shops.** A shop must send the order note and offer customers a way to
-   stop. Legal points to settle are in `docs/contracts.md`, section 26.
-5. **2.5d, seven questions** (proposal, section 12): generic declines; contact when only known orders
-   can be checked; Amendment 2 and its implementation; seed method and number of final sets; order
-   registration and search; same-order recovery only as a Test Mode check; correct labels now.
-6. **Stage 3, four questions** from the AI assessment, not needed for 2.5d: a way in for customer messages,
-   AI may only add caution, a paid plan with a limit, a separate simulator version with messages.
+1. **Renew the lock** as proposed in `MEASUREMENT-PLAN.md`: 20 sets, seeds from a future public random number, the new
+   comparison rule, option B as the measured product, and the name of the random service and round.
+2. **Open the final purchases and run 2.6**, a separate approval after the lock is saved and pushed.
+3. **Approvals after the hold.** 360 of 434 approvals now come after the customer has left. Reviewing all cases of
+   one outage together would save time without dropping a check. Not built; a Stage 3 research priority.
+4. **Trying again after a link request that never arrived.** Needs Test Mode proof.
+5. **Permission for real shops**: `docs/contracts.md`, section 26. **Order registration**: section 27.
+6. **Stage 3, four questions**: a way in for customer messages, AI may only add caution, a paid plan with a
+   limit, a separate simulator version with messages. Research priorities: `MASTER-ROADMAP.md`, Stage 3.
 
 ## Stages
 
@@ -65,13 +58,23 @@ Pending decisions for the owner:
 | 2.5 Tuning, then freeze | done, `93d5136` | 28 setups on 40 purchases, run twice with identical results |
 | 2.5b Improvements before the final test | done, `e1d95f9` | DEC-064 to DEC-072 |
 | 2.5c Recovery investigation | done, one finding open | DEC-073 to DEC-079; messages after a payment are not solved |
-| 2.5d Independent review | proposal written, **not approved** | no code changed |
+| 2.5d Safety corrections after the review | done, one finding open | DEC-080 to DEC-087; costs sales, see below; messages after a payment are not solved |
 | 2.6 Final test and stress test | not started | needs approval |
 | 2.7 Six key scenarios | not started | |
 | 2.8 One command and results page | not started | the page still shows the old scripted totals |
 | 2.9 Exit gate | not started | |
 
-Development results (simulation, 640 purchases, not the final result). Details, losses first:
+Newest development results (simulation, 1,200 known purchases, not the final result). Details: `MEASUREMENT-PLAN.md`,
+Amendment 2.
+
+| Approach | Paid | Better than doing nothing | Messages | Messages after payment | Person tasks | Double payments caused |
+| --- | --- | --- | --- | --- | --- | --- |
+| Simple rules | 517 | Rs 364,559 | 1,285 | 136 | 31 | 5 |
+| Basic agent | 599 | Rs 612,032 | 2,427 | 501 | 56 | 31 |
+| ReclaimRail before 2.5d | 534 | Rs 401,848 | 1,208 | 3 | 302 | 1 |
+| **ReclaimRail now** | 477 | Rs 240,199 | 1,171 | 2 | 499 | 1 |
+
+Earlier development results (simulation, 640 purchases, not the final result). Details, losses first:
 `MEASUREMENT-PLAN.md`, Amendment 1.
 
 | Approach | Paid | Better than doing nothing | Messages | Messages after payment | Person tasks | Double payments caused |
@@ -117,16 +120,17 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-Run on 23 December 2026 on the 2.5c work before it was committed, Linux, PostgreSQL 16, Redis.
+Run on 23 December 2026 on the finished 2.5d work before it was committed. Linux, PostgreSQL 16, Redis.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 1,277 passed, 0 failed, 0 skipped (includes the random stories) |
-| Saved results rebuilt from their logs | 28 of 28 original runs, lock `cc9b67555896`; 48 of 48 comparison runs, lock `613d6b60ad74`; 80 timing runs, declaration `7c4095e9efa6`; 18 diagnosis runs, `13dee371460d` |
-| Ruff format and lint, mypy (168 files), migration check | passed; no new migration |
-| Browser tests, frontend types, lint and build | 14 passed; passed; passed; passed |
-| Broken-rule check for the new rules | 10 of 10 noticed, in separate copies |
-| GitHub Actions | passed on `e1d95f9`; runs again on every push |
+| Backend tests | 1,373 passed, 0 failed, 0 skipped (includes 28 random-story tests and 4 full simulation tests) |
+| Saved results rebuilt from their logs | 28 original runs, lock `cc9b67555896`; the version comparison, lock `613d6b60ad74`; 80 timing runs, `7c4095e9efa6`; 18 diagnosis runs, `13dee371460d`; 30 classification runs, `6022572e6530` |
+| Same run again | set 02, option B: same outcome `e5d4782e9c6e`. Only the order of entries at the same minute differs in the raw log |
+| Ruff format and lint, mypy (172 files), migration check | passed; no new migration |
+| Browser tests, frontend types, lint and build | 16 passed; passed; passed; passed |
+| Broken-rule check for the new rules | 28 of 28 noticed, in a separate copy that was checked to be clean first; 14 of the 16 new tests also notice the old rule (it already covered the other two) |
+| GitHub Actions | runs on every push; passed on `a386bb7` |
 | Razorpay and AI providers | not called |
 
 ## The two items that kept Stage 1 open
@@ -142,10 +146,9 @@ Run on 23 December 2026 on the 2.5c work before it was committed, Linux, Postgre
 
 | Point | Needed for |
 | --- | --- |
-| **Unresolved: messages after a payment.** 3 of 1,208 messages on the new development purchases went out after the customer had paid on a new order that was not known yet. The rule "no message after a payment" is **not fully met**. The links were withdrawn within a minute and nobody paid twice | a full claim that customers are never asked after paying |
-| **Unknown failure reasons count as clear**, and so does a failure without code and reason. Confirmed, not fixed. Proposal, section 3 | before 2.6 |
-| **The first message does not ask Razorpay** whether a known order was paid; the reminder does. Confirmed, not fixed. This alone would not have stopped the three messages. Proposal, section 4 | before 2.6 |
-| **Screens and some API texts credit an AI with decisions made by rules.** Confirmed, not fixed. Proposal, section 8 | before any demo |
+| **Unresolved: messages after a payment.** 2 of 1,171 messages went out after the customer had paid on a new order that had not been reported to us (3 of 1,208 before). No check of known orders can see it. The rule "no message after a payment" is **not fully met** | a full claim that customers are never asked after paying; needs order registration by the shop |
+| **ReclaimRail earns less than the simple rules** on the known purchases since vague failures wait. Reported, not tuned away | what the pitch may claim |
+| How Razorpay fills `error_source`, and how often vague failures succeed late | option C and the price of caution |
 | Test Mode keys, then the original-order versus recovery-link order experiment | turning on 1.4, the double-payment pitch |
 | How Razorpay words "this reference is already used", and whether search shows a new link at once | confirming 1.7 against the real service |
 | Files that may exist only on the owner's PC | before Stage 3 |

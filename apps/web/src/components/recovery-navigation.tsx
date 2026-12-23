@@ -13,7 +13,7 @@ import Link from "next/link";
 import { ReviewerLogoutButton } from "@/components/reviewer-logout-button";
 
 const navigation = [
-  { id: "lab", href: "/payment-lab", label: "Live demo", icon: Play, live: true },
+  { id: "lab", href: "/payment-lab", label: "Demo", icon: Play, testMode: true },
   { id: "overview", href: "/", label: "Command center", icon: LayoutDashboard },
   { id: "queue", href: "/cases", label: "Recovery cases", icon: Boxes },
   { id: "reviews", href: "/reviews", label: "Human reviews", icon: ListChecks },
@@ -45,7 +45,7 @@ export function RecoveryNavigation({ active = "overview" }: { active?: (typeof n
               >
                 <Icon aria-hidden="true" size={19} strokeWidth={2} />
                 <span>{item.label}</span>
-                {"live" in item ? <em>LIVE</em> : null}
+                {"testMode" in item ? <em>TEST MODE</em> : null}
               </Link>
             </div>
           );

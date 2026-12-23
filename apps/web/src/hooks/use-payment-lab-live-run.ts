@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import type { DecisionSource } from "@/lib/recovery-api";
+
 export type PaymentLabLiveStepStatus =
   | "pending"
   | "active"
@@ -57,6 +59,7 @@ export type PaymentLabLiveRun = {
     failure_reason: string | null;
     observed_at: string;
     source: string | null;
+    decision_source: DecisionSource | null;
   } | null;
   agent: {
     recovery_case_id: string;
@@ -101,6 +104,7 @@ export type PaymentLabLiveRun = {
       fallback_used: boolean | null;
       fallback_reason: string | null;
     } | null;
+    decision_source: DecisionSource | null;
   } | null;
   actions: Array<{
     recovery_action_id: string;

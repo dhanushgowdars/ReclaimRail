@@ -67,8 +67,8 @@ export function CommandCenter({
             <p className="kicker">Evidence-first recovery operations</p>
             <h1>Recovery command center</h1>
             <p>
-              Watch provider-confirmed payment failures move through AI recommendation,
-              deterministic policy, controlled action, and provider-confirmed recovery.
+              Watch provider-confirmed payment failures move through a rule-based proposal,
+              safety rules, controlled action, and provider-confirmed recovery.
             </p>
           </div>
           <Link className="command-center__start" href="/payment-lab">
@@ -90,11 +90,11 @@ export function CommandCenter({
           <header><p className="kicker">One controlled recovery path</p><h2>From verified failure to financial proof</h2><span>Each stage advances only when its recorded evidence exists.</span></header>
           <ol>
             <li><b>01</b><div><strong>Provider evidence</strong><span>Razorpay confirms the payment failure.</span></div></li>
-            <li><b>02</b><div><strong>Gemini proposal</strong><span>The agent cites evidence and proposes one bounded plan.</span></div></li>
+            <li><b>02</b><div><strong>Proposed action</strong><span>The planner proposes one bounded plan. Each case shows who made it.</span></div></li>
             <li><b>03</b><div><strong>Policy control</strong><span>Rules—and a human when required—authorise the action.</span></div></li>
             <li><b>04</b><div><strong>Outcome proof</strong><span>Razorpay payment confirmation changes recovered revenue.</span></div></li>
           </ol>
-          <p><BrainCircuit size={18} /><strong>Control boundary:</strong> AI recommends; policy and authorised humans decide; Razorpay proves the result.</p>
+          <p><BrainCircuit size={18} /><strong>Control boundary:</strong> Rules propose and decide. A person approves when needed. Razorpay proves the result.</p>
         </section>
 
         <section className="command-center__metrics" aria-label="Live recovery state">

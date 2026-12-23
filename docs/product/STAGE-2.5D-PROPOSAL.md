@@ -1,6 +1,7 @@
 # Stage 2.5d proposal: check of the independent review, and what to fix before the final test
 
-- Status: **proposal, waiting for the owner.** Nothing here is approved or built.
+- Status: **answered by the owner on 23 December 2026 built, and reviewed by the owner on 23 December 2026.** See section 0.
+  The sections after it are the proposal as it was written and are not updated.
 - Written: 23 December 2026, on `stage2/recovery-benchmark` at `cfaa0ef`.
 - Input: `ReclaimRail_Independent_Research_Review.md` ("the review"). Its points are quoted by its own numbers (W, R, S, T).
 - This file does not replace [`MASTER-ROADMAP.md`](MASTER-ROADMAP.md). Approved parts move into the existing documents.
@@ -10,6 +11,23 @@
 as search summaries, because this workspace cannot open razorpay.com. *SDK*: Razorpay's own public
 code samples, read directly. Anything only in *Docs* must be read on the real page, and tested where
 possible, before we rely on it. Code paths start at `apps/api/app/` unless they start with `apps/web/`.
+
+## 0. The owner's decisions, and what was built
+
+Where this table and a later section differ, the table is right.
+
+| Question | Decision | Result |
+| --- | --- | --- |
+| 1 Failure classes | definite, uncertain, unknown; compare A, B and C for the vague reasons (section 3.3 had recommended A) | built. B is the provisional default, C is built and off. `DEC-080`, `DEC-087` |
+| 2 Check before contact | one shared fresh check; strict count unchanged; three groups next to it | built. `DEC-081`. Recovery outside the Payment Lab stays off |
+| 3 Amendment 2 | approved | written before the code: `MEASUREMENT-PLAN.md`. `DEC-082` |
+| 4 Final evaluation | plan 20 sets of 120; no seed and no new lock yet | plan and proposed lock change: `MEASUREMENT-PLAN.md`. `DEC-083` |
+| 5 Finding orders | no shared receipts; check known orders now; design the registration | `docs/contracts.md`, section 27. No search was built. `DEC-084` |
+| 6 Resume this order | Test Mode investigation only | section 9 stays the plan; roadmap Stage 5. `DEC-085` |
+| 7 Labels | minimal corrections | built. `DEC-086`. After the owner's review the top bar says "Demo" with a "TEST MODE" badge instead of "LIVE" |
+
+Result: caution costs Rs 161,649 on the known development purchases and puts ReclaimRail behind the simple rules in money.
+Two of the three messages after a payment remain. Numbers: `MEASUREMENT-PLAN.md`, Amendment 2.
 
 ## 1. Summary
 

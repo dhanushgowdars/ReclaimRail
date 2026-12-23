@@ -2,6 +2,7 @@
 
 import asyncio
 from dataclasses import replace
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 import app.simulation.world as world
 from app.core.config import get_settings
+from app.domain.payments import failures
 from app.simulation.database import PREFIX, SimulationDatabases
 from app.simulation.purchases import PurchaseSet, build_purchases
 from app.simulation.runner import RunResult, Setup, run_setup
@@ -42,12 +44,15 @@ def run(*sets: PurchaseSet, setup: Setup = SETUP) -> list[RunResult]:
             async with databases.engine() as engine:
                 created.append(str(engine.url.database))
                 assert created[0].startswith(PREFIX)
-            return list(await asyncio.gather(*(run_setup(setup, item, databases) for item in sets)))
+            # One at a time, as in the benchmark. A run changes the waiting time for its whole
+            # process, so two runs side by side would change it for each other.
+            return [await run_setup(setup, item, databases) for item in sets]
 
     results = asyncio.run(play())
     (name,) = created
     gone = f"SELECT count(*) FROM pg_database WHERE datname = '{name}'"
     assert asyncio.run(scalar(gone)) == 0
+    assert timedelta(hours=24) == failures.UNCERTAIN_FAILURE_HOLD, "a run changed the product"
     return results
 
 

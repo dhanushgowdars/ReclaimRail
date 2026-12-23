@@ -66,3 +66,15 @@ them. A phase cannot be marked complete while its tests violate an invariant.
 28. A purchase gets at most two messages: one first message and one reminder. A reminder
     never creates a link, and everything is checked again just before it is sent.
 29. A message whose delivery is unknown is never sent again.
+
+Tests that prove these four rules (`apps/api/tests/`; each name was checked against the code on
+23 December 2026):
+
+| Rule | Tests |
+| --- | --- |
+| 26 | `test_purchase_recovery_integration.py`: `test_a_message_is_planned_only_with_recorded_permission`. `test_recovery_reminder_integration.py`: `test_no_permission_means_no_link_and_a_later_yes_starts_recovery`, `test_recovery_without_permission_ends_after_a_day`, `test_without_the_key_nobody_is_contacted`. `test_payment_check_schedule_integration.py`: `test_an_order_without_the_note_gives_no_permission`. `test_contact_permission.py`: `test_a_yes_is_for_one_channel_and_a_no_for_all`, `test_only_named_channels_in_the_order_are_a_yes` |
+| 27 | `test_contact_permission.py`: `test_the_last_answer_counts_and_a_shop_note_never_undoes_a_no`, `test_a_persons_no_beats_a_yes_for_this_purchase`. `test_recovery_reminder_integration.py`: `test_a_stop_during_the_first_message_stops_that_message_too`, `test_a_stop_covers_the_same_person_on_every_purchase`, `test_a_yes_in_the_order_does_not_undo_a_stop`, `test_a_stop_under_an_older_key_stops_everyone`. `test_recovery_safety_endpoints_integration.py`: `test_a_stop_is_recorded_shown_and_covers_every_channel` |
+| 28 | `test_recovery_policy.py`: `test_a_purchase_gets_at_most_two_messages`. `test_recovery_reminder_integration.py`: `test_one_reminder_goes_out_in_the_morning_for_the_same_link`, `test_two_workers_send_one_reminder`, `test_the_database_refuses_a_second_reminder`, `test_a_reason_that_stays_ends_the_reminder`, `test_a_change_while_razorpay_is_being_asked_stops_the_reminder` |
+| 29 | `test_recovery_reminder_integration.py`: `test_a_reminder_is_tried_once_whatever_happens`, `test_a_first_message_cut_off_by_a_crash_is_settled`. `test_recovery_message_executor.py`: `test_already_succeeded_action_does_not_send_duplicate_message` |
+
+The Payment Lab is the one place where permission comes from the person starting the run.

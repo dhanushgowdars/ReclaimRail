@@ -177,6 +177,70 @@ What this says, losses first:
 
 Nothing was tuned on these results.
 
+## Experiment "timing" (Stage 2.5c): how long to wait after an uncertain failure
+
+Approved by the owner as a study on new development purchases. Written and locked on
+2026-12-23, before any of these purchases had been played
+(`results/timing/declared.json`, `experiments.py`). It changes neither lock, no assumption
+and not the product, which keeps 24 hours.
+
+Purchases: ten new sets of 120, `timing-2026-12-01` to `-10`. No final, after-AI or earlier
+development purchase is used.
+
+| Policy | After a timeout or bank error | After "bank not available" | Highest chance that the payment still succeeds after the hold |
+| --- | --- | --- | --- |
+| Current: 24 h | 24 h | 24 h | 2.6% |
+| Longer: 48 h | 48 h | 48 h | 1.0% |
+| Shorter for all: 6 h | 6 h | 6 h | 9.7% |
+| By reason | 24 h | 10 h | 2.6% |
+| Current without reminder | 24 h | 24 h | 2.6% |
+
+The idea behind "by reason": wait until the remaining risk is the same, not until the same
+hour. With "bank not available" the request usually never reached the bank, so fewer payments
+succeed late (15% against 35%, both assumptions). After 10 hours the remaining chance is 2.5%,
+no higher than the 2.6% accepted today after 24 hours. "Shorter for all" is played to show what
+the hold costs and protects. It breaks the risk limit by calculation and cannot be chosen.
+Consent, approval after an uncertain failure, the message limit and link withdrawal are the same in
+every policy. Nothing else visible in a failed payment tells the two apart: repeated reads of
+Razorpay say "failed" until the moment they do not.
+
+Rules, fixed before the first run:
+
+1. All policies and the three rivals play the same sets with the same customers and luck, once.
+2. Out for safety: more recovery-caused double payments than the current policy, one message
+   without permission or after a payment, a broken product rule, or a remaining late-success
+   chance above 2.7% for any reason. Money cannot make up for this.
+3. Better only when above the current policy in total, in at least 7 of 10 sets with at most 2
+   below, and still in total without its three largest gains.
+4. Anything else is "no proven gain", and 24 hours stay. A winner is only a proposal until real
+   Razorpay evidence supports the assumed chances.
+
+### A question about reminders, written before any result was read
+
+On the old development sets 81 reminders after uncertain failures brought no sale and annoyed 9
+customers. All 8 extra sales came from the 149 reminders after clear failures. That is a pattern
+found by looking, so it proves nothing yet. The new sets test it: "current" against "current
+without reminder", split by clear and uncertain failure. If reminders after uncertain failures earn
+nothing there either, leaving them out becomes a proposal. It is not a policy in this experiment.
+
+### Result, 23 December 2026
+
+All 80 runs were played once, with no broken product rule. **24 hours stay.** 48 hours: Rs 40,154
+less. 6 hours: Rs 48,472 more, but above the risk limit. By reason: Rs 16,598 more in only 4 of 10
+sets, not proven. By the letter of rule 2 every policy is out, the current one too, because each
+sent 3 messages just after a payment on an order the shop had not reported yet. The rule was too
+strict; it was not changed after the result (DEC-076). The reminder question: 4 sales after
+uncertain failures, so the idea was wrong and the reminder stays. Details:
+[`RECOVERY-INVESTIGATION-2.5C.md`](RECOVERY-INVESTIGATION-2.5C.md).
+
+## Experiment "diagnosis" (Stage 2.5c)
+
+Plays the known development purchases again with one delay removed at a time: no hold, a person who
+answers at once, and both. It explains the gap to the rivals. No setting is ever taken from it.
+
+Result: no hold Rs +61,980, a person who answers at once +22,146, both +93,924. The links then cause
+3, 2 and 6 double payments, against 2.
+
 ## Assumptions
 
 Behaviour numbers are judgements unless a source is named. Sources, read on 22 December 2026:

@@ -19,7 +19,6 @@ from app.domain.incidents import IncidentSeverity
 from app.domain.payments import (
     PaymentState,
     next_uncertain_failure_check,
-    payment_failure_is_uncertain,
     uncertain_failure_hold_end,
 )
 from app.domain.recovery import (
@@ -145,11 +144,7 @@ async def load_purchase_recovery_limits(
         recovery_attempt_count=int(attempts),
         last_customer_contact_at=last_contact,
         emergency_stops=stops,
-        uncertain_failure_until=uncertain_failure_hold_end(
-            failed_at
-            for error_code, error_reason, failed_at in failures
-            if payment_failure_is_uncertain(error_code=error_code, error_reason=error_reason)
-        ),
+        uncertain_failure_until=uncertain_failure_hold_end(failures.tuples()),
         join_pending=bool(join_pending),
         customer_message_count=int(messages or 0),
         dispute_reported=await _dispute_reported(session, purchase_id),

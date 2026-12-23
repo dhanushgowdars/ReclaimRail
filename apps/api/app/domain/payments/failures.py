@@ -5,8 +5,9 @@ uncertain one (timeout, no answer from the bank) the payment can still succeed l
 so asking the customer to pay again could charge them twice.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
+from types import MappingProxyType
 from typing import Final
 
 UNCERTAIN_ERROR_CODES: Final = frozenset({"gateway_error", "server_error"})
@@ -35,6 +36,9 @@ UNCERTAIN_FAILURE_CHECKS: Final = (
     timedelta(hours=24),
 )
 UNCERTAIN_FAILURE_HOLD: Final = UNCERTAIN_FAILURE_CHECKS[-1]
+# Another hold for one exact reason. Empty in the product: nothing here has been approved.
+# Only the simulation fills it, to try a policy before anyone decides about it.
+UNCERTAIN_FAILURE_HOLD_BY_REASON: Final[Mapping[str, timedelta]] = MappingProxyType({})
 
 
 def payment_failure_is_uncertain(*, error_code: str | None, error_reason: str | None) -> bool:
@@ -49,9 +53,28 @@ def payment_failure_is_uncertain(*, error_code: str | None, error_reason: str | 
     return (error_code or "").strip().casefold() in UNCERTAIN_ERROR_CODES
 
 
-def uncertain_failure_hold_end(failed_at: Iterable[datetime]) -> datetime | None:
-    """When the longest hold ends, or None when no failure is uncertain."""
-    return max((moment + UNCERTAIN_FAILURE_HOLD for moment in failed_at), default=None)
+def uncertain_failure_hold(error_reason: str | None) -> timedelta:
+    return UNCERTAIN_FAILURE_HOLD_BY_REASON.get(
+        (error_reason or "").strip().casefold(), UNCERTAIN_FAILURE_HOLD
+    )
+
+
+def uncertain_failure_hold_end(
+    failures: Iterable[tuple[str | None, str | None, datetime]],
+) -> datetime | None:
+    """When the longest hold ends, or None when no failure is uncertain.
+
+    Each failure is its code, its reason and when it happened. Every uncertain failure of
+    the purchase counts, so a second attempt can never shorten an earlier hold.
+    """
+    return max(
+        (
+            failed_at + uncertain_failure_hold(error_reason)
+            for error_code, error_reason, failed_at in failures
+            if payment_failure_is_uncertain(error_code=error_code, error_reason=error_reason)
+        ),
+        default=None,
+    )
 
 
 def next_uncertain_failure_check(hold_ends_at: datetime, *, now: datetime) -> datetime:

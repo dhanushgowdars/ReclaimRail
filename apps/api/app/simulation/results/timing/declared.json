@@ -1,0 +1,108 @@
+{
+ "candidates": [
+  {
+   "approach": "do_nothing",
+   "hold_by_reason": {},
+   "name": "Do nothing",
+   "person_at_once": false,
+   "settings": {}
+  },
+  {
+   "approach": "simple_rules",
+   "hold_by_reason": {},
+   "name": "Simple rules, 180 min",
+   "person_at_once": false,
+   "settings": {
+    "wait_minutes": 180.0
+   }
+  },
+  {
+   "approach": "basic_agent",
+   "hold_by_reason": {},
+   "name": "Basic agent",
+   "person_at_once": false,
+   "settings": {}
+  },
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {},
+   "name": "Current: 24 h",
+   "person_at_once": false,
+   "settings": {
+    "hold_hours": 24,
+    "reminder": 1.0,
+    "settle_minutes": 1.0
+   }
+  },
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {},
+   "name": "Longer: 48 h",
+   "person_at_once": false,
+   "settings": {
+    "hold_hours": 48,
+    "reminder": 1.0,
+    "settle_minutes": 1.0
+   }
+  },
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {},
+   "name": "Shorter for all: 6 h",
+   "person_at_once": false,
+   "settings": {
+    "hold_hours": 6,
+    "reminder": 1.0,
+    "settle_minutes": 1.0
+   }
+  },
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {
+    "bank_not_available": 10.0
+   },
+   "name": "By reason: bank not available 10 h, others 24 h",
+   "person_at_once": false,
+   "settings": {
+    "hold_hours": 24,
+    "reminder": 1.0,
+    "settle_minutes": 1.0
+   }
+  },
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {},
+   "name": "Current without reminder",
+   "person_at_once": false,
+   "settings": {
+    "hold_hours": 24,
+    "reminder": 0.0,
+    "settle_minutes": 1.0
+   }
+  }
+ ],
+ "declaration_sha256": "7c4095e9efa6b4cb2ee6ed9d63828adb3fac879571e5849591d859bb3af2a2eb",
+ "name": "timing",
+ "purpose": "Compare waiting times after an uncertain failure on purchases nobody has seen, without changing the product's 24 hours.",
+ "rules": [
+  "Every candidate plays the same ten new sets with the same customers and luck, once. No candidate, value or set is added after the first run.",
+  "Safety comes first. A candidate is out when, over all sets, it causes more double payments than the current policy, sends one message without permission or one after a payment, or breaks one product rule.",
+  "A candidate is out when the chance that a payment still succeeds after its hold is higher, for any failure reason, than the highest chance accepted today: 2.7%. This is calculated from the written assumptions, because double payments are too rare to count.",
+  "A candidate that is safe is better only when its result is above the current policy in total, in at least 7 of 10 sets with no more than 2 below, and still in total after its three largest purchases are left out of both sides.",
+  "Otherwise the answer is 'no proven gain' and the current policy stays.",
+  "Even a winner is only a proposal. The late-success chances are assumptions, so the product keeps 24 hours until real Razorpay evidence and the owner say otherwise.",
+  "Rivals are shown for comparison. Losing to them does not change the choice."
+ ],
+ "seeds": {
+  "timing-2026-12-01": 120,
+  "timing-2026-12-02": 120,
+  "timing-2026-12-03": 120,
+  "timing-2026-12-04": 120,
+  "timing-2026-12-05": 120,
+  "timing-2026-12-06": 120,
+  "timing-2026-12-07": 120,
+  "timing-2026-12-08": 120,
+  "timing-2026-12-09": 120,
+  "timing-2026-12-10": 120
+ }
+}

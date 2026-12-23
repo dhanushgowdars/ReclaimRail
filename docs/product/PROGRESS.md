@@ -2,7 +2,7 @@
 
 Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.md).
 
-- Current stage: **2, Proof**. Tasks 2.0 to 2.5b are done; 2.5c is next, then owner review before 2.6
+- Current stage: **2, Proof**. Tasks 2.0 to 2.5c are done, with one open safety finding; paused before 2.6
 - Last updated: 23 December 2026
 
 ## Current session handoff
@@ -10,23 +10,23 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | Item | State |
 | --- | --- |
 | Branch | `stage2/recovery-benchmark` |
-| Latest verified commit | this file's own commit holds task 2.5b, approved by the owner on 23 December 2026; before it `93d5136`, GitHub Actions passed |
-| Completed task | 2.5b: one reminder, stored permission, payment checks that end, staff-task analysis, comparison on development purchases |
-| Next exact task | 2.5c, approved on 23 December 2026: double payments, revenue gap, adaptive waiting times, staff work, reminders. Then owner review. 2.6 needs a separate approval |
-| Blockers | none for 2.5c |
+| Latest verified commit | this file's own commit holds task 2.5c, approved by the owner on 23 December 2026; before it `e1d95f9` (2.5b), GitHub Actions passed |
+| Completed task | 2.5c: double payments, revenue gap, waiting times, staff work, reminders. Report: [`RECOVERY-INVESTIGATION-2.5C.md`](RECOVERY-INVESTIGATION-2.5C.md) |
+| Next exact task | **wait for the owner.** They will review the renewal of the benchmark lock and the rest of Stage 2 separately. Not approved yet: renewing the lock, opening the final purchases, 2.6, Stage 3, any provider call or paid use |
+| Retained baseline | 24-hour wait after an uncertain failure and one reminder. No other policy change |
+| Open safety finding | 3 messages were sent after a payment on the new purchases. **Not resolved.** See "Open points" |
+| Blockers | none |
 | Test results | see "Latest checks" |
 | Uncommitted work | none at this commit |
 
 Pending decisions for the owner:
 
-1. **The 24-hour hold after an unclear bank answer costs sales.** On 640 development purchases
-   the new version earned Rs 25,358 less than simple rules, and the hold explains it: customers
-   leave before our first message. The hold also prevents double payments. Keep it (the current
-   default), or approve a separate study of a shorter hold on new development purchases. A change
-   after the final purchases are opened would need new ones.
-2. **Approvals after the hold.** 91 of 109 approvals are ordinary amounts after an unclear answer or
-   an outage. Reviewing all cases of one outage together would save time without dropping a check.
-   It is not built, because it changes how an approval is tied to one set of facts.
+1. **Waiting time: settled for now, 24 hours are kept.** 48 hours lost money, 6 hours broke the risk limit,
+   and a wait by failure reason was not proven. The hold is the largest cause of lost sales but not
+   the only one; approval of high amounts comes second.
+2. **Approvals after the hold.** Most ordinary approvals after an uncertain failure come when the
+   customer has already left. Reviewing all cases of one outage together would save time without
+   dropping a check. It is not built, because it changes how an approval is tied to one set of facts.
 3. **Trying again after a link request that never arrived.** Safe only if Razorpay refuses a
    reference that was already used. Needs Test Mode proof.
 4. **Permission for real shops.** A shop must send the order note and offer customers a way to
@@ -56,7 +56,8 @@ Pending decisions for the owner:
 | 2.3 Four approaches | done | ReclaimRail runs the real services, AI off |
 | 2.4 Scoring | done | every case saved, totals rebuilt from logs |
 | 2.5 Tuning, then freeze | done, `93d5136` | 28 setups on 40 purchases, run twice with identical results |
-| 2.5b Improvements before the final test | done | DEC-064 to DEC-072 |
+| 2.5b Improvements before the final test | done, `e1d95f9` | DEC-064 to DEC-072 |
+| 2.5c Recovery investigation | done, one finding open | DEC-073 to DEC-079; messages after a payment are not solved |
 | 2.6 Final test and stress test | not started | needs approval |
 | 2.7 Six key scenarios | not started | |
 | 2.8 One command and results page | not started | the page still shows the old scripted totals |
@@ -108,16 +109,16 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-Run on 23 December 2026 on the 2.5b work before it was committed, Linux, PostgreSQL 16, Redis.
+Run on 23 December 2026 on the 2.5c work before it was committed, Linux, PostgreSQL 16, Redis.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 1,250 passed, 0 failed, 0 skipped (includes 27 random stories) |
-| Saved results rebuilt from their logs | 28 of 28 original runs, lock `cc9b67555896`; 48 of 48 comparison runs, lock `613d6b60ad74` |
-| Ruff format and lint, mypy (165 files), migration check, migration up, down, up | passed |
+| Backend tests | 1,277 passed, 0 failed, 0 skipped (includes the random stories) |
+| Saved results rebuilt from their logs | 28 of 28 original runs, lock `cc9b67555896`; 48 of 48 comparison runs, lock `613d6b60ad74`; 80 timing runs, declaration `7c4095e9efa6`; 18 diagnosis runs, `13dee371460d` |
+| Ruff format and lint, mypy (168 files), migration check | passed; no new migration |
 | Browser tests, frontend types, lint and build | 14 passed; passed; passed; passed |
-| Broken-rule check for the new rules | 17 of 17 noticed, in separate copies |
-| GitHub Actions | passed on `93d5136`; runs again on every push |
+| Broken-rule check for the new rules | 10 of 10 noticed, in separate copies |
+| GitHub Actions | passed on `e1d95f9`; runs again on every push |
 | Razorpay and AI providers | not called |
 
 ## The two items that kept Stage 1 open
@@ -133,6 +134,7 @@ Run on 23 December 2026 on the 2.5b work before it was committed, Linux, Postgre
 
 | Point | Needed for |
 | --- | --- |
+| **Unresolved: messages after a payment.** 3 of 1,208 messages on the new development purchases went out after the customer had paid on a new order that was not known yet. The rule "no message after a payment" is **not fully met**. The links were withdrawn within a minute and nobody paid twice | a full claim that customers are never asked after paying |
 | Test Mode keys, then the original-order versus recovery-link order experiment | turning on 1.4, the double-payment pitch |
 | How Razorpay words "this reference is already used", and whether search shows a new link at once | confirming 1.7 against the real service |
 | Files that may exist only on the owner's PC | before Stage 3 |

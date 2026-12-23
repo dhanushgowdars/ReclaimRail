@@ -1835,3 +1835,31 @@ was lost when the machine restarted and was run again with the same code; nothin
 between and no result had been seen.
 
 Checks: see `PROGRESS.md`.
+
+## 23 December 2026: Stage 2 task 2.5c
+
+2.5b was committed as `e1d95f9` and pushed; GitHub Actions passed. Then the approved investigation:
+
+- Both double payments replayed and explained. Defect fixed: the case history left out a second
+  payment and its return (DEC-073).
+- Exact revenue gap, staff tasks and reminder effect: `simulation/breakdown.py`.
+- Two experiments declared before their first run: `timing`, 80 runs on 1,200 new purchases, and
+  `diagnosis`, 18 runs on known ones. Runs are resumable and checked (DEC-075).
+- No waiting time beat 24 hours under the declared rules (DEC-074). One rule was too strict and is
+  reported, not changed (DEC-076). The reminder idea failed on new purchases (DEC-077).
+- New tests that no policy can see hidden facts.
+
+About speed: a 120-purchase run takes about 4 minutes with 4 side by side, mostly database mapping
+in Python. Tuning gave 5 to 6% and was not adopted. The gain comes from never repeating a finished run.
+
+A read-only AI assessment was made for the owner while the runs were playing. It changed no file,
+and Stage 3 has not started. Checks: see `PROGRESS.md`.
+
+Found in the last check before the commit: `test_real_services_run_repeatably...` failed once. It played
+three runs side by side in one process, and one could set the waiting time of another back to 24
+hours, so a message was missing. Reproduced. The benchmark plays one run per process at a time and is not
+affected. The test now does the same and also checks that no run leaves a changed waiting time behind.
+
+Open when this was committed: 3 messages went out after a payment on an order we did not know yet. This
+is not solved. The owner approved the commit, kept 24 hours and one reminder as the baseline, and
+paused the work before the lock renewal and 2.6 (DEC-079).

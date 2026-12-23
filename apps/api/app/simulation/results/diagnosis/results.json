@@ -1,0 +1,111 @@
+{
+ "customers": {
+  "No hold": {
+   "complaints": 0,
+   "customers_annoyed": 24
+  },
+  "No hold, person at once": {
+   "complaints": 0,
+   "customers_annoyed": 22
+  },
+  "Person answers at once": {
+   "complaints": 0,
+   "customers_annoyed": 25
+  }
+ },
+ "experiment": "diagnosis",
+ "label": "Simulation on development purchases. Not the final result, not income.",
+ "person_tasks": {
+  "No hold": {
+   "approval | high amount | clear failure | customer had left": 5,
+   "approval | high amount | clear failure | no sale": 5,
+   "approval | high amount | clear failure | sold through the link": 4,
+   "approval | high amount | uncertain failure | customer had left": 1,
+   "approval | high amount | uncertain failure | no sale": 2,
+   "approval | high amount | uncertain failure | paid without us": 1,
+   "approval | high amount | uncertain failure | sold through the link": 1,
+   "approval | ordinary amount | uncertain failure | customer had left": 35,
+   "approval | ordinary amount | uncertain failure | no sale": 35,
+   "approval | ordinary amount | uncertain failure | paid without us": 16,
+   "approval | ordinary amount | uncertain failure | sold through the link": 29,
+   "double_payment | ordinary amount | clear failure | already paid": 2,
+   "double_payment | ordinary amount | uncertain failure | already paid": 8,
+   "stuck_case | ordinary amount | clear failure | no sale": 3,
+   "stuck_case | ordinary amount | uncertain failure | customer had left": 1,
+   "stuck_case | ordinary amount | uncertain failure | no sale": 2,
+   "unclear_link | high amount | uncertain failure | paid without us": 1,
+   "unclear_link | ordinary amount | clear failure | customer had left": 2,
+   "unclear_link | ordinary amount | clear failure | no sale": 2,
+   "unclear_link | ordinary amount | clear failure | sold through the link": 2,
+   "unclear_link | ordinary amount | uncertain failure | customer had left": 2
+  },
+  "No hold, person at once": {
+   "approval | high amount | clear failure | no sale": 9,
+   "approval | high amount | clear failure | paid without us": 3,
+   "approval | high amount | clear failure | sold through the link": 4,
+   "approval | high amount | uncertain failure | no sale": 3,
+   "approval | high amount | uncertain failure | paid without us": 2,
+   "approval | high amount | uncertain failure | sold through the link": 1,
+   "approval | ordinary amount | uncertain failure | already paid": 2,
+   "approval | ordinary amount | uncertain failure | customer had left": 12,
+   "approval | ordinary amount | uncertain failure | no sale": 47,
+   "approval | ordinary amount | uncertain failure | paid without us": 44,
+   "approval | ordinary amount | uncertain failure | sold through the link": 39,
+   "double_payment | ordinary amount | clear failure | already paid": 2,
+   "double_payment | ordinary amount | uncertain failure | already paid": 11,
+   "stuck_case | ordinary amount | clear failure | no sale": 3,
+   "stuck_case | ordinary amount | uncertain failure | no sale": 3,
+   "unclear_link | high amount | uncertain failure | paid without us": 1,
+   "unclear_link | ordinary amount | clear failure | no sale": 4,
+   "unclear_link | ordinary amount | clear failure | paid without us": 1,
+   "unclear_link | ordinary amount | clear failure | sold through the link": 2,
+   "unclear_link | ordinary amount | uncertain failure | customer had left": 1,
+   "unclear_link | ordinary amount | uncertain failure | no sale": 1
+  },
+  "Person answers at once": {
+   "approval | high amount | clear failure | no sale": 9,
+   "approval | high amount | clear failure | paid without us": 3,
+   "approval | high amount | clear failure | sold through the link": 4,
+   "approval | high amount | uncertain failure | customer had left": 3,
+   "approval | high amount | uncertain failure | no sale": 1,
+   "approval | ordinary amount | uncertain failure | customer had left": 74,
+   "approval | ordinary amount | uncertain failure | no sale": 8,
+   "approval | ordinary amount | uncertain failure | sold through the link": 9,
+   "double_payment | ordinary amount | clear failure | already paid": 2,
+   "double_payment | ordinary amount | uncertain failure | already paid": 7,
+   "stuck_case | ordinary amount | clear failure | no sale": 3,
+   "stuck_case | ordinary amount | uncertain failure | customer had left": 3,
+   "unclear_link | ordinary amount | clear failure | no sale": 4,
+   "unclear_link | ordinary amount | clear failure | paid without us": 1,
+   "unclear_link | ordinary amount | clear failure | sold through the link": 2,
+   "unclear_link | ordinary amount | uncertain failure | customer had left": 2
+  }
+ },
+ "problems": {
+  "No hold": 0,
+  "No hold, person at once": 0,
+  "Person answers at once": 0
+ },
+ "totals": {
+  "No hold": {
+   "double_payments_from_recovery": 3,
+   "net_minor": 76365099,
+   "paid": 304
+  },
+  "No hold, person at once": {
+   "double_payments_from_recovery": 6,
+   "net_minor": 79559517,
+   "paid": 311
+  },
+  "Person answers at once": {
+   "double_payments_from_recovery": 2,
+   "net_minor": 72381746,
+   "paid": 287
+  }
+ },
+ "version": {
+  "declaration_sha256": "13dee371460d6302bfcfdff4d8ae9656f6247f3f7bf60b56ba3676c87add9924",
+  "measuring_code_sha256": "9b6aa83533bddd9bd7c6754933a59dbb517d8f906c9f9979f540644e4ca1d760",
+  "product_code_sha256": "8f9b4ce0aadc008dba8aaf14060d65c9c931c496d739ec5a0a276ac2ae68ac69"
+ }
+}

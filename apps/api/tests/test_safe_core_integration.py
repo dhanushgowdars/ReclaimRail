@@ -42,6 +42,7 @@ from app.services.recovery_approval_service import (
     RecoveryApprovalDecisionDisposition,
     decide_recovery_approval,
 )
+from app.services.recovery_audit_store import verify_persisted_recovery_audit_chain
 from app.services.recovery_case_service import (
     RecoveryCaseCreationDisposition,
     RecoveryCaseIneligibilityReason,
@@ -57,7 +58,10 @@ from app.services.recovery_invariant_monitor import (
     find_invariant_violations,
     monitor_recovery_invariants,
 )
-from app.services.recovery_outcome_batch import settle_recovery_refunds
+from app.services.recovery_outcome_batch import (
+    record_double_payments,
+    settle_recovery_refunds,
+)
 from app.services.recovery_purchase_view import load_recovery_purchase_view
 from app.services.recovery_stop_service import (
     RecoveryStopConflictError,
@@ -1157,6 +1161,60 @@ async def test_nothing_is_claimed_until_a_double_payment_is_settled(
     await settle_recovery_refunds(shop.sessions, reference_time=at(7), batch_size=100)
 
     assert await ledger(shop) == expected
+
+
+@pytest.mark.asyncio
+async def test_the_case_history_tells_the_whole_story_of_a_double_payment(shop: Shop) -> None:
+    """Both simulated double payments: the link is paid, hours later the original succeeds."""
+    case_id, action_id = await shop.case_with_link()
+    shop.links.pay(shop.payment_id("link"))
+    await shop.reconcile(case_id, action_id, 4)
+    link_order = f"order_link_{shop.order_id[-20:]}"
+    await shop.webhook("link", "captured", 4.5, order_id=link_order)
+
+    async def work(minute: float) -> int:
+        return await record_double_payments(
+            shop.sessions, reference_time=at(minute), batch_size=100
+        )
+
+    assert await work(5) == 0  # One payment is a recovery, not a double payment.
+    asked = list(shop.links.calls)
+
+    await shop.webhook("a", "captured", 285)
+    assert await work(286) == 1
+    assert await work(287) == 0
+
+    # Our link was already paid, so there is nothing left to withdraw.
+    assert await shop.guard_finds(case_id, 288) is False
+    assert shop.links.calls == asked
+
+    await shop.webhook("a", "refunded", 330)
+    assert await work(331) == 1
+    assert await work(332) == 0
+
+    assert (await events_of(shop, case_id))[-2:] == [
+        "purchase.double_payment_found",
+        "purchase.double_payment_returned",
+    ]
+    async with shop.sessions() as session:
+        found, returned = (
+            await session.scalars(
+                select(RecoveryAuditEvent)
+                .where(
+                    RecoveryAuditEvent.recovery_case_id == case_id,
+                    RecoveryAuditEvent.event_type.like("purchase.double_payment%"),
+                )
+                .order_by(RecoveryAuditEvent.sequence_number)
+            )
+        ).all()
+        assert (
+            await verify_persisted_recovery_audit_chain(session, recovery_case_id=case_id)
+        ).valid
+    assert found.event_data["first_payment_id"] == shop.payment_id("link")
+    assert found.event_data["second_payment_id"] == shop.payment_id("a")
+    assert found.event_data["returned_payment_ids"] == []
+    assert returned.event_data["returned_payment_ids"] == [shop.payment_id("a")]
+    assert await ledger(shop) == {"recovered": AMOUNT}
 
 
 @pytest.mark.asyncio

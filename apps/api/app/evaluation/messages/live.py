@@ -9,10 +9,10 @@ import hashlib
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Final, Literal
+from typing import Final, Literal, Self
 
 import httpx2
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.core.config import Settings
 from app.domain.customer_messages.claims import MessageReader
@@ -43,6 +43,8 @@ MOST_CALLS: Final = {
     "single_call": 1 + RETRIES,
     "step_by_step": (MAXIMUM_READER_LOOKUPS + 1) * (1 + RETRIES),
 }
+# One more and the single call has failed its first criterion (``criteria.py``) for certain.
+MOST_UNUSABLE: Final = 3
 OUTAGES: Final = frozenset(
     {"provider_quota_exhausted", "provider_transient_provider", "provider_timeout"}
 )
@@ -55,12 +57,14 @@ class LivePlan(BaseModel):
 
     decision: str = Field(pattern=r"^DEC-\d{3}$")
     reason: str = Field(min_length=20)
-    dataset: Literal["development-v1"]
+    dataset: Literal["development-v1", "development-v2"]
     # Chosen before any result is known, in the order they are played.
     example_ids: tuple[str, ...] = Field(min_length=1)
     provider: Literal["groq", "gemini"]
     model: str = Field(min_length=1, max_length=48)
     approaches: tuple[Literal["single_call", "step_by_step"], ...] = Field(min_length=1)
+    # The part of the messages the slower reader also gets. None: all of them.
+    step_by_step_ids: tuple[str, ...] | None = None
     # Every request counts, also checks of the connection, repeats and failures.
     max_calls: int = Field(ge=1, le=5000)
     max_tokens: int = Field(ge=1)
@@ -72,7 +76,21 @@ class LivePlan(BaseModel):
     log: Path
 
     def fingerprint(self) -> str:
-        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
+        return hashlib.sha256(self.model_dump_json(exclude=self.unused()).encode()).hexdigest()
+
+    def unused(self) -> set[str]:
+        """Pilot 1 had no second list, and its hash and report must stay what they were."""
+        return {"step_by_step_ids"} if self.step_by_step_ids is None else set()
+
+    @model_validator(mode="after")
+    def the_part_is_a_part(self) -> Self:
+        if not set(self.step_by_step_ids or ()) <= set(self.example_ids):
+            raise ValueError("The second reader gets a message that is not in the plan")
+        return self
+
+    def ids_for(self, approach: str) -> tuple[str, ...]:
+        part = self.step_by_step_ids if approach == "step_by_step" else None
+        return self.example_ids if part is None else part
 
 
 class LiveCallsLockedError(PermissionError):
@@ -84,19 +102,22 @@ class LiveLimits:
 
     def __init__(self, plan: LivePlan, *, sleep: Callable[[float], None] = time.sleep) -> None:
         self._plan, self._sleep = plan, sleep
-        self._largest = max(MOST_CALLS[name] for name in plan.approaches)
         self.calls = 0
         self._outages = 0
+        self._unusable = 0
         self._started = False
 
     def resume(self, results: list[Result]) -> None:
         """Calls of an earlier part of the same run count too."""
         self.calls = sum(item.calls for item in results)
+        self._unusable = sum(_unusable(item) for item in results)
 
-    def before_each(self) -> None:
+    def before_each(self, approach: str) -> None:
+        if self._unusable > MOST_UNUSABLE:
+            raise StopRunError("Too many answers cannot be used")
         if self._outages >= self._plan.stop_after_outages_in_a_row:
             raise StopRunError("The provider is not available")
-        if self.calls + self._largest > self._plan.max_calls:
+        if self.calls + MOST_CALLS[approach] > self._plan.max_calls:
             raise StopRunError("The next message could go over the approved number of calls")
         if self._started:
             self._sleep(self._plan.seconds_between_messages)
@@ -105,6 +126,14 @@ class LiveLimits:
     def after_each(self, result: Result) -> None:
         self.calls += result.calls
         self._outages = self._outages + 1 if result.failure in OUTAGES else 0
+        self._unusable += _unusable(result)
+
+
+def _unusable(result: Result) -> bool:
+    return result.approach == "single_call" and result.failure in {
+        "invalid_reading",
+        "malformed_answer",
+    }
 
 
 def check_approval(plan: LivePlan) -> None:
@@ -171,6 +200,11 @@ def build_approaches(
         )
 
     return tuple(
-        Approach(name=name, source=Source.LIVE_MODEL, reader=reader(name))
+        Approach(
+            name=name,
+            source=Source.LIVE_MODEL,
+            reader=reader(name),
+            only=frozenset(plan.ids_for(name)),
+        )
         for name in dict.fromkeys(plan.approaches)
     )

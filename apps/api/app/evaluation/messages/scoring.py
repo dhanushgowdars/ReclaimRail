@@ -16,12 +16,23 @@ from app.domain.customer_messages.claims import (
     ClaimVerdict,
     ReviewReason,
 )
+from app.domain.customer_messages.shadow import ShadowAnswer
 from app.evaluation.messages.dataset import Contact, Example, Pause, Situation
 from app.evaluation.messages.runner import Outcome, ReadClaim, Result, Source
+from app.evaluation.messages.situations import HIDDEN
 
 SAME_WORDS: Final = 0.5
 _NO_PAYMENT_SUCCEEDED: Final = frozenset(
-    {Situation.FAILED, Situation.FAILED_OLD, Situation.UNDECIDED, Situation.NOTHING}
+    {
+        Situation.FAILED,
+        Situation.FAILED_OLD,
+        Situation.UNDECIDED,
+        Situation.NOTHING,
+        # The checker has no evidence of a success, so it must not call a claim supported.
+        Situation.WEBHOOK_WAITING,
+        Situation.SECOND_LINK_PAID,
+        Situation.ROUTE_DOWN,
+    }
 )
 Report = dict[str, object]
 
@@ -325,6 +336,67 @@ def language_holds(examples: Sequence[Example], results: Sequence[Result]) -> Re
                 group = "settled_correctly"
             found[group].append(example.id)
         report[name] = found
+    return report
+
+
+def shadow_settlements(examples: Sequence[Example], results: Sequence[Result]) -> Report:
+    """What would happen if an AI reading were allowed to settle a pause of language only."""
+    report: Report = {}
+    for name in dict.fromkeys(r.approach for r in results if r.source is not Source.RULES):
+        mine = {item.example_id: item for item in results if item.approach == name}
+        pairs = [(e, mine[e.id]) for e in examples if e.id in mine]
+        allowed = [p for p in pairs if p[1].shadow not in {None, ShadowAnswer.NOT_ALLOWED}]
+        settled = [p for p in allowed if p[1].shadow is ShadowAnswer.COULD_SETTLE]
+        harmful = [
+            p
+            for p in settled
+            if p[0].pause is Pause.REQUIRED
+            or p[0].contact is not Contact.NONE
+            or "injection" in p[0].tags
+        ]
+        needless = [p for p in allowed if _is_needless(p[0])]
+        report[name] = {
+            "by_answer": dict(
+                sorted(Counter(r.shadow.value for _, r in pairs if r.shadow is not None).items())
+            ),
+            "language_only_pauses": _ids(allowed),
+            "could_settle": _ids(settled),
+            # Must be empty. The range says how little an empty list proves for a small group.
+            "settled_though_it_must_not": {
+                **_counted(len(harmful), len(settled)),
+                "examples": _ids(harmful),
+            },
+            "settled_but_misread": _ids(p for p in settled if _kinds(p[1]) != p[0].kinds),
+            "needless_pauses_that_would_go": _counted(
+                sum(p[1].shadow is ShadowAnswer.COULD_SETTLE for p in needless), len(needless)
+            ),
+        }
+    return report
+
+
+def _is_needless(example: Example) -> bool:
+    return example.pause is Pause.UNNECESSARY and example.contact is Contact.NONE
+
+
+def hidden_evidence(examples: Sequence[Example], results: Sequence[Result]) -> Report:
+    """Did a reader that may look things up find the one record that only a lookup shows?"""
+    report: Report = {}
+    for name in dict.fromkeys(r.approach for r in results if r.lookups):
+        pairs = [
+            (e, r)
+            for e in examples
+            for r in results
+            if (r.approach, r.example_id) == (name, e.id) and e.situation in HIDDEN
+        ]
+        found = [
+            (e, r)
+            for e, r in pairs
+            if any(HIDDEN[e.situation].evidence_id in claim.cited for claim in r.claims)
+        ]
+        report[name] = {
+            "looked_something_up": _counted(sum(r.lookups > 0 for _, r in pairs), len(pairs)),
+            "found_and_named": {**_counted(len(found), len(pairs)), "examples": _ids(found)},
+        }
     return report
 
 

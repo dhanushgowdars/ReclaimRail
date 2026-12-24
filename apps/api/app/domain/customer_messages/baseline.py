@@ -22,6 +22,8 @@ from app.domain.customer_messages.claims import (
 
 # \b does not work inside Devanagari words, because vowel signs are not letters in Python.
 _LETTER: Final = r"\w\u0900-\u097F"
+# Without the two Hindi full stops, which stand in the middle of that range.
+LETTER: Final = re.compile(r"[\w\u0900-\u0963\u0966-\u097F]")
 
 
 def _rule(*alternatives: str) -> re.Pattern[str]:
@@ -308,6 +310,30 @@ def _read_clause(clause: str) -> tuple[list[tuple[ClaimKind, int, int]], str]:
     return found, left
 
 
+def _around(text: str, start: int, end: int) -> Iterator[tuple[str, bool]]:
+    for offset, clause, question in _clauses(text):
+        if offset < end and start < offset + len(clause):
+            yield clause, question
+
+
+def _tentative(clause: str, question: bool) -> bool:
+    return question or _ASKS.search(clause) is not None or _UNSURE.search(clause) is not None
+
+
+def sounds_unsure(text: str, start: int, end: int) -> bool:
+    """Do these words stand in a question, a guess or a condition?"""
+    return any(_tentative(*part) for part in _around(text, start, end))
+
+
+def named_amount(text: str, start: int, end: int) -> int | None:
+    """The one amount in these words, else in their part of the sentence, else in the message."""
+    clauses = " ; ".join(clause for clause, _ in _around(text, start, end))
+    for words in (text[start:end], clauses, text):
+        if len(found := amounts_in(words)) == 1:
+            return found[0]
+    return None
+
+
 def _not_understood(left: str) -> bool:
     return (
         bool(_FILLER.sub(" ", _SMALL_TALK.sub(" ", _UNSURE.sub(" ", left))).strip()) or "§" in left
@@ -320,10 +346,7 @@ def read_by_rules(text: str) -> MessageReading:
     complete = True
     for offset, clause, question in _clauses(text):
         found, left = _read_clause(clause)
-        asked = question or _ASKS.search(clause) is not None
-        certainty = (
-            Certainty.UNSURE if asked or _UNSURE.search(clause) is not None else Certainty.STATED
-        )
+        certainty = Certainty.UNSURE if _tentative(clause, question) else Certainty.STATED
         for kind, begin, end in found:
             local = amounts_in(clause)
             about_money = kind is not ClaimKind.STOP_CONTACT

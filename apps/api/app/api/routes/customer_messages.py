@@ -191,6 +191,7 @@ class CustomerMessageResponse(_View):
     contact_stopped: bool
     payment_check_requested: bool
     review_reasons: list[str]
+    pause_kind: str | None
     needs_person: bool
     resolved_at: datetime | None
     resolved_by: str | None

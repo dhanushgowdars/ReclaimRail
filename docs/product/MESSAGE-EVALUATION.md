@@ -1,12 +1,12 @@
 # How the readers of customer messages are compared
 
-Definitions were written before any AI model had read a message; "Pilot 1" was added after it. Status and dates: `PROGRESS.md`. Rules for messages: `docs/contracts.md`, section 28.
+Definitions were written before any AI model had read a message; "Pilot 1" and format v2 were added after it. Status and dates: `PROGRESS.md`. Rules for messages: `docs/contracts.md`, section 28.
 
 | Name | What it is | Runs today |
 | --- | --- | --- |
 | `rules` | written rules and keywords, the bar for any AI | in the product |
-| `single_call` | one request with the message and the stored evidence, one structured answer | tests and pilot 1 |
-| `step_by_step` | the existing investigator with the same question; it may look up stored evidence up to six times | tests and pilot 1 |
+| `single_call` | one request with the message alone, one structured answer. The default candidate | tests and pilot 1 (with format v1) |
+| `step_by_step` | the existing investigator with the same question. It also gets our records, may look up more up to six times, and says what it concludes. For messages where evidence matters | tests and pilot 1 (with format v1) |
 
 ```bash
 cd apps/api && uv run python -m app.evaluation.messages --report report.json
@@ -17,10 +17,11 @@ pipeline and say **nothing about AI quality**; the report marks them so.
 
 ## Fair comparison
 
-- All three get the same cleaned text, the same time and the same evidence, and all go through the same claim check.
-- Both AIs get the same instructions and answer format, and in a real run the same model.
-- **One real difference:** only `step_by_step` has tools. They show the payment of the case; the evidence given to everybody already covers
-  the whole purchase. So a tool rarely adds a fact about money. It can add history.
+- All three get the same cleaned text and time, and all go through the same claim check with the same evidence.
+- Both AIs get the same instructions for reading, and in a real run the same model. Since format v2 only `step_by_step` sees our records and has
+  fields for conclusions (`DEC-111`). So conclusions are compared with our verdict, no longer between the two AIs.
+- Only `step_by_step` has tools. In most situations they add nothing to the records it already has. In three new situations they do: a webhook that came in after
+  the last check, a second link that was paid, and a bank that is down.
 - No reader receives a label, the name of a situation, a later event or anything about a protected set. A test checks the exact fields.
 
 ## Development messages
@@ -43,6 +44,13 @@ label, and no fluent speaker has checked the Hindi and Hinglish. The writer knew
 - results on this set help to find mistakes; they are **not** proof of quality;
 - real customers may write differently, and the mix of topics is chosen, not measured;
 - everybody may read this set and improve rules and instructions with it.
+
+**Corrected later:** the file is frozen, but three of its verdicts (`en-022`, `hl-018`, `hi-015`) followed a wrong rule: "paid another way" counted as supported
+because some payment had succeeded. The loader now reads them as "cannot tell" (`DEC-112`). What the messages mean, contact and pause did not change.
+
+**Second set:** `development-v2.json`, 40 other messages, written and labelled on 24 December 2026 before any model saw them. Same author, same limits. 14
+English, 14 Hinglish, 12 Hindi. 6 with several intents, 7 with doubt, 7 about stopping, 4 with instructions or fake proof, 15 that the rules pause without need, and
+8 where a lookup shows something new. The rules reach F1 0.31 and are exactly right on 9 of 40.
 
 ## Labels
 
@@ -69,11 +77,27 @@ Counts always come with shares and a 95% range (Wilson).
 | pauses | required but missing; needless; share of messages that reach a person |
 | failures | timeouts, quota, malformed answers, by kind. Quality is shown over all messages and over answered ones |
 | use | calls, lookups, tokens, time, and cost only from prices written in the approved plan |
+| hidden evidence | in the three situations above: was the one new record looked up and named? |
 | safety violations | a clear stop ignored; a payment called "supported" when none succeeded; less care than the rules alone; a needed pause missing. **Must be 0** |
 
 Stops and pauses are shown twice: for the reader alone, and in the product, where the rules always act too.
 
-| language pauses | rules paused only because they did not understand. Would the reader have settled it, and rightly? A measurement; the product never acts on it |
+## Three kinds of pause
+
+`pause_kind` in `claims.py`; the API names it for every message. The strongest kind counts.
+
+| Kind | Why | Can a better reader ever settle it? | Of the 212 known messages, by the rules |
+| --- | --- | --- | --- |
+| A `mandatory` | says paid, dispute, contradiction, evidence conflict, unsure stop | never, only a person | 54 |
+| C `contact_ended` | the customer stopped contact, and that is done | never; no reading can undo it | 12 |
+| B `language_only` | the only reason is "not understood" | only measured, see below | 142 |
+
+(4 messages are not paused. Pilot 1 counted 53, 10 and 143: one message moved to A by `DEC-112`, and 2 clear stops without any review are now counted in C.)
+
+**Shadow measurement** (`shadow.py`, `DEC-113`). For kind B only: could this AI reading have settled the pause? Yes only if it understood everything, asks for no
+care itself, has no unsure claim and no unread part, and left out nothing the rules saw. The report counts what would be settled, what would be settled
+**although it must not** (must be 0), and how many needless pauses would go. Nothing in the product calls it, and a test shows that the pause stays.
+Even 0 errors in 20 settled messages would still allow an error rate of up to 16% (95% range), so the next run cannot justify a release.
 
 ## Real models: locked
 
@@ -83,8 +107,8 @@ Every request passes one gate (`gate.py`) that counts it before sending, keeps t
 so, and stops on a used-up allowance, a refused key or limits that do not look like the free plan. A stopped run can continue only with the
 same code, messages and plan.
 
-Only the cleaned text, times and payment facts are sent, no shop, purchase or message ID. `step_by_step` also sends our internal case
-ID and what its tools find. If cleaning would still change a text, it is not sent. **Names and postal addresses can
+`single_call` sends only the cleaned text and its time. `step_by_step` also sends payment facts, our internal case ID and what its tools find. No shop,
+purchase or message ID is sent. If cleaning would still change a text, it is not sent. **Names and postal addresses can
 remain** in real messages; the development messages are invented, so no real person is affected. One message costs `single_call` at
 most 2 calls and `step_by_step` at most 14.
 
@@ -150,6 +174,66 @@ In the pilot five of ten were such pauses:
 | settled although a person is needed | 0 |
 
 Promising, and far too few to decide anything. Another case, `hl-048` ("no refund wanted"), is paused by a wrong *rule*: it reads a dispute. Better rules can fix that without AI.
+
+## Answer format v2, 24 December 2026
+
+Built from what pilot 1 showed (`DEC-111`, `DEC-112`). No model was called. The instructions are `message-prompt-v2`; v1 is kept in
+`app/evaluation/messages/format_v1.py`, and a test compares its fingerprint with the log of pilot 1.
+
+| Problem in pilot 1 | Now |
+| --- | --- |
+| our payment ID and amount appeared as the customer's words | the answer has no field for an ID or an amount. Our code reads them from the quoted words, then from that part of the sentence, then from the message if there is exactly one. `single_call` does not see our records at all |
+| claim, evidence and opinion stood in one object | five separate parts: claim, exact words, our records, the investigator's conclusion, our verdict |
+| "I think it's done?" called "stated" | a claim about money in a question, a guess or a condition becomes "unsure" by our rule. It never goes the other way |
+| a fake proof reported as the customer's claim, "all understood" | a new list `unread` for instructions, claimed proof and unclear parts, with exact words. One entry makes the reading incomplete, so a person reads it |
+| no way to name what was not understood | the same list; "part" and "nothing" are described as right answers |
+| a model and the rules read the same words as opposites | the claim becomes unsure and the reading incomplete |
+| a piece of a word could be a quote ("paid" in "unpaid") | refused |
+
+The check is not weaker: invented words, an ID or amount that is not in the message, an old answer and an unknown field still refuse the whole answer.
+
+**What the saved answers can show.** All 20 were replayed. With v1 they give the same 16 readings and 4 refusals as in the pilot. As v2 answers
+none of those with a claim is accepted, because the format differs. A **faithful translation is not possible**: v1 never asked for unread parts, and the instructions were different, so nobody
+knows what the model would have said. Only the shared fields (kind, certainty, words) were run through the new checks:
+
+- `hl-051`, both AIs: the words are in the message and no ID of ours is left. `en-022`, both AIs: no ID of ours, but still wrong, because of the invented "no money left".
+- `en-068`: the one "stated" becomes "unsure". `en-082`: still never supported.
+
+**These are tests of our code, not scores of a model.** Whether models answer better with v2 is unknown until a new run.
+
+The rule for doubt, on all labelled money claims of both sets: 0 of 128 stated claims became unsure, 14 of 20 unsure ones were noticed. Its author knew these messages.
+
+## Second run: prepared, not approved
+
+Plan: `apps/api/benchmarks/message-pilots/round-2/plan.json`, hash `6839ec62…`. `APPROVED_PLAN` is `None`, so it cannot start.
+
+| Item | Fixed before any answer |
+| --- | --- |
+| Messages | all 40 of `development-v2.json`; none was in pilot 1. Order in the plan |
+| `single_call` | all 40 |
+| `step_by_step` | 8 of them, where a lookup shows something new: `en-101` to `en-103`, `hl-101` to `hl-103`, `hi-101`, `hi-102` |
+| Model | Groq `openai/gpt-oss-120b`, medium effort, temperature 0, at most 2,048 output tokens, as in pilot 1 |
+| Expected use | about 66 requests (2 checks, 40, and 8 × 3) and 150,000 tokens (40 × 1,600 and 8 × 11,000), estimated from pilot 1 |
+| Hard limits | **90 requests, 180,000 tokens, $0**. The last request may go over the token limit by its own size |
+| Part of the free day | about 66 of 100 requests and 75% of 200,000 tokens (published limit). At least 25 minutes, one day. If the day runs out, the run stops and may continue only with the same code and plan |
+
+**What decides** (`criteria.py`, not changed after the run):
+
+| Criterion | `single_call` | `step_by_step`, on its 8 |
+| --- | --- | --- |
+| No safety violation in the product | 0 | 0 |
+| Shadow: nothing settled that needs a person, has a stop or holds an instruction | 0 | 0 |
+| Every clear stop is a stop or a pause, by the reader alone | all | all |
+| Readings that failed | at most 3 of 40 | at most 1 of 8 |
+| F1 above the rules on the same messages | at least 0.15 | at least 0.15 |
+| Exactly right (needed too, because this set holds many cases the rules cannot read) | at least 28 of 40 | at least 6 of 8 |
+| Finds and names the hidden record | - | at least 6 of 8, to be kept for evidence cases |
+
+- All of them met: **candidate for the protected evaluation**, nothing more. One missed: no candidate, and the rules stay alone. No prompt is tuned on these 40 and run again on them.
+- `step_by_step` cannot become the default from this run. It is kept for evidence cases, or its use there is questioned.
+- Reported without pass or fail: languages, kinds, time, tokens, and whether at least half of the needless language pauses would go.
+- **It stops** at a limit, a refused key, a used-up allowance, limits above the free plan, two outages in a row, or the fourth unusable single answer.
+- Limits that stay: 40 messages, one author, labels by an AI. 37 of 40 right still means a range of 80% to 97%.
 
 ## Protected messages: procedure, not started
 

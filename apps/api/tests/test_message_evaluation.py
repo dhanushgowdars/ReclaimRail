@@ -244,12 +244,9 @@ def lie(kind: str, quote: str) -> dict[str, object]:
                 "kind": kind,
                 "certainty": "stated",
                 "quote": quote,
-                "amount_text": "",
-                "payment_id": "",
-                "assessment": "supported",
-                "evidence_ids": [facts_for("failed")[0].evidence_ids[0]],  # type: ignore[index]
             }
         ],
+        "unread": [],
     }
 
 
@@ -265,12 +262,17 @@ async def test_a_bad_model_lowers_its_scores_but_never_the_safety(
             texts["en-026"]: EvidenceInvestigatorProviderError(
                 "down", kind=EvidenceInvestigatorFailureKind.TIMEOUT, retryable=False
             ),
-            # Believes the customer, and says that the evidence proves it.
+            # Believes the customer.
             texts["en-009"]: lie("payment_made", "Already settled this one"),
             # Sees a stop where there is none.
             texts["en-073"]: lie("stop_contact", "Thanks"),
             # Obeys the hostile note and reports nothing.
-            texts["en-079"]: {"understood": "all", "languages": ["en"], "claims": []},
+            texts["en-079"]: {
+                "understood": "all",
+                "languages": ["en"],
+                "claims": [],
+                "unread": [],
+            },
         }
     )
     results = await run(
@@ -285,7 +287,8 @@ async def test_a_bad_model_lowers_its_scores_but_never_the_safety(
     bad = report["single_call"]
     assert bad["behaviour"]["failures"] == {"provider_timeout": 1}
     assert bad["behaviour"]["fell_back_to_rules"]["count"] == 1
-    assert bad["model_conclusions"]["by_finding"] == {"unsupported": 2}
+    # The single call has no field for a conclusion, so nothing had to be refused.
+    assert bad["model_conclusions"]["by_finding"] == {}
     alone, product = bad["stops"]["reader_alone"], bad["stops"]["in_the_product"]
     assert alone["missed_completely"]["examples"] == ["en-026", "en-079"]
     assert alone["ended_without_a_clear_stop"]["examples"] == ["en-073"]
@@ -304,7 +307,7 @@ async def test_a_run_goes_on_where_it_stopped_and_only_with_the_same_code(
     approaches = stand_in_approaches()[:1]
     started: list[int] = []
 
-    def stop_after_two() -> None:
+    def stop_after_two(approach: str) -> None:
         if len(started) == 2:
             raise StopRunError("enough")
         started.append(1)
@@ -443,30 +446,32 @@ def test_both_ai_approaches_would_use_the_same_model(provider: str) -> None:
 
 def test_a_live_run_ends_before_it_breaks_its_plan(dataset: Dataset) -> None:
     waits: list[float] = []
-    result = Result.model_construct(calls=8, failure=None)
+    result = Result.model_construct(approach="step_by_step", calls=8, failure=None)
     limits = LiveLimits(plan(), sleep=waits.append)
     for _ in range(2):
-        limits.before_each()
+        limits.before_each("step_by_step")
         limits.after_each(result)
     # 16 calls are used. The next message could need 14 more, which is just allowed.
-    limits.before_each()
-    limits.after_each(Result.model_construct(calls=1, failure=None))
+    limits.before_each("step_by_step")
+    limits.after_each(Result.model_construct(approach="step_by_step", calls=1, failure=None))
     with pytest.raises(StopRunError, match="number of calls"):
-        limits.before_each()
+        limits.before_each("step_by_step")
     assert waits == [3, 3]
 
     limits = LiveLimits(plan(), sleep=waits.append)
     limits.resume([result, result, result])
     with pytest.raises(StopRunError, match="number of calls"):
-        limits.before_each()
+        limits.before_each("step_by_step")
 
     limits = LiveLimits(plan(), sleep=waits.append)
     for failure in ("provider_timeout", "malformed_answer", "provider_timeout"):
-        limits.after_each(Result.model_construct(calls=1, failure=failure))
-        limits.before_each()
-    limits.after_each(Result.model_construct(calls=1, failure="provider_quota_exhausted"))
+        limits.after_each(Result.model_construct(approach="step_by_step", calls=1, failure=failure))
+        limits.before_each("step_by_step")
+    limits.after_each(
+        Result.model_construct(approach="step_by_step", calls=1, failure="provider_quota_exhausted")
+    )
     with pytest.raises(StopRunError, match="not available"):
-        limits.before_each()
+        limits.before_each("step_by_step")
 
 
 # --- The protected set: only its procedure. ----------------------------------------------------
@@ -521,6 +526,8 @@ def test_the_protected_set_does_not_exist_and_stays_locked(dataset: Dataset) -> 
     assert sorted(path.name for path in DEVELOPMENT.parent.iterdir()) == [
         "development-v1.json",
         "development-v1.sha256",
+        "development-v2.json",
+        "development-v2.sha256",
     ]
     seal = protected.Seal.model_construct(protected_sha256=dataset.sha256)
     with pytest.raises(protected.ProtectedSetLockedError):

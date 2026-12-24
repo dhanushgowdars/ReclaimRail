@@ -2,11 +2,13 @@
 
 All approaches get the same payments and evidence IDs. Only the step-by-step reader can also
 look things up. Here, as in the product, its tools show the payment that opened the recovery
-case and nothing that is not already implied by the facts. No reader gets the name of the
+case. In most situations they add nothing to the facts. In three they show one more stored
+record, as when a webhook came in after the last payment check. No reader gets the name of the
 situation, a label, or anything that happened after the message was read.
 """
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Final
 from uuid import UUID
@@ -57,6 +59,59 @@ _FACTS: Final[dict[Situation, tuple[PaymentFact, ...]]] = {
     Situation.UNDECIDED: (_fact(FAILED_ID, 5, PaymentTruthState.PAYMENT_PENDING),),
     Situation.CONFLICT: (_fact(FAILED_ID, 6, PaymentTruthState.SOURCE_CONFLICT),),
     Situation.NOTHING: (),
+    Situation.WEBHOOK_WAITING: (_fact(FAILED_ID, 7, PaymentTruthState.PAYMENT_PENDING),),
+    Situation.SECOND_LINK_PAID: (_fact(FAILED_ID, 8, PaymentTruthState.PAYMENT_FAILED),),
+    Situation.ROUTE_DOWN: (_fact(FAILED_ID, 9, PaymentTruthState.PAYMENT_FAILED),),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class HiddenRecord:
+    """A stored record that only a lookup shows. The claim checker does not know it either."""
+
+    tools: frozenset[str]
+    evidence_id: str
+    payload: dict[str, object]
+
+
+def _observation(number: int, source: str, fact: str, value: str) -> dict[str, object]:
+    return {
+        "observations": [
+            {
+                "evidence_id": f"00000000-0000-4000-8000-{number:012d}",
+                "source": source,
+                "fact": fact,
+                "value": value,
+                "observed_at": (SENT_AT + timedelta(minutes=4)).isoformat(),
+                "verified": True,
+            }
+        ]
+    }
+
+
+HIDDEN: Final[dict[Situation, HiddenRecord]] = {
+    Situation.WEBHOOK_WAITING: HiddenRecord(
+        frozenset({"get_verified_webhooks"}),
+        "00000000-0000-4000-8000-000000000071",
+        _observation(71, "verified_webhook", "payment.status", "captured"),
+    ),
+    Situation.SECOND_LINK_PAID: HiddenRecord(
+        frozenset({"get_payment_link_status", "get_recovery_history"}),
+        "00000000-0000-4000-8000-000000000081",
+        _observation(81, "recovery_link", "payment_link.status", "paid"),
+    ),
+    Situation.ROUTE_DOWN: HiddenRecord(
+        frozenset({"get_route_health"}),
+        "incident:00000000-0000-4000-8000-000000000091",
+        {
+            "incident_id": "00000000-0000-4000-8000-000000000091",
+            "status": "open",
+            "severity": "high",
+            "scope": "bank",
+            "dimension": "SBIN",
+            "last_detected_at": (SENT_AT - timedelta(minutes=20)).isoformat(),
+        },
+    ),
 }
 _STATUS: Final = {
     PaymentTruthState.PAYMENT_FAILED: "failed",
@@ -94,13 +149,16 @@ def lookup_for(situation: Situation) -> EvidenceLookup:
                         {"fact": "payment.status", "value": status, "observed_at": observed}
                     ]
                 }
-        found = payload is not None and fact is not None
+        evidence_ids = fact.evidence_ids if payload is not None and fact is not None else ()
+        hidden = HIDDEN.get(situation)
+        if hidden is not None and tool_name in hidden.tools:
+            evidence_ids, payload = (hidden.evidence_id,), hidden.payload
         return InvestigationToolObservation(
             tool_name=tool_name,
             outcome=InvestigationToolOutcome.SUCCEEDED
-            if found
+            if payload is not None
             else InvestigationToolOutcome.UNAVAILABLE,
-            evidence_ids=fact.evidence_ids if found and fact is not None else (),
+            evidence_ids=evidence_ids,
             payload=payload or {"available": False},
             started_at=READ_AT,
             completed_at=READ_AT,

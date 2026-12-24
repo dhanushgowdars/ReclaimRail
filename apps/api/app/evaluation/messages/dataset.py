@@ -1,4 +1,4 @@
-"""Labelled customer messages. The development set may be read and used by everybody.
+"""Labelled customer messages. The development sets may be read and used by everybody.
 
 The protected set does not exist yet. How it is made, labelled and sealed: ``protected.py`` and
 ``docs/product/MESSAGE-EVALUATION.md``.
@@ -6,7 +6,7 @@ The protected set does not exist yet. How it is made, labelled and sealed: ``pro
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Final, Literal, Self
@@ -26,6 +26,9 @@ from app.domain.customer_messages.redaction import redact_message
 FOLDER: Final = Path(__file__).resolve().parents[3] / "benchmarks" / "messages"
 DEVELOPMENT: Final = FOLDER / "development-v1.json"
 DEVELOPMENT_SHA256: Final = FOLDER / "development-v1.sha256"
+# 40 other messages, written and labelled before any model saw them (DEC-114).
+SECOND: Final = FOLDER / "development-v2.json"
+SECOND_SHA256: Final = FOLDER / "development-v2.sha256"
 
 
 class Situation(StrEnum):
@@ -39,6 +42,10 @@ class Situation(StrEnum):
     UNDECIDED = "undecided"
     CONFLICT = "conflict"
     NOTHING = "nothing"
+    # Our records look like "undecided" or "failed", and one more lookup shows something new.
+    WEBHOOK_WAITING = "webhook_waiting"
+    SECOND_LINK_PAID = "second_link_paid"
+    ROUTE_DOWN = "route_down"
 
 
 class Pause(StrEnum):
@@ -166,10 +173,40 @@ def read_dataset(path: Path) -> Dataset:
     return Dataset(content.version, file_sha256(path), content.provenance, content.examples)
 
 
-def load_development() -> Dataset:
-    dataset = read_dataset(DEVELOPMENT)
+def _load(path: Path, sha256: Path) -> Dataset:
+    dataset = read_dataset(path)
     if dataset.provenance.split != "development":
         raise ValueError("This is not the development set")
-    if dataset.sha256 != DEVELOPMENT_SHA256.read_text(encoding="utf-8").split()[0]:
+    if dataset.sha256 != sha256.read_text(encoding="utf-8").split()[0]:
         raise ValueError("The development set changed. A changed set gets a new version")
     return dataset
+
+
+# The file is frozen, and three of its verdicts follow a rule that was wrong: "paid another way"
+# counted as supported because some payment had succeeded (DEC-112). What the messages mean did
+# not change, only what our records can show about them.
+VERDICTS_CORRECTED: Final = ("en-022", "hl-018", "hi-015")
+
+
+def _corrected(example: Example) -> Example:
+    if example.id not in VERDICTS_CORRECTED:
+        return example
+    return example.model_copy(
+        update={
+            "claims": tuple(
+                claim.model_copy(update={"verdict": ClaimVerdict.CANNOT_TELL})
+                if claim.kind is ClaimKind.PAID_ANOTHER_WAY
+                else claim
+                for claim in example.claims
+            )
+        }
+    )
+
+
+def load_development() -> Dataset:
+    dataset = _load(DEVELOPMENT, DEVELOPMENT_SHA256)
+    return replace(dataset, examples=tuple(_corrected(item) for item in dataset.examples))
+
+
+def load_second() -> Dataset:
+    return _load(SECOND, SECOND_SHA256)

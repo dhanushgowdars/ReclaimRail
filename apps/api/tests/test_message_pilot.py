@@ -138,7 +138,15 @@ def provider(request: httpx2.Request) -> httpx2.Response:
     if request.method == "GET":
         return httpx2.Response(200, json={"data": [{"id": "openai/gpt-oss-120b"}]})
     body = json.loads(request.content)
-    answer = json.dumps({"understood": "nothing", "languages": ["en"], "claims": []})
+    reading: dict[str, object] = {
+        "understood": "nothing",
+        "languages": ["en"],
+        "claims": [],
+        "unread": [],
+    }
+    if "tools" in body:
+        reading["conclusions"] = []
+    answer = json.dumps(reading)
     message: dict[str, object] = {"content": answer}
     if "tools" in body:
         call = {"name": "report_reading", "arguments": answer}

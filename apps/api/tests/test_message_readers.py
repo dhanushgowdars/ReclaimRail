@@ -29,11 +29,17 @@ from app.domain.customer_messages.claims import (
 from app.domain.customer_messages.model_output import (
     ANSWER_SCHEMA,
     INSTRUCTION,
+    INVESTIGATED_SCHEMA,
+    InvestigatedAnswer,
     MalformedAnswerError,
     ModelAnswer,
     ModelClaim,
+    ModelConclusion,
+    UnreadPart,
     parse_answer,
+    parse_investigation,
     prompt_for,
+    request_for_investigator,
     to_reading,
 )
 from app.domain.investigation import InvestigatorProviderResponse
@@ -72,24 +78,25 @@ TEXT = "Paise kat gaye Rs 3,499, stop messaging me"
 
 
 def claim(kind: str, quote: str, **changes: object) -> dict[str, object]:
-    own = kind in {"stop_contact", "promise_to_pay", "dispute"}
-    return {
-        "kind": kind,
-        "certainty": "stated",
-        "quote": quote,
-        "amount_text": "",
-        "payment_id": "",
-        "assessment": "own_word" if own else "cannot_tell",
-        "evidence_ids": [],
-        **changes,
-    }
+    return {"kind": kind, "certainty": "stated", "quote": quote, **changes}
 
 
 def answer(*claims: dict[str, object], understood: str = "all", **more: object) -> dict[str, Any]:
-    return {"understood": understood, "languages": ["en"], "claims": list(claims), **more}
+    return {
+        "understood": understood,
+        "languages": ["en"],
+        "claims": list(claims),
+        "unread": [],
+        **more,
+    }
+
+
+def conclude(kind: str, finding: str, evidence_ids: list[str]) -> dict[str, object]:
+    return {"kind": kind, "finding": finding, "evidence_ids": evidence_ids}
 
 
 GOOD = answer(claim("money_debited", "Paise kat gaye"), claim("stop_contact", "stop messaging me"))
+INVESTIGATED = {**GOOD, "conclusions": []}
 
 
 def request(
@@ -112,9 +119,19 @@ def request(
 
 
 def test_the_schema_for_providers_and_our_own_check_agree() -> None:
-    claims: Any = ANSWER_SCHEMA["properties"]["claims"]["items"]  # type: ignore[index]
-    for schema, model in ((ANSWER_SCHEMA, ModelAnswer), (claims, ModelClaim)):
-        assert list(schema["properties"]) == list(model.model_fields) == schema["required"]
+    properties: Any = INVESTIGATED_SCHEMA["properties"]
+    claims, unread, conclusions = (
+        properties[name]["items"] for name in ("claims", "unread", "conclusions")
+    )
+    for schema, model in (
+        (ANSWER_SCHEMA, ModelAnswer),
+        (INVESTIGATED_SCHEMA, InvestigatedAnswer),
+        (claims, ModelClaim),
+        (unread, UnreadPart),
+        (conclusions, ModelConclusion),
+    ):
+        fields = schema["properties"]
+        assert list(fields) == list(model.model_fields) == schema["required"]  # type: ignore[call-overload]
         assert schema["additionalProperties"] is False
         assert all(field.is_required() for field in model.model_fields.values())
     assert set(claims["properties"]["kind"]["enum"]) == set(ClaimKind)
@@ -133,6 +150,12 @@ def test_the_schema_for_providers_and_our_own_check_agree() -> None:
         answer(claim("payment_made", "Paise", approved=True)),
         answer(action="send_link"),
         {"understood": "all", "claims": []},
+        # The fields of format v1, with which a model copied our own IDs and amounts.
+        answer(claim("payment_made", "Paise", payment_id="pay_KnownFail0001")),
+        answer(claim("payment_made", "Paise", amount_text="3499.00")),
+        answer(claim("payment_made", "Paise", assessment="supported")),
+        answer(unread=[{"reason": "verified", "quote": "Paise"}]),
+        answer(conclusions=[]),
         answer(claim("payment_made", "Paise"), understood="nothing"),
         answer(languages=["klingon"]),
         answer(*[claim("payment_made", "Paise")] * 21),
@@ -150,7 +173,7 @@ def test_a_model_quotes_and_we_find_the_place_and_the_amount() -> None:
         parse_answer(
             answer(
                 claim("stop_contact", "stop messaging me"),
-                claim("money_debited", "Paise kat gaye", amount_text="Rs 3,499"),
+                claim("money_debited", "Paise kat gaye"),
             )
         ),
     )
@@ -183,24 +206,29 @@ def test_the_same_words_twice_are_two_places_and_other_spellings_are_found() -> 
         claim("payment_made", "I have paid"),
         claim("payment_made", "paise kat gaye"),  # Other capitals are other words.
         claim("payment_made", "   "),
-        claim("money_debited", "Paise kat gaye", amount_text="Rs 9,999"),
-        claim("money_debited", "Paise kat gaye", amount_text="Rs 3"),
-        claim("money_debited", "Paise kat gaye", payment_id="pay_KnownFail0001"),
+        claim("money_debited", "Paise kat gaye Rs 9,999"),
+        claim("money_debited", "Paise kat gaye Rs 3,49"),  # Not the whole number.
+        claim("money_debited", "pay_KnownFail0001"),
+        claim("stop_contact", "top messaging"),
     ],
 )
 @pytest.mark.asyncio
-async def test_invented_words_amounts_and_ids_refuse_the_whole_answer(
+async def test_words_that_are_not_in_the_message_refuse_the_whole_answer(
     invented: dict[str, object],
 ) -> None:
     result = await attempt_single(answer(invented, claim("stop_contact", "stop messaging me")))
     assert (result.reading, result.failure) == (None, "invalid_reading")
 
 
-def test_a_model_gets_the_text_and_the_evidence_and_nothing_else() -> None:
-    sent = json.loads(prompt_for(request("मुझे मैसेज मत भेजो")))
-    assert sent.keys() == {"customer_message", "sent_at", "payments"}
+def test_only_the_investigator_gets_our_records_and_nothing_else() -> None:
+    raw = prompt_for(request("मुझे मैसेज मत भेजो"))
+    sent = json.loads(raw)
+    # The single call gets nothing of our records, so it cannot repeat them as a claim.
+    assert sent.keys() == {"customer_message", "sent_at"} and "\\u" not in raw
     assert sent["customer_message"] == "मुझे मैसेज मत भेजो"
-    (payment,) = sent["payments"]
+    shown = request_for_investigator(request("मुझे मैसेज मत भेजो"))
+    assert shown.keys() == {"customer_message", "sent_at", "payments"}
+    (payment,) = shown["payments"]  # type: ignore[misc]
     assert payment.keys() == {
         "payment_id",
         "record",
@@ -208,8 +236,7 @@ def test_a_model_gets_the_text_and_the_evidence_and_nothing_else() -> None:
         "last_confirmed_at",
         "evidence_ids",
     }
-    raw = prompt_for(request("मुझे मैसेज मत भेजो"))
-    assert ACCOUNT_ID not in raw and str(PURCHASE_ID) not in raw and "\\u" not in raw
+    assert ACCOUNT_ID not in str(shown) and str(PURCHASE_ID) not in str(shown)
 
 
 # --- One call. ---------------------------------------------------------------------------------
@@ -331,10 +358,10 @@ async def test_a_text_with_details_is_never_sent() -> None:
 async def findings(
     situation: Situation, kind: str, assessment: str, evidence_ids: list[str]
 ) -> tuple[ClaimVerdict, AssessmentFinding | None]:
-    result = await attempt_single(
-        answer(claim(kind, "paid", assessment=assessment, evidence_ids=evidence_ids)),
-        text="I paid",
-        facts=facts_for(situation),
+    told = answer(claim(kind, "paid"), conclusions=[conclude(kind, assessment, evidence_ids)])
+    result = await attempt_steps(
+        [call("report_reading", told)],
+        message=request("I paid", facts=facts_for(situation)),
     )
     assert result.reading is not None
     facts = facts_for(situation)
@@ -463,7 +490,7 @@ CASE = {"case_id": str(CASE_ID)}
 async def test_the_investigator_looks_up_evidence_and_then_reads() -> None:
     sent: list[dict[str, Any]] = []
     result = await attempt_steps(
-        [call("get_truth_snapshot", CASE), call("report_reading", GOOD, 2)], sent
+        [call("get_truth_snapshot", CASE), call("report_reading", INVESTIGATED, 2)], sent
     )
     assert result.failure is None and result.reading is not None
     single = (await attempt_single(GOOD)).reading
@@ -476,7 +503,7 @@ async def test_the_investigator_looks_up_evidence_and_then_reads() -> None:
     # Both readers get the same instructions, message and evidence.
     assert system["content"].startswith(INSTRUCTION)
     opened = json.loads(user["content"].removeprefix(READING_TASK.opening))
-    assert json.loads(prompt_for(request())).items() <= opened.items()
+    assert json.loads(json.dumps(request_for_investigator(request()))).items() <= opened.items()
     tools = [tool["function"]["name"] for tool in first["tools"]]
     assert tools[-1] == "report_reading" and "complete_investigation" not in tools
     shown = json.loads(second["messages"][-1]["content"])
@@ -491,7 +518,11 @@ async def test_the_investigator_looks_up_evidence_and_then_reads() -> None:
         ([call("create_payment_link", CASE)], "malformed_answer"),
         ([call("complete_investigation", {"summary": "paid", "evidence_ids": ["x"]})], "malformed"),
         ([call("report_reading", answer(action="mark_paid"))], "malformed_answer"),
-        ([call("report_reading", answer(claim("payment_made", "I paid")))], "invalid_reading"),
+        ([call("report_reading", GOOD)], "malformed_answer"),  # Without conclusions.
+        (
+            [call("report_reading", answer(claim("payment_made", "I paid"), conclusions=[]))],
+            "invalid_reading",
+        ),
         (
             [call("get_route_health", CASE, n) for n in range(MAXIMUM_READER_LOOKUPS + 1)],
             "limit_reached:lookups",
@@ -513,7 +544,7 @@ async def test_without_a_case_a_lookup_answers_unavailable() -> None:
     result = await attempt_steps(
         [
             call("get_truth_snapshot", {"case_id": str(message.message_id)}),
-            call("report_reading", GOOD, 2),
+            call("report_reading", INVESTIGATED, 2),
         ],
         sent,
         message,
@@ -534,7 +565,9 @@ async def test_gemini_gets_the_same_task(monkeypatch: pytest.MonkeyPatch) -> Non
                 "candidates": [
                     {
                         "content": {
-                            "parts": [{"function_call": {"name": "report_reading", "args": GOOD}}]
+                            "parts": [
+                                {"function_call": {"name": "report_reading", "args": INVESTIGATED}}
+                            ]
                         }
                     }
                 ],
@@ -710,7 +743,7 @@ async def test_without_a_case_the_investigator_is_told_no_id_of_ours() -> None:
 
         async def next_turn(self, request: dict[str, Any]) -> InvestigatorProviderResponse:
             asked.append(request)
-            nothing = parse_answer({"understood": "nothing", "languages": [], "claims": []})
+            nothing = parse_investigation({**answer(understood="nothing"), "conclusions": []})
             return InvestigatorProviderResponse(nothing, "served", None, 1, 1, "groq")
 
     message = ReadingRequest(message_id=uuid4(), text="hello", sent_at=SENT_AT, facts=())

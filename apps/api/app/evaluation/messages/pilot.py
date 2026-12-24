@@ -25,9 +25,16 @@ import httpx2
 from pydantic import SecretStr
 
 from app.core.config import Settings
-from app.evaluation.messages.dataset import Dataset, load_development
+from app.evaluation.messages.criteria import judge
+from app.evaluation.messages.dataset import Dataset, load_development, load_second
 from app.evaluation.messages.gate import RequestGate
-from app.evaluation.messages.live import LiveLimits, LivePlan, check_approval, live_approaches
+from app.evaluation.messages.live import (
+    MOST_CALLS,
+    LiveLimits,
+    LivePlan,
+    check_approval,
+    live_approaches,
+)
 from app.evaluation.messages.runner import (
     Result,
     StopRunError,
@@ -35,21 +42,28 @@ from app.evaluation.messages.runner import (
     rules_approach,
     run,
 )
-from app.evaluation.messages.scoring import language_holds, score
+from app.evaluation.messages.scoring import (
+    hidden_evidence,
+    language_holds,
+    score,
+    shadow_settlements,
+)
 from app.integrations.groq.evidence_investigator import GROQ_BASE_URL
 
 # Lower than the published free limits, so that a rough token estimate does no harm.
 REQUESTS_PER_MINUTE: Final = 8
 TOKENS_PER_MINUTE: Final = 7_200
-# The largest message needs 14.
+# At the start. The largest message needs 14.
 SPARE_REQUESTS: Final = 20
+# The gate itself may repeat a request after a short wait.
+SPARE_FOR_REPEATS: Final = 2
 # Waiting for the provider's limits is our choice and is not counted as latency. The product
 # allows 30 seconds; the report says how many readings were slower.
 LONGEST_READING: Final = timedelta(minutes=15)
 
 
 def chosen(plan: LivePlan) -> Dataset:
-    known = load_development()
+    known = load_second() if plan.dataset == "development-v2" else load_development()
     by_id = {example.id: example for example in known.examples}
     examples = tuple(by_id[name] for name in plan.example_ids)
     return Dataset(known.version, known.sha256, known.provenance, examples)
@@ -100,11 +114,11 @@ async def check(plan: LivePlan, settings: Settings, gate: RequestGate) -> dict[s
     return gate.headers
 
 
-def require_room(plan: LivePlan, gate: RequestGate) -> None:
+def require_room(plan: LivePlan, gate: RequestGate, needed: int = SPARE_REQUESTS) -> None:
     left = gate.headers.get("x-ratelimit-remaining-requests", "")
     if gate.closed or "x-ratelimit-limit-tokens" not in gate.headers or not left.isdigit():
         raise StopRunError(gate.closed or "The account's limits are unknown")
-    if int(left) < SPARE_REQUESTS:
+    if int(left) < needed:
         raise StopRunError("Too few requests are left today")
 
 
@@ -115,20 +129,23 @@ async def play(
     part = Dataset(known.version, known.sha256, known.provenance, known.examples[:messages])
     approaches = live_approaches(plan, settings, transport=gate)
     limits = LiveLimits(plan, sleep=lambda seconds: None)
+    log = folder / "results.jsonl"
+    if log.exists():
+        limits.resume(read_log(log)[1])
 
-    def before() -> None:
+    def before(approach: str) -> None:
         if gate.closed:
             raise StopRunError(gate.closed)
         if gate.headers:
-            require_room(plan, gate)
+            require_room(plan, gate, MOST_CALLS[approach] + SPARE_FOR_REPEATS)
         limits.calls = gate.requests
-        limits.before_each()
+        limits.before_each(approach)
 
     try:
         await run(
             part,
             approaches,
-            log=folder / "results.jsonl",
+            log=log,
             before_each=before,
             after_each=limits.after_each,
             clock=lambda: time.perf_counter() - gate.waited,
@@ -188,13 +205,14 @@ async def report(plan: LivePlan, folder: Path) -> dict[str, object]:
     answered = {n: {i for i in ids if not by_reader[n][i].failure} for n, ids in attempted.items()}
     matched = set.intersection(*answered.values())
     both = set.intersection(*attempted.values())
-    return {
+    missing = {i for n in names for i in plan.ids_for(n) if i not in attempted[n]}
+    done: dict[str, object] = {
         "run": header,
-        "plan": plan.model_dump(mode="json"),
+        "plan": plan.model_dump(mode="json", exclude=plan.unused()),
         "planned": len(dataset.examples),
         "attempted": {name: len(ids) for name, ids in attempted.items()},
         "answered": {name: len(ids) for name, ids in answered.items()},
-        "not_attempted": sorted(set(plan.example_ids) - both),
+        "not_attempted": sorted(missing),
         "over_the_network": _wire(folder),
         "slower_than_the_product_allows": {
             n: sorted(i for i, r in by_reader[n].items() if r.latency_ms > 30_000) for n in names
@@ -207,6 +225,13 @@ async def report(plan: LivePlan, folder: Path) -> dict[str, object]:
             + [rules[i] for i in both],
         ),
     }
+    if plan.dataset == "development-v1":
+        return done  # Pilot 1 is closed. Its report stays as it was.
+    done["rules_on_all_planned"] = (scores(set(plan.example_ids), []) or {}).get("rules")
+    done["shadow_settlements"] = shadow_settlements(dataset.examples, results)
+    done["hidden_evidence"] = hidden_evidence(dataset.examples, results)
+    done["criteria"] = judge(plan, dataset.examples, [*results, *rules.values()])
+    return done
 
 
 def main(arguments: Sequence[str] | None = None) -> int:

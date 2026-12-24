@@ -123,21 +123,13 @@ _AMOUNT: Final = re.compile(
 _REFERENCE: Final = re.compile(r"\bpay_[A-Za-z0-9]{6,40}\b")
 
 
-def _amounts(text: str) -> list[tuple[int, str]]:
-    return [
-        (int(Decimal((match.group(1) or match.group(2)).replace(",", "")) * 100), match.group())
-        for match in _AMOUNT.finditer(text)
-    ]
-
-
 def amounts_in(text: str) -> tuple[int, ...]:
     """Amounts of money named in the text, in minor units."""
-    return tuple(amount for amount in dict.fromkeys(a for a, _ in _amounts(text)) if amount > 0)
-
-
-def amount_words(text: str, amount_minor: int | None) -> str:
-    """The words that name this amount, or nothing."""
-    return next((words for amount, words in _amounts(text) if amount == amount_minor), "")
+    found = (
+        int(Decimal((match.group(1) or match.group(2)).replace(",", "")) * 100)
+        for match in _AMOUNT.finditer(text)
+    )
+    return tuple(amount for amount in dict.fromkeys(found) if amount > 0)
 
 
 def references_in(text: str) -> tuple[str, ...]:
@@ -303,6 +295,15 @@ def check_claim(
         return result(ClaimVerdict.CONFLICTING, "sources_disagree", conflicts)
 
     paid = [fact for fact in facts if fact.truth in _SUCCESS]
+    if claim.kind is ClaimKind.PAID_ANOTHER_WAY and claim.payment_reference is None:
+        # Our records name no route. That some payment succeeded does not show that this one did,
+        # and a second payment would mean that the customer paid twice.
+        return result(
+            ClaimVerdict.CANNOT_TELL,
+            "another_payment_succeeded_the_route_is_not_visible_to_us"
+            if paid
+            else "payments_elsewhere_are_not_visible_to_us",
+        )
     if claim.kind in PAID_KINDS:
         if paid:
             if claim.amount_minor is not None and all(
@@ -408,11 +409,32 @@ class ReviewReason(StrEnum):
     NOT_UNDERSTOOD = "not_understood"
 
 
+class PauseKind(StrEnum):
+    """Why recovery waits. Only the last kind could ever be settled by a better reader."""
+
+    # Money, a dispute, a contradiction or a possible stop. Only a person ends it.
+    MANDATORY = "mandatory"
+    # The customer ended contact and that is done. No reading can undo it.
+    CONTACT_ENDED = "contact_ended"
+    # The only reason is that the words were not understood.
+    LANGUAGE_ONLY = "language_only"
+
+
 @dataclass(frozen=True, slots=True)
 class Caution:
     stop_contact: bool
     check_payment: bool
     review: tuple[ReviewReason, ...]
+
+
+def pause_kind(*, contact_stopped: bool, review: Iterable[ReviewReason]) -> PauseKind | None:
+    """The strongest kind that applies. None: nothing waits."""
+    reasons = set(review)
+    if reasons - {ReviewReason.NOT_UNDERSTOOD}:
+        return PauseKind.MANDATORY
+    if contact_stopped:
+        return PauseKind.CONTACT_ENDED
+    return PauseKind.LANGUAGE_ONLY if reasons else None
 
 
 def caution_for(reading: MessageReading, checked: Sequence[CheckedClaim]) -> Caution:

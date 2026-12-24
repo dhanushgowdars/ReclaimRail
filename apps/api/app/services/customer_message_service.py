@@ -41,6 +41,7 @@ from app.domain.customer_messages.claims import (
     ReviewReason,
     caution_for,
     check_claim,
+    pause_kind,
     review_assessments,
     validate_reading,
     with_added_caution,
@@ -719,6 +720,8 @@ class CustomerMessageView:
     contact_stopped: bool
     payment_check_requested: bool
     review_reasons: tuple[str, ...]
+    # Why it waits, or waited: mandatory, contact ended, or only not understood.
+    pause_kind: str | None
     needs_person: bool
     resolved_at: datetime | None
     resolved_by: str | None
@@ -842,6 +845,10 @@ async def _view(
         contact_stopped=stored.contact_stopped,
         payment_check_requested=stored.payment_check_requested,
         review_reasons=tuple(stored.review_reasons),
+        pause_kind=pause_kind(
+            contact_stopped=stored.contact_stopped,
+            review=[ReviewReason(item) for item in stored.review_reasons],
+        ),
         needs_person=bool(stored.review_reasons) and stored.resolved_at is None,
         resolved_at=stored.resolved_at,
         resolved_by=stored.resolved_by,

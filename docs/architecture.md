@@ -137,7 +137,7 @@ The system waits for verified webhook outcomes, reconciles the result and update
 
 A signed message from the shop is cleaned, read by written rules, checked against stored evidence and acted on in one database
 transaction (`customer_message_service.py`). No provider is involved, so a stop works when every AI is down. An AI reader would run later, outside
-that transaction, and could only add care. Two are built (`customer_message_readers.py`) and none is connected. Contract: `docs/contracts.md`, section 28.
+that transaction, and could only add care. Two are built (`customer_message_readers.py`) and none is connected. The single call sees only the message; our code adds amounts, IDs and the verdict. Contract: `docs/contracts.md`, section 28.
 
 ## 6. Allowed Recovery Actions
 

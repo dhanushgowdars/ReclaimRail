@@ -245,6 +245,21 @@ CONFIRMED = fact(PaymentTruthState.PAYMENT_CONFIRMED)
         (DEBIT, {}, [FAILED], "cannot_tell", "a_debit_is_not_visible_to_us"),
         (NO_DEBIT, {}, [FAILED], "cannot_tell", "a_debit_is_not_visible_to_us"),
         (ELSEWHERE, {}, [FAILED], "cannot_tell", "payments_elsewhere_are_not_visible_to_us"),
+        # That one payment succeeded does not show that the customer also paid elsewhere.
+        (
+            ELSEWHERE,
+            {},
+            [FAILED, CONFIRMED],
+            "cannot_tell",
+            "another_payment_succeeded_the_route_is_not_visible_to_us",
+        ),
+        (
+            ELSEWHERE,
+            {"payment_reference": "pay_KNOWN1234"},
+            [CONFIRMED],
+            "supported",
+            "a_payment_succeeded",
+        ),
         (STOP, {}, [CONFIRMED], "own_word", "only_the_customer_knows"),
     ],
 )

@@ -11,11 +11,11 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | Item | State |
 | --- | --- |
 | Branch | `stage3/ai-intelligence` (this file). Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | this file's own commit: pilot 1. Before it `1fd84ff` (its plan) and `6173d54` (AI readers) |
-| Completed task | pilot 1: ten known messages read by a real model with both AI readers (`DEC-106`, closed by `DEC-110`). 8 of 10 usable answers each, 0 safety violations. Exploratory only |
+| Latest verified commit | this file's own commit: answer format v2. Before it `fa0e138` (pilot 1) and `6173d54` (AI readers) |
+| Completed task | answer format v2, "paid another way", three kinds of pause, shadow measurement, and a prepared second run (`DEC-111` to `DEC-114`). Offline; no model was called, so no better accuracy is claimed |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** `draw` needs the start time and address of the GitHub Actions run of the lock commit; it must be before 25 December, 12:00 UTC |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | Stage 3: answer format v2. The model no longer reports amounts and payment IDs; our code takes them from the quoted words. Clearer rule for fake evidence and for "not understood". Tests with the saved pilot answers first, then a new approved run on about 40 **other** known messages |
+| Next exact task | Stage 3: after the owner approves the plan hash `6839ec62…`, one run of the prepared 40 messages, then its report by the fixed criteria. Until then: the four open conditions of `DEC-108`, which need no model |
 | Not approved | drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). **Not resolved.** See "Open points" |
@@ -37,8 +37,8 @@ Pending decisions for the owner:
 7. **Stage 3**: the way in for customer messages is built, and AI may only add caution (`DEC-097`). Open: a paid plan with a
    limit, and a separate simulator version with messages. Research priorities: `MASTER-ROADMAP.md`, Stage 3.
 8. **30 days** for keeping the text of a customer message is a starting value (`DEC-099`).
-9. **Second AI run** after answer format v2: about 40 other known messages, over two days on the free plan (100 requests and probably 200,000 tokens a day).
-10. **May a good AI ever lift the pause "not understood"?** 143 of the 206 paused known messages are paused only for that. Measured in evaluation or
+9. **Second AI run**, prepared and locked: 40 new messages, at most 90 requests and 180,000 tokens, $0, one day on the free plan. `MESSAGE-EVALUATION.md`, "Second run".
+10. **May a good AI ever lift the pause "not understood"?** 142 of the 212 known messages are paused only for that. Measured in evaluation or
    shadow mode only (`DEC-109`); the product is unchanged.
 11. **Rule for "good enough"**: accepted in principle (`DEC-107`); approve the final text before protected messages are opened.
 12. **People for the protected messages**: writers, two who label, one who settles, fluent in Hindi and Hinglish.
@@ -50,7 +50,7 @@ Pending decisions for the owner:
 | 0 Reconciliation | done, except a check of files that exist only on the owner's PC |
 | 1 Safe core | done with a simulated Razorpay; provider-backed verification pending |
 | 2 Proof | in progress, see below |
-| 3 AI | in progress on `stage3/ai-intelligence`, steps in `MASTER-ROADMAP.md`. AI readers built and tried once with a real model on ten messages; not connected |
+| 3 AI | in progress on `stage3/ai-intelligence`, steps in `MASTER-ROADMAP.md`. AI readers built, tried once with a real model on ten messages, answer format then corrected offline; not connected |
 | 4 Experience | not started |
 | 5 Real run | not started |
 | 6 Submission | not started |
@@ -131,16 +131,16 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-**Stage 3 branch**, 24 December 2026, before the commit of the second milestone. Linux, PostgreSQL 16, Redis.
+**Stage 3 branch**, 24 December 2026, before the commit of answer format v2. Linux, PostgreSQL 16, Redis.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 1,622 passed, 0 failed, 0 skipped, in four parts with separate databases (includes 28 random-story tests and 4 full simulation tests). After it one small change to the step-by-step reader, with one new test; the message tests were run again |
-| Ruff, mypy (193 files), migration up, down and check | passed; three new migrations since `8dc10c3` |
+| Backend tests | 1,690 passed, 0 failed, 0 skipped, in four parts with separate databases (includes 28 random-story tests and 4 full simulation tests) |
+| Ruff, mypy (198 files) | passed. No new migration; three since `8dc10c3` |
 | Rules on the 212 known messages | F1 0.53, exactly right 83 of 212, 0 safety violations. A development number, not a result |
 | Website | not changed. Its checks and browser tests run in GitHub Actions |
 | Razorpay | not called |
-| AI provider | pilot 1 only: 22 requests to Groq, free plan limits, invented messages |
+| AI provider | not called in this milestone. Pilot 1: 22 requests to Groq, free plan limits, invented messages |
 
 **Locked benchmark branch**, unchanged:
 
@@ -178,8 +178,8 @@ Run on 23 and 24 December 2026 before the lock was committed. The website did no
 | How Razorpay fills `error_source`, and how often vague failures succeed late | option C and the price of caution |
 | Test Mode keys, then the original-order versus recovery-link order experiment | turning on 1.4, the double-payment pitch |
 | How Razorpay words "this reference is already used", and whether search shows a new link at once | confirming 1.7 against the real service |
-| **The five conditions of `DEC-108`** (time limit for AI-only holds, limits per customer and shop, personal data, "paid another way", provider failure) | before an AI reader is switched on |
-| "Paid another way" counts as supported when any payment for the purchase succeeded. A second payment elsewhere stays unseen | wording for the person who reads it |
+| **Four conditions of `DEC-108`** (time limit for AI-only holds, limits per customer and shop, personal data, provider failure). "Paid another way" is done (`DEC-112`) | before an AI reader is switched on |
+| The written rules read "no refund wanted" as a dispute (`hl-048`) and a conditional stop as a stop (`hi-023`, `hl-109`). Too careful, not unsafe. Unchanged, so that the comparison bar stays the same | a later version of the rules |
 | No page shows messages or readings | Stage 4 |
 | Files that may exist only on the owner's PC | before Stage 3 |
 | Hosting account | Stage 5 |

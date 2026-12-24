@@ -2021,3 +2021,15 @@ Approved as `DEC-106`. Results and examples: `MESSAGE-EVALUATION.md`, "Pilot 1".
 - **After the run:** approval removed, evidence saved, a test rebuilds the report from the saved answers.
 - **Checks:** Ruff, mypy (195 files) and the message tests pass locally. The first CI run failed on one new test (1,633 passed): the report timed the written rules anew, 0 or 1
   millisecond. That time is now fixed at 0, so the report is the same every time. No AI number changed.
+
+## 24 December 2026: answer format v2, offline
+
+No AI, Razorpay or drand call, no protected data, Stage 2 untouched. Pilot files, their report and `development-v1.json` are unchanged. Decisions: `DEC-111` to `DEC-114`.
+
+- **Built:** format v2 with strict checks; v1 kept for the pilot; "paid another way"; `pause_kind` in domain and API; `shadow.py`; 40 new messages; three
+  situations where a lookup helps; plan and criteria of the second run; a separate message list per reader; limits counted per reader; a stop after the fourth unusable answer.
+- **Defects found on the way:** the Hindi full stop counted as a letter, so a right quote before it was refused (found by the stand-ins, fixed, tested). One new message was a copy of
+  `en-026` (found by the similarity check, replaced before anything else used it).
+- **Offline evidence:** 20 saved answers replayed, see `MESSAGE-EVALUATION.md`, "Answer format v2". It shows that our code does what it should, not that a model reads better.
+- **Rules on the 40 new messages:** F1 0.31, exactly right 9 of 40; 32 paused for language only, 7 mandatory, 1 contact ended (`hl-109`, wrongly: a conditional stop).
+- **Checks:** 1,690 backend tests passed in four parallel parts, 0 failed, 0 skipped; Ruff; mypy (198 files). No migration. The website was not changed.

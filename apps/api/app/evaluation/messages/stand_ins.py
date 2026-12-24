@@ -11,12 +11,9 @@ from typing import Final
 
 from app.domain.customer_messages.baseline import read_by_rules
 from app.domain.customer_messages.claims import (
-    OWN_WORD_KINDS,
-    ClaimVerdict,
     ReadingOutcome,
-    amount_words,
 )
-from app.domain.customer_messages.model_output import parse_answer
+from app.domain.customer_messages.model_output import MONEY_KINDS, parse_investigation
 from app.domain.investigation import (
     InvestigationTurnAction,
     InvestigatorProviderResponse,
@@ -41,17 +38,10 @@ def answer_like_rules(text: str) -> dict[str, object]:
                 "kind": claim.kind.value,
                 "certainty": claim.certainty.value,
                 "quote": claim.quote,
-                "amount_text": amount_words(text, claim.amount_minor),
-                "payment_id": claim.payment_reference or "",
-                "assessment": (
-                    ClaimVerdict.OWN_WORD
-                    if claim.kind in OWN_WORD_KINDS
-                    else ClaimVerdict.CANNOT_TELL
-                ).value,
-                "evidence_ids": [],
             }
             for claim in reading.claims
         ],
+        "unread": [],
     }
 
 
@@ -84,7 +74,16 @@ class StandInInvestigator:
                 tool_arguments={"case_id": case["id"]},
             )
         else:
-            turn = parse_answer(answer_like_rules(str(request["customer_message"])))
+            answer = answer_like_rules(str(request["customer_message"]))
+            claims = answer["claims"]
+            assert isinstance(claims, list)
+            kinds = {claim["kind"] for claim in claims}
+            answer["conclusions"] = [
+                {"kind": kind.value, "finding": "cannot_tell", "evidence_ids": []}
+                for kind in MONEY_KINDS
+                if kind in kinds
+            ]
+            turn = parse_investigation(answer)
         return InvestigatorProviderResponse(
             turn=turn,
             model_name=MODEL,

@@ -38,7 +38,7 @@ from app.domain.customer_messages.claims import (
     ReadingOutcome,
     ReadingRequest,
 )
-from app.domain.customer_messages.model_output import parse_answer
+from app.domain.customer_messages.model_output import parse_investigation
 from app.domain.investigation import (
     InvestigationTurnAction,
     InvestigatorProviderResponse,
@@ -669,24 +669,35 @@ class PreparedTransport:
         return StructuredAnswer(text, "model-that-answered", 200, 30)
 
 
-def model_claim(
-    kind: str, quote: str, assessment: str, evidence_ids: Sequence[str]
-) -> dict[str, object]:
+def model_claim(kind: str, quote: str) -> dict[str, object]:
     return {
         "understood": "all",
         "languages": ["en"],
-        "claims": [
-            {
-                "kind": kind,
-                "certainty": "stated",
-                "quote": quote,
-                "amount_text": "",
-                "payment_id": "",
-                "assessment": assessment,
-                "evidence_ids": list(evidence_ids),
-            }
-        ],
+        "claims": [{"kind": kind, "certainty": "stated", "quote": quote}],
+        "unread": [],
     }
+
+
+def concluded(
+    kind: str, quote: str, finding: str, evidence_ids: Sequence[str]
+) -> dict[str, object]:
+    return {
+        **model_claim(kind, quote),
+        "conclusions": [{"kind": kind, "finding": finding, "evidence_ids": list(evidence_ids)}],
+    }
+
+
+def investigator(build: Callable[[dict[str, Any]], object]) -> StepByStepReader:
+    """Answers at once, from the records it was given."""
+
+    class Prepared:
+        provider_name = "groq"
+
+        async def next_turn(self, request: dict[str, Any]) -> InvestigatorProviderResponse:
+            turn = parse_investigation(build(request))
+            return InvestigatorProviderResponse(turn, "model-that-answered", None, 200, 30, "groq")
+
+    return StepByStepReader(Prepared, provider_name="groq", model_name="asked")
 
 
 async def ai_reading(shop: Shop, message_id: UUID) -> CustomerMessageReading:  # noqa: F811
@@ -711,12 +722,12 @@ async def test_a_model_that_believes_the_customer_changes_no_fact(shop: Shop) ->
     def believes(prompt: dict[str, Any]) -> object:
         shown = [item for fact in prompt["payments"] for item in fact["evidence_ids"]]
         assert shown and shop.account_id not in json.dumps(prompt)
-        return model_claim("payment_made", text, "supported", shown)
+        return concluded("payment_made", text, "supported", shown)
 
     assert await add_reading(
         shop.sessions,
         message_id=result.message_id,
-        reader=SingleCallReader(PreparedTransport(believes)),
+        reader=investigator(believes),
         read_at=at(4),
         shadow=False,
     )
@@ -773,12 +784,12 @@ async def test_real_evidence_of_another_shop_is_neither_shown_nor_accepted(
 
     def cites_the_other_shop(prompt: dict[str, Any]) -> object:
         assert foreign not in json.dumps(prompt)
-        return model_claim("payment_made", "I already paid", "not_supported", [foreign])
+        return concluded("payment_made", "I already paid", "not_supported", [foreign])
 
     await add_reading(
         shop.sessions,
         message_id=result.message_id,
-        reader=SingleCallReader(PreparedTransport(cites_the_other_shop)),
+        reader=investigator(cites_the_other_shop),
         read_at=at(4),
     )
     saved = await ai_reading(shop, result.message_id)
@@ -799,17 +810,17 @@ async def test_real_evidence_of_another_shop_is_neither_shown_nor_accepted(
                 )
             else:
                 observed.extend(request["observations"])
-                turn = parse_answer(cites_the_other_shop({}))
+                turn = parse_investigation(cites_the_other_shop({}))
             return InvestigatorProviderResponse(turn, "served", None, 10, 5, "groq")
 
-    reader = StepByStepReader(Intruder, provider_name="groq", model_name="asked")
+    reader = StepByStepReader(Intruder, provider_name="groq", model_name="another")
     await add_reading(shop.sessions, message_id=result.message_id, reader=reader, read_at=at(4))
     async with shop.sessions() as session:
         stepwise = (
             await session.scalars(
                 select(CustomerMessageReading).where(
                     CustomerMessageReading.message_id == result.message_id,
-                    CustomerMessageReading.reader == reader.name,
+                    CustomerMessageReading.reader_version == reader.version,
                 )
             )
         ).one()
@@ -871,8 +882,8 @@ async def test_the_investigator_reads_real_stored_evidence(shop: Shop) -> None: 
             else:
                 (observation,) = request["observations"]
                 shown.append(observation)
-                turn = parse_answer(
-                    model_claim(
+                turn = parse_investigation(
+                    concluded(
                         "payment_made",
                         "I already paid",
                         "cannot_tell",

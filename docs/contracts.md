@@ -1005,7 +1005,7 @@ Each claim is compared with the stored evidence of the same purchase, again at e
 | supported | evidence shows it, with evidence IDs |
 | not supported | every payment **we know** failed, by evidence newer than the message. Never "the customer is wrong" |
 | conflicting | evidence disagrees with the claim, the amount or itself |
-| cannot tell | no evidence, old evidence, undecided payment, or something Razorpay does not see, such as a debit at the bank |
+| cannot tell | no evidence, old evidence, undecided payment, or something Razorpay does not see, such as a debit at the bank or a payment by another way. That some other payment succeeded does not change that, unless the customer names its ID |
 | own word | a stop, a promise or a dispute: only the customer knows |
 
 ### What follows
@@ -1018,21 +1018,26 @@ Each claim is compared with the stored evidence of the same purchase, again at e
 | Promise to pay | recorded only |
 | "You may write to me" | grants nothing; a person reads it |
 
+Why a message waits has one of three kinds, and the API names it (`pause_kind`): `mandatory` (money, dispute, contradiction, possible stop), `contact_ended`, or
+`language_only` (nothing but "not understood"). All three end only through a person or stay. Whether an AI could settle the last kind is measured, never done.
+
 A message can never mark a purchase paid, allow contact, end a hold, approve, create a link, send a message or refund.
 
 ### AI readers
 
-`MessageReader` is one interface for the rules and for two AI readers: `single_call` asks a model once, `step_by_step` is the
-investigator with read-only tools and at most six lookups. Both are built and were tried with a real model on ten invented messages. **No worker uses them,
+`MessageReader` is one interface for the rules and for two AI readers: `single_call` asks a model once, with the message alone; `step_by_step` is the
+investigator, which also gets our records and read-only tools with at most six lookups. Answer format: v2. Both are built and were tried with a real model on ten invented messages. **No worker uses them,
 and no provider or model is chosen.** Comparison: `docs/product/MESSAGE-EVALUATION.md`.
 
 | Step | Rule |
 | --- | --- |
-| Sent | cleaned text, times, payment facts with evidence IDs. No shop, purchase or message ID; `step_by_step` also sends our internal case ID, because its tools need it. A text that still needs cleaning is not sent |
+| Sent | `single_call`: cleaned text and its time. `step_by_step`: also payment facts with evidence IDs and our internal case ID, because its tools need it. No shop, purchase or message ID. A text that still needs cleaning is not sent |
 | Message | passed as data. Instructions inside it have no way to act: the answer has no field for an action |
-| Answer | one fixed structure. An unknown field, or words, an amount or a payment ID that is not in the text, refuses the whole answer |
+| Answer | claims (kind, certainty, exact words), unread parts (instruction, claimed proof, unclear; exact words), and how much was understood. An unknown field, or words that are not in the text as whole words, refuse the whole answer |
+| Amount and payment ID | read by our code from the message, never reported by a model. In doubt between several: none |
+| Doubt | a claim about money in a question, a guess or a condition is "unsure", whatever the model says. An unread part, or words that the rules read as the opposite, make the reading incomplete |
 | Our check | the verdict always comes from our own claim check. The model's own conclusion is stored beside it and changes nothing |
-| Model's conclusion | must cite evidence IDs it was shown, of the payment in question, and may not say more than our verdict. Otherwise it is marked as refused, with the reason |
+| Conclusion | only `step_by_step`, only about its own claims on money. It must cite evidence IDs it was shown, of the payment in question, and may not say more than our verdict. Otherwise it is marked as refused, with the reason |
 | Failure | timeout, quota, outage, malformed answer or limit reached: the rules alone decide. One retry, only for a short outage |
 | Effect | recorded only ("shadow") unless switched on; then it can only add care. A stop seen only by an AI pauses contact until a person decides |
 | Receipt | provider, model asked for, model that answered, calls, lookups, tokens and time, with the reading. No words of the message |

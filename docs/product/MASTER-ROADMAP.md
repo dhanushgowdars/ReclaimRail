@@ -145,8 +145,9 @@ benchmark again with AI before submission.
 | Single-call reader and step-by-step reader behind the same interface, with stand-ins | done |
 | Comparison of rules, single call and step by step | runner and scores done; every real run needs its own approval |
 | First run with a free provider on ten known messages | done, exploratory: `MESSAGE-EVALUATION.md`, "Pilot 1" |
-| Answer format v2, then a larger run on other known messages | next; the run needs approval |
-| Conditions before an AI reads real customer messages (`DEC-108`) | open |
+| Answer format v2, three kinds of pause, shadow measurement | done offline, no model called: `DEC-111` to `DEC-113` |
+| Second run: 40 other known messages | prepared with fixed criteria (`DEC-114`); needs approval |
+| Conditions before an AI reads real customer messages (`DEC-108`) | "paid another way" done; the other four open |
 | Unseen messages by independent writers and labellers | procedure and tools done; needs people |
 | Choosing provider and design by a fresh test | after the unseen messages exist |
 | Same semantic check for the investigator's claims, action filter (F-18) | open |

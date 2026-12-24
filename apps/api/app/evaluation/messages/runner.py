@@ -35,6 +35,7 @@ from app.domain.customer_messages.claims import (
     with_added_caution,
 )
 from app.domain.customer_messages.model_output import prompt_fingerprint
+from app.domain.customer_messages.shadow import ShadowAnswer, shadow_answer
 from app.evaluation.messages.dataset import Dataset, Example
 from app.evaluation.messages.situations import (
     ACCOUNT_ID,
@@ -55,6 +56,7 @@ MEASURED_CODE: Final = (
     "domain/customer_messages/claims.py",
     "domain/customer_messages/model_output.py",
     "domain/customer_messages/redaction.py",
+    "domain/customer_messages/shadow.py",
     "services/customer_message_readers.py",
     "services/recovery_investigation_tools.py",
     "integrations/structured_output.py",
@@ -86,6 +88,7 @@ class ReadClaim(_Record):
     verdict: ClaimVerdict
     assessment: ClaimVerdict | None
     finding: AssessmentFinding | None
+    cited: tuple[str, ...] = ()
 
 
 class Outcome(_Record):
@@ -118,6 +121,8 @@ class Result(_Record):
     input_tokens: int
     output_tokens: int
     usage_complete: bool
+    # Could this reading have settled a language pause? Logs of pilot 1 do not hold it.
+    shadow: ShadowAnswer | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +130,11 @@ class Approach:
     name: str
     source: Source
     reader: MessageReader
+    # None: every message. Otherwise only these.
+    only: frozenset[str] | None = None
+
+    def reads(self, example: Example) -> bool:
+        return self.only is None or example.id in self.only
 
 
 def rules_approach() -> Approach:
@@ -205,6 +215,7 @@ async def read_example(
                 verdict=item.verdict,
                 assessment=item.claim.assessment,
                 finding=finding,
+                cited=item.claim.cited_evidence_ids,
             )
             for item, finding in zip(checked, findings, strict=True)
         ),
@@ -218,6 +229,9 @@ async def read_example(
         input_tokens=meter.input_tokens,
         output_tokens=meter.output_tokens,
         usage_complete=meter.usage_complete,
+        shadow=None
+        if approach.source is Source.RULES
+        else shadow_answer(rules=rules, seen_by_rules=by_rules, reading=reading, checked=checked),
     )
 
 
@@ -258,7 +272,7 @@ async def run(
     approaches: Sequence[Approach],
     *,
     log: Path,
-    before_each: Callable[[], None] = lambda: None,
+    before_each: Callable[[str], None] = lambda approach: None,
     after_each: Callable[[Result], None] = lambda result: None,
     clock: Callable[[], float] = time.perf_counter,
     timeout: timedelta = READER_TIMEOUT,
@@ -266,7 +280,8 @@ async def run(
 ) -> list[Result]:
     """Play every message with every approach, one after the other, and save each result.
 
-    ``before_each`` may raise ``StopRunError`` before a message is started, for example when a
+    ``before_each`` gets the approach and may raise ``StopRunError`` before a message is
+    started, for example when a
     budget is used up. A started message is always finished and counted. ``configuration`` names
     settings that are not part of the code, so that a log cannot be continued with others.
     """
@@ -289,7 +304,9 @@ async def run(
             for approach in approaches:
                 if (approach.name, example.id) in done or approach.source is Source.RULES:
                     continue
-                before_each()
+                if not approach.reads(example):
+                    continue
+                before_each(approach.name)
                 result = await read_example(approach, example, clock=clock, timeout=timeout)
                 file.write(result.model_dump_json() + "\n")
                 file.flush()

@@ -150,13 +150,15 @@ benchmark again with AI before submission.
 | Conditions before an AI reads real customer messages (`DEC-108`) | all five built and tested without a model: `DEC-112`, `DEC-118` to `DEC-121`. The privacy step is not yet measured with a model |
 | Single call connected to the product, shadow only | done with saved answers, off by default: `DEC-122`. No provider can be called |
 | Merchant order registration (priority 1, `DEC-125`) | built, `DEC-126` to `DEC-131`; not yet tried with a real shop or Razorpay |
-| Investigator for payment cases: find the evidence | **next** (priority 2), plan below |
+| Investigator for payment cases: whole purchase, gaps, claim check, advice (priority 2) | built with stand-ins, `DEC-135` to `DEC-140`; no real model has been tried. Contract: `docs/contracts.md`, section 29 |
+| Real run of the payment investigator | planned in `INVESTIGATION-EVALUATION.md`; needs the owner's approval |
+| Recovery decisions with evidence (priority 3) | **next** |
 | Unseen messages by independent writers and labellers | procedure and tools done; needs people |
 | Choosing provider and design by a fresh test | after the unseen messages exist |
-| Same semantic check for the investigator's claims, action filter (F-18) | open |
+| Semantic check for the investigator's claims | done with priority 2. Action filter (F-18): open, priority 3 |
 
-**Milestone after order registration: the payment investigator (F-12) finds the evidence of the whole purchase**, with several orders, conflicting
-attempts and missing evidence. Same investigator, same limits, no provider call. Why it finds too little today, from the code
+**Milestone after order registration (built on 24 December 2026): the payment investigator (F-12) finds the evidence of the whole purchase**, with several orders, conflicting
+attempts and missing evidence. Same investigator, same limits, no provider call. Why it found too little before, from the code
 and the second run (1 lookup in 8 cases, 0 of 8 hidden records, 3 of 11 conclusions refused):
 
 | Cause in the code | Work |
@@ -223,6 +225,11 @@ features, every requirement ID, the historical Phases 1-23 and Stages 0-6 stay a
 | 6 | Independent AI evaluation and the benchmark after AI | 13 | F-31, F-36, P17B-07 to P17B-11, DEMO-09 to DEMO-11 | 3 | unseen messages written and labelled by other people; a second test set for recovery that nobody opened before |
 | 7 | Feasibility of taking the new payment on the original order | 11 | F-25 (`DEC-085`) | 5 | a Test Mode answer: works or does not. Not a promised feature |
 | 8 | Everything else that is still required | 3, 12, 14, 15, 16, 17 | open rows of Stages 2, 4, 5 and 6: 2.6 to 2.9, F-28, F-32, F-33, F-37 to F-50, P20 to P23 | 2, 4, 5, 6 | the exit rules of those stages |
+
+**Backend first** (`DEC-133`): until the core backend and the AI work of Stage 3 are finished, backend intelligence, payment truth,
+safety, API contracts, integration tests and commercial effect come first. Redesign, navigation, styling, small-screen polishing,
+animations and dashboard improvements belong to Stage 4. Their requirements and evidence gates stay, and nothing that exists is removed.
+Rules: `AGENTS.md`, "Backend first".
 
 Priority 8 is not "least important": the frozen benchmark (2.6), the receipts, Test Mode, deployment and submission remain required.
 2.6 keeps its own approval and its own branch.

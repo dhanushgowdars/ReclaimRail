@@ -14,13 +14,12 @@ from sqlalchemy import ColumnElement, String, and_, cast, exists, func, or_, sel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.core.config import get_settings
 from app.db.models.order_registration import OrderRegistration, OrderRegistrationStatus
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase, PurchaseReferenceType
 from app.domain.payments.check_schedule import SHORTEST_CHECK_GAP
 
-# A customer who has just been given a new order is probably paying. A start value.
-NEW_ORDER_HOLD: Final = timedelta(minutes=30)
 # A person closed the question of an order that Razorpay never settled.
 CHECKS_ENDED: Final = "checks_ended"
 
@@ -44,12 +43,14 @@ class RegisteredOrder:
     next_check_at: datetime | None
     # We know at least one payment try on this order.
     payment_known: bool
+    # How long a customer with a new order is left alone. Configurable, and not yet measured.
+    hold: timedelta
 
     @property
     def new_order_until(self) -> datetime | None:
         if self.status != OrderRegistrationStatus.VERIFIED.value or self.payment_known:
             return None
-        return self.registered_at + NEW_ORDER_HOLD
+        return self.registered_at + self.hold
 
 
 def registration_needs_person(registration: OrderRegistration) -> bool:
@@ -122,6 +123,7 @@ async def load_registered_orders(
 
     A refused report that a person has closed is history and is left out.
     """
+    hold = timedelta(minutes=get_settings().new_order_hold_minutes)
     rows = await session.execute(
         select(OrderRegistration, _payment_known().label("payment_known"))
         .where(
@@ -147,6 +149,7 @@ async def load_registered_orders(
             payments_checked_at=item.payments_checked_at,
             next_check_at=item.next_check_at,
             payment_known=payment_known,
+            hold=hold,
         )
         for item, payment_known in rows.tuples()
     )

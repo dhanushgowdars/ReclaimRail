@@ -141,6 +141,12 @@ that transaction, from a stored queue (`customer_message_ai_service.py`), and ch
 Between queue and model stand the limits (`customer_message_limits.py`), the privacy step (`privacy.py`) and the shared rest of a failing provider. The worker `customer_message` also moves up
 pauses that wait too long. The single call sees only the message; our code adds amounts, IDs and the verdict. Contract: `docs/contracts.md`, section 28.
 
+### Investigation of a purchase
+
+Code loads the whole purchase from our database, names what is missing, and stores its own advice. An optional model may then look things up with
+read-only tools and answer in a fixed form; code checks every part, and one wrong part refuses the answer. The result is advice that no planning, approval or
+execution code reads. Contract: `docs/contracts.md`, section 29.
+
 ## 6. Allowed Recovery Actions
 
 The agent may propose exactly one action:

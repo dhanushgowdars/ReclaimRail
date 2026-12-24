@@ -791,6 +791,7 @@ Approval requirements:
 | `POST` | `/merchant/customer-messages` | Signed by the shop: what a customer wrote about one purchase (section 28) |
 | `GET` | `/recovery/customer-messages` | Messages waiting for a person, with claims and evidence |
 | `POST` | `/recovery/customer-messages/{id}/resolve` | A person has read the message; the pause ends |
+| `GET` | `/recovery/dashboard/cases/{id}/investigations` | Investigations of a case with every checked and refused part (section 29) |
 | `POST` | `/recovery/cases/{id}/contact-permission` | Record what the customer said: agreed to one channel, or stop |
 | `GET` | `/api/v1/metrics/recovery` | Recovery and safety metrics |
 | `POST` | `/api/v1/replay-runs` | Execute a seeded Replay Lab batch |
@@ -981,7 +982,7 @@ If the call fails, checkout goes on. The shop may send it again at any time.
 | Situation | Effect |
 | --- | --- |
 | Report not settled, or waiting for a person | `order_registration_open`: no link, message or reminder |
-| Confirmed, nobody tried to pay yet | `new_order_started`: wait until 30 minutes after the report |
+| Confirmed, nobody tried to pay yet | `new_order_started`: wait until 30 minutes after the report. The number is a setting (`RECLAIMRAIL_NEW_ORDER_HOLD_MINUTES`, at least 10) and a provisional default, not a measured optimum (`DEC-132`) |
 | Successful payment found | the purchase is paid; an open link is withdrawn |
 | Failed payment found | recovery goes on as usual |
 | Approval given before the report | no longer valid |
@@ -1133,7 +1134,86 @@ GPT-OSS 120B is the selected candidate (`DEC-117`), connected in shadow only. Co
 
 The API gives each reading with who made it: rules, a named AI, or rules after an AI failed.
 
-## 29. References
+## 29. Purchase Investigation Contract
+
+An investigation looks at one whole purchase, not only at the payment that opened the case. It is advice. Planning, approval and
+execution never read it. Code: `app/domain/purchase_investigation/`, `purchase_evidence.py`, `purchase_investigation_tools.py`,
+`recovery_investigator_service.py`.
+
+### Order of the work
+
+1. Code loads the facts of the purchase from our database. Razorpay is not asked.
+2. Code finds the gaps, asks the existing policy, and writes its own advice. All of it is stored, also when no model is configured.
+3. A model may look things up and answer in a fixed form.
+4. Code checks every part. One wrong part refuses the whole answer, and the advice of the rules stands.
+
+### Tools
+
+Read only. The 11 older tools are unchanged; they read the payment that opened the case. Seven read the purchase:
+
+| Tool | Shows |
+| --- | --- |
+| `get_purchase_orders` | every known order: how we know it, registration, check problems, its payments |
+| `get_purchase_payments` | every payment on these orders: status, amount, refund, age of the evidence, late success |
+| `get_payment_evidence` | the stored observations about one payment |
+| `get_action_history` | links, messages and other actions, with the policy answer |
+| `get_approval_history` | approvals, whether each still holds, and which facts changed |
+| `get_customer_statements` | what the customer claimed, as kinds and never as words, and the contact limits |
+| `get_provider_incidents` | outages of the payment methods used. No totals, because those cover all shops |
+
+| Rule | Detail |
+| --- | --- |
+| One purchase, one shop | the case ID must be the investigated one, else the investigation ends. A payment of another purchase or shop looks exactly like one that does not exist. If a record of another shop is attached to the purchase, nothing is investigated and no model is asked |
+| Limits | 8 lookups, 30 seconds, 12,000 tokens, 5 seconds per lookup; 10 entries a page, 20 for observations; at most 200 payments |
+| Nothing found | a refused lookup says why and what to try, and it counts as a lookup |
+| Offered | only tools with data for this purchase. `get_similar_outcomes` has no data source and is never offered to a payment case |
+| Left out | names, contacts, message texts, link addresses, error descriptions, notes and shop references |
+| Evidence IDs | carry a version (`payment:…:v3`). Every list has its own ID, so "there is none" can be cited |
+
+### Gaps
+
+Found by code before the model runs, most important first. At most 12 are shown to the model; all are stored.
+
+| Gap | Can be closed by reading |
+| --- | --- |
+| possible double payment, conflicting evidence, open payment beside a success, late authorization, provider incident, unsupported customer claim, outdated approval | yes, when all named evidence was read |
+| capture uncertain, payment undecided, order not verified, order payments not checked, provider unavailable, evidence missing, evidence older than 24 hours | no. It must be said that it stays open |
+
+An answer that passes over a gap is refused, also if everything it says is true.
+
+### Conclusions
+
+A conclusion counts only as a finding of a known kind with evidence. It is refused, with reasons, when:
+
+- the evidence is unknown, was not read in this investigation, is outdated, expired, unverified, or about something else;
+- the stored facts say otherwise, or amount or currency differ;
+- it calls an authorized payment captured, or a failed payment over while it may still succeed;
+- it says "all payments" while one of them, or a reported order, is open;
+- it says "not paid" or "no double payment". That can never be shown, because a shop may not have reported an order;
+- it rests on the customer's word, or names an outage that is not on record;
+- the text names an ID or an amount that this purchase does not have.
+
+The result that people read is written by our code from the accepted findings. The model's own words are stored beside it, marked as unchecked.
+
+### Next steps
+
+`investigate_double_payment`, `pause_during_outage`, `request_human_review`, `continue_reconciliation`, `wait_for_payment_evidence`,
+`suppress_contact`, `suggest_recovery_action`, `no_action`. For each one the rules store whether it fits, why or why not, and the evidence. A
+step of the model is accepted only if the rules agree and its evidence fits. A recovery action is accepted only if the existing policy allows it right
+now and no payment may still succeed. Nothing is ranked by expected money. There is no step that pays, refunds, sends, approves or releases.
+
+### Repeats
+
+New evidence anywhere in the purchase ends a running investigation (`superseded_by_new_evidence`) and allows a new one, at most three
+per version of the case. The same evidence is never investigated twice.
+
+### Reading it
+
+`GET /recovery/dashboard/cases/{id}/investigations`, for reviewers: the result, the model's words, gaps with their end, lookups with arguments and
+output, accepted and refused findings, advice of rules and model, the policy answer at that moment, model, tokens and versions. An investigation is
+shown as stored and never recalculated. No page uses it yet (Stage 4).
+
+## 30. References
 
 - [Razorpay — Validate and Test Webhooks](https://razorpay.com/docs/webhooks/validate-test/)
 - [Razorpay — Payments Webhook Events](https://razorpay.com/docs/webhooks/payments/)

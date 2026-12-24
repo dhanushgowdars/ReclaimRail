@@ -104,6 +104,14 @@ class InvestigatorTask:
     answer_description: str
     answer_schema: dict[str, object]
     parse: Callable[[dict[str, object]], BaseModel]
+    # The tools are declared to the provider anyway. Writing them into the first message too costs
+    # about half of it. The evaluated message task keeps it, so its results stay comparable.
+    tools_in_message: bool = True
+
+    def first_message(self, request: dict[str, object]) -> dict[str, object]:
+        if self.tools_in_message:
+            return request
+        return {key: value for key, value in request.items() if key != "tools"}
 
 
 class EvidenceInvestigatorProvider(Protocol):

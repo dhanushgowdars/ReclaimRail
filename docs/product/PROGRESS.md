@@ -10,19 +10,19 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 
 | Item | State |
 | --- | --- |
-| Branch | `stage3/purchase-intelligence` (this file), from `main` at `19651fb`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | this file's own commit: order registration. Before it `19651fb`, the merge of pull request 20 (`886eb32`, accepted by `DEC-124`) |
-| Completed task | Priority 1, merchant order registration (REG-01 to REG-12, `DEC-124` to `DEC-131`): signed entry, read back at Razorpay, joined to the purchase, waits, approvals, history, case page. Simulated Razorpay only |
+| Branch | `stage3/payment-investigator` (this file), from `main` at `adabcf9`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
+| Latest verified commit | this file's own commit: payment investigator. Before it `adabcf9`, the merge of pull request 21 (`642b825`, accepted by `DEC-132`) |
+| Completed task | Priority 2, investigator for the whole purchase (F-11 to F-15, F-17; `DEC-134` to `DEC-140`): seven tools, gaps, claim check, advice, stored record, API. Investigators written by hand only; no model was called |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** `draw` needs the start time and address of the GitHub Actions run of the lock commit; it must be before 25 December, 12:00 UTC |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | Priority 2: the payment investigator reads the whole purchase (F-12): several orders, conflicting attempts, missing evidence. Plan: `MASTER-ROADMAP.md`, Stage 3. No provider call. Next to it the owner reviews the pull request to `main` |
+| Next exact task | Priority 3: recovery decisions with evidence (F-18, F-16; P18-07 to P18-09): only allowed actions, each with evidence and the options ruled out. Then priority 4, outages (F-09, F-10). Next to it the owner reviews the pull request to `main` |
 | Not approved | drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). Registration closes this **only for orders the shop reports**. Not measured again in the simulation. See "Open points" |
 | Blockers | none |
 | Test results | see "Latest checks" |
 | Uncommitted work | none at this commit |
-| Other branches | `stage3/ai-intelligence` and `stage2/grouping-and-scenarios`: in `main`, kept |
+| Other branches | `stage3/purchase-intelligence`, `stage3/ai-intelligence` and `stage2/grouping-and-scenarios`: in `main`, kept |
 
 Pending decisions for the owner:
 
@@ -37,13 +37,16 @@ Pending decisions for the owner:
 7. **Stage 3**: the way in for customer messages is built, and AI may only add caution (`DEC-097`). Open: a paid plan with a
    limit, and a separate simulator version with messages. Research priorities: `MASTER-ROADMAP.md`, Stage 3.
 8. **30 days** for keeping the text of a customer message is a starting value (`DEC-099`).
-9. **Start values** of `DEC-118` and `DEC-119`: 24 hours for a pause; 20 messages a day per purchase, 5,000 per shop; the AI limits. And of `DEC-129`: 30 minutes of waiting after a new order.
+9. **Start values** of `DEC-118` and `DEC-119`: 24 hours for a pause; 20 messages a day per purchase, 5,000 per shop; the AI limits. And of `DEC-129`: 30 minutes of waiting after a new order, now a setting and approved as provisional (`DEC-132`). Its effect must be measured before anyone calls it right.
 10. **May a good AI ever lift the pause "not understood"?** 142 of the 212 known messages are paused only for that. Measured in evaluation or
    shadow mode only (`DEC-109`); the product is unchanged.
 11. **Rule for "good enough"**: accepted in principle (`DEC-107`); approve the final text before protected messages are opened.
 12. **People for the protected messages**: writers, two who label, one who settles, fluent in Hindi and Hinglish.
 13. **Account of the API key**: `RECLAIMRAIL_RAZORPAY_ACCOUNT_ID` must be set by the owner before a shop registers orders. Without it an order
     waits, and pauses recovery, until Razorpay sends a first signed event for it.
+14. **A real run of the payment investigator**: 24 invented cases, at most 240 requests, $0 on the Free plan. Plan: `INVESTIGATION-EVALUATION.md`. Needs approval of the exact plan hash.
+15. **Token limit of one investigation.** It is 12,000. Two or three lookups fit; a case with five needs about 18,000 to 23,000. Proposal: 30,000. Not changed, because it can
+    raise the use of a paid provider. Above the limit the rules decide, so it is safe but less useful.
 
 ## Stages
 
@@ -133,15 +136,14 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-**`stage3/purchase-intelligence`**, 24 December 2026, with order registration. Linux, PostgreSQL 16, Redis.
+**`stage3/payment-investigator`**, 24 December 2026. Linux, PostgreSQL 16, Redis.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 1,835 passed, 0 failed, 0 skipped, in four parts with separate databases (includes 28 random-story tests and 4 full simulation tests). 64 are new |
-| Ruff, mypy (207 files), migration check | passed. New migration `06267259ad60`; five since `8dc10c3` |
-| Broken-rule check | 15 rules of order registration broken on purpose, in separate copies: 13 noticed at first, all 15 after two more tests |
-| Scenario replays (`studies/hero_scenarios`) | 15 passed; not part of GitHub Actions |
-| Website | lint, types and build passed; 19 of 19 browser steps (3 new tests); screenshots inspected, one clipped list on phones found and fixed |
+| Backend tests | 1,920 passed, 0 failed, 0 skipped: 1,917 in one full run in four parts, and 3 added after it (tests only, no product code changed since) |
+| Ruff, format, mypy (218 files), migration check | passed. New migration `e049da1dc89e`; six since `8dc10c3` |
+| Broken-rule check | 19 rules of the investigator broken on purpose, in separate copies: 15 noticed at first, all 19 after three more tests |
+| Website | not changed; its tests run in GitHub Actions |
 | Razorpay | not called |
 | AI provider | not called in this milestone. Before: 73 requests to Groq in two runs, Free plan, invented messages |
 
@@ -184,6 +186,9 @@ Run on 23 and 24 December 2026 before the lock was committed. The website did no
 | **Privacy step not measured with a model.** Both runs were made without it | before an AI reader is switched on |
 | **Names are not always found** (small letters, Hindi without a cue), and "customer" means one purchase in the limits. `docs/contracts.md`, section 28 | before an AI reader is switched on |
 | The written rules read "no refund wanted" as a dispute (`hl-048`) and a conditional stop as a stop (`hi-023`, `hl-109`). Too careful, not unsafe. Unchanged, so that the comparison bar stays the same | a later version of the rules |
+| **No real model has investigated a purchase.** Investigators written by hand show that evidence can be found and wrong answers are refused, not that a model is good | the run in `INVESTIGATION-EVALUATION.md` |
+| The check reads fixed findings, IDs and amounts. A wrong sentence in the model's own words without an ID or an amount is not recognised; such words are stored apart and marked as unchecked | how pages may show them (Stage 4) |
+| The step-by-step reader of customer messages still lists `get_similar_outcomes`, so that its evaluated setup stays the same. It is not in use (`DEC-117`) | nothing now |
 | Order registration never tried with a real shop or Test Mode; how soon Razorpay lists a new payment on an order is unknown | Stage 5 |
 | No page shows messages or readings | Stage 4 |
 | Files that may exist only on the owner's PC | before Stage 3 |

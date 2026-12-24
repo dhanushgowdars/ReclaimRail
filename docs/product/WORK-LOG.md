@@ -2088,3 +2088,22 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Broken-rule check:** 15 rules, each broken in a separate copy, never in the working tree. 13 were noticed. "A late worker may not write" and "the order of our own link is refused" were not; both have a test now.
 - **Seen, not changed:** at 1,280 pixels the top menu cuts "Command center" and "End reviewer session". It is older than this work and belongs to Stage 4.
 - **Not done:** no real shop, no Test Mode, no Razorpay or AI call, no new benchmark run, no measurement of how many late messages registration prevents.
+
+## 24 December 2026: investigator for the whole purchase
+
+`DEC-132` to `DEC-140`. Stage 3, priority 2; F-11 to F-15, F-17. Branch `stage3/payment-investigator` from `main`.
+
+- **Checkpoint:** pull request 21 is merged at `adabcf9`; backend, frontend and browser checks on it are green. `stage2/recovery-benchmark` is still `8dc10c3`.
+- **Owner decisions first:** backend first in `AGENTS.md` and the roadmap; the wait after a new order is a setting now (30 minutes, provisional).
+- **Built:** package `app/domain/purchase_investigation/` (facts, gaps, findings, advice, review), `purchase_evidence.py`, `purchase_investigation_tools.py`, `purchase_investigation_task.py`,
+  `investigation_record_service.py`, `GET /recovery/dashboard/cases/{id}/investigations`, three tables and seven columns (migration `e049da1dc89e`), and the loop in
+  `recovery_investigator_service.py`. Going back one migration keeps only the latest investigation per version of a case.
+- **Defects found on the way:** an investigation stopped at a limit left its messages in the worker, so the next one of the same case failed (fixed, tested). A payment on another order
+  during an investigation went unnoticed (fixed, tested). The model's own sentence was shown as the result, also when it gave up (fixed; one old test now expects our sentence).
+  The declared tools were sent twice; the first request is now about half as long (3,578 to 1,897 estimated tokens).
+- **Hidden evidence:** stand-ins found a payment on another order that was not in the first request, and one on page 3 of 25 payments. The older tools do not show either.
+- **Size:** five lookups need about 17,800 to 22,900 estimated tokens (characters divided by four, without the model's own thinking). The limit is 12,000; see "Pending decisions".
+- **Tests:** 80 new for the investigator. Full run: 1,917 passed in four parallel parts with separate databases, 0 failed, 0 skipped; then 3 tests added, passed alone. Ruff, format, mypy (218 files);
+  migration up, down, up and `alembic check`.
+- **Broken-rule check:** 19 rules, each broken in a separate copy. 15 were noticed. Joined orders, evidence from later, shadow readings and "supported" ideas were not; three tests were added and all four are noticed now.
+- **Not done:** no provider call, no Razorpay call, no page, no measurement of model quality. Plan for that: `INVESTIGATION-EVALUATION.md`.

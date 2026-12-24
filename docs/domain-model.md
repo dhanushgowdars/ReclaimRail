@@ -351,6 +351,13 @@ Any non-terminal case may transition to `STOPPED` when:
 
 ## 10. Agent Entities
 
+### 10.0 Investigation
+
+`recovery_investigation_sessions` is one investigation of one purchase at one state of its evidence (`evidence_version`), with lookups in
+`recovery_investigation_steps` and model calls in `recovery_investigation_provider_attempts`. Three tables hold the judgement:
+`recovery_investigation_gaps` (what was missing and how it ended), `recovery_investigation_findings` (each conclusion, accepted or refused with
+reasons) and `recovery_investigation_advice` (next steps from the rules and from the model). Rules: `docs/contracts.md`, section 29.
+
 ### 10.1 AgentRun
 
 Represents one bounded agent investigation.

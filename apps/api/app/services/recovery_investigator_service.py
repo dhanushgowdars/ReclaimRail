@@ -1,12 +1,15 @@
 """Bounded, durable, read-only recovery evidence investigation."""
-# ruff: noqa: E501
 
 import asyncio
 import hashlib
 import json
 import random
+import time
+from collections import Counter
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -14,6 +17,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.investigation import (
+    RecoveryInvestigationAdvice,
+    RecoveryInvestigationFinding,
+    RecoveryInvestigationGap,
     RecoveryInvestigationHypothesis,
     RecoveryInvestigationProviderAttempt,
     RecoveryInvestigationSession,
@@ -22,29 +28,56 @@ from app.db.models.investigation import (
 from app.db.models.payment_truth import PaymentTruthSnapshotRecord
 from app.db.models.recovery import RecoveryCase
 from app.domain.investigation import (
+    HypothesisStatus,
     InvestigationBudgets,
     InvestigationStatus,
+    InvestigationToolObservation,
     InvestigationTurnAction,
     InvestigatorProviderResponse,
     InvestigatorTurn,
+    NextStep,
 )
-from app.integrations.gemini.evidence_investigator import (
-    INVESTIGATOR_PROMPT_VERSION,
+from app.domain.purchase_investigation.advice import StepAssessment, assess_steps
+from app.domain.purchase_investigation.facts import (
+    ORDER_VISIBILITY,
+    ForeignEvidenceError,
+    PurchaseFacts,
+)
+from app.domain.purchase_investigation.gaps import SHOWN_GAPS, EvidenceGap, find_gaps
+from app.domain.purchase_investigation.review import (
+    GapStatus,
+    ReviewedAnswer,
+    ReviewedGap,
+    review_answer,
+    review_gaps,
 )
 from app.integrations.investigator import (
     EvidenceInvestigatorFailureKind,
     EvidenceInvestigatorProvider,
     EvidenceInvestigatorProviderError,
 )
+from app.integrations.purchase_investigation_task import PURCHASE_PROMPT_VERSION
+from app.services.purchase_evidence import PurchaseTooLargeError, load_purchase_facts
+from app.services.purchase_investigation_tools import (
+    PURCHASE_TOOL_NAMES,
+    offered_tools,
+    refused_lookup,
+    run_purchase_tool,
+)
 from app.services.recovery_investigation_tools import (
-    TOOL_REGISTRY_VERSION,
+    PURCHASE_REGISTRY_VERSION,
     TOOL_TIMEOUT_SECONDS,
     InvestigationToolRejectedError,
+    PagedCaseArguments,
     execute_investigation_tool,
-    public_tool_catalog,
+    parse_tool_arguments,
 )
 
 SessionFactory = async_sessionmaker[AsyncSession]
+
+# Evidence of a purchase can change often, for example while a provider comes and goes. So many
+# investigations of one case version are enough; after that the last one stands.
+MAXIMUM_INVESTIGATIONS_PER_CASE_VERSION: Final = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,14 +180,145 @@ async def _load_existing(
     session: AsyncSession,
     recovery_case_id: UUID,
     case_version: int,
+    evidence_version: str,
 ) -> RecoveryInvestigationSession | None:
-    result = await session.execute(
-        select(RecoveryInvestigationSession).where(
-            RecoveryInvestigationSession.recovery_case_id == recovery_case_id,
-            RecoveryInvestigationSession.case_version == case_version,
-        ),
+    """The investigation of exactly this evidence, or the last one when there were enough."""
+    earlier = (
+        await session.scalars(
+            select(RecoveryInvestigationSession)
+            .where(
+                RecoveryInvestigationSession.recovery_case_id == recovery_case_id,
+                RecoveryInvestigationSession.case_version == case_version,
+            )
+            .order_by(
+                RecoveryInvestigationSession.started_at.desc(), RecoveryInvestigationSession.id
+            ),
+        )
+    ).all()
+    same = next((item for item in earlier if item.evidence_version == evidence_version), None)
+    if same is None and len(earlier) >= MAXIMUM_INVESTIGATIONS_PER_CASE_VERSION:
+        return earlier[0]
+    return same
+
+
+@dataclass(frozen=True, slots=True)
+class _Purchase:
+    """What code knows about the purchase before a model is asked."""
+
+    facts: PurchaseFacts
+    gaps: tuple[EvidenceGap, ...]
+    steps: Mapping[NextStep, StepAssessment]
+
+    @classmethod
+    def of(cls, facts: PurchaseFacts) -> "_Purchase":
+        gaps = find_gaps(facts)
+        return cls(facts, gaps, assess_steps(facts, gaps))
+
+    def overview(self) -> dict[str, object]:
+        facts = self.facts
+        return {
+            "orders": len(facts.orders),
+            "payments": len(facts.payments),
+            "payment_statuses": dict(
+                Counter(payment.status.value for payment in facts.payments),
+            ),
+            "amount_minor": facts.amount_minor,
+            "currency": facts.currency,
+            "marked_paid": facts.marked_paid,
+            "possible_double_payment_open": facts.double_payment_open,
+            "case_status": facts.case_status,
+            "order_visibility": ORDER_VISIBILITY,
+        }
+
+
+def _store_rules_view(
+    session: AsyncSession, record: RecoveryInvestigationSession, purchase: _Purchase
+) -> None:
+    """The gaps and the rules' own advice. They exist even when no model ever answers."""
+    session.add_all(
+        RecoveryInvestigationGap(
+            session_id=record.id,
+            position=position,
+            gap_key=gap.key,
+            kind=gap.kind.value,
+            subject=gap.subject,
+            must_be_said=gap.must_be_said,
+            wanted_evidence_ids=sorted(gap.wanted),
+            status=GapStatus.NOT_EXAMINED.value,
+        )
+        for position, gap in enumerate(purchase.gaps, start=1)
     )
-    return result.scalar_one_or_none()
+    session.add_all(
+        RecoveryInvestigationAdvice(
+            session_id=record.id,
+            source="rules",
+            position=position,
+            step=item.step.value,
+            accepted=item.fits,
+            reasons=list(item.reasons),
+            evidence_ids=list(item.evidence_ids),
+            recovery_action=item.recovery_action,
+        )
+        for position, item in enumerate(purchase.steps.values(), start=1)
+    )
+
+
+async def _store_gap_status(
+    session: AsyncSession, session_id: UUID, reviewed: Sequence[ReviewedGap]
+) -> None:
+    if not reviewed:
+        return
+    status = {item.gap.key: item.status.value for item in reviewed}
+    for row in await session.scalars(
+        select(RecoveryInvestigationGap).where(RecoveryInvestigationGap.session_id == session_id),
+    ):
+        row.status = status[row.gap_key]
+
+
+async def _store_answer(
+    session: AsyncSession,
+    record: RecoveryInvestigationSession,
+    turn: InvestigatorTurn,
+    answer: ReviewedAnswer,
+) -> None:
+    """Every part of the answer with its verdict, the refused parts too."""
+    await _store_gap_status(session, record.id, answer.gaps)
+    for position, item in enumerate(answer.findings, start=1):
+        session.add(
+            RecoveryInvestigationFinding(
+                session_id=record.id,
+                position=position,
+                kind=item.finding.kind.value,
+                says=item.finding.says.value,
+                subject=item.finding.subject,
+                other_subject=item.finding.other_subject,
+                amount_minor=item.finding.amount_minor,
+                currency=item.finding.currency,
+                evidence_ids=list(item.finding.evidence_ids),
+                accepted=item.accepted,
+                refusals=[refusal.value for refusal in item.refusals],
+            ),
+        )
+    for position, step in enumerate(answer.steps, start=1):
+        session.add(
+            RecoveryInvestigationAdvice(
+                session_id=record.id,
+                source="model",
+                position=position,
+                step=step.proposed.step.value,
+                accepted=step.accepted,
+                reasons=list(step.refusals),
+                evidence_ids=list(step.proposed.evidence_ids),
+                recovery_action=step.proposed.recovery_action,
+                model_reason=step.proposed.reason,
+                not_chosen=[
+                    {"step": other.step.value, "reason": other.reason}
+                    for other in step.proposed.not_chosen
+                ],
+            ),
+        )
+    record.model_summary = turn.summary or turn.abstention_reason
+    record.answer_problems = [problem.value for problem in answer.problems]
 
 
 async def _create_or_load_session(
@@ -164,14 +328,18 @@ async def _create_or_load_session(
     provider: EvidenceInvestigatorProvider | None,
     started_at: datetime,
     budgets: InvestigationBudgets,
+    purchase: _Purchase | None,
 ) -> tuple[RecoveryInvestigationSession, bool]:
+    evidence_version = purchase.facts.version if purchase is not None else ""
     try:
         async with session_factory.begin() as session:
             case_result = await session.execute(
                 select(RecoveryCase).where(RecoveryCase.id == recovery_case_id).with_for_update(),
             )
             recovery_case = case_result.scalar_one()
-            existing = await _load_existing(session, recovery_case_id, recovery_case.version)
+            existing = await _load_existing(
+                session, recovery_case_id, recovery_case.version, evidence_version
+            )
             if existing is not None:
                 return existing, False
             truth_result = await session.execute(
@@ -192,6 +360,19 @@ async def _create_or_load_session(
                 case_version=recovery_case.version,
                 truth_version=truth.version,
                 evidence_cutoff_at=started_at,
+                purchase_id=recovery_case.purchase_id,
+                evidence_version=evidence_version,
+                purchase_overview=purchase.overview() if purchase is not None else {},
+                offered_tools=[
+                    tool["name"]
+                    for tool in (offered_tools(purchase.facts) if purchase is not None else ())
+                ],
+                policy_decision={
+                    action: {"outcome": item.outcome, "guardrails": list(item.guardrails)}
+                    for action, item in (
+                        (purchase.facts.policy or {}) if purchase is not None else {}
+                    ).items()
+                },
                 status=InvestigationStatus.RUNNING.value,
                 provider=(
                     getattr(provider, "provider_name", "unknown")
@@ -200,8 +381,8 @@ async def _create_or_load_session(
                 ),
                 model_name=None,
                 model_version=None,
-                prompt_version=INVESTIGATOR_PROMPT_VERSION,
-                tool_registry_version=TOOL_REGISTRY_VERSION,
+                prompt_version=PURCHASE_PROMPT_VERSION,
+                tool_registry_version=PURCHASE_REGISTRY_VERSION,
                 shadow_mode=True,
                 max_tool_calls=budgets.max_tool_calls,
                 max_model_retries=budgets.max_model_retries,
@@ -211,6 +392,8 @@ async def _create_or_load_session(
             )
             session.add(record)
             await session.flush()
+            if purchase is not None:
+                _store_rules_view(session, record, purchase)
             return record, True
     except IntegrityError:
         async with session_factory() as session:
@@ -221,7 +404,9 @@ async def _create_or_load_session(
                 raise RuntimeError(
                     "Recovery case disappeared during investigation claim",
                 ) from None
-            existing = await _load_existing(session, recovery_case_id, case_version)
+            existing = await _load_existing(
+                session, recovery_case_id, case_version, evidence_version
+            )
             if existing is None:
                 raise
             return existing, False
@@ -291,6 +476,13 @@ async def _persist_hypotheses(
     turn: InvestigatorTurn,
 ) -> None:
     for update in turn.hypotheses:
+        # A working idea is not checked by code, so it is never stored as proven. What the
+        # evidence supports is a finding.
+        status = (
+            HypothesisStatus.UNRESOLVED
+            if update.status is HypothesisStatus.SUPPORTED
+            else update.status
+        )
         result = await session.execute(
             select(RecoveryInvestigationHypothesis).where(
                 RecoveryInvestigationHypothesis.session_id == session_id,
@@ -303,7 +495,7 @@ async def _persist_hypotheses(
                 session_id=session_id,
                 hypothesis_key=update.key,
                 claim=update.claim,
-                status=update.status.value,
+                status=status.value,
                 first_step=sequence_number,
                 last_step=sequence_number,
                 version=1,
@@ -312,12 +504,84 @@ async def _persist_hypotheses(
         else:
             record.version += 1
         record.claim = update.claim
-        record.status = update.status.value
+        record.status = status.value
         record.supporting_evidence_ids = list(update.supporting_evidence_ids)
         record.contradicting_evidence_ids = list(update.contradicting_evidence_ids)
         record.missing_questions = list(update.missing_questions)
         record.next_observation = update.next_observation
         record.last_step = sequence_number
+
+
+async def _look_up(
+    session: AsyncSession,
+    *,
+    recovery_case_id: UUID,
+    facts: PurchaseFacts,
+    offered: Collection[str],
+    turn: InvestigatorTurn,
+    started_at: datetime,
+) -> InvestigationToolObservation:
+    """One read-only lookup. Everything it can reach belongs to the purchase of this case."""
+    name, arguments = turn.tool_name or "", turn.tool_arguments or {}
+    parsed = parse_tool_arguments(name, arguments)
+    if parsed.case_id != recovery_case_id:
+        raise InvestigationToolRejectedError("Tool arguments do not belong to this recovery case")
+    if name not in offered:
+        # It exists but has nothing to say here. That is an answer, not a reason to stop.
+        return refused_lookup(
+            name, "tool_not_offered", try_instead=sorted(offered), started_at=started_at
+        )
+    if name not in PURCHASE_TOOL_NAMES:
+        return await execute_investigation_tool(
+            session,
+            recovery_case_id=recovery_case_id,
+            evidence_cutoff_at=facts.as_of,
+            tool_name=name,
+            arguments=arguments,
+            started_at=started_at,
+        )
+    if not isinstance(parsed, PagedCaseArguments):
+        raise InvestigationToolRejectedError("Tool arguments failed strict validation")
+    return run_purchase_tool(facts, tool_name=name, arguments=parsed, started_at=started_at)
+
+
+def _gaps_left(gaps: Sequence[EvidenceGap], shown: set[str]) -> list[dict[str, object]]:
+    return [
+        {"gap": gap.key, "must_be_reported_unresolved": gap.must_be_said}
+        for gap in gaps[:SHOWN_GAPS]
+        if gap.must_be_said or not gap.was_read(shown)
+    ]
+
+
+async def _refuse_foreign_evidence(
+    session_factory: SessionFactory,
+    *,
+    recovery_case_id: UUID,
+    provider: EvidenceInvestigatorProvider | None,
+    began: datetime,
+    budgets: InvestigationBudgets,
+    error: Exception,
+) -> RecoveryInvestigationResult:
+    """Record why nothing was investigated. No model hears about it."""
+    record, claimed = await _create_or_load_session(
+        session_factory,
+        recovery_case_id=recovery_case_id,
+        provider=provider,
+        started_at=began,
+        budgets=budgets,
+        purchase=None,
+    )
+    if not claimed:
+        return _as_result(record)
+    foreign = isinstance(error, ForeignEvidenceError)
+    return await _finish(
+        session_factory,
+        session_id=record.id,
+        status=InvestigationStatus.FAILED_SAFE,
+        reason="foreign_evidence" if foreign else "purchase_too_large",
+        completed_at=datetime.now(UTC),
+        summary=f"{error}. Nothing was investigated; a person has to look.",
+    )
 
 
 async def run_shadow_investigation(
@@ -328,49 +592,82 @@ async def run_shadow_investigation(
     started_at: datetime | None = None,
     budgets: InvestigationBudgets | None = None,
 ) -> RecoveryInvestigationResult:
-    """Run one idempotent investigation without creating any recovery side effect."""
+    """Investigate the whole purchase once per state of its evidence, without any side effect.
+
+    Rules load the facts, find the gaps and write their own advice first, so that exists with or
+    without a model. A model may then look things up and answer. Its answer counts only if every
+    part of it survives the check in ``review_answer``. Nothing here is read by planning,
+    approval or execution.
+    """
+    clock = time.monotonic()
     began = started_at or datetime.now(UTC)
     budgets = budgets or InvestigationBudgets()
     if began.tzinfo is None or began.utcoffset() is None:
         raise ValueError("Investigation start time must be timezone-aware")
+
+    def time_left() -> float:
+        return budgets.max_duration.total_seconds() - (time.monotonic() - clock)
+
+    try:
+        async with session_factory.begin() as session:
+            facts = await load_purchase_facts(
+                session, recovery_case_id=recovery_case_id, as_of=began
+            )
+    except (ForeignEvidenceError, PurchaseTooLargeError) as error:
+        return await _refuse_foreign_evidence(
+            session_factory,
+            recovery_case_id=recovery_case_id,
+            provider=provider,
+            began=began,
+            budgets=budgets,
+            error=error,
+        )
+    purchase = _Purchase.of(facts)
     record, claimed = await _create_or_load_session(
         session_factory,
         recovery_case_id=recovery_case_id,
         provider=provider,
         started_at=began,
         budgets=budgets,
+        purchase=purchase,
     )
     if not claimed or record.status != InvestigationStatus.RUNNING.value:
         return _as_result(record)
-    if provider is None:
-        return await _finish(
-            session_factory,
-            session_id=record.id,
-            status=InvestigationStatus.FALLBACK,
-            reason="provider_unavailable",
-            completed_at=datetime.now(UTC),
-            summary="No model investigation ran; deterministic policy remains authoritative.",
-        )
 
     observations: list[dict[str, object]] = []
     known_evidence: set[str] = set()
     tool_calls = total_tokens = sequence = 0
+
+    async def stop(reason: str, summary: str) -> RecoveryInvestigationResult:
+        """End without an answer. The rules' view of the purchase is already stored."""
+        return await _finish(
+            session_factory,
+            session_id=record.id,
+            status=InvestigationStatus.FALLBACK,
+            reason=reason,
+            completed_at=datetime.now(UTC),
+            summary=summary,
+            evidence_ids=tuple(sorted(known_evidence)),
+        )
+
+    if provider is None:
+        return await stop(
+            "provider_unavailable",
+            "No model investigation ran; deterministic policy remains authoritative.",
+        )
+    out_of_time = "Investigation stopped safely at its wall-clock budget."
+    malformed = "Model output was malformed; deterministic policy remains authoritative."
+    tools = offered_tools(facts)
+    offered = {str(tool["name"]) for tool in tools}
     while True:
-        now = datetime.now(UTC)
-        if now - began >= budgets.max_duration:
-            return await _finish(
-                session_factory,
-                session_id=record.id,
-                status=InvestigationStatus.FALLBACK,
-                reason="duration_budget_exhausted",
-                completed_at=now,
-                summary="Investigation stopped safely at its wall-clock budget.",
-                evidence_ids=tuple(sorted(known_evidence)),
-            )
+        if time_left() <= 0:
+            return await stop("duration_budget_exhausted", out_of_time)
         request: dict[str, object] = {
             "objective": (
-                "Determine what payment evidence supports, contradicts, or leaves unresolved."
+                "Determine what the evidence about this whole purchase supports, contradicts, or "
+                "leaves unresolved."
             ),
+            "conversation_id": str(record.id),
             "case": {
                 "id": str(recovery_case_id),
                 "version": record.case_version,
@@ -378,127 +675,71 @@ async def run_shadow_investigation(
                 "truth_version": record.truth_version,
                 "evidence_cutoff_at": record.evidence_cutoff_at.isoformat(),
             },
-            "tools": public_tool_catalog(),
+            "purchase": {
+                "known_orders": len(facts.orders),
+                "known_payments": len(facts.payments),
+                "order_visibility": ORDER_VISIBILITY,
+            },
+            "evidence_gaps": [gap.for_model() for gap in purchase.gaps[:SHOWN_GAPS]],
+            "tools": tools,
             "observations": observations,
             "budgets_remaining": {
                 "tool_calls": budgets.max_tool_calls - tool_calls,
                 "provider_retries": 0,
                 "tokens": budgets.max_total_tokens - total_tokens,
             },
-            "response_contract": "call one tool, complete with citations, or abstain",
+            "response_contract": "call one tool, or report the investigation",
         }
         attempt_id = await _start_provider_attempt(
             session_factory, session_id=record.id, provider=provider
         )
         try:
-            remaining = max(
-                0.001,
-                (budgets.max_duration - (datetime.now(UTC) - began)).total_seconds(),
-            )
-            async with asyncio.timeout(remaining):
+            async with asyncio.timeout(max(0.001, time_left())):
                 response = await provider.next_turn(request)
         except TimeoutError:
             await _finalize_provider_attempt(session_factory, attempt_id=attempt_id)
-            return await _finish(
-                session_factory,
-                session_id=record.id,
-                status=InvestigationStatus.FALLBACK,
-                reason="duration_budget_exhausted",
-                completed_at=datetime.now(UTC),
-                summary="Investigation stopped safely at its wall-clock budget.",
-                evidence_ids=tuple(sorted(known_evidence)),
-            )
+            return await stop("duration_budget_exhausted", out_of_time)
         except EvidenceInvestigatorProviderError as error:
             await _finalize_provider_attempt(session_factory, attempt_id=attempt_id, error=error)
             if error.kind is EvidenceInvestigatorFailureKind.MALFORMED_RESPONSE:
-                return await _finish(
-                    session_factory,
-                    session_id=record.id,
-                    status=InvestigationStatus.FALLBACK,
-                    reason="malformed_model_output",
-                    completed_at=datetime.now(UTC),
-                    summary=(
-                        "Model output was malformed; deterministic policy remains authoritative."
-                    ),
-                    evidence_ids=tuple(sorted(known_evidence)),
-                )
-            return await _finish(
-                session_factory,
-                session_id=record.id,
-                status=InvestigationStatus.FALLBACK,
-                reason=f"provider_{error.kind.value}",
-                completed_at=datetime.now(UTC),
-                summary=(
-                    "The model provider was unavailable; "
-                    "deterministic policy remains authoritative."
-                ),
-                evidence_ids=tuple(sorted(known_evidence)),
+                return await stop("malformed_model_output", malformed)
+            return await stop(
+                f"provider_{error.kind.value}",
+                "The model provider was unavailable; deterministic policy remains authoritative.",
             )
         except Exception as error:  # noqa: BLE001 - provider implementations are untrusted
             await _finalize_provider_attempt(session_factory, attempt_id=attempt_id)
-            return await _finish(
-                session_factory,
-                session_id=record.id,
-                status=InvestigationStatus.FALLBACK,
-                reason=f"provider_unclassified:{type(error).__name__}",
-                completed_at=datetime.now(UTC),
-                summary=(
-                    "The model provider failed safely; deterministic policy remains authoritative."
-                ),
-                evidence_ids=tuple(sorted(known_evidence)),
+            return await stop(
+                f"provider_unclassified:{type(error).__name__}",
+                "The model provider failed safely; deterministic policy remains authoritative.",
             )
 
         await _finalize_provider_attempt(session_factory, attempt_id=attempt_id, response=response)
 
         if response.input_token_count is None or response.output_token_count is None:
-            return await _finish(
-                session_factory,
-                session_id=record.id,
-                status=InvestigationStatus.FALLBACK,
-                reason="usage_metadata_incomplete",
-                completed_at=datetime.now(UTC),
-                summary=(
-                    "Model usage evidence was incomplete; "
-                    "deterministic policy remains authoritative."
-                ),
-                evidence_ids=tuple(sorted(known_evidence)),
+            return await stop(
+                "usage_metadata_incomplete",
+                "Model usage evidence was incomplete; deterministic policy remains authoritative.",
             )
-
         total_tokens += response.input_token_count + response.output_token_count
         if total_tokens > budgets.max_total_tokens:
-            return await _finish(
-                session_factory,
-                session_id=record.id,
-                status=InvestigationStatus.FALLBACK,
-                reason="token_budget_exhausted",
-                completed_at=datetime.now(UTC),
-                summary="Investigation stopped safely at its token budget.",
-                evidence_ids=tuple(sorted(known_evidence)),
+            return await stop(
+                "token_budget_exhausted", "Investigation stopped safely at its token budget."
             )
         try:
             turn = _parse_turn(response)
         except Exception:  # noqa: BLE001 - strict Pydantic boundary
-            return await _finish(
-                session_factory,
-                session_id=record.id,
-                status=InvestigationStatus.FALLBACK,
-                reason="malformed_model_output",
-                completed_at=datetime.now(UTC),
-                summary="Model output was malformed; deterministic policy remains authoritative.",
-                evidence_ids=tuple(sorted(known_evidence)),
-            )
+            return await stop("malformed_model_output", malformed)
+        citations_known = True
         try:
             _validate_citations(turn, known_evidence)
         except ValueError:
-            return await _finish(
-                session_factory,
-                session_id=record.id,
-                status=InvestigationStatus.FALLBACK,
-                reason="invalid_model_citation",
-                completed_at=datetime.now(UTC),
-                summary="Model citations were invalid; deterministic policy remains authoritative.",
-                evidence_ids=tuple(sorted(known_evidence)),
-            )
+            citations_known = False
+            if turn.action is InvestigationTurnAction.CALL_TOOL:
+                return await stop(
+                    "invalid_model_citation",
+                    "Model citations were invalid; deterministic policy remains authoritative.",
+                )
 
         async with session_factory.begin() as session:
             current = await session.get(
@@ -509,9 +750,20 @@ async def run_shadow_investigation(
             current_case_version = await session.scalar(
                 select(RecoveryCase.version).where(RecoveryCase.id == recovery_case_id),
             )
-            if current_case_version != record.case_version:
+            # The model reasoned about one state of the purchase. If a payment, an order, an
+            # approval or a message changed anywhere in it, that reasoning is about the past.
+            now = began + timedelta(seconds=time.monotonic() - clock)
+            try:
+                latest = await load_purchase_facts(
+                    session, recovery_case_id=recovery_case_id, as_of=now
+                )
+                unchanged = latest.version == facts.version
+            except (ForeignEvidenceError, PurchaseTooLargeError):
+                unchanged = False
+            if current_case_version != record.case_version or not unchanged:
                 current.status = InvestigationStatus.FAILED_SAFE.value
                 current.terminal_reason = "superseded_by_new_evidence"
+                current.result_summary = "The evidence changed during the investigation."
                 current.completed_at = datetime.now(UTC)
                 await session.flush()
                 return _as_result(current)
@@ -522,21 +774,43 @@ async def run_shadow_investigation(
             current.output_token_count += response.output_token_count or 0
 
             if turn.action is not InvestigationTurnAction.CALL_TOOL:
-                await _persist_hypotheses(session, current.id, sequence, turn)
-                status = (
-                    InvestigationStatus.COMPLETED
-                    if turn.action is InvestigationTurnAction.COMPLETE
-                    else InvestigationStatus.ABSTAINED
+                answer = review_answer(
+                    turn, facts, purchase.gaps, purchase.steps, shown=known_evidence
                 )
-                current.status = status.value
-                current.terminal_reason = (
-                    "evidence_conclusion"
-                    if status is InvestigationStatus.COMPLETED
-                    else "model_abstained"
+                await _store_answer(session, current, turn, answer)
+                if citations_known:
+                    await _persist_hypotheses(session, current.id, sequence, turn)
+                if answer.refused or not citations_known:
+                    current.status = InvestigationStatus.FALLBACK.value
+                    current.terminal_reason = (
+                        "conclusion_refused" if citations_known else "invalid_model_citation"
+                    )
+                elif turn.action is InvestigationTurnAction.COMPLETE:
+                    current.status = InvestigationStatus.COMPLETED.value
+                    current.terminal_reason = "evidence_conclusion"
+                else:
+                    current.status = InvestigationStatus.ABSTAINED.value
+                    current.terminal_reason = "model_abstained"
+                current.result_summary = (
+                    answer.summary
+                    if citations_known
+                    else "Model citations were invalid; deterministic policy remains authoritative."
                 )
-                current.result_summary = turn.summary or turn.abstention_reason
-                current.result_evidence_ids = list(turn.evidence_ids)
-                current.result_digest = _digest(turn.model_dump(mode="json"))
+                current.result_evidence_ids = (
+                    list(turn.evidence_ids) if citations_known else sorted(known_evidence)
+                )
+                current.result_digest = _digest(
+                    {
+                        "turn": turn.model_dump(mode="json"),
+                        "status": current.status,
+                        "reason": current.terminal_reason,
+                        "problems": answer.problems,
+                        "findings": [item.refusals for item in answer.findings],
+                        "steps": [item.refusals for item in answer.steps],
+                        "gaps": {item.gap.key: item.status for item in answer.gaps},
+                        "evidence_version": facts.version,
+                    },
+                )
                 current.completed_at = datetime.now(UTC)
                 await session.flush()
                 return _as_result(current)
@@ -554,38 +828,29 @@ async def run_shadow_investigation(
             sequence += 1
             tool_calls += 1
             tool_started = datetime.now(UTC)
+            failure: tuple[str, str] | None = None
             try:
-                remaining = max(
-                    0.001,
-                    (budgets.max_duration - (datetime.now(UTC) - began)).total_seconds(),
-                )
-                async with asyncio.timeout(min(TOOL_TIMEOUT_SECONDS, remaining)):
-                    observation = await execute_investigation_tool(
+                async with asyncio.timeout(max(0.001, min(TOOL_TIMEOUT_SECONDS, time_left()))):
+                    observation = await _look_up(
                         session,
                         recovery_case_id=recovery_case_id,
-                        evidence_cutoff_at=record.evidence_cutoff_at,
-                        tool_name=turn.tool_name or "",
-                        arguments=turn.tool_arguments or {},
+                        facts=facts,
+                        offered=offered,
+                        turn=turn,
                         started_at=tool_started,
                     )
             except InvestigationToolRejectedError as error:
-                current.status = InvestigationStatus.FAILED_SAFE.value
-                current.terminal_reason = "tool_request_rejected"
-                current.result_summary = str(error)
-                current.completed_at = datetime.now(UTC)
-                await session.flush()
-                return _as_result(current)
+                failure = ("tool_request_rejected", str(error))
             except TimeoutError:
-                current.status = InvestigationStatus.FAILED_SAFE.value
-                current.terminal_reason = "tool_timeout"
-                current.result_summary = "Read-only evidence tool timed out."
-                current.completed_at = datetime.now(UTC)
-                await session.flush()
-                return _as_result(current)
+                failure = ("tool_timeout", "Read-only evidence tool timed out.")
             except Exception as error:  # noqa: BLE001 - fail closed at the tool boundary
+                failure = (
+                    f"tool_failed:{type(error).__name__}",
+                    "Read-only evidence retrieval failed safely.",
+                )
+            if failure is not None:
                 current.status = InvestigationStatus.FAILED_SAFE.value
-                current.terminal_reason = f"tool_failed:{type(error).__name__}"
-                current.result_summary = "Read-only evidence retrieval failed safely."
+                current.terminal_reason, current.result_summary = failure
                 current.completed_at = datetime.now(UTC)
                 await session.flush()
                 return _as_result(current)
@@ -607,12 +872,15 @@ async def run_shadow_investigation(
                     output_token_count=response.output_token_count,
                     cumulative_tool_calls=tool_calls,
                     cumulative_total_tokens=total_tokens,
-                    elapsed_ms=int((observation.completed_at - began).total_seconds() * 1000),
+                    elapsed_ms=int((time.monotonic() - clock) * 1000),
                     started_at=observation.started_at,
                     completed_at=observation.completed_at,
                 ),
             )
             known_evidence.update(observation.evidence_ids)
+            await _store_gap_status(
+                session, current.id, review_gaps(purchase.gaps, shown=known_evidence)
+            )
             observations.append(
                 {
                     "sequence": sequence,
@@ -620,5 +888,6 @@ async def run_shadow_investigation(
                     "outcome": observation.outcome.value,
                     "evidence_ids": observation.evidence_ids,
                     "payload": observation.payload,
+                    "gaps_left": _gaps_left(purchase.gaps, known_evidence),
                 },
             )

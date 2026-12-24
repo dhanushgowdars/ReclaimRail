@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     groq_model_name: str | None = Field(default=None, min_length=1, max_length=128)
     groq_max_output_tokens: int = Field(default=4096, ge=256, le=4096)
     groq_request_timeout_seconds: float = Field(default=60.0, ge=1.0, le=60.0)
+    # After a shop registers a new order the customer is not asked to pay for this long. A
+    # provisional default that nobody has measured. It can be changed, but not switched off.
+    new_order_hold_minutes: int = Field(default=30, ge=10, le=24 * 60)
     recovery_investigator_provider_order: str = "groq"
     recovery_investigator_shadow_enabled: bool = True
     recovery_investigator_max_tool_calls: int = Field(default=8, ge=1, le=20)

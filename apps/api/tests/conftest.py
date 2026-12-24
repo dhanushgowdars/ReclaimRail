@@ -1,0 +1,119 @@
+from collections.abc import Awaitable, Callable
+from datetime import datetime
+from typing import Any
+from unittest.mock import Mock
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.db.models.payment import PaymentAttempt
+from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
+from app.services import (
+    payment_projector,
+    purchase_service,
+    recovery_action_batch,
+    recovery_action_executor,
+    recovery_approval_service,
+    recovery_case_service,
+    recovery_compensation_batch,
+    recovery_compensation_service,
+    recovery_message_executor,
+    recovery_outcome_batch,
+    recovery_outcome_reconciler,
+    recovery_plan_service,
+)
+from app.services.recovery_limits import PurchaseRecoveryLimits
+
+PURCHASE_LOCKING_MODULES = (
+    payment_projector,
+    recovery_action_executor,
+    recovery_approval_service,
+    recovery_case_service,
+    recovery_compensation_service,
+    recovery_message_executor,
+    recovery_outcome_reconciler,
+    recovery_plan_service,
+)
+
+# Lookups added for the whole purchase. A scripted mock session cannot answer them, so
+# unit tests get the answer for an ordinary, unrestricted purchase. Their real behaviour
+# is proven against PostgreSQL in the integration tests.
+SCRIPTED_ANSWERS: tuple[tuple[Any, str, Any], ...] = (
+    (recovery_plan_service, "load_purchase_recovery_limits", PurchaseRecoveryLimits()),
+    (recovery_action_executor, "load_purchase_recovery_limits", PurchaseRecoveryLimits()),
+    (recovery_message_executor, "load_purchase_recovery_limits", PurchaseRecoveryLimits()),
+    (recovery_plan_service, "load_approval_facts", {"purchase.status": "unpaid"}),
+    (recovery_action_executor, "lock_action_approval", None),
+    (recovery_action_executor, "attach_recovery_link_order", None),
+    (recovery_outcome_reconciler, "attach_recovery_link_order", None),
+    (recovery_compensation_service, "attach_recovery_link_order", None),
+    (recovery_approval_service, "_recheck_before_approving", True),
+    (recovery_action_batch, "discover_due_link_search_ids", ()),
+    (recovery_outcome_batch, "settle_recovery_refunds", 0),
+    (recovery_compensation_batch, "discover_pending_purchase_joins", ()),
+)
+
+
+def _is_scripted(session: object) -> bool:
+    """A mock session, or a factory that hands one out."""
+    return isinstance(session, Mock) or type(session).__module__.startswith("test")
+
+
+def _scripted(real: Callable[..., Awaitable[Any]], answer: Any) -> Callable[..., Awaitable[Any]]:
+    async def call(session: AsyncSession, *args: Any, **kwargs: Any) -> Any:
+        return answer if _is_scripted(session) else await real(session, *args, **kwargs)
+
+    return call
+
+
+@pytest.fixture(autouse=True)
+def configured_reviewer_access(monkeypatch: pytest.MonkeyPatch):
+    """Give endpoint tests an explicit non-production reviewer credential."""
+
+    monkeypatch.setenv("RECLAIMRAIL_REVIEWER_ACCESS_TOKEN", "reviewer-secret")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def purchase_for_scripted_sessions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Answer purchase lookups for unit tests whose session is a scripted mock.
+
+    Tests with a real database session always use the real purchase service.
+    """
+    real_lock_purchase = purchase_service.lock_purchase_for_attempt
+    real_lock_actions: Callable[..., Awaitable[None]] = (
+        recovery_compensation_service._lock_actions_before_case
+    )
+
+    async def lock_purchase(
+        session: AsyncSession,
+        payment_attempt: PaymentAttempt,
+        *,
+        observed_at: datetime,
+    ) -> Purchase:
+        if not isinstance(session, Mock):
+            return await real_lock_purchase(session, payment_attempt, observed_at=observed_at)
+        purchase = Purchase(id=uuid4(), status=PurchaseStatus.UNPAID.value, version=0)
+        if purchase_service.payment_attempt_succeeded(payment_attempt):
+            purchase_service.record_purchase_success(
+                purchase,
+                source=PurchasePaidSource.CUSTOMER_PAYMENT,
+                provider_payment_ids=(payment_attempt.provider_payment_id,),
+                paid_at=observed_at,
+            )
+        return purchase
+
+    async def lock_actions(session: AsyncSession, recovery_case_id: UUID) -> None:
+        if not isinstance(session, Mock):
+            await real_lock_actions(session, recovery_case_id)
+
+    for module in PURCHASE_LOCKING_MODULES:
+        monkeypatch.setattr(module, "lock_purchase_for_attempt", lock_purchase)
+    monkeypatch.setattr(recovery_compensation_service, "_lock_actions_before_case", lock_actions)
+
+    for module, name, answer in SCRIPTED_ANSWERS:
+        monkeypatch.setattr(module, name, _scripted(getattr(module, name), answer))

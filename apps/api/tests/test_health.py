@@ -22,6 +22,8 @@ from app.services.worker_supervision_service import (
     WorkerHealthStatus,
 )
 
+REVIEWER_HEADERS = {"X-ReclaimRail-Reviewer-Token": "reviewer-secret"}
+
 
 def test_live_health_returns_service_metadata() -> None:
     with TestClient(app) as client:
@@ -99,7 +101,7 @@ def test_worker_health_exposes_degraded_fleet(
         status=WorkerFleetStatus.DEGRADED,
         workers=(build_worker_health(),),
         healthy_count=1,
-        expected_count=8,
+        expected_count=9,
         generated_at=now,
     )
     monkeypatch.setattr(health, "utc_now", MagicMock(return_value=now))
@@ -111,13 +113,13 @@ def test_worker_health_exposes_degraded_fleet(
     )
 
     with TestClient(app) as client:
-        response = client.get("/health/workers")
+        response = client.get("/health/workers", headers=REVIEWER_HEADERS)
 
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "degraded"
     assert body["healthy_count"] == 1
-    assert body["expected_count"] == 8
+    assert body["expected_count"] == 9
     assert body["workers"][0]["name"] == "outbox"
 
 
@@ -131,11 +133,11 @@ def test_worker_health_hides_redis_failure(
     )
 
     with TestClient(app) as client:
-        response = client.get("/health/workers")
+        response = client.get("/health/workers", headers=REVIEWER_HEADERS)
 
     assert response.status_code == 503
     assert response.json()["status"] == "unavailable"
-    assert response.json()["expected_count"] == 8
+    assert response.json()["expected_count"] == 9
     assert "secret redis endpoint" not in response.text
 
 
@@ -171,7 +173,7 @@ def test_queue_health_exposes_pending_and_dead_letter_counts(
     app.dependency_overrides[get_database_session] = override_database_session
     try:
         with TestClient(app) as client:
-            response = client.get("/health/queues")
+            response = client.get("/health/queues", headers=REVIEWER_HEADERS)
     finally:
         app.dependency_overrides.pop(get_database_session, None)
 

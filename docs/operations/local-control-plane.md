@@ -2,7 +2,7 @@
 
 Phase 11B replaces session-scoped PowerShell background jobs with one tracked local
 process controller. The process manifest contains the API, isolated webhook ingress,
-frontend and all eight recovery workers.
+frontend and all nine background workers.
 
 ## Start
 
@@ -18,7 +18,7 @@ The controller performs these checks before opening the demo:
 2. starts PostgreSQL and Redis unless `-SkipDocker` is supplied;
 3. refuses to take ports 3000, 8000 or 8001 from an unknown process;
 4. applies pending Alembic migrations;
-5. starts the API, webhook ingress, eight workers and frontend;
+5. starts the API, webhook ingress, nine workers and frontend;
 6. waits for database, Redis, all worker heartbeats and the frontend.
 
 Runtime logs and PID state are written under `.runtime`, which is ignored by Git.

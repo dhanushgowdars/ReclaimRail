@@ -1,0 +1,66 @@
+{
+ "label": "simulated Razorpay, real services, development only",
+ "steps": [
+  "0 min: payment failed for a definite reason; one case, one link",
+  "3 min: Razorpay asked again, then one message with the link",
+  "5 min: customer pays the link; nothing is claimed before Razorpay confirms it",
+  "6 min: Razorpay's link shows the payment; the outcome is stored once"
+ ],
+ "end": {
+  "purchase": "paid",
+  "paid_source": "recovery_link",
+  "possible_double_payment": false,
+  "case": "recovered",
+  "case_reason": "payment_link_recovered",
+  "links": [
+   "paid"
+  ],
+  "razorpay_link_calls": [
+   "create",
+   "fetch",
+   "fetch"
+  ],
+  "ledger": {
+   "recovered": 349900
+  },
+  "messages_sent": 1
+ },
+ "case_history": [
+  [
+   1,
+   "case.opened"
+  ],
+  [
+   2,
+   "agent.plan.persisted"
+  ],
+  [
+   3,
+   "action.payment_link.started"
+  ],
+  [
+   4,
+   "action.payment_link.succeeded"
+  ],
+  [
+   5,
+   "action.recovery_message.started"
+  ],
+  [
+   6,
+   "action.recovery_message.checked"
+  ],
+  [
+   7,
+   "action.recovery_message.succeeded"
+  ],
+  [
+   8,
+   "outcome.payment_link.reconciled"
+  ]
+ ],
+ "case_history_hashes_valid": true,
+ "last_history_hash": true,
+ "rule_monitor_problems": 0,
+ "recovery_receipt": "not implemented (F-28, Stage 4)"
+}

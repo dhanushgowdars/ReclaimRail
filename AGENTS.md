@@ -1,0 +1,181 @@
+# ReclaimRail repository operating contract
+
+This file governs every future change to this repository. Read it before planning,
+editing, testing, committing or making a completion claim.
+
+## Authority and identity
+
+- Product owner: Dhanush R S.
+- Required Git author and committer: `Dhanush R S <dhanushrs981@gmail.com>`.
+- Never add Codex, ChatGPT, OpenAI or another AI as author, committer or co-author.
+- Never rewrite history, delete branches, discard local work or remove promised scope
+  without an explicit owner decision.
+- The deterministic payment-truth resolver, deterministic policy engine, state-bound
+  approval and provider reconciliation are authoritative. An AI model, from any provider,
+  may investigate and propose; it may not establish financial truth, authorize or execute
+  a money action.
+
+## Evidence classifications
+
+Use exactly these labels in status documents:
+
+- `VERIFIED`: the current code path exists and its applicable automated/runtime gate
+  has passed with recorded evidence.
+- `PARTIAL`: useful implementation exists, but one or more mandatory acceptance gates
+  are absent, stale or unverified.
+- `BROKEN`: a current required gate reproducibly fails or the implementation contradicts
+  its contract.
+- `OBSOLETE`: retained material has been superseded or no longer describes the current
+  product/runtime.
+- `NOT IMPLEMENTED`: no acceptable runtime path exists for the requirement.
+- `NEEDS INSPECTION`: current repository/runtime evidence is insufficient to classify the
+  requirement safely. This is a temporary audit state, not a completion claim.
+
+Never convert `PARTIAL`, `BROKEN` or `NOT IMPLEMENTED` to `VERIFIED` from file presence,
+a mocked happy path, a screenshot, an old CI run or an earlier chat statement.
+
+## Document authority and navigation
+
+Each document has one job. Do not record the same fact in two of them.
+
+| Document | The only place for |
+| --- | --- |
+| `docs/INVARIANTS.md` | the 31 financial, AI and customer-contact safety rules |
+| `docs/product/MASTER-ROADMAP.md` | vision, architecture summary, the 17 features, Stages 0-6 and their acceptance criteria |
+| `docs/product/PROGRESS.md` | current stage and task status, blockers, latest test results and commits |
+| `docs/product/ACCEPTANCE-MATRIX.md` | status and evidence of every requirement ID (F, P, G, DEMO and BASE) |
+| `docs/product/DECISIONS.md` | owner decisions, append-only |
+| `docs/product/WORK-LOG.md` | commands, results and evidence, append-only |
+| `docs/product/FUTURE-FEATURES.md` | deferred and excluded features, with the reason and original requirement ID |
+| `docs/product/MEASUREMENT-PLAN.md` | how the four approaches are compared: definitions, assumptions and scoring |
+| `docs/product/MESSAGE-EVALUATION.md` | how readers of customer messages are compared: messages, labels, scores and the protected set |
+
+Read `AGENTS.md`, `docs/INVARIANTS.md`, `PROGRESS.md`, the active stage in
+`MASTER-ROADMAP.md`, its rows in `ACCEPTANCE-MATRIX.md`, `DECISIONS.md`, then the latest
+`WORK-LOG.md` entries. If documents conflict, `INVARIANTS.md` wins on safety, repository
+evidence wins on status, and the newest owner decision wins on scope and order.
+
+Stages 0-6 replace the Gate and Phase 17B-23 execution order. They do not delete any
+requirement: every F, P, G, DEMO and BASE identifier keeps its row and is mapped to a
+stage or to `FUTURE-FEATURES.md`. Files in `docs/archive/` are history. They explain past
+work and never authorize new work.
+
+Gate 1A and Gate 2 stay `VERIFIED` and closed; do not rerun their evidence unless new
+repository evidence invalidates it. `DEC-029` still governs the dev-only dependency risk.
+Phase 17B stays `PARTIAL`, and its unmet model-quality thresholds move to Stage 3.
+
+## Session continuity
+
+These documents are the project's memory. Chat history is not.
+
+At the start of every session, before any change:
+
+1. Read `AGENTS.md`, `docs/INVARIANTS.md`, `MASTER-ROADMAP.md`, `PROGRESS.md`, the affected rows
+   of `ACCEPTANCE-MATRIX.md`, `DECISIONS.md` and the latest `WORK-LOG.md` entries.
+2. Compare the "Current session handoff" in `PROGRESS.md` with `git status`, the branch and the
+   latest commit. If they differ, the repository is right: correct the handoff first.
+
+After every completed task:
+
+1. `PROGRESS.md`: task status and the whole "Current session handoff" section (branch, latest
+   verified commit, completed task, next exact task, blockers, pending decisions, test results,
+   uncommitted work).
+2. `ACCEPTANCE-MATRIX.md`: every affected requirement.
+3. `WORK-LOG.md`: what was built and how it was checked.
+4. `DECISIONS.md`: every significant decision.
+5. `FUTURE-FEATURES.md`: anything deferred. `MASTER-ROADMAP.md`: only to match approved scope.
+
+All 17 features and every requirement ID stay. Never remove, downgrade, defer or replace an
+approved feature silently. Write the proposed change under "Pending decisions" in `PROGRESS.md`
+and wait for the owner.
+
+## Quality directive
+
+Set by the owner in December 2026 (`DEC-063`). It applies to every session, also after context
+compaction or in a new chat.
+
+- There is no limit on development time or AI usage. Correctness, completeness, technical depth
+  and product differentiation come first. Never cut functionality, tests, research, validation
+  or frontend quality to finish faster.
+- Keep every approved feature and stand-out capability.
+- For every real weakness found: find the root cause, explain what it means in practice, fix it
+  within the approved scope, add regression tests, measure the improvement where that is
+  possible, and update the documents.
+- Never manipulate benchmark results, weaken a safety rule, or tune repeatedly against held-out
+  evaluation data.
+- Use extra testing, independent validation, realistic simulation and failure scenarios where
+  they really improve the project. Avoid needless complexity and repeated work without
+  measurable value.
+- Paid external APIs, live payment operations and anything outside the approved scope still need
+  separate approval.
+
+The goal is an exceptional, technically defensible, fully demonstrable Razorpay Track 03 project
+that also works as a flagship portfolio project.
+
+## Required workflow
+
+1. Start from a clean branch based on the approved baseline.
+2. Read the documents in the order given above.
+3. Implement one approved stage only, one task at a time, in task order. Do not mix
+   cleanup, dependency upgrades and feature work unless the task explicitly contains them.
+   Extend existing working code; do not rebuild it.
+4. Implement in this order: contract, persistence, deterministic domain behavior,
+   adapters/services, workers/API, negative/race tests, frontend evidence, docs.
+5. Run focused deterministic tests before any live-provider test.
+6. Do not repeatedly run a frozen AI corpus against a live provider. A live run requires a
+   documented reason, fixed corpus, model list, request budget and output path. Keep the
+   single-call and multi-step approaches until fresh results select one. Rerun the Stage 2
+   benchmark after Stage 3 and before final submission.
+7. Every provider-read loop requires a persisted retry budget, cooldown/backoff and a
+   terminal or operator-visible state. A timestamp must not make identical failure
+   evidence unique on every poll. Stop the runtime if provider calls, evidence rows or
+   truth versions amplify without new external information.
+8. Controlled synthetic provider identifiers must not be sent to a live provider adapter.
+   Synthetic, replay and provider-emitted Test Mode evidence must remain separately
+   labelled in commands, logs, persistence and completion claims.
+9. All judge-relevant backend behavior must have a truthful, understandable frontend
+   representation using persisted backend evidence.
+10. Append the commands and results to `docs/product/WORK-LOG.md`.
+11. After each completed task, update `PROGRESS.md` and the affected acceptance rows.
+12. Commit a milestone only after owner review. Stop for owner review before beginning
+    another stage.
+13. Browser evidence must be inspected visually after capture. Record clipped navigation,
+    horizontal-scroll-only columns, loading/animation washout and any state that is present
+    in JSON or the DOM but not legible in the screenshot; do not promote it to clean visual
+    proof from an automated assertion alone.
+
+## Completion claim contract
+
+Every stage completion claim must state:
+
+- stage, task and requirement IDs;
+- changed files;
+- commands run;
+- exact test/lint/build/migration/security results;
+- frontend evidence and how it was obtained;
+- live-provider evidence, or an explicit `not run`;
+- remaining limitations, skipped tests and environmental blockers;
+- branch, commit and author/committer identity.
+
+A stage is not complete while a mandatory check is failing, skipped without an approved
+reason, supported only by ignored local artifacts, or invisible in the frontend.
+An uncommitted candidate may satisfy individual acceptance rows, but the stage remains
+`PARTIAL` until its required end-to-end rerun, documentation and owner-reviewed commit gate
+are complete.
+
+## Safety and repository hygiene
+
+- Preserve uncommitted and untracked work until it is inventoried and the owner chooses
+  whether to keep, split or discard it.
+- Never commit `.env`, provider credentials, customer data, database files or raw private
+  provider payloads.
+- Use integer minor units plus explicit currency for money.
+- Keep Test Mode, replay, controlled synthetic and production evidence visibly separate.
+- Do not claim that no provider call occurred merely because the initiating command did
+  not call the provider; account for every enabled background worker before making that
+  claim.
+- A created Payment Link is not recovered revenue. Only verified provider evidence may
+  change the Outcome Ledger to recovered.
+- Provider ambiguity requires reconciliation before retry.
+- Use Windows PowerShell for commands intended for the owner.
+- Do not modify application code during an audit-only stage.

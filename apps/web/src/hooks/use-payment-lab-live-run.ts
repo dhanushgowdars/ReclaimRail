@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import type { DecisionSource } from "@/lib/recovery-api";
+
 export type PaymentLabLiveStepStatus =
   | "pending"
   | "active"
@@ -57,6 +59,7 @@ export type PaymentLabLiveRun = {
     failure_reason: string | null;
     observed_at: string;
     source: string | null;
+    decision_source: DecisionSource | null;
   } | null;
   agent: {
     recovery_case_id: string;
@@ -101,6 +104,7 @@ export type PaymentLabLiveRun = {
       fallback_used: boolean | null;
       fallback_reason: string | null;
     } | null;
+    decision_source: DecisionSource | null;
   } | null;
   actions: Array<{
     recovery_action_id: string;
@@ -153,7 +157,6 @@ export type PaymentLabLiveRun = {
 
 type UsePaymentLabLiveRunOptions = {
   paymentLabRunId: string | null;
-  reviewerCode: string;
 };
 
 const DEFAULT_POLL_DELAY_MILLISECONDS = 1000;
@@ -168,7 +171,6 @@ function boundedPollDelay(delay: number | null): number {
 
 export function usePaymentLabLiveRun({
   paymentLabRunId,
-  reviewerCode,
 }: UsePaymentLabLiveRunOptions): {
   liveRun: PaymentLabLiveRun | null;
   visibleSteps: PaymentLabLiveRun["steps"];
@@ -194,7 +196,6 @@ export function usePaymentLabLiveRun({
   const pollError = currentPollFailure?.message ?? null;
   const polling = Boolean(
     paymentLabRunId &&
-      reviewerCode &&
       !liveRun?.terminal &&
       currentPollFailure?.retrying !== false,
   );
@@ -203,7 +204,7 @@ export function usePaymentLabLiveRun({
   const visibleSteps = liveRun?.steps ?? [];
 
   useEffect(() => {
-    if (!paymentLabRunId || !reviewerCode) {
+    if (!paymentLabRunId) {
       return;
     }
 
@@ -224,7 +225,6 @@ export function usePaymentLabLiveRun({
           signal: activeRequest.signal,
           headers: {
             Accept: "application/json",
-            "X-ReclaimRail-Reviewer-Code": reviewerCode,
           },
         });
         const responseBody = (await response.json()) as
@@ -295,7 +295,7 @@ export function usePaymentLabLiveRun({
         clearTimeout(timer);
       }
     };
-  }, [paymentLabRunId, reviewerCode]);
+  }, [paymentLabRunId]);
 
   return { liveRun, visibleSteps, polling, pollError };
 }

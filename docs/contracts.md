@@ -788,6 +788,10 @@ Approval requirements:
 | `GET` | `/api/v1/recovery-cases/{id}` | Full recovery and agent trace |
 | `GET` | `/recovery/approvals` | List the protected operator approval queue |
 | `POST` | `/recovery/approvals/{id}/decision` | Approve or reject one gated action |
+| `POST` | `/merchant/customer-messages` | Signed by the shop: what a customer wrote about one purchase (section 28) |
+| `GET` | `/recovery/customer-messages` | Messages waiting for a person, with claims and evidence |
+| `POST` | `/recovery/customer-messages/{id}/resolve` | A person has read the message; the pause ends |
+| `POST` | `/recovery/cases/{id}/contact-permission` | Record what the customer said: agreed to one channel, or stop |
 | `GET` | `/api/v1/metrics/recovery` | Recovery and safety metrics |
 | `POST` | `/api/v1/replay-runs` | Execute a seeded Replay Lab batch |
 | `GET` | `/api/v1/replay-runs/{id}` | Fetch replay comparison |
@@ -883,7 +887,222 @@ Audit records are append-only and contain redacted details.
 9. Stale payment version skips execution.
 10. A repeated action command executes at most once.
 
-## 26. References
+## 26. Contact Permission Contract
+
+### What a shop sends
+
+The shop writes a note on the Razorpay order: `recovery_contact` with `sms`, `email` or
+`sms,email` (the name is configurable). It must mean: this customer agreed, for this purchase,
+to be contacted about an unfinished payment on that channel.
+
+- Only the note on the **order** counts. A note on the payment does not, because the browser can
+  influence it at checkout.
+- No note, an empty note or an unknown word means no permission.
+- Changing or removing the note later does not take back a permission. A stop is recorded with
+  `POST /recovery/cases/{id}/contact-permission`.
+
+### What the product does with it
+
+- Without permission: no plan, no link, no message. The case waits one day and closes as
+  `no_contact_permission`. A person can record a yes in that time.
+- Each answer is a new row in `contact_permissions` with source, evidence, person and time.
+  Nothing is overwritten.
+- A stop covers every channel. If the person already got a message from us, it covers their other
+  purchases at that shop too. They are recognised by a keyed fingerprint; no number or address
+  is stored.
+- Permission is read when a link is planned and again just before each message.
+
+### What the shop stays responsible for
+
+This is a list of requirements, not legal advice. The product does not check these points.
+
+| Requirement | Why |
+| --- | --- |
+| Ask in clear words at checkout, not with a pre-ticked box, and keep proof of what was shown | India's [DPDP Act 2023](https://www.indiacode.nic.in/bitstream/123456789/22037/2/a2023-22.pdf), section 6, asks for a clear and specific consent and puts the burden of proof on the business |
+| Offer a way to stop that is as easy as saying yes | the same section. The matching [DPDP Rules 2025](https://www.scconline.com/blog/post/2025/12/26/digital-personal-data-protection-rules-2025-key-highlights/) on notices apply 18 months after publication, so from May 2027 |
+| Check how the SMS sender and template are registered, and which hours apply | [TRAI rules](https://trai.gov.in/sites/default/files/2025-02/Regulation_12022025.pdf) on commercial messages. Our sources disagree on hours and on the category of a payment reminder, so this must be settled with the SMS provider before real use |
+
+### Known gaps
+
+- A reply to an SMS goes to Razorpay's sender, not to us. A stop works by itself only when the shop passes the
+  message on (section 28). Otherwise a person has to record it.
+- A stop recorded before any message was sent covers only that purchase, because the person's
+  fingerprint is not known yet.
+
+## 27. Purchase and Order Contract
+
+Status: the note and the stored mapping are built. **Order registration is a design only** (`DEC-084`).
+
+### Built today
+
+- **Purchase number.** The shop writes its own number into the note `purchase_id` of **every** Razorpay
+  order (the name is configurable). Orders of one Razorpay account with the same number are one purchase.
+  Name, phone, amount and time never join two orders.
+- **Mapping.** `purchases` holds the purchase, `payment_attempts.provider_order_id` its orders. The fresh check
+  before a message asks Razorpay about all of them.
+- **Receipts do not join orders.** Razorpay says that a receipt [must be unique](https://razorpay.com/docs/api/orders/create/).
+  The old setting `merchant_purchase_from_receipt` stays off; it can only name a purchase with one order.
+
+### The gap
+
+We learn of an order when a first event for it arrives. Between payment and notice, a new order is
+invisible to us, and a message can still leave. All three known incidents are of this kind.
+
+### Order registration (future requirement, not built)
+
+Before opening checkout, the shop's **server** tells ReclaimRail about the new order.
+
+| Point | Requirement |
+| --- | --- |
+| Call | `POST /merchant/orders`, server to server, signed, with a time stamp and a protection against replays |
+| Body | account, order ID, purchase number, amount, currency. No name, phone or e-mail |
+| Trust | the order is read back from Razorpay before it is used; account, amount and the note must match |
+| Repeats | the same order again changes nothing. The same order for another purchase is refused and shown to a person |
+| New attempt | a registered new order is itself a sign that the customer is trying again: planned messages wait |
+| Failure | if the call fails, checkout goes on. The purchase is then marked "known orders only" |
+| Proof | the shop can state "all orders registered since …". Only then may the record say "registered" |
+| Limits | it cannot show a payment on another Razorpay account or outside Razorpay |
+
+A search through recent orders by their notes may be added as a second source. It stays disabled until Test Mode
+shows that the order list contains the notes and new payments quickly enough.
+
+## 28. Customer Message Contract
+
+Built and tested without calling any AI provider. No page shows the messages yet.
+
+### What a shop sends
+
+`POST /merchant/customer-messages`, from the shop's **server**:
+
+| Part | Rule |
+| --- | --- |
+| Headers | `X-ReclaimRail-Account`, `X-ReclaimRail-Timestamp` (seconds), `X-ReclaimRail-Signature` |
+| Signature | HMAC-SHA256 in hex over `account.timestamp.` followed by the exact body, with the secret of that account (`RECLAIMRAIL_MERCHANT_MESSAGE_KEYS`). At most 5 minutes old. Without configured secrets the entry is closed |
+| Body | `message_id`, either `order_id` or `purchase_number`, `channel`, `text` (up to 2,000 characters), `sent_at`. Any other field is refused, also names and numbers |
+| Answers | 202 stored, 200 the same message again, 401 not signed correctly, 404 no such purchase at this shop, 409 the ID was used for another text, 422 not valid, 429 over the daily limit (with `Retry-After`; nothing stored) |
+
+- The shop is known from the signature only. Another shop's purchase gives the same 404 as one that does not exist.
+- After a 404 nothing is stored. The shop sends the message again later, for example when the first payment
+  event has not arrived yet.
+
+### What is stored
+
+- The text without phone numbers, e-mail and UPI addresses, card and other long numbers, links and codes such as an OTP. Names and
+  postal addresses cannot be found reliably by rules and can remain. Razorpay IDs, dates and amounts stay.
+- The text and its fingerprint are deleted after 30 days (configurable). What was understood and done stays, without the words.
+- The words never enter the audit history, a log or an error answer.
+
+### What is understood
+
+Several claims per message, each with the exact words: money taken, money not taken, paid, not paid, paid another way, stop, promise
+to pay, dispute. A question or a guess is marked as unsure. Written rules read English, Hindi and Hinglish. What no rule covers
+goes to a person.
+
+Each claim is compared with the stored evidence of the same purchase, again at every look:
+
+| Verdict | Meaning |
+| --- | --- |
+| supported | evidence shows it, with evidence IDs |
+| not supported | every payment **we know** failed, by evidence newer than the message. Never "the customer is wrong" |
+| conflicting | evidence disagrees with the claim, the amount or itself |
+| cannot tell | no evidence, old evidence, undecided payment, or something Razorpay does not see, such as a debit at the bank or a payment by another way. That some other payment succeeded does not change that, unless the customer names its ID |
+| own word | a stop, a promise or a dispute: only the customer knows |
+
+### What follows
+
+| Claim | Effect |
+| --- | --- |
+| Clear stop | contact ends at once for the purchase, and for the person if they already got a message. Payments are still checked |
+| Any claim about money, or a dispute | Razorpay is asked again soon |
+| Says paid without support, dispute, contradiction, unsure stop, not understood | no new link or message until a person has read it |
+| Promise to pay | recorded only |
+| "You may write to me" | grants nothing; a person reads it |
+
+Why a message waits has one of three kinds, and the API names it (`pause_kind`): `mandatory` (money, dispute, contradiction, possible stop), `contact_ended`, or
+`language_only` (nothing but "not understood"). All three end only through a person or stay. Whether an AI could settle the last kind is measured, never done.
+
+A message can never mark a purchase paid, allow contact, end a hold, approve, create a link, send a message or refund.
+
+### A pause that waits too long
+
+| Pause | Clock |
+| --- | --- |
+| Money, dispute, contradiction, possible stop, too many messages | none. It waits for a person from the start |
+| Only "not understood", or only an AI asked for it | 24 hours (`RECLAIMRAIL_CUSTOMER_MESSAGE_PAUSE_HOURS`), then `escalated`; after the same time again `overdue` |
+
+When the time is over, the worker `customer_message` asks for the payment again and reads the text again with the rules of that day. That may add a
+reason and never removes one. The step is in the case history. **It never allows contact and never ends the pause**: `resolved` needs a person, and the
+database refuses anything else. `GET /recovery/customer-messages?escalated_only=true` lists these messages; they also come first in the normal list. The worker's health shows how many there are.
+
+### Limits
+
+Per UTC day, counted by one database statement, so parallel workers cannot pass a limit together. A copy of a known message does not count.
+
+| Limit | Start value |
+| --- | --- |
+| Messages per purchase, per shop | 20, 5,000 |
+| AI calls per purchase, shop, provider | 6, 60, 90 |
+| AI tokens per shop, provider | 120,000, 180,000 |
+
+- A **clear stop always takes effect**, whatever was counted before.
+- Over the message limit: if the purchase is paused already, the message is refused with 429. Otherwise it is stored and pauses recovery (`too_many_messages`).
+- Tokens are reserved before a call and corrected after it. A call without an answer keeps its whole reservation.
+- An empty AI budget means "the rules alone". Payment checks do not use these limits.
+- **Gap:** "customer" means one purchase. We store no customer identity, so one person with many purchases is covered only by the shop's limit.
+
+### Privacy step before an outside model (`privacy.py`, `p1`)
+
+The stored text was cleaned once. Before it leaves, a second step hides names, postal addresses, account endings, order and payment IDs, and the
+exact time (only the day goes). Found words are put back by our code, so claims still point at the stored text. **Nothing is sent** when the text is longer than 1,000
+characters, has letters other than Latin or Devanagari, spells out a long number, speaks of a password or an identity document, or has nothing left. Then the rules decide alone.
+
+Logs, history, receipts and error answers hold kinds and counts, never words. An error of a provider is stored as its kind, not as its message.
+
+**This is not anonymisation.** Not found reliably: names in small Latin letters or Hindi without a cue such as "my name is"; streets without a typical word;
+a person described without a name; a health or family detail in the story. Letters in other scripts are never sent for that reason.
+
+### Comparison with an AI, in shadow
+
+Off by default (`RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE=off`). `recorded` uses the saved answers of the second run, for exactly those invented messages, without a
+network; every other text gets "no recorded answer". It is refused in production. **No setting calls a provider.**
+
+1. The message, the effect of the rules and one row in `customer_message_ai_jobs` are stored together.
+2. The worker leases the job, prepares the text, counts the call and writes the attempt. Only then it asks.
+3. Reading, use and comparison are stored together. The receipt has both readings with verdicts, what each would do, the differences, whether only language caused the pause, a
+   proposal (`no_change`, `ask_for_more_care`, `could_settle_the_language_pause`), provider, model asked for, model that answered, time, tokens and attempts. It always says `changed: nothing`.
+
+| Failure | What happens |
+| --- | --- |
+| Timeout, short outage | again after 30 s, 60 s, …, at most 3 attempts and 1 hour |
+| Quota (429) | nobody asks this provider until the time it named, or for 1 hour |
+| Refused key or wrong setting | no repeat; the provider rests 1 hour and the worker's health calls for an operator |
+| Malformed or refused answer | no repeat |
+| Three failures in a row | the provider rests, longer each time |
+| Worker disappeared after sending | attempt `unknown`, still counted; asked again. A late answer is counted and not used |
+| Anything at the end | `fell_back`, with the reason. The rules decided long before |
+
+### AI readers
+
+`MessageReader` is one interface for the rules and for two AI readers: `single_call` asks a model once, with the message alone; `step_by_step` is the
+investigator, which also gets our records and read-only tools with at most six lookups. Answer format: v2. Both are built and were tried with a real model on 50 invented messages. The single call with
+GPT-OSS 120B is the selected candidate (`DEC-117`), connected in shadow only. Comparison: `docs/product/MESSAGE-EVALUATION.md`.
+
+| Step | Rule |
+| --- | --- |
+| Sent | `single_call`: cleaned text and its time. `step_by_step`: also payment facts with evidence IDs and our internal case ID, because its tools need it. No shop, purchase or message ID. A text that still needs cleaning is not sent |
+| Message | passed as data. Instructions inside it have no way to act: the answer has no field for an action |
+| Answer | claims (kind, certainty, exact words), unread parts (instruction, claimed proof, unclear; exact words), and how much was understood. An unknown field, or words that are not in the text as whole words, refuse the whole answer |
+| Amount and payment ID | read by our code from the message, never reported by a model. In doubt between several: none |
+| Doubt | a claim about money in a question, a guess or a condition is "unsure", whatever the model says. An unread part, or words that the rules read as the opposite, make the reading incomplete |
+| Our check | the verdict always comes from our own claim check. The model's own conclusion is stored beside it and changes nothing |
+| Conclusion | only `step_by_step`, only about its own claims on money. It must cite evidence IDs it was shown, of the payment in question, and may not say more than our verdict. Otherwise it is marked as refused, with the reason |
+| Failure | timeout, quota, outage, malformed answer or limit reached: the rules alone decide. One retry, only for a short outage |
+| Effect | recorded only ("shadow") unless switched on; then it can only add care. A stop seen only by an AI pauses contact until a person decides |
+| Receipt | provider, model asked for, model that answered, calls, lookups, tokens and time, with the reading. No words of the message |
+
+The API gives each reading with who made it: rules, a named AI, or rules after an AI failed.
+
+## 29. References
 
 - [Razorpay — Validate and Test Webhooks](https://razorpay.com/docs/webhooks/validate-test/)
 - [Razorpay — Payments Webhook Events](https://razorpay.com/docs/webhooks/payments/)

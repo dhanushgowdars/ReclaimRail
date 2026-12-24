@@ -90,7 +90,7 @@ async def test_recovery_plan_is_persisted_and_audited_atomically() -> None:
         error_description="Payment authentication failed",
         error_source="customer",
         error_step="payment_authentication",
-        error_reason="payment_failed",
+        error_reason="incorrect_pin",
         recovery_eligible=True,
     )
 

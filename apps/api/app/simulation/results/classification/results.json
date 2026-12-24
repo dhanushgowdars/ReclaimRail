@@ -1,0 +1,1527 @@
+{
+ "customers": {
+  "A. As before: no wait": {
+   "complaints": 0,
+   "customers_annoyed": 44
+  },
+  "B. Caution: 24 h, then a person": {
+   "complaints": 0,
+   "customers_annoyed": 53
+  },
+  "C. Evidence, if every card failure named the bank": {
+   "complaints": 0,
+   "customers_annoyed": 52
+  }
+ },
+ "experiment": "classification",
+ "label": "Simulation on development purchases. Not the final result, not income.",
+ "person_tasks": {
+  "A. As before: no wait": {
+   "approval | high amount | clear failure | customer had left": 18,
+   "approval | high amount | clear failure | no sale": 8,
+   "approval | high amount | clear failure | paid without us": 2,
+   "approval | high amount | clear failure | sold through the link": 6,
+   "approval | high amount | uncertain failure | customer had left": 9,
+   "approval | high amount | uncertain failure | no sale": 1,
+   "approval | high amount | uncertain failure | paid without us": 1,
+   "approval | high amount | uncertain failure | sold through the link": 2,
+   "approval | ordinary amount | uncertain failure | customer had left": 157,
+   "approval | ordinary amount | uncertain failure | no sale": 17,
+   "approval | ordinary amount | uncertain failure | paid without us": 2,
+   "approval | ordinary amount | uncertain failure | sold through the link": 14,
+   "double_payment | high amount | uncertain failure | already paid": 1,
+   "double_payment | ordinary amount | clear failure | already paid": 2,
+   "double_payment | ordinary amount | uncertain failure | already paid": 24,
+   "stuck_case | high amount | uncertain failure | customer had left": 1,
+   "stuck_case | ordinary amount | clear failure | customer had left": 2,
+   "stuck_case | ordinary amount | clear failure | no sale": 7,
+   "stuck_case | ordinary amount | uncertain failure | customer had left": 4,
+   "stuck_case | ordinary amount | uncertain failure | no sale": 1,
+   "unclear_link | ordinary amount | clear failure | customer had left": 7,
+   "unclear_link | ordinary amount | clear failure | no sale": 7,
+   "unclear_link | ordinary amount | clear failure | sold through the link": 2,
+   "unclear_link | ordinary amount | uncertain failure | customer had left": 6,
+   "unclear_link | ordinary amount | uncertain failure | sold through the link": 1
+  },
+  "B. Caution: 24 h, then a person": {
+   "approval | high amount | clear failure | customer had left": 10,
+   "approval | high amount | clear failure | no sale": 2,
+   "approval | high amount | clear failure | sold through the link": 2,
+   "approval | high amount | uncertain failure | customer had left": 22,
+   "approval | high amount | uncertain failure | no sale": 1,
+   "approval | high amount | uncertain failure | paid without us": 1,
+   "approval | high amount | uncertain failure | sold through the link": 3,
+   "approval | ordinary amount | clear failure | customer had left": 5,
+   "approval | ordinary amount | clear failure | no sale": 1,
+   "approval | ordinary amount | clear failure | sold through the link": 1,
+   "approval | ordinary amount | uncertain failure | customer had left": 323,
+   "approval | ordinary amount | uncertain failure | no sale": 35,
+   "approval | ordinary amount | uncertain failure | paid without us": 2,
+   "approval | ordinary amount | uncertain failure | sold through the link": 26,
+   "double_payment | high amount | uncertain failure | already paid": 1,
+   "double_payment | ordinary amount | clear failure | already paid": 2,
+   "double_payment | ordinary amount | uncertain failure | already paid": 24,
+   "stuck_case | high amount | uncertain failure | customer had left": 1,
+   "stuck_case | ordinary amount | clear failure | customer had left": 1,
+   "stuck_case | ordinary amount | clear failure | no sale": 3,
+   "stuck_case | ordinary amount | uncertain failure | customer had left": 9,
+   "stuck_case | ordinary amount | uncertain failure | no sale": 1,
+   "unclear_link | ordinary amount | clear failure | customer had left": 4,
+   "unclear_link | ordinary amount | clear failure | no sale": 4,
+   "unclear_link | ordinary amount | clear failure | sold through the link": 1,
+   "unclear_link | ordinary amount | uncertain failure | customer had left": 11,
+   "unclear_link | ordinary amount | uncertain failure | no sale": 1,
+   "unclear_link | ordinary amount | uncertain failure | sold through the link": 2
+  },
+  "C. Evidence, if every card failure named the bank": {
+   "approval | high amount | clear failure | customer had left": 10,
+   "approval | high amount | clear failure | no sale": 2,
+   "approval | high amount | clear failure | sold through the link": 2,
+   "approval | high amount | uncertain failure | customer had left": 20,
+   "approval | high amount | uncertain failure | no sale": 2,
+   "approval | high amount | uncertain failure | paid without us": 1,
+   "approval | high amount | uncertain failure | sold through the link": 4,
+   "approval | ordinary amount | clear failure | customer had left": 5,
+   "approval | ordinary amount | clear failure | no sale": 1,
+   "approval | ordinary amount | clear failure | sold through the link": 1,
+   "approval | ordinary amount | uncertain failure | customer had left": 308,
+   "approval | ordinary amount | uncertain failure | no sale": 32,
+   "approval | ordinary amount | uncertain failure | paid without us": 2,
+   "approval | ordinary amount | uncertain failure | sold through the link": 25,
+   "double_payment | high amount | uncertain failure | already paid": 1,
+   "double_payment | ordinary amount | clear failure | already paid": 2,
+   "double_payment | ordinary amount | uncertain failure | already paid": 24,
+   "stuck_case | high amount | uncertain failure | customer had left": 1,
+   "stuck_case | ordinary amount | clear failure | customer had left": 1,
+   "stuck_case | ordinary amount | clear failure | no sale": 3,
+   "stuck_case | ordinary amount | uncertain failure | customer had left": 9,
+   "stuck_case | ordinary amount | uncertain failure | no sale": 1,
+   "unclear_link | ordinary amount | clear failure | customer had left": 4,
+   "unclear_link | ordinary amount | clear failure | no sale": 4,
+   "unclear_link | ordinary amount | clear failure | sold through the link": 1,
+   "unclear_link | ordinary amount | uncertain failure | customer had left": 11,
+   "unclear_link | ordinary amount | uncertain failure | no sale": 1,
+   "unclear_link | ordinary amount | uncertain failure | sold through the link": 2
+  }
+ },
+ "problems": {
+  "A. As before: no wait": 0,
+  "B. Caution: 24 h, then a person": 0,
+  "C. Evidence, if every card failure named the bank": 0
+ },
+ "secondary": {
+  "approaches": {
+   "A. As before: no wait": {
+    "better_than_nothing_minor": 40184828,
+    "double_payments_from_recovery": 1,
+    "harm_per_1000_purchases": {
+     "double_payments_from_recovery": 0.83,
+     "messages_after_payment": 2.5
+    },
+    "messages": 1208,
+    "messages_after_payment": 3,
+    "messages_after_payment_by_group": {
+     "discoverable before communication": 0,
+     "known paid before communication": 0,
+     "unobservable at communication time": 3
+    },
+    "messages_without_permission": 0,
+    "net_at_other_prices_minor": {
+     "double payment Rs 0": {
+      "message Rs 0": 139711194,
+      "message Rs 10": 139708194,
+      "message Rs 100": 139681194,
+      "message Rs 50": 139696194,
+      "message Rs 500": 139561194
+     },
+     "double payment Rs 1000": {
+      "message Rs 0": 139611194,
+      "message Rs 10": 139608194,
+      "message Rs 100": 139581194,
+      "message Rs 50": 139596194,
+      "message Rs 500": 139461194
+     },
+     "double payment Rs 10000": {
+      "message Rs 0": 138711194,
+      "message Rs 10": 138708194,
+      "message Rs 100": 138681194,
+      "message Rs 50": 138696194,
+      "message Rs 500": 138561194
+     },
+     "double payment Rs 2500": {
+      "message Rs 0": 139461194,
+      "message Rs 10": 139458194,
+      "message Rs 100": 139431194,
+      "message Rs 50": 139446194,
+      "message Rs 500": 139311194
+     },
+     "double payment Rs 500": {
+      "message Rs 0": 139661194,
+      "message Rs 10": 139658194,
+      "message Rs 100": 139631194,
+      "message Rs 50": 139646194,
+      "message Rs 500": 139511194
+     },
+     "double payment Rs 5000": {
+      "message Rs 0": 139211194,
+      "message Rs 10": 139208194,
+      "message Rs 100": 139181194,
+      "message Rs 50": 139196194,
+      "message Rs 500": 139061194
+     }
+    },
+    "net_minor": 139711194,
+    "paid": 534,
+    "person": {
+     "by_task": {
+      "approval": {
+       "minutes": 474.0,
+       "tasks": 237
+      },
+      "double_payment": {
+       "minutes": 270.0,
+       "tasks": 27
+      },
+      "stuck_case": {
+       "minutes": 75.0,
+       "tasks": 15
+      },
+      "unclear_link": {
+       "minutes": 115.0,
+       "tasks": 23
+      }
+     },
+     "cost_minor": 467000,
+     "tasks": 302,
+     "tasks_per_100_purchases": 25.2
+    },
+    "purchases": 1200
+   },
+   "B. Caution: 24 h, then a person": {
+    "better_than_nothing_minor": 24019927,
+    "double_payments_from_recovery": 1,
+    "harm_per_1000_purchases": {
+     "double_payments_from_recovery": 0.83,
+     "messages_after_payment": 1.67
+    },
+    "messages": 1171,
+    "messages_after_payment": 2,
+    "messages_after_payment_by_group": {
+     "discoverable before communication": 0,
+     "known paid before communication": 0,
+     "unobservable at communication time": 2
+    },
+    "messages_without_permission": 0,
+    "net_at_other_prices_minor": {
+     "double payment Rs 0": {
+      "message Rs 0": 123546293,
+      "message Rs 10": 123544293,
+      "message Rs 100": 123526293,
+      "message Rs 50": 123536293,
+      "message Rs 500": 123446293
+     },
+     "double payment Rs 1000": {
+      "message Rs 0": 123446293,
+      "message Rs 10": 123444293,
+      "message Rs 100": 123426293,
+      "message Rs 50": 123436293,
+      "message Rs 500": 123346293
+     },
+     "double payment Rs 10000": {
+      "message Rs 0": 122546293,
+      "message Rs 10": 122544293,
+      "message Rs 100": 122526293,
+      "message Rs 50": 122536293,
+      "message Rs 500": 122446293
+     },
+     "double payment Rs 2500": {
+      "message Rs 0": 123296293,
+      "message Rs 10": 123294293,
+      "message Rs 100": 123276293,
+      "message Rs 50": 123286293,
+      "message Rs 500": 123196293
+     },
+     "double payment Rs 500": {
+      "message Rs 0": 123496293,
+      "message Rs 10": 123494293,
+      "message Rs 100": 123476293,
+      "message Rs 50": 123486293,
+      "message Rs 500": 123396293
+     },
+     "double payment Rs 5000": {
+      "message Rs 0": 123046293,
+      "message Rs 10": 123044293,
+      "message Rs 100": 123026293,
+      "message Rs 50": 123036293,
+      "message Rs 500": 122946293
+     }
+    },
+    "net_minor": 123546293,
+    "paid": 477,
+    "person": {
+     "by_task": {
+      "approval": {
+       "minutes": 868.0,
+       "tasks": 434
+      },
+      "double_payment": {
+       "minutes": 270.0,
+       "tasks": 27
+      },
+      "stuck_case": {
+       "minutes": 75.0,
+       "tasks": 15
+      },
+      "unclear_link": {
+       "minutes": 115.0,
+       "tasks": 23
+      }
+     },
+     "cost_minor": 664000,
+     "tasks": 499,
+     "tasks_per_100_purchases": 41.6
+    },
+    "purchases": 1200
+   },
+   "Basic agent": {
+    "better_than_nothing_minor": 61203151,
+    "double_payments_from_recovery": 31,
+    "harm_per_1000_purchases": {
+     "double_payments_from_recovery": 25.83,
+     "messages_after_payment": 417.5
+    },
+    "messages": 2427,
+    "messages_after_payment": 501,
+    "messages_after_payment_by_group": {
+     "discoverable before communication": 2,
+     "known paid before communication": 499,
+     "unobservable at communication time": 0
+    },
+    "messages_without_permission": 0,
+    "net_at_other_prices_minor": {
+     "double payment Rs 0": {
+      "message Rs 0": 160729517,
+      "message Rs 10": 160228517,
+      "message Rs 100": 155719517,
+      "message Rs 50": 158224517,
+      "message Rs 500": 135679517
+     },
+     "double payment Rs 1000": {
+      "message Rs 0": 157629517,
+      "message Rs 10": 157128517,
+      "message Rs 100": 152619517,
+      "message Rs 50": 155124517,
+      "message Rs 500": 132579517
+     },
+     "double payment Rs 10000": {
+      "message Rs 0": 129729517,
+      "message Rs 10": 129228517,
+      "message Rs 100": 124719517,
+      "message Rs 50": 127224517,
+      "message Rs 500": 104679517
+     },
+     "double payment Rs 2500": {
+      "message Rs 0": 152979517,
+      "message Rs 10": 152478517,
+      "message Rs 100": 147969517,
+      "message Rs 50": 150474517,
+      "message Rs 500": 127929517
+     },
+     "double payment Rs 500": {
+      "message Rs 0": 159179517,
+      "message Rs 10": 158678517,
+      "message Rs 100": 154169517,
+      "message Rs 50": 156674517,
+      "message Rs 500": 134129517
+     },
+     "double payment Rs 5000": {
+      "message Rs 0": 145229517,
+      "message Rs 10": 144728517,
+      "message Rs 100": 140219517,
+      "message Rs 50": 142724517,
+      "message Rs 500": 120179517
+     }
+    },
+    "net_minor": 160729517,
+    "paid": 599,
+    "person": {
+     "by_task": {},
+     "cost_minor": 280000,
+     "tasks": 56,
+     "tasks_per_100_purchases": 4.7
+    },
+    "purchases": 1200
+   },
+   "Before Amendment 2: 24 h": {
+    "better_than_nothing_minor": 40184828,
+    "double_payments_from_recovery": 1,
+    "harm_per_1000_purchases": {
+     "double_payments_from_recovery": 0.83,
+     "messages_after_payment": 2.5
+    },
+    "messages": 1208,
+    "messages_after_payment": 3,
+    "messages_after_payment_by_group": {
+     "discoverable before communication": 0,
+     "known paid before communication": 0,
+     "unobservable at communication time": 3
+    },
+    "messages_without_permission": 0,
+    "net_at_other_prices_minor": {
+     "double payment Rs 0": {
+      "message Rs 0": 139711194,
+      "message Rs 10": 139708194,
+      "message Rs 100": 139681194,
+      "message Rs 50": 139696194,
+      "message Rs 500": 139561194
+     },
+     "double payment Rs 1000": {
+      "message Rs 0": 139611194,
+      "message Rs 10": 139608194,
+      "message Rs 100": 139581194,
+      "message Rs 50": 139596194,
+      "message Rs 500": 139461194
+     },
+     "double payment Rs 10000": {
+      "message Rs 0": 138711194,
+      "message Rs 10": 138708194,
+      "message Rs 100": 138681194,
+      "message Rs 50": 138696194,
+      "message Rs 500": 138561194
+     },
+     "double payment Rs 2500": {
+      "message Rs 0": 139461194,
+      "message Rs 10": 139458194,
+      "message Rs 100": 139431194,
+      "message Rs 50": 139446194,
+      "message Rs 500": 139311194
+     },
+     "double payment Rs 500": {
+      "message Rs 0": 139661194,
+      "message Rs 10": 139658194,
+      "message Rs 100": 139631194,
+      "message Rs 50": 139646194,
+      "message Rs 500": 139511194
+     },
+     "double payment Rs 5000": {
+      "message Rs 0": 139211194,
+      "message Rs 10": 139208194,
+      "message Rs 100": 139181194,
+      "message Rs 50": 139196194,
+      "message Rs 500": 139061194
+     }
+    },
+    "net_minor": 139711194,
+    "paid": 534,
+    "person": {
+     "by_task": {
+      "approval": {
+       "minutes": 474.0,
+       "tasks": 237
+      },
+      "double_payment": {
+       "minutes": 270.0,
+       "tasks": 27
+      },
+      "stuck_case": {
+       "minutes": 75.0,
+       "tasks": 15
+      },
+      "unclear_link": {
+       "minutes": 115.0,
+       "tasks": 23
+      }
+     },
+     "cost_minor": 467000,
+     "tasks": 302,
+     "tasks_per_100_purchases": 25.2
+    },
+    "purchases": 1200
+   },
+   "C. Evidence, if every card failure named the bank": {
+    "better_than_nothing_minor": 26899729,
+    "double_payments_from_recovery": 1,
+    "harm_per_1000_purchases": {
+     "double_payments_from_recovery": 0.83,
+     "messages_after_payment": 1.67
+    },
+    "messages": 1173,
+    "messages_after_payment": 2,
+    "messages_after_payment_by_group": {
+     "discoverable before communication": 0,
+     "known paid before communication": 0,
+     "unobservable at communication time": 2
+    },
+    "messages_without_permission": 0,
+    "net_at_other_prices_minor": {
+     "double payment Rs 0": {
+      "message Rs 0": 126426095,
+      "message Rs 10": 126424095,
+      "message Rs 100": 126406095,
+      "message Rs 50": 126416095,
+      "message Rs 500": 126326095
+     },
+     "double payment Rs 1000": {
+      "message Rs 0": 126326095,
+      "message Rs 10": 126324095,
+      "message Rs 100": 126306095,
+      "message Rs 50": 126316095,
+      "message Rs 500": 126226095
+     },
+     "double payment Rs 10000": {
+      "message Rs 0": 125426095,
+      "message Rs 10": 125424095,
+      "message Rs 100": 125406095,
+      "message Rs 50": 125416095,
+      "message Rs 500": 125326095
+     },
+     "double payment Rs 2500": {
+      "message Rs 0": 126176095,
+      "message Rs 10": 126174095,
+      "message Rs 100": 126156095,
+      "message Rs 50": 126166095,
+      "message Rs 500": 126076095
+     },
+     "double payment Rs 500": {
+      "message Rs 0": 126376095,
+      "message Rs 10": 126374095,
+      "message Rs 100": 126356095,
+      "message Rs 50": 126366095,
+      "message Rs 500": 126276095
+     },
+     "double payment Rs 5000": {
+      "message Rs 0": 125926095,
+      "message Rs 10": 125924095,
+      "message Rs 100": 125906095,
+      "message Rs 50": 125916095,
+      "message Rs 500": 125826095
+     }
+    },
+    "net_minor": 126426095,
+    "paid": 482,
+    "person": {
+     "by_task": {
+      "approval": {
+       "minutes": 830.0,
+       "tasks": 415
+      },
+      "double_payment": {
+       "minutes": 270.0,
+       "tasks": 27
+      },
+      "stuck_case": {
+       "minutes": 75.0,
+       "tasks": 15
+      },
+      "unclear_link": {
+       "minutes": 115.0,
+       "tasks": 23
+      }
+     },
+     "cost_minor": 645000,
+     "tasks": 480,
+     "tasks_per_100_purchases": 40.0
+    },
+    "purchases": 1200
+   },
+   "Do nothing": {
+    "better_than_nothing_minor": 0,
+    "double_payments_from_recovery": 0,
+    "harm_per_1000_purchases": {
+     "double_payments_from_recovery": 0.0,
+     "messages_after_payment": 0.0
+    },
+    "messages": 0,
+    "messages_after_payment": 0,
+    "messages_after_payment_by_group": {
+     "discoverable before communication": 0,
+     "known paid before communication": 0,
+     "unobservable at communication time": 0
+    },
+    "messages_without_permission": 0,
+    "net_at_other_prices_minor": {
+     "double payment Rs 0": {
+      "message Rs 0": 99526366,
+      "message Rs 10": 99526366,
+      "message Rs 100": 99526366,
+      "message Rs 50": 99526366,
+      "message Rs 500": 99526366
+     },
+     "double payment Rs 1000": {
+      "message Rs 0": 99526366,
+      "message Rs 10": 99526366,
+      "message Rs 100": 99526366,
+      "message Rs 50": 99526366,
+      "message Rs 500": 99526366
+     },
+     "double payment Rs 10000": {
+      "message Rs 0": 99526366,
+      "message Rs 10": 99526366,
+      "message Rs 100": 99526366,
+      "message Rs 50": 99526366,
+      "message Rs 500": 99526366
+     },
+     "double payment Rs 2500": {
+      "message Rs 0": 99526366,
+      "message Rs 10": 99526366,
+      "message Rs 100": 99526366,
+      "message Rs 50": 99526366,
+      "message Rs 500": 99526366
+     },
+     "double payment Rs 500": {
+      "message Rs 0": 99526366,
+      "message Rs 10": 99526366,
+      "message Rs 100": 99526366,
+      "message Rs 50": 99526366,
+      "message Rs 500": 99526366
+     },
+     "double payment Rs 5000": {
+      "message Rs 0": 99526366,
+      "message Rs 10": 99526366,
+      "message Rs 100": 99526366,
+      "message Rs 50": 99526366,
+      "message Rs 500": 99526366
+     }
+    },
+    "net_minor": 99526366,
+    "paid": 396,
+    "person": {
+     "by_task": {},
+     "cost_minor": 130000,
+     "tasks": 26,
+     "tasks_per_100_purchases": 2.2
+    },
+    "purchases": 1200
+   },
+   "Simple rules, 180 min": {
+    "better_than_nothing_minor": 36455933,
+    "double_payments_from_recovery": 5,
+    "harm_per_1000_purchases": {
+     "double_payments_from_recovery": 4.17,
+     "messages_after_payment": 113.33
+    },
+    "messages": 1285,
+    "messages_after_payment": 136,
+    "messages_after_payment_by_group": {
+     "discoverable before communication": 1,
+     "known paid before communication": 134,
+     "unobservable at communication time": 1
+    },
+    "messages_without_permission": 0,
+    "net_at_other_prices_minor": {
+     "double payment Rs 0": {
+      "message Rs 0": 135982299,
+      "message Rs 10": 135846299,
+      "message Rs 100": 134622299,
+      "message Rs 50": 135302299,
+      "message Rs 500": 129182299
+     },
+     "double payment Rs 1000": {
+      "message Rs 0": 135482299,
+      "message Rs 10": 135346299,
+      "message Rs 100": 134122299,
+      "message Rs 50": 134802299,
+      "message Rs 500": 128682299
+     },
+     "double payment Rs 10000": {
+      "message Rs 0": 130982299,
+      "message Rs 10": 130846299,
+      "message Rs 100": 129622299,
+      "message Rs 50": 130302299,
+      "message Rs 500": 124182299
+     },
+     "double payment Rs 2500": {
+      "message Rs 0": 134732299,
+      "message Rs 10": 134596299,
+      "message Rs 100": 133372299,
+      "message Rs 50": 134052299,
+      "message Rs 500": 127932299
+     },
+     "double payment Rs 500": {
+      "message Rs 0": 135732299,
+      "message Rs 10": 135596299,
+      "message Rs 100": 134372299,
+      "message Rs 50": 135052299,
+      "message Rs 500": 128932299
+     },
+     "double payment Rs 5000": {
+      "message Rs 0": 133482299,
+      "message Rs 10": 133346299,
+      "message Rs 100": 132122299,
+      "message Rs 50": 132802299,
+      "message Rs 500": 126682299
+     }
+    },
+    "net_minor": 135982299,
+    "paid": 517,
+    "person": {
+     "by_task": {},
+     "cost_minor": 155000,
+     "tasks": 31,
+     "tasks_per_100_purchases": 2.6
+    },
+    "purchases": 1200
+   }
+  },
+  "label": "Secondary. Simulation on development purchases. Never used to rank.",
+  "our_messages_after_payment": {
+   "A. As before: no wait": [
+    {
+     "amount_minor": 89200,
+     "failure_reason": "payment_failed",
+     "group": "unobservable at communication time",
+     "minutes_after_payment": 0.01,
+     "minutes_until_notice": 0.18,
+     "purchase": 86,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "amount_minor": 28100,
+     "failure_reason": "insufficient_funds",
+     "group": "unobservable at communication time",
+     "minutes_after_payment": 0.05,
+     "minutes_until_notice": 0.14,
+     "purchase": 108,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "amount_minor": 49300,
+     "failure_reason": "incorrect_pin",
+     "group": "unobservable at communication time",
+     "minutes_after_payment": 4.34,
+     "minutes_until_notice": 0.84,
+     "purchase": 74,
+     "seed": "timing-2026-12-09"
+    }
+   ],
+   "B. Caution: 24 h, then a person": [
+    {
+     "amount_minor": 28100,
+     "failure_reason": "insufficient_funds",
+     "group": "unobservable at communication time",
+     "minutes_after_payment": 0.05,
+     "minutes_until_notice": 0.14,
+     "purchase": 108,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "amount_minor": 49300,
+     "failure_reason": "incorrect_pin",
+     "group": "unobservable at communication time",
+     "minutes_after_payment": 4.34,
+     "minutes_until_notice": 0.84,
+     "purchase": 74,
+     "seed": "timing-2026-12-09"
+    }
+   ],
+   "Before Amendment 2: 24 h": [
+    {
+     "amount_minor": 89200,
+     "failure_reason": "payment_failed",
+     "group": "unobservable at communication time",
+     "minutes_after_payment": 0.01,
+     "minutes_until_notice": 0.18,
+     "purchase": 86,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "amount_minor": 28100,
+     "failure_reason": "insufficient_funds",
+     "group": "unobservable at communication time",
+     "minutes_after_payment": 0.05,
+     "minutes_until_notice": 0.14,
+     "purchase": 108,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "amount_minor": 49300,
+     "failure_reason": "incorrect_pin",
+     "group": "unobservable at communication time",
+     "minutes_after_payment": 4.34,
+     "minutes_until_notice": 0.84,
+     "purchase": 74,
+     "seed": "timing-2026-12-09"
+    }
+   ],
+   "C. Evidence, if every card failure named the bank": [
+    {
+     "amount_minor": 28100,
+     "failure_reason": "insufficient_funds",
+     "group": "unobservable at communication time",
+     "minutes_after_payment": 0.05,
+     "minutes_until_notice": 0.14,
+     "purchase": 108,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "amount_minor": 49300,
+     "failure_reason": "incorrect_pin",
+     "group": "unobservable at communication time",
+     "minutes_after_payment": 4.34,
+     "minutes_until_notice": 0.84,
+     "purchase": 74,
+     "seed": "timing-2026-12-09"
+    }
+   ]
+  },
+  "ours_minus_theirs": {
+   "A. As before: no wait": {
+    "B. Caution: 24 h, then a person": {
+     "average_95_percent_minor": [
+      1015530,
+      2179399
+     ],
+     "average_per_set_minor": 1616490,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": 1702337,
+      "timing-2026-12-02": 2614190,
+      "timing-2026-12-03": 2531692,
+      "timing-2026-12-04": 306663,
+      "timing-2026-12-05": 2956838,
+      "timing-2026-12-06": 1851995,
+      "timing-2026-12-07": 1715802,
+      "timing-2026-12-08": 517293,
+      "timing-2026-12-09": 1858146,
+      "timing-2026-12-10": 109945
+     },
+     "fewer_double_payments": 0,
+     "fewer_messages_after_payment": -1,
+     "median_per_set_minor": 1783898,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "spread_between_sets_minor": 997451,
+     "total_minor": 16164901,
+     "without_high_amounts_minor": 10009304,
+     "without_three_largest_each_way_minor": 10012314
+    },
+    "Basic agent": {
+     "average_95_percent_minor": [
+      -3302684,
+      -910310
+     ],
+     "average_per_set_minor": -2101832,
+     "break_even_per_double_payment_minor": 700611,
+     "break_even_per_message_minor": 42205,
+     "by_set_minor": {
+      "timing-2026-12-01": -4893494,
+      "timing-2026-12-02": -1573371,
+      "timing-2026-12-03": -583134,
+      "timing-2026-12-04": -1326473,
+      "timing-2026-12-05": 1520542,
+      "timing-2026-12-06": -888691,
+      "timing-2026-12-07": -2963001,
+      "timing-2026-12-08": -1654093,
+      "timing-2026-12-09": -4846647,
+      "timing-2026-12-10": -3809961
+     },
+     "fewer_double_payments": 30,
+     "fewer_messages_after_payment": 498,
+     "median_per_set_minor": -1613732,
+     "sets_better": 1,
+     "sets_worse": 9,
+     "spread_between_sets_minor": 2026693,
+     "total_minor": -21018323,
+     "without_high_amounts_minor": -11083221,
+     "without_three_largest_each_way_minor": -17488790
+    },
+    "Before Amendment 2: 24 h": {
+     "average_95_percent_minor": [
+      0,
+      0
+     ],
+     "average_per_set_minor": 0,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": 0,
+      "timing-2026-12-02": 0,
+      "timing-2026-12-03": 0,
+      "timing-2026-12-04": 0,
+      "timing-2026-12-05": 0,
+      "timing-2026-12-06": 0,
+      "timing-2026-12-07": 0,
+      "timing-2026-12-08": 0,
+      "timing-2026-12-09": 0,
+      "timing-2026-12-10": 0
+     },
+     "fewer_double_payments": 0,
+     "fewer_messages_after_payment": 0,
+     "median_per_set_minor": 0,
+     "sets_better": 0,
+     "sets_worse": 0,
+     "spread_between_sets_minor": 0,
+     "total_minor": 0,
+     "without_high_amounts_minor": 0,
+     "without_three_largest_each_way_minor": 0
+    },
+    "C. Evidence, if every card failure named the bank": {
+     "average_95_percent_minor": [
+      755132,
+      1872340
+     ],
+     "average_per_set_minor": 1328510,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": 1700337,
+      "timing-2026-12-02": 235732,
+      "timing-2026-12-03": 2531742,
+      "timing-2026-12-04": 306663,
+      "timing-2026-12-05": 2624106,
+      "timing-2026-12-06": 1692258,
+      "timing-2026-12-07": 1713802,
+      "timing-2026-12-08": 516293,
+      "timing-2026-12-09": 1857171,
+      "timing-2026-12-10": 106995
+     },
+     "fewer_double_payments": 0,
+     "fewer_messages_after_payment": -1,
+     "median_per_set_minor": 1696298,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "spread_between_sets_minor": 955392,
+     "total_minor": 13285099,
+     "without_high_amounts_minor": 9389014,
+     "without_three_largest_each_way_minor": 8425632
+    },
+    "Do nothing": {
+     "average_95_percent_minor": [
+      3226289,
+      4880561
+     ],
+     "average_per_set_minor": 4018483,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": 3112400,
+      "timing-2026-12-02": 6569533,
+      "timing-2026-12-03": 4302380,
+      "timing-2026-12-04": 2846362,
+      "timing-2026-12-05": 5682264,
+      "timing-2026-12-06": 5348786,
+      "timing-2026-12-07": 4069785,
+      "timing-2026-12-08": 2602092,
+      "timing-2026-12-09": 2999516,
+      "timing-2026-12-10": 2651710
+     },
+     "fewer_double_payments": -1,
+     "fewer_messages_after_payment": -3,
+     "median_per_set_minor": 3591092,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "spread_between_sets_minor": 1423468,
+     "total_minor": 40184828,
+     "without_high_amounts_minor": 26043237,
+     "without_three_largest_each_way_minor": 33623800
+    },
+    "Simple rules, 180 min": {
+     "average_95_percent_minor": [
+      -668592,
+      1503953
+     ],
+     "average_per_set_minor": 372890,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": -2683281,
+      "timing-2026-12-02": -1102500,
+      "timing-2026-12-03": 1423046,
+      "timing-2026-12-04": 717802,
+      "timing-2026-12-05": 151294,
+      "timing-2026-12-06": 4436099,
+      "timing-2026-12-07": -595413,
+      "timing-2026-12-08": -88107,
+      "timing-2026-12-09": 1456439,
+      "timing-2026-12-10": 13516
+     },
+     "fewer_double_payments": 4,
+     "fewer_messages_after_payment": 133,
+     "median_per_set_minor": 82405,
+     "sets_better": 6,
+     "sets_worse": 4,
+     "spread_between_sets_minor": 1878264,
+     "total_minor": 3728895,
+     "without_high_amounts_minor": 743826,
+     "without_three_largest_each_way_minor": 2493598
+    }
+   },
+   "B. Caution: 24 h, then a person": {
+    "A. As before: no wait": {
+     "average_95_percent_minor": [
+      -2179399,
+      -1015530
+     ],
+     "average_per_set_minor": -1616490,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": 16164901,
+     "by_set_minor": {
+      "timing-2026-12-01": -1702337,
+      "timing-2026-12-02": -2614190,
+      "timing-2026-12-03": -2531692,
+      "timing-2026-12-04": -306663,
+      "timing-2026-12-05": -2956838,
+      "timing-2026-12-06": -1851995,
+      "timing-2026-12-07": -1715802,
+      "timing-2026-12-08": -517293,
+      "timing-2026-12-09": -1858146,
+      "timing-2026-12-10": -109945
+     },
+     "fewer_double_payments": 0,
+     "fewer_messages_after_payment": 1,
+     "median_per_set_minor": -1783898,
+     "sets_better": 0,
+     "sets_worse": 10,
+     "spread_between_sets_minor": 997451,
+     "total_minor": -16164901,
+     "without_high_amounts_minor": -10009304,
+     "without_three_largest_each_way_minor": -10012314
+    },
+    "Basic agent": {
+     "average_95_percent_minor": [
+      -4862551,
+      -2667558
+     ],
+     "average_per_set_minor": -3718322,
+     "break_even_per_double_payment_minor": 1239441,
+     "break_even_per_message_minor": 74515,
+     "by_set_minor": {
+      "timing-2026-12-01": -6595831,
+      "timing-2026-12-02": -4187561,
+      "timing-2026-12-03": -3114826,
+      "timing-2026-12-04": -1633136,
+      "timing-2026-12-05": -1436296,
+      "timing-2026-12-06": -2740686,
+      "timing-2026-12-07": -4678803,
+      "timing-2026-12-08": -2171386,
+      "timing-2026-12-09": -6704793,
+      "timing-2026-12-10": -3919906
+     },
+     "fewer_double_payments": 30,
+     "fewer_messages_after_payment": 499,
+     "median_per_set_minor": -3517366,
+     "sets_better": 0,
+     "sets_worse": 10,
+     "spread_between_sets_minor": 1875309,
+     "total_minor": -37183224,
+     "without_high_amounts_minor": -21092525,
+     "without_three_largest_each_way_minor": -30506926
+    },
+    "Before Amendment 2: 24 h": {
+     "average_95_percent_minor": [
+      -2179399,
+      -1015530
+     ],
+     "average_per_set_minor": -1616490,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": 16164901,
+     "by_set_minor": {
+      "timing-2026-12-01": -1702337,
+      "timing-2026-12-02": -2614190,
+      "timing-2026-12-03": -2531692,
+      "timing-2026-12-04": -306663,
+      "timing-2026-12-05": -2956838,
+      "timing-2026-12-06": -1851995,
+      "timing-2026-12-07": -1715802,
+      "timing-2026-12-08": -517293,
+      "timing-2026-12-09": -1858146,
+      "timing-2026-12-10": -109945
+     },
+     "fewer_double_payments": 0,
+     "fewer_messages_after_payment": 1,
+     "median_per_set_minor": -1783898,
+     "sets_better": 0,
+     "sets_worse": 10,
+     "spread_between_sets_minor": 997451,
+     "total_minor": -16164901,
+     "without_high_amounts_minor": -10009304,
+     "without_three_largest_each_way_minor": -10012314
+    },
+    "C. Evidence, if every card failure named the bank": {
+     "average_95_percent_minor": [
+      -763579,
+      -1590
+     ],
+     "average_per_set_minor": -287980,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": -2000,
+      "timing-2026-12-02": -2378458,
+      "timing-2026-12-03": 50,
+      "timing-2026-12-04": 0,
+      "timing-2026-12-05": -332732,
+      "timing-2026-12-06": -159737,
+      "timing-2026-12-07": -2000,
+      "timing-2026-12-08": -1000,
+      "timing-2026-12-09": -975,
+      "timing-2026-12-10": -2950
+     },
+     "fewer_double_payments": 0,
+     "fewer_messages_after_payment": 0,
+     "median_per_set_minor": -2000,
+     "sets_better": 1,
+     "sets_worse": 8,
+     "spread_between_sets_minor": 742666,
+     "total_minor": -2879802,
+     "without_high_amounts_minor": -620290,
+     "without_three_largest_each_way_minor": -194753
+    },
+    "Do nothing": {
+     "average_95_percent_minor": [
+      1906043,
+      2933137
+     ],
+     "average_per_set_minor": 2401993,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": 1410063,
+      "timing-2026-12-02": 3955343,
+      "timing-2026-12-03": 1770688,
+      "timing-2026-12-04": 2539699,
+      "timing-2026-12-05": 2725426,
+      "timing-2026-12-06": 3496791,
+      "timing-2026-12-07": 2353983,
+      "timing-2026-12-08": 2084799,
+      "timing-2026-12-09": 1141370,
+      "timing-2026-12-10": 2541765
+     },
+     "fewer_double_payments": -1,
+     "fewer_messages_after_payment": -2,
+     "median_per_set_minor": 2446841,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "spread_between_sets_minor": 871088,
+     "total_minor": 24019927,
+     "without_high_amounts_minor": 16033933,
+     "without_three_largest_each_way_minor": 18297822
+    },
+    "Simple rules, 180 min": {
+     "average_95_percent_minor": [
+      -2429022,
+      -35152
+     ],
+     "average_per_set_minor": -1243601,
+     "break_even_per_double_payment_minor": 3109002,
+     "break_even_per_message_minor": 92806,
+     "by_set_minor": {
+      "timing-2026-12-01": -4385618,
+      "timing-2026-12-02": -3716690,
+      "timing-2026-12-03": -1108646,
+      "timing-2026-12-04": 411139,
+      "timing-2026-12-05": -2805544,
+      "timing-2026-12-06": 2584104,
+      "timing-2026-12-07": -2311215,
+      "timing-2026-12-08": -605400,
+      "timing-2026-12-09": -401707,
+      "timing-2026-12-10": -96429
+     },
+     "fewer_double_payments": 4,
+     "fewer_messages_after_payment": 134,
+     "median_per_set_minor": -857023,
+     "sets_better": 2,
+     "sets_worse": 8,
+     "spread_between_sets_minor": 2092518,
+     "total_minor": -12436006,
+     "without_high_amounts_minor": -9265478,
+     "without_three_largest_each_way_minor": -10859344
+    }
+   },
+   "Before Amendment 2: 24 h": {
+    "A. As before: no wait": {
+     "average_95_percent_minor": [
+      0,
+      0
+     ],
+     "average_per_set_minor": 0,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": 0,
+      "timing-2026-12-02": 0,
+      "timing-2026-12-03": 0,
+      "timing-2026-12-04": 0,
+      "timing-2026-12-05": 0,
+      "timing-2026-12-06": 0,
+      "timing-2026-12-07": 0,
+      "timing-2026-12-08": 0,
+      "timing-2026-12-09": 0,
+      "timing-2026-12-10": 0
+     },
+     "fewer_double_payments": 0,
+     "fewer_messages_after_payment": 0,
+     "median_per_set_minor": 0,
+     "sets_better": 0,
+     "sets_worse": 0,
+     "spread_between_sets_minor": 0,
+     "total_minor": 0,
+     "without_high_amounts_minor": 0,
+     "without_three_largest_each_way_minor": 0
+    },
+    "B. Caution: 24 h, then a person": {
+     "average_95_percent_minor": [
+      1015530,
+      2179399
+     ],
+     "average_per_set_minor": 1616490,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": 1702337,
+      "timing-2026-12-02": 2614190,
+      "timing-2026-12-03": 2531692,
+      "timing-2026-12-04": 306663,
+      "timing-2026-12-05": 2956838,
+      "timing-2026-12-06": 1851995,
+      "timing-2026-12-07": 1715802,
+      "timing-2026-12-08": 517293,
+      "timing-2026-12-09": 1858146,
+      "timing-2026-12-10": 109945
+     },
+     "fewer_double_payments": 0,
+     "fewer_messages_after_payment": -1,
+     "median_per_set_minor": 1783898,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "spread_between_sets_minor": 997451,
+     "total_minor": 16164901,
+     "without_high_amounts_minor": 10009304,
+     "without_three_largest_each_way_minor": 10012314
+    },
+    "Basic agent": {
+     "average_95_percent_minor": [
+      -3302684,
+      -910310
+     ],
+     "average_per_set_minor": -2101832,
+     "break_even_per_double_payment_minor": 700611,
+     "break_even_per_message_minor": 42205,
+     "by_set_minor": {
+      "timing-2026-12-01": -4893494,
+      "timing-2026-12-02": -1573371,
+      "timing-2026-12-03": -583134,
+      "timing-2026-12-04": -1326473,
+      "timing-2026-12-05": 1520542,
+      "timing-2026-12-06": -888691,
+      "timing-2026-12-07": -2963001,
+      "timing-2026-12-08": -1654093,
+      "timing-2026-12-09": -4846647,
+      "timing-2026-12-10": -3809961
+     },
+     "fewer_double_payments": 30,
+     "fewer_messages_after_payment": 498,
+     "median_per_set_minor": -1613732,
+     "sets_better": 1,
+     "sets_worse": 9,
+     "spread_between_sets_minor": 2026693,
+     "total_minor": -21018323,
+     "without_high_amounts_minor": -11083221,
+     "without_three_largest_each_way_minor": -17488790
+    },
+    "C. Evidence, if every card failure named the bank": {
+     "average_95_percent_minor": [
+      755132,
+      1872340
+     ],
+     "average_per_set_minor": 1328510,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": 1700337,
+      "timing-2026-12-02": 235732,
+      "timing-2026-12-03": 2531742,
+      "timing-2026-12-04": 306663,
+      "timing-2026-12-05": 2624106,
+      "timing-2026-12-06": 1692258,
+      "timing-2026-12-07": 1713802,
+      "timing-2026-12-08": 516293,
+      "timing-2026-12-09": 1857171,
+      "timing-2026-12-10": 106995
+     },
+     "fewer_double_payments": 0,
+     "fewer_messages_after_payment": -1,
+     "median_per_set_minor": 1696298,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "spread_between_sets_minor": 955392,
+     "total_minor": 13285099,
+     "without_high_amounts_minor": 9389014,
+     "without_three_largest_each_way_minor": 8425632
+    },
+    "Do nothing": {
+     "average_95_percent_minor": [
+      3226289,
+      4880561
+     ],
+     "average_per_set_minor": 4018483,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": 3112400,
+      "timing-2026-12-02": 6569533,
+      "timing-2026-12-03": 4302380,
+      "timing-2026-12-04": 2846362,
+      "timing-2026-12-05": 5682264,
+      "timing-2026-12-06": 5348786,
+      "timing-2026-12-07": 4069785,
+      "timing-2026-12-08": 2602092,
+      "timing-2026-12-09": 2999516,
+      "timing-2026-12-10": 2651710
+     },
+     "fewer_double_payments": -1,
+     "fewer_messages_after_payment": -3,
+     "median_per_set_minor": 3591092,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "spread_between_sets_minor": 1423468,
+     "total_minor": 40184828,
+     "without_high_amounts_minor": 26043237,
+     "without_three_largest_each_way_minor": 33623800
+    },
+    "Simple rules, 180 min": {
+     "average_95_percent_minor": [
+      -668592,
+      1503953
+     ],
+     "average_per_set_minor": 372890,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": -2683281,
+      "timing-2026-12-02": -1102500,
+      "timing-2026-12-03": 1423046,
+      "timing-2026-12-04": 717802,
+      "timing-2026-12-05": 151294,
+      "timing-2026-12-06": 4436099,
+      "timing-2026-12-07": -595413,
+      "timing-2026-12-08": -88107,
+      "timing-2026-12-09": 1456439,
+      "timing-2026-12-10": 13516
+     },
+     "fewer_double_payments": 4,
+     "fewer_messages_after_payment": 133,
+     "median_per_set_minor": 82405,
+     "sets_better": 6,
+     "sets_worse": 4,
+     "spread_between_sets_minor": 1878264,
+     "total_minor": 3728895,
+     "without_high_amounts_minor": 743826,
+     "without_three_largest_each_way_minor": 2493598
+    }
+   },
+   "C. Evidence, if every card failure named the bank": {
+    "A. As before: no wait": {
+     "average_95_percent_minor": [
+      -1872340,
+      -755132
+     ],
+     "average_per_set_minor": -1328510,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": 13285099,
+     "by_set_minor": {
+      "timing-2026-12-01": -1700337,
+      "timing-2026-12-02": -235732,
+      "timing-2026-12-03": -2531742,
+      "timing-2026-12-04": -306663,
+      "timing-2026-12-05": -2624106,
+      "timing-2026-12-06": -1692258,
+      "timing-2026-12-07": -1713802,
+      "timing-2026-12-08": -516293,
+      "timing-2026-12-09": -1857171,
+      "timing-2026-12-10": -106995
+     },
+     "fewer_double_payments": 0,
+     "fewer_messages_after_payment": 1,
+     "median_per_set_minor": -1696298,
+     "sets_better": 0,
+     "sets_worse": 10,
+     "spread_between_sets_minor": 955392,
+     "total_minor": -13285099,
+     "without_high_amounts_minor": -9389014,
+     "without_three_largest_each_way_minor": -8425632
+    },
+    "B. Caution: 24 h, then a person": {
+     "average_95_percent_minor": [
+      1590,
+      763579
+     ],
+     "average_per_set_minor": 287980,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": 2000,
+      "timing-2026-12-02": 2378458,
+      "timing-2026-12-03": -50,
+      "timing-2026-12-04": 0,
+      "timing-2026-12-05": 332732,
+      "timing-2026-12-06": 159737,
+      "timing-2026-12-07": 2000,
+      "timing-2026-12-08": 1000,
+      "timing-2026-12-09": 975,
+      "timing-2026-12-10": 2950
+     },
+     "fewer_double_payments": 0,
+     "fewer_messages_after_payment": 0,
+     "median_per_set_minor": 2000,
+     "sets_better": 8,
+     "sets_worse": 1,
+     "spread_between_sets_minor": 742666,
+     "total_minor": 2879802,
+     "without_high_amounts_minor": 620290,
+     "without_three_largest_each_way_minor": 194753
+    },
+    "Basic agent": {
+     "average_95_percent_minor": [
+      -4669004,
+      -2321622
+     ],
+     "average_per_set_minor": -3430342,
+     "break_even_per_double_payment_minor": 1143447,
+     "break_even_per_message_minor": 68744,
+     "by_set_minor": {
+      "timing-2026-12-01": -6593831,
+      "timing-2026-12-02": -1809103,
+      "timing-2026-12-03": -3114876,
+      "timing-2026-12-04": -1633136,
+      "timing-2026-12-05": -1103564,
+      "timing-2026-12-06": -2580949,
+      "timing-2026-12-07": -4676803,
+      "timing-2026-12-08": -2170386,
+      "timing-2026-12-09": -6703818,
+      "timing-2026-12-10": -3916956
+     },
+     "fewer_double_payments": 30,
+     "fewer_messages_after_payment": 499,
+     "median_per_set_minor": -2847912,
+     "sets_better": 0,
+     "sets_worse": 10,
+     "spread_between_sets_minor": 2005396,
+     "total_minor": -34303422,
+     "without_high_amounts_minor": -20472235,
+     "without_three_largest_each_way_minor": -27878644
+    },
+    "Before Amendment 2: 24 h": {
+     "average_95_percent_minor": [
+      -1872340,
+      -755132
+     ],
+     "average_per_set_minor": -1328510,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": 13285099,
+     "by_set_minor": {
+      "timing-2026-12-01": -1700337,
+      "timing-2026-12-02": -235732,
+      "timing-2026-12-03": -2531742,
+      "timing-2026-12-04": -306663,
+      "timing-2026-12-05": -2624106,
+      "timing-2026-12-06": -1692258,
+      "timing-2026-12-07": -1713802,
+      "timing-2026-12-08": -516293,
+      "timing-2026-12-09": -1857171,
+      "timing-2026-12-10": -106995
+     },
+     "fewer_double_payments": 0,
+     "fewer_messages_after_payment": 1,
+     "median_per_set_minor": -1696298,
+     "sets_better": 0,
+     "sets_worse": 10,
+     "spread_between_sets_minor": 955392,
+     "total_minor": -13285099,
+     "without_high_amounts_minor": -9389014,
+     "without_three_largest_each_way_minor": -8425632
+    },
+    "Do nothing": {
+     "average_95_percent_minor": [
+      1944947,
+      3644299
+     ],
+     "average_per_set_minor": 2689973,
+     "break_even_per_double_payment_minor": null,
+     "break_even_per_message_minor": null,
+     "by_set_minor": {
+      "timing-2026-12-01": 1412063,
+      "timing-2026-12-02": 6333801,
+      "timing-2026-12-03": 1770638,
+      "timing-2026-12-04": 2539699,
+      "timing-2026-12-05": 3058158,
+      "timing-2026-12-06": 3656528,
+      "timing-2026-12-07": 2355983,
+      "timing-2026-12-08": 2085799,
+      "timing-2026-12-09": 1142345,
+      "timing-2026-12-10": 2544715
+     },
+     "fewer_double_payments": -1,
+     "fewer_messages_after_payment": -2,
+     "median_per_set_minor": 2447841,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "spread_between_sets_minor": 1481025,
+     "total_minor": 26899729,
+     "without_high_amounts_minor": 16654223,
+     "without_three_largest_each_way_minor": 20689424
+    },
+    "Simple rules, 180 min": {
+     "average_95_percent_minor": [
+      -2057289,
+      161440
+     ],
+     "average_per_set_minor": -955620,
+     "break_even_per_double_payment_minor": 2389051,
+     "break_even_per_message_minor": 71315,
+     "by_set_minor": {
+      "timing-2026-12-01": -4383618,
+      "timing-2026-12-02": -1338232,
+      "timing-2026-12-03": -1108696,
+      "timing-2026-12-04": 411139,
+      "timing-2026-12-05": -2472812,
+      "timing-2026-12-06": 2743841,
+      "timing-2026-12-07": -2309215,
+      "timing-2026-12-08": -604400,
+      "timing-2026-12-09": -400732,
+      "timing-2026-12-10": -93479
+     },
+     "fewer_double_payments": 4,
+     "fewer_messages_after_payment": 134,
+     "median_per_set_minor": -856548,
+     "sets_better": 2,
+     "sets_worse": 8,
+     "spread_between_sets_minor": 1908568,
+     "total_minor": -9556204,
+     "without_high_amounts_minor": -8645188,
+     "without_three_largest_each_way_minor": -8667513
+    }
+   }
+  }
+ },
+ "verdicts": {
+  "A. As before: no wait": {
+   "may_be_the_default": false,
+   "not_the_default_because": [
+    "a generic reason alone allows an immediate link"
+   ],
+   "strict_rule_no_message_after_payment_met": false
+  },
+  "B. Caution: 24 h, then a person": {
+   "may_be_the_default": true,
+   "not_the_default_because": [],
+   "strict_rule_no_message_after_payment_met": false
+  },
+  "C. Evidence, if every card failure named the bank": {
+   "may_be_the_default": false,
+   "not_the_default_because": [
+    "relies on a field that no real payload has confirmed yet"
+   ],
+   "strict_rule_no_message_after_payment_met": false
+  }
+ },
+ "version": {
+  "declaration_sha256": "6022572e65309e59f327ec1d27c97587541e96b189516f5105337404722415bb",
+  "libraries_sha256": "e24fc52b908d224829a8953f153f1cd90c2f7ba88cbb87a8802496231ed4d51f",
+  "measuring_code_sha256": "9de6401ccea6ff0188dc185001bc8979c502d6358194b3c60791f6895fce8e59",
+  "product_code_sha256": "1ece772da16022847c37b4072435785d2baefff005c1c160852a5f66794069be",
+  "python": "3.11.18",
+  "whole_product_sha256": "c41ef8f782d5f93864d3f7b31bab8ad975c6bb0be7f75762ce36824f10abdc72"
+ }
+}

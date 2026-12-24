@@ -1,10 +1,15 @@
 from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
 from typing import Final
+from uuid import UUID
 
-from sqlalchemy import case, func, select
+from sqlalchemy import ColumnElement, Subquery, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.incident import RevenueIncident, RevenueIncidentStatus
+from app.db.models.payment import PaymentAttempt
+from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
 from app.db.models.recovery import RecoveryCase
 from app.db.models.recovery_outcome import RecoveryOutcome, RecoveryOutcomeStatus
 from app.domain.recovery import RecoveryCaseStatus
@@ -12,6 +17,7 @@ from app.domain.recovery import RecoveryCaseStatus
 ACTIVE_CASE_STATUSES: Final = (
     RecoveryCaseStatus.OPEN.value,
     RecoveryCaseStatus.PLANNING.value,
+    RecoveryCaseStatus.AWAITING_APPROVAL.value,
     RecoveryCaseStatus.READY.value,
     RecoveryCaseStatus.EXECUTING.value,
     RecoveryCaseStatus.WAITING.value,
@@ -28,12 +34,34 @@ PENDING_OUTCOME_STATUSES: Final = (
 )
 
 
+class LedgerEntryType(StrEnum):
+    AT_RISK = "at_risk"
+    RECOVERED = "recovered"
+    LINK_WITHDRAWN = "link_withdrawn"
+    POSSIBLE_DOUBLE_PAYMENT = "possible_double_payment"
+
+
+@dataclass(frozen=True, slots=True)
+class LedgerPurchase:
+    purchase_id: UUID
+    purchase_reference: str | None
+    recovery_case_id: UUID | None
+    amount_minor: int
+    occurred_at: datetime
+    paid_payment_id: str | None
+    extra_payment_id: str | None
+
+
 @dataclass(frozen=True, slots=True)
 class RecoveryDashboardSummary:
     currency: str
     revenue_at_risk_minor: int
     verified_recovered_minor: int
+    # Amount of recovery links withdrawn because the customer had already paid.
     duplicate_collection_prevented_minor: int
+    link_withdrawn_count: int
+    possible_double_payment_minor: int
+    possible_double_payment_count: int
     active_incident_revenue_at_risk_minor: int
     active_case_count: int
     recovered_case_count: int
@@ -52,95 +80,183 @@ def normalize_dashboard_currency(currency: str) -> str:
     return normalized_currency
 
 
+def _purchase_key() -> ColumnElement[UUID]:
+    """Cases from before purchases were recorded count as one purchase each."""
+    return func.coalesce(RecoveryCase.purchase_id, RecoveryCase.id)
+
+
+def _double_payment_is_open() -> ColumnElement[bool]:
+    """Two payments succeeded and neither has been returned in full."""
+    returned = exists().where(
+        PaymentAttempt.provider == Purchase.provider,
+        PaymentAttempt.provider_payment_id.in_(
+            (Purchase.paid_provider_payment_id, Purchase.possible_double_payment_id),
+        ),
+        PaymentAttempt.amount_refunded_minor >= PaymentAttempt.amount_minor,
+    )
+    return and_(Purchase.possible_double_payment_at.is_not(None), ~returned)
+
+
+def _ledger(currency: str, entry: LedgerEntryType) -> Subquery:
+    """One row per purchase for one total. A purchase is never counted twice."""
+    if entry is LedgerEntryType.POSSIBLE_DOUBLE_PAYMENT:
+        first_case = (
+            select(RecoveryCase.id)
+            .where(RecoveryCase.purchase_id == Purchase.id)
+            .order_by(RecoveryCase.opened_at, RecoveryCase.id)
+            .limit(1)
+            .scalar_subquery()
+        )
+        return (
+            select(
+                Purchase.id.label("purchase_id"),
+                Purchase.amount_minor.label("amount_minor"),
+                first_case.label("recovery_case_id"),
+                Purchase.possible_double_payment_at.label("occurred_at"),
+            )
+            .where(Purchase.currency == currency, _double_payment_is_open())
+            .subquery()
+        )
+
+    key = _purchase_key()
+    if entry is LedgerEntryType.AT_RISK:
+        return (
+            select(
+                key.label("purchase_id"),
+                RecoveryCase.amount_minor.label("amount_minor"),
+                RecoveryCase.id.label("recovery_case_id"),
+                RecoveryCase.opened_at.label("occurred_at"),
+            )
+            .distinct(key)
+            .outerjoin(Purchase, Purchase.id == RecoveryCase.purchase_id)
+            .where(
+                RecoveryCase.currency == currency,
+                RecoveryCase.status.in_(ACTIVE_CASE_STATUSES),
+                RecoveryCase.link_withdrawal_reason.is_(None),
+                or_(Purchase.id.is_(None), Purchase.status == PurchaseStatus.UNPAID.value),
+            )
+            .order_by(key, RecoveryCase.opened_at, RecoveryCase.id)
+            .subquery()
+        )
+
+    amount: ColumnElement[int]
+    if entry is LedgerEntryType.RECOVERED:
+        amount = RecoveryOutcome.gross_recovered_minor - RecoveryOutcome.reversed_minor
+        belongs = or_(
+            Purchase.id.is_(None),
+            Purchase.paid_recovery_case_id.is_(None),
+            Purchase.paid_recovery_case_id == RecoveryCase.id,
+        )
+    else:
+        amount = RecoveryOutcome.duplicate_collection_prevented_minor.expression
+        # A purchase recovered through one link is not also a withdrawn link.
+        belongs = or_(
+            Purchase.id.is_(None),
+            Purchase.paid_source.is_distinct_from(PurchasePaidSource.RECOVERY_LINK.value),
+        )
+    return (
+        select(
+            key.label("purchase_id"),
+            amount.label("amount_minor"),
+            RecoveryCase.id.label("recovery_case_id"),
+            RecoveryOutcome.occurred_at.label("occurred_at"),
+        )
+        .distinct(key)
+        .select_from(RecoveryOutcome)
+        .join(RecoveryCase, RecoveryCase.id == RecoveryOutcome.recovery_case_id)
+        .outerjoin(Purchase, Purchase.id == RecoveryCase.purchase_id)
+        .where(
+            RecoveryOutcome.currency == currency,
+            amount > 0,
+            belongs,
+            # Nothing is claimed while two payments for one purchase are unresolved.
+            or_(Purchase.id.is_(None), ~_double_payment_is_open()),
+        )
+        .order_by(key, amount.desc(), RecoveryCase.id)
+        .subquery()
+    )
+
+
+async def list_ledger_purchases(
+    session: AsyncSession,
+    *,
+    currency: str,
+    entry: LedgerEntryType,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[LedgerPurchase, ...]:
+    """The purchases behind one dashboard total, built from the same rows."""
+    ledger = _ledger(normalize_dashboard_currency(currency), entry)
+    rows = await session.execute(
+        select(
+            ledger,
+            Purchase.provider_reference,
+            Purchase.paid_provider_payment_id,
+            Purchase.possible_double_payment_id,
+        )
+        .outerjoin(Purchase, Purchase.id == ledger.c.purchase_id)
+        .order_by(ledger.c.occurred_at.desc(), ledger.c.purchase_id)
+        .limit(limit)
+        .offset(offset),
+    )
+    return tuple(
+        LedgerPurchase(
+            purchase_id=row.purchase_id,
+            purchase_reference=row.provider_reference,
+            recovery_case_id=row.recovery_case_id,
+            amount_minor=int(row.amount_minor),
+            occurred_at=row.occurred_at,
+            paid_payment_id=row.paid_provider_payment_id,
+            extra_payment_id=row.possible_double_payment_id,
+        )
+        for row in rows
+    )
+
+
+async def _total(session: AsyncSession, currency: str, entry: LedgerEntryType) -> tuple[int, int]:
+    ledger = _ledger(currency, entry)
+    amount, count = (
+        await session.execute(
+            select(func.coalesce(func.sum(ledger.c.amount_minor), 0), func.count()).select_from(
+                ledger,
+            ),
+        )
+    ).one()
+    return int(amount), int(count)
+
+
 async def load_recovery_dashboard_summary(
     session: AsyncSession,
     *,
     currency: str,
 ) -> RecoveryDashboardSummary:
     normalized_currency = normalize_dashboard_currency(currency)
-
-    case_result = await session.execute(
-        select(
-            func.coalesce(
-                func.sum(
-                    case(
-                        (
-                            RecoveryCase.status.in_(ACTIVE_CASE_STATUSES),
-                            RecoveryCase.amount_minor,
-                        ),
-                        else_=0,
-                    ),
-                ),
-                0,
-            ),
-            func.coalesce(
-                func.sum(
-                    case(
-                        (RecoveryCase.status.in_(ACTIVE_CASE_STATUSES), 1),
-                        else_=0,
-                    ),
-                ),
-                0,
-            ),
-            func.coalesce(
-                func.sum(
-                    case(
-                        (
-                            RecoveryCase.status == RecoveryCaseStatus.RECOVERED.value,
-                            1,
-                        ),
-                        else_=0,
-                    ),
-                ),
-                0,
-            ),
-        ).where(
-            RecoveryCase.currency == normalized_currency,
-        ),
+    revenue_at_risk_minor, active_case_count = await _total(
+        session,
+        normalized_currency,
+        LedgerEntryType.AT_RISK,
     )
-    (
-        revenue_at_risk_minor,
-        active_case_count,
-        recovered_case_count,
-    ) = case_result.one()
-
-    outcome_result = await session.execute(
-        select(
-            func.coalesce(
-                func.sum(
-                    RecoveryOutcome.gross_recovered_minor - RecoveryOutcome.reversed_minor,
-                ),
-                0,
-            ),
-            func.coalesce(
-                func.sum(
-                    RecoveryOutcome.duplicate_collection_prevented_minor,
-                ),
-                0,
-            ),
-            func.coalesce(
-                func.sum(
-                    case(
-                        (
-                            RecoveryOutcome.status.in_(
-                                PENDING_OUTCOME_STATUSES,
-                            ),
-                            1,
-                        ),
-                        else_=0,
-                    ),
-                ),
-                0,
-            ),
-        ).where(
+    verified_recovered_minor, recovered_case_count = await _total(
+        session,
+        normalized_currency,
+        LedgerEntryType.RECOVERED,
+    )
+    link_withdrawn_minor, link_withdrawn_count = await _total(
+        session,
+        normalized_currency,
+        LedgerEntryType.LINK_WITHDRAWN,
+    )
+    possible_double_payment_minor, possible_double_payment_count = await _total(
+        session,
+        normalized_currency,
+        LedgerEntryType.POSSIBLE_DOUBLE_PAYMENT,
+    )
+    pending_outcome_count = await session.scalar(
+        select(func.count(RecoveryOutcome.id)).where(
             RecoveryOutcome.currency == normalized_currency,
+            RecoveryOutcome.status.in_(PENDING_OUTCOME_STATUSES),
         ),
     )
-    (
-        verified_recovered_minor,
-        duplicate_collection_prevented_minor,
-        pending_outcome_count,
-    ) = outcome_result.one()
 
     incident_result = await session.execute(
         select(
@@ -161,16 +277,17 @@ async def load_recovery_dashboard_summary(
 
     return RecoveryDashboardSummary(
         currency=normalized_currency,
-        revenue_at_risk_minor=int(revenue_at_risk_minor),
-        verified_recovered_minor=int(verified_recovered_minor),
-        duplicate_collection_prevented_minor=int(
-            duplicate_collection_prevented_minor,
-        ),
+        revenue_at_risk_minor=revenue_at_risk_minor,
+        verified_recovered_minor=verified_recovered_minor,
+        duplicate_collection_prevented_minor=link_withdrawn_minor,
+        link_withdrawn_count=link_withdrawn_count,
+        possible_double_payment_minor=possible_double_payment_minor,
+        possible_double_payment_count=possible_double_payment_count,
         active_incident_revenue_at_risk_minor=int(
             active_incident_revenue_at_risk_minor,
         ),
-        active_case_count=int(active_case_count),
-        recovered_case_count=int(recovered_case_count),
-        pending_outcome_count=int(pending_outcome_count),
+        active_case_count=active_case_count,
+        recovered_case_count=recovered_case_count,
+        pending_outcome_count=int(pending_outcome_count or 0),
         open_incident_count=int(open_incident_count),
     )

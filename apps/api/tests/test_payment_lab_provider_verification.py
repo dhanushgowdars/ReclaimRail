@@ -11,13 +11,15 @@ from app.db.models.payment_lab import (
     PaymentLabRunProvenance,
     PaymentLabRunStatus,
 )
+from app.domain.payments import PROVIDER_API_EVIDENCE_LABEL
 from app.integrations.razorpay.orders import (
     RazorpayOrderPayment,
     RazorpayOrderPaymentStatus,
     RazorpayOrderProvider,
 )
-from app.services import payment_lab_provider_verification
+from app.services import payment_truth_reconciliation
 from app.services.payment_lab_provider_verification import _candidate_ids, _verify_one
+from app.services.payment_webhook_processor import PaymentWebhookDisposition
 
 RUN_ID = UUID("81000000-0000-0000-0000-000000000001")
 ATTEMPT_ID = UUID("82000000-0000-0000-0000-000000000001")
@@ -98,9 +100,11 @@ async def test_provider_authorization_after_signed_failure_is_projected(
             ),
         ),
     )
-    processor = AsyncMock()
+    processor = AsyncMock(
+        return_value=MagicMock(disposition=PaymentWebhookDisposition.PROJECTED),
+    )
     monkeypatch.setattr(
-        payment_lab_provider_verification,
+        payment_truth_reconciliation,
         "process_canonical_payment_webhook",
         processor,
     )
@@ -118,9 +122,6 @@ async def test_provider_authorization_after_signed_failure_is_projected(
     session.add.assert_called_once()
     added_event = session.add.call_args.args[0]
     assert added_event.provider_event_id == "provider-api:pay_reconciliation:authorized"
-    assert (
-        added_event.payload["reclaimrail_evidence_source"]
-        == payment_lab_provider_verification.PROVIDER_API_EVIDENCE_SOURCE
-    )
+    assert added_event.payload["reclaimrail_evidence_source"] == PROVIDER_API_EVIDENCE_LABEL
     assert run.provider_evidence_checked_at == REFERENCE_TIME
     session.commit.assert_awaited_once()

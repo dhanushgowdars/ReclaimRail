@@ -1,0 +1,225 @@
+# ReclaimRail master roadmap
+
+Approved by the owner in December 2026. This is the only place for the vision, the 17
+features and the stages. Current status lives in [`PROGRESS.md`](PROGRESS.md). Requirement
+status and evidence live in [`ACCEPTANCE-MATRIX.md`](ACCEPTANCE-MATRIX.md).
+
+## Vision
+
+**Recover the purchase, not the payment.**
+
+Razorpay can report a payment as failed and later report that it succeeded. A customer may
+also retry on the same order. If a merchant sends a recovery link in between, the customer
+can pay twice for one purchase. ReclaimRail treats every attempt and every recovery link as
+one purchase. It decides when to wait and when to act, and it asks Razorpay to cancel its own
+link when another payment for the purchase succeeds.
+
+Say "we focus on this". Never claim to be the only project that does. The double-payment risk
+depends on merchant settings and on whether a recovery link has its own Razorpay order. The
+Test Mode order experiment settles the second point.
+
+## Architecture summary
+
+| Layer | Responsibility |
+| --- | --- |
+| Signed webhooks, outbox, Redis workers | receive each Razorpay event once and survive restarts |
+| Payment truth | decide the versioned status of each payment attempt from evidence |
+| Purchase | combine every attempt and recovery link; hold the single recovery slot |
+| AI investigator | read same-case evidence, explain and suggest; it has no authority |
+| Policy, approval | allow, block, escalate or stop; bind a person's approval to the facts they saw |
+| Durable actions | save the intent, call Razorpay, and look up before any retry |
+| Outcome ledger, audit chain | count provider-confirmed money once; make changes detectable |
+
+Details: [`../architecture.md`](../architecture.md), [`../domain-model.md`](../domain-model.md),
+[`../contracts.md`](../contracts.md). Safety rules: [`../INVARIANTS.md`](../INVARIANTS.md).
+
+## The 17 features
+
+| No. | Feature | Stage |
+| --- | --- | --- |
+| 1 | One purchase, one recovery (stand-out) | 1 |
+| 2 | Late-success guard (stand-out) | 1 |
+| 3 | Two-futures demo (stand-out) | 4 |
+| 4 | AI claim checker (stand-out) | 3 |
+| 5 | AI investigator | 3 |
+| 6 | Outage detection | 3 |
+| 7 | Payment truth, viewed across the purchase | 1 |
+| 8 | Rules and stopping limits | 1 |
+| 9 | Approvals that expire when facts change | 1 |
+| 10 | Crash-safe actions | 1 |
+| 11 | Payment links and messages | 4 |
+| 12 | Money ledger | 1 |
+| 13 | Fair measurement | 2 |
+| 14 | Recovery receipt | 4 |
+| 15 | Simpler product | 4 |
+| 16 | One-click online demo | 5 |
+| 17 | Real Razorpay Test Mode run | 5 |
+
+## Stages
+
+One stage at a time. Every stage ends with automated tests, visible frontend evidence and
+owner review.
+
+### Stage 0: Reconciliation
+
+Audit the branches, documents and tests before changing anything. Exit: the owner approves the
+findings and the Stage 1 task list.
+
+### Stage 1: Safe core
+
+Features 1, 2, 7, 8, 9, 10 and 12.
+
+| Task | Accepted when |
+| --- | --- |
+| 1.0 Documents and branch | no requirement ID is lost, links work, no application file changes because of it |
+| 1.1 Record every payment on an order | a later success or failure on the same order is stored, with or without the Payment Lab; no test is skipped |
+| 1.2 Purchase record | existing data is backfilled; a paid purchase never becomes unpaid; a second Razorpay order for the same shop purchase joins it |
+| 1.3 One active recovery per purchase | simultaneous failures create one active case, enforced by the database |
+| 1.4 Recovery for any failed payment | non-Lab failures open one case after a settling time; failures on our own links open none; switched on after the Test Mode experiment |
+| 1.5 Purchase-wide late-success guard | success on any attempt stops an unsent action and withdraws a sent link; paying twice goes to a person |
+| 1.6 Approvals bound to facts | a change in case, truth, purchase, action, amount or evidence cancels the approval |
+| 1.7 Crash-safe link creation | an unknown result is looked up before any retry and never creates a second link |
+| 1.8 Limits and emergency stop | attempts, quiet time and stops count per purchase; uncertain failures wait; every refusal has a fixed code |
+| 1.9 Ledger | each purchase is counted once; "link withdrawn" and "possible double payment" are shown honestly |
+| 1.10 Frontend | the case page shows every attempt, the stop reason and approval validity; browser tests run in CI |
+| 1.11 Exit gate | random event, retry and crash sequences keep every invariant; the full suite passes with no skips |
+
+### Stage 2: Proof
+
+Feature 13. Compare four approaches on the same simulated purchases: do nothing, simple rules,
+a basic agent and ReclaimRail. Report money recovered, double payments, messages and lost
+sales, with ranges and the cases where ReclaimRail loses. Exit: a fresh copy reproduces every
+number with one command. The AI is measured again after Stage 3 and before submission.
+
+Work order, approved by the owner on 22 December 2026. Tasks 2.0 to 2.5 come first; the owner
+reviews before the final test set is opened. Status: `PROGRESS.md`. Method: `MEASUREMENT-PLAN.md`.
+
+| Task | Requirements | Accepted when |
+| --- | --- | --- |
+| 2.0 Measurement plan | F-31, P23-03, P23-05 | the four approaches, scores, assumptions and their sources, and what counts as a loss are written down before any result exists |
+| 2.1 Purchase generator | F-30, P23-01 | the same seed always gives the same purchases; each has hidden facts (late success, would pay anyway, patience, second order); no approach can read them, and a test proves it |
+| 2.2 Simulated Razorpay and clock | F-30, P23-02 | days run in seconds; delays, repeats, wrong order, lost answers and refunds are covered; it can never reach the real Razorpay |
+| 2.3 Four approaches | F-31, DEMO-08, P23-03 | all face the same customers, luck and information cutoff; ReclaimRail runs the real Stage 1 services on PostgreSQL, not a copy of the rules |
+| 2.4 Scoring | F-31, P23-04, P23-05 | money beyond doing nothing, double payments, messages, lost sales and cases for a person; every case is saved, failed runs stay in the totals, and totals equal the sum of cases |
+| 2.5 Tuning, then freeze | F-31, P23-01 | waiting times are chosen on 40 build purchases only; settings are then locked with a hash; the owner reviews before the test set is opened |
+| 2.5b Improvements before the final test, approved by the owner on 22 December 2026 | F-05, F-16, F-31 | one controlled reminder; permission stored outside the Payment Lab; payment checks that end; staff tasks explained; original and new version compared on development purchases; the original lock stays provable; the owner reviews |
+| 2.5c Recovery investigation, approved by the owner on 23 December 2026 | F-05, F-16, F-27, F-31 | both double payments reconstructed; the revenue gap explained purchase by purchase; waiting times compared on new development purchases under rules declared first; staff work and reminders measured; the owner reviews |
+| 2.5d Safety corrections after an independent review, approved by the owner on 23 December 2026 | F-05, F-16, F-31 | unknown and vague failures wait; both messages ask Razorpay about all known orders first; messages after a payment are counted in three groups without changing the strict count; no shared simulation settings; labels say who decided; the lock renewal is only proposed; reviewed by the owner on 23 December 2026 |
+| 2.6 Final test and stress test | F-31, F-37, P23-05 | 120 new purchases per set, 20 sets planned (at least 3; `DEC-083`), run once; ranges shown; ReclaimRail is also run without purchase grouping (deferred, `DEC-091`, still required); the assumptions that make it lose are listed |
+| 2.7 Six key scenarios | P23-06 | all six run with a simulated Razorpay; the AI-timeout half of scenario 5 and the real payment in scenario 1 stay open for Stages 3 and 5 |
+| 2.8 One command and results page | F-37, P23-02, P23-04 | one command rebuilds every number from a fresh copy; the page shows them with a "simulation" label and replaces the scripted 48-case totals; browser tests cover it |
+| 2.9 Exit gate | all of the above | full suite and CI pass with no skips; documents updated; a milestone waits for owner review |
+
+Rules for this stage:
+
+- No live Razorpay or AI calls. ReclaimRail is measured with AI off and labelled so. The AI is
+  added as its own comparison after Stage 3, on a second test set that nobody opens before then.
+- The four approaches above replace the four AI-focused ones in archived P23-03. Those
+  comparisons are kept for Stage 3 (F-36).
+- Simulated money is stored apart from real totals and never added to them.
+- No unsafe switch is added to the product. "Without purchase grouping" is made inside the
+  simulator, by hiding the link between payments.
+- Results are reported as they come out, including where ReclaimRail loses. Behaviour rates
+  without a source are called assumptions.
+- The 48 scripted cases stay as rule tests. They are no longer shown as results.
+
+### Stage 3: AI
+
+Features 4, 5 and 6. Build the claim checker first. Test both the single-call and the
+multi-step designs on fresh cases before choosing one. The provider stays open until those
+tests show it is reliable. The unmet Phase 17B quality thresholds move here. Exit: new messages
+are scored against simple keyword rules, a false claim is rejected on screen, and the product
+still works with AI switched off.
+
+**Built in parallel** (`DEC-094`): Stage 3 lives on `stage3/ai-intelligence` while 2.6 waits for its public random number.
+Nothing of Stage 2 is dropped by this. Still to do there: drawing the seeds, 2.6 from the locked branch, 2.7 to 2.9, and the
+benchmark again with AI before submission.
+
+| Step | State |
+| --- | --- |
+| Refused link requests (429) | done, `DEC-095` |
+| Customer messages: signed entry, storage, deletion, effects | done without AI |
+| Rule reader in English, Hindi and Hinglish (the bar for any AI) | done; scored on known messages only, see `PROGRESS.md` |
+| Claim check for customer messages | done; not on a page yet |
+| Known test messages with answers | done: 212 invented messages, labelled once, not independently checked. `MESSAGE-EVALUATION.md` |
+| Single-call reader and step-by-step reader behind the same interface, with stand-ins | done |
+| Comparison of rules, single call and step by step | runner and scores done; every real run needs its own approval |
+| First run with a free provider on ten known messages | done, exploratory: `MESSAGE-EVALUATION.md`, "Pilot 1" |
+| Answer format v2, three kinds of pause, shadow measurement | done offline, no model called: `DEC-111` to `DEC-113` |
+| Second run: 40 other known messages | done, `DEC-115`: the single call met all fixed criteria; the investigator did not. Architecture accepted as candidate: `DEC-117` |
+| Conditions before an AI reads real customer messages (`DEC-108`) | all five built and tested without a model: `DEC-112`, `DEC-118` to `DEC-121`. The privacy step is not yet measured with a model |
+| Single call connected to the product, shadow only | done with saved answers, off by default: `DEC-122`. No provider can be called |
+| Investigator for payment cases: find the evidence | **next**, plan below |
+| Unseen messages by independent writers and labellers | procedure and tools done; needs people |
+| Choosing provider and design by a fresh test | after the unseen messages exist |
+| Same semantic check for the investigator's claims, action filter (F-18) | open |
+
+**Next milestone: the payment investigator (F-12) finds the evidence.** Same investigator, same limits, no provider call. Why it finds too little today, from the code
+and the second run (1 lookup in 8 cases, 0 of 8 hidden records, 3 of 11 conclusions refused):
+
+| Cause in the code | Work |
+| --- | --- |
+| Every tool reads only the payment attempt that opened the case (`recovery_case.payment_attempt_id`) | the tools read the whole purchase: all known orders and attempts, each named in the result |
+| The model is not told what is missing | a list of gaps, made by our code: undecided attempt, old evidence, sources that disagree, provider not reachable |
+| Facts in the prompt look complete, and the instruction says many messages need no lookup | for a payment case each open gap must be looked up or named as open. Without that, the answer is refused and the rules decide |
+| "Unavailable" is a dead end; `get_similar_outcomes` never has data | every failed lookup says why and what else can be tried; a tool without data is not offered |
+| Citations are checked for existence, not for meaning | the claim check of customer messages is used for conclusions about payments too |
+
+Cases to build and test, each with stand-ins: conflicting attempts, late authorization, unclear capture, possible double payment, missing or
+contradicting evidence, provider outage, a conclusion without support. Done when stand-ins find every hidden record that a tool can reach, every
+unsupported conclusion is refused, and no existing test or tool is lost. Only then is a real run worth proposing.
+
+Research priorities, set by the owner on 23 December 2026 after 2.5d. They guide Stage 3 and are not started:
+
+1. Less unnecessary human review. Today 360 of 434 simulated approvals come after the customer has left.
+2. Understanding customer messages in several languages.
+3. AI recommendations tied to stored evidence.
+4. Support for recovery steps that the rules or a person already allow.
+5. Measure both safety and the contribution to revenue.
+6. Alternatives to long waits that cover every vague failure.
+7. An independent comparison with keyword rules and fixed rules.
+
+None of them lets an AI loosen a safety rule. Whether it may do more than add caution is still an open question
+in `PROGRESS.md`.
+
+### Stage 4: Experience
+
+Features 3, 11, 14 and 15. Five pages: Demo, Cases, Reviews, Results and Receipts. Exit: a new
+visitor can explain the idea after one minute.
+
+### Stage 5: Real run
+
+Features 16 and 17. Exit: in Razorpay Test Mode, one payment is recovered, one case is blocked
+and one link is cancelled, with saved proof and a public demo. Late success cannot be produced
+in Test Mode, so it stays simulated and labelled.
+
+The order-ID experiment does not wait for this stage. Run it as soon as Test Mode keys are
+available.
+
+The same session should also store real failure payloads (code, reason, source), try whether an order
+list shows notes and new payments at once, and check if a customer can resume the original order.
+Steps: `STAGE-2.5D-PROPOSAL.md`, section 9. "Resume this order" is a feasibility check, not a promised
+feature (`DEC-085`).
+
+### Stage 6: Submission
+
+README, architecture diagram, results, five-minute video and answers to likely questions.
+Exit: a stranger can run the project from a fresh copy using only the README.
+
+## Requirement IDs by stage
+
+Stages 0-6 replace the Gate and Phase 17B-23 order. No requirement is removed.
+
+| Stage | Requirements |
+| --- | --- |
+| Kept as verified | F-01 to F-05, F-20, Phases 14-16, Gate 1A, Gate 2 |
+| 1 | F-06, F-07, F-21, F-22, F-24 to F-27, F-29, F-34; P19-01 to P19-08, P19-10; P20-01 to P20-10; P21-10 |
+| 2 | F-30, F-31, F-37; P23-01 to P23-06; DEMO-08 |
+| 3 | F-09 to F-18, F-36; P17-01 to P17-16; P17B-01 to P17B-24; P18-01 to P18-09; P21-01 to P21-03, P21-05, P21-06, P21-09; DEMO-09 to DEMO-11 |
+| 4 | F-08, F-23, F-28, F-32, F-33, F-39 to F-44; P21-07, P21-08; P22-01 to P22-10; DEMO-12 |
+| 5 | F-38, F-45 to F-49; P21-04, P21-11; P23-07, P23-08; DEMO-01 to DEMO-07; open G1 and BASE provider rows |
+| 6 | F-50; P23-09 to P23-12 |
+| [Future](FUTURE-FEATURES.md) | F-19, F-35; P18-10 to P18-12; P19-09 |
+
+The original wording of the P-numbered requirements is kept in
+[`../archive/MASTER-EXECUTION-PLAN.md`](../archive/MASTER-EXECUTION-PLAN.md).

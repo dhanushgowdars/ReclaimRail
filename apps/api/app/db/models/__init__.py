@@ -1,4 +1,13 @@
 from app.db.base import Base
+from app.db.models.contact_permission import ContactPermission, ContactPermissionSource
+from app.db.models.customer_message import (
+    AIProviderCircuit,
+    CustomerMessage,
+    CustomerMessageAIAttempt,
+    CustomerMessageAIJob,
+    CustomerMessageReading,
+    CustomerMessageUsage,
+)
 from app.db.models.evaluation import EvaluationRun, EvaluationScenario  # noqa: F401
 from app.db.models.event_replay import PaymentEventReplayAudit
 from app.db.models.incident import (
@@ -9,6 +18,7 @@ from app.db.models.incident import (
 )
 from app.db.models.investigation import (
     RecoveryInvestigationHypothesis,
+    RecoveryInvestigationProviderAttempt,
     RecoveryInvestigationSession,
     RecoveryInvestigationStep,
 )
@@ -28,7 +38,14 @@ from app.db.models.payment_lab import (
 )
 from app.db.models.payment_truth import (
     PaymentEvidenceRecord,
+    PaymentTruthReconciliationState,
     PaymentTruthSnapshotRecord,
+)
+from app.db.models.purchase import (
+    Purchase,
+    PurchasePaidSource,
+    PurchaseReferenceType,
+    PurchaseStatus,
 )
 from app.db.models.recovery import (
     RecoveryAction,
@@ -48,6 +65,7 @@ from app.db.models.recovery_outcome import (
     RecoveryOutcomeObservation,
     RecoveryOutcomeStatus,
 )
+from app.db.models.recovery_stop import RecoveryStop, RecoveryStopScope
 from app.db.models.webhook import (
     WebhookDelivery,
     WebhookDeliveryStatus,
@@ -57,6 +75,14 @@ from app.db.models.webhook import (
 )
 
 __all__ = [
+    "AIProviderCircuit",
+    "CustomerMessage",
+    "CustomerMessageAIAttempt",
+    "CustomerMessageAIJob",
+    "CustomerMessageReading",
+    "CustomerMessageUsage",
+    "ContactPermission",
+    "ContactPermissionSource",
     "Base",
     "IncidentDetectionObservation",
     "IncidentObservationOutcome",
@@ -70,7 +96,12 @@ __all__ = [
     "PaymentLabRunProvenance",
     "PaymentLabRunStatus",
     "PaymentStateTransition",
+    "PaymentTruthReconciliationState",
     "PaymentTruthSnapshotRecord",
+    "Purchase",
+    "PurchasePaidSource",
+    "PurchaseReferenceType",
+    "PurchaseStatus",
     "RecoveryAction",
     "RecoveryActionStatus",
     "RecoveryAgentRun",
@@ -81,6 +112,7 @@ __all__ = [
     "RecoveryAuditEvent",
     "RecoveryCase",
     "RecoveryInvestigationHypothesis",
+    "RecoveryInvestigationProviderAttempt",
     "RecoveryInvestigationSession",
     "RecoveryInvestigationStep",
     "RecoveryOutcome",
@@ -88,6 +120,8 @@ __all__ = [
     "RecoveryOutcomeObservation",
     "RecoveryOutcomeStatus",
     "RecoveryPlannerProvider",
+    "RecoveryStop",
+    "RecoveryStopScope",
     "RevenueIncident",
     "RevenueIncidentStatus",
     "WebhookDelivery",

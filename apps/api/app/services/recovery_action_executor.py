@@ -7,14 +7,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.payment import PaymentAttempt
+from app.db.models.purchase import Purchase, PurchaseStatus
 from app.db.models.recovery import (
     RecoveryAction,
     RecoveryActionStatus,
+    RecoveryApproval,
+    RecoveryApprovalStatus,
     RecoveryAuditActor,
     RecoveryCase,
 )
-from app.domain.incidents import IncidentSeverity
-from app.domain.payments import PaymentState
 from app.domain.recovery import (
     RecoveryActionProposal,
     RecoveryActionType,
@@ -35,6 +36,18 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProviderError,
     RazorpayPaymentLinkRequest,
 )
+from app.services.purchase_service import (
+    attach_recovery_link_order,
+    lock_purchase_for_attempt,
+)
+from app.services.recovery_approval_service import (
+    RecoveryApprovalInvalidation,
+    approval_refusal,
+    invalidate_recovery_approval,
+    load_approval_facts,
+    lock_action_approval,
+    mark_approval_invalidated,
+)
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
@@ -43,6 +56,12 @@ from app.services.recovery_incident_context import (
     ActiveRecoveryIncidentContext,
     load_active_recovery_incident_context,
 )
+from app.services.recovery_limits import (
+    build_recovery_case_snapshot,
+    load_purchase_recovery_limits,
+    plan_message_again_if_lost,
+    temporary_refusal_recheck_at,
+)
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -50,7 +69,20 @@ DEFAULT_ACTION_CLAIM_TIMEOUT = timedelta(minutes=2)
 DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS = 3
 DEFAULT_PAYMENT_LINK_LIFETIME = timedelta(hours=24)
 DEFAULT_PROVIDER_RETRY_DELAY = timedelta(seconds=30)
+
+# "Too many requests" means that Razorpay made nothing, so the same request may be repeated.
+# The wait doubles, is never shorter than Razorpay asks for, and ends with a person.
 DEFAULT_RATE_LIMIT_RETRY_DELAY = timedelta(minutes=5)
+RATE_LIMIT_MAXIMUM_DELAY = timedelta(hours=1)
+RATE_LIMIT_DEADLINE = timedelta(hours=6)
+
+# When Razorpay's answer is lost, the link is searched for by its reference this long
+# after each earlier look. One empty search is not proof, because a new link may not
+# be searchable yet. After the last one a person decides; nothing is created again.
+LINK_CONFIRMED_ABSENT_BY_PERSON = "link_confirmed_absent_by_person"
+LINK_SEARCH_DELAYS = (timedelta(seconds=30), timedelta(minutes=2), timedelta(minutes=10))
+LINK_SEARCH_RETRY_DELAY = timedelta(minutes=5)
+LINK_SEARCH_DEADLINE = timedelta(hours=6)
 
 
 class RecoveryActionExecutionDisposition(StrEnum):
@@ -59,6 +91,12 @@ class RecoveryActionExecutionDisposition(StrEnum):
     POLICY_BLOCKED = "policy_blocked"
     POLICY_ESCALATED = "policy_escalated"
     POLICY_STOPPED = "policy_stopped"
+    APPROVAL_INVALIDATED = "approval_invalidated"
+    # Whether the link exists is unknown. It is searched for, not created again.
+    NEEDS_CHECK = "needs_check"
+    NEEDS_PERSON = "needs_person"
+    # Nothing was sent. The fresh check could not say that it is safe right now.
+    POSTPONED = "postponed"
 
 
 class RecoveryActionNotFoundError(LookupError):
@@ -107,6 +145,11 @@ class PreparedPaymentLinkAction:
     attempt_number: int
     reference_id: str
     request: RazorpayPaymentLinkRequest
+    reference_used_before: bool = False
+
+    @property
+    def link_may_exist(self) -> bool:
+        return self.attempt_number > 1 or self.reference_used_before
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +185,39 @@ def build_payment_link_reference_id(action_id: UUID) -> str:
     return f"rr_{action_id.hex}"
 
 
+def payment_link_reference(action: RecoveryAction) -> str:
+    return build_payment_link_reference_id(action.link_reference_action_id or action.id)
+
+
+async def _unproven_link_reference(
+    session: AsyncSession,
+    *,
+    action: RecoveryAction,
+    purchase_id: UUID,
+) -> UUID | None:
+    """The reference of an earlier link for this purchase that was never found.
+
+    Searches and a person said it does not exist. If they are wrong, reusing its
+    reference makes Razorpay refuse the new link instead of opening a second one.
+    """
+    earlier = (
+        await session.execute(
+            select(RecoveryAction.link_reference_action_id, RecoveryAction.id)
+            .join(RecoveryCase, RecoveryCase.id == RecoveryAction.recovery_case_id)
+            .where(
+                RecoveryCase.purchase_id == purchase_id,
+                RecoveryAction.id != action.id,
+                RecoveryAction.action_type == RecoveryActionType.CREATE_PAYMENT_LINK.value,
+                RecoveryAction.provider_lookup_count > 0,
+                RecoveryAction.provider_action_id.is_(None),
+            )
+            .order_by(RecoveryAction.created_at.desc(), RecoveryAction.id)
+            .limit(1),
+        )
+    ).first()
+    return None if earlier is None else earlier[0] or earlier[1]
+
+
 def _build_proposal(
     action: RecoveryAction,
 ) -> RecoveryActionProposal:
@@ -153,34 +229,6 @@ def _build_proposal(
         channel=(RecoveryChannel(action.channel) if action.channel is not None else None),
         target_payment_method=action.target_payment_method,
         execute_after=action.execute_after,
-    )
-
-
-def _build_case_snapshot(
-    recovery_case: RecoveryCase,
-    payment_attempt: PaymentAttempt,
-    *,
-    incident_severity: IncidentSeverity | None,
-) -> RecoveryCaseSnapshot:
-    return RecoveryCaseSnapshot(
-        case_id=recovery_case.id,
-        payment_attempt_id=recovery_case.payment_attempt_id,
-        provider_payment_id=payment_attempt.provider_payment_id,
-        payment_state=PaymentState(payment_attempt.current_state),
-        amount_minor=recovery_case.amount_minor,
-        currency=recovery_case.currency,
-        payment_method=recovery_case.payment_method,
-        status=RecoveryCaseStatus(recovery_case.status),
-        recovery_attempt_count=recovery_case.recovery_attempt_count,
-        customer_contact_allowed=recovery_case.customer_contact_allowed,
-        last_customer_contact_at=recovery_case.last_customer_contact_at,
-        active_payment_link_id=recovery_case.active_payment_link_id,
-        active_incident_severity=incident_severity,
-        late_authorization_detected_at=(
-            payment_attempt.late_authorization_detected_at
-            or recovery_case.late_authorization_detected_at
-        ),
-        recovered_at=recovery_case.recovered_at,
     )
 
 
@@ -222,6 +270,7 @@ def _apply_denied_case_projection(
     *,
     outcome: RecoveryPolicyOutcome,
     executed_at: datetime,
+    recheck_at: datetime | None,
 ) -> None:
     if outcome is RecoveryPolicyOutcome.STOP:
         recovery_case.status = RecoveryCaseStatus.CANCELLED.value
@@ -233,9 +282,155 @@ def _apply_denied_case_projection(
         recovery_case.next_action_at = None
     else:
         recovery_case.status = RecoveryCaseStatus.WAITING.value
-        recovery_case.next_action_at = None
+        recovery_case.next_action_at = recheck_at
 
     recovery_case.version += 1
+
+
+def used_execution_attempts(action: RecoveryAction) -> int:
+    """Attempts that count against the limit. A provider that is busy uses up none."""
+    return action.execution_attempt_count - action.rate_limit_count
+
+
+def rate_limit_delay(refusals: int, retry_after: timedelta | None) -> timedelta:
+    """The wait after this many refusals of one action, counted from 1."""
+    doubled = DEFAULT_RATE_LIMIT_RETRY_DELAY * (1 << min(refusals - 1, 10))
+    return max(min(doubled, RATE_LIMIT_MAXIMUM_DELAY), retry_after or timedelta(0))
+
+
+def _review_was_required(action: RecoveryAction) -> bool:
+    return any(
+        check.get("code") == "human_approval_boundary" and check.get("result") == "requires_review"
+        for check in (action.policy_check_results or [])
+    )
+
+
+async def _approval_still_holds(
+    session: AsyncSession,
+    *,
+    approval: RecoveryApproval,
+    action: RecoveryAction,
+    recovery_case: RecoveryCase,
+    purchase: Purchase,
+    snapshot: RecoveryCaseSnapshot,
+    executed_at: datetime,
+) -> bool:
+    """Compare the facts the person approved with the facts at the moment of sending."""
+    if approval.status != RecoveryApprovalStatus.APPROVED.value:
+        raise RecoveryActionNotExecutableError(
+            f"Recovery action {action.id} has an approval that is {approval.status}",
+        )
+    refusal = approval_refusal(
+        approval,
+        current_facts=await load_approval_facts(
+            session,
+            recovery_case=recovery_case,
+            action=action,
+            purchase=purchase,
+            snapshot=snapshot,
+        ),
+        evaluated_at=executed_at,
+    )
+    if refusal is None:
+        return True
+    reason, changes = refusal
+    await invalidate_recovery_approval(
+        session,
+        approval=approval,
+        action=action,
+        recovery_case=recovery_case,
+        reason=reason,
+        changes=changes,
+        invalidated_at=executed_at,
+    )
+    return False
+
+
+async def _load_action_case(session: AsyncSession, action: RecoveryAction) -> RecoveryCase:
+    recovery_case = (
+        await session.execute(
+            select(RecoveryCase)
+            .where(RecoveryCase.id == action.recovery_case_id)
+            .with_for_update(),
+        )
+    ).scalar_one_or_none()
+    if recovery_case is None:
+        raise RecoveryActionCaseNotFoundError(
+            f"Recovery case {action.recovery_case_id} does not exist",
+        )
+    return recovery_case
+
+
+async def _hand_exhausted_action_to_person(
+    session: AsyncSession,
+    *,
+    action: RecoveryAction,
+    recovery_case: RecoveryCase,
+    exhausted_at: datetime,
+) -> None:
+    """An action without attempts left never waits silently behind a case that says "ready"."""
+    action.status = RecoveryActionStatus.FAILED.value
+    action.completed_at = exhausted_at
+    action.last_error = action.last_error or "execution_attempts_exhausted"
+    action.execute_after = None
+    recovery_case.status = RecoveryCaseStatus.ESCALATED.value
+    recovery_case.next_action_at = None
+    recovery_case.version += 1
+    await append_recovery_audit_event(
+        session,
+        recovery_case_id=recovery_case.id,
+        request=RecoveryAuditAppendRequest(
+            event_type="action.payment_link.attempts_exhausted",
+            actor_type=RecoveryAuditActor.WORKER,
+            recovery_action_id=action.id,
+            agent_run_id=action.agent_run_id,
+            event_data={
+                "attempts": action.execution_attempt_count,
+                "rate_limited_attempts": action.rate_limit_count,
+                "last_error": action.last_error,
+            },
+            occurred_at=exhausted_at,
+        ),
+    )
+
+
+async def _mark_link_unconfirmed(
+    session: AsyncSession,
+    *,
+    action: RecoveryAction,
+    reason: str,
+    marked_at: datetime,
+    search_at: datetime,
+) -> None:
+    """Record that a link may exist. The recovery slot stays taken."""
+    recovery_case = await _load_action_case(session, action)
+    action.status = RecoveryActionStatus.NEEDS_CHECK.value
+    action.unconfirmed_since = marked_at
+    action.provider_lookup_count = 0
+    action.rate_limited_since = None
+    action.execute_after = search_at
+    action.completed_at = None
+    action.last_error = f"link_unconfirmed: {reason}"
+    recovery_case.status = RecoveryCaseStatus.EXECUTING.value
+    recovery_case.next_action_at = search_at
+    recovery_case.version += 1
+    await append_recovery_audit_event(
+        session,
+        recovery_case_id=recovery_case.id,
+        request=RecoveryAuditAppendRequest(
+            event_type="action.payment_link.unconfirmed",
+            actor_type=RecoveryAuditActor.WORKER,
+            recovery_action_id=action.id,
+            agent_run_id=action.agent_run_id,
+            event_data={
+                "attempt_number": action.execution_attempt_count,
+                "reference_id": payment_link_reference(action),
+                "reason": reason,
+                "search_at": search_at.isoformat(),
+            },
+            occurred_at=marked_at,
+        ),
+    )
 
 
 async def prepare_recovery_payment_link_action(
@@ -262,6 +457,7 @@ async def prepare_recovery_payment_link_action(
     if payment_link_lifetime <= timedelta(0):
         raise ValueError("Payment-link lifetime must be positive")
 
+    approval = await lock_action_approval(session, action_id=action_id)
     action_result = await session.execute(
         select(RecoveryAction).where(RecoveryAction.id == action_id).with_for_update(),
     )
@@ -287,7 +483,7 @@ async def prepare_recovery_payment_link_action(
         )
 
     if (
-        action.status == RecoveryActionStatus.SCHEDULED.value
+        action.status in {RecoveryActionStatus.SCHEDULED.value, RecoveryActionStatus.FAILED.value}
         and action.execute_after is not None
         and action.execute_after > executed_at
     ):
@@ -300,6 +496,21 @@ async def prepare_recovery_payment_link_action(
             raise RecoveryActionInProgressError(
                 f"Recovery action {action_id} has an active execution claim",
             )
+        # The worker stopped after it may have reached Razorpay.
+        await _mark_link_unconfirmed(
+            session,
+            action=action,
+            reason="worker_stopped_before_recording_an_answer",
+            marked_at=executed_at,
+            search_at=executed_at,
+        )
+        return RecoveryActionPreparation(
+            terminal_result=RecoveryActionExecutionResult(
+                action_id=action.id,
+                recovery_case_id=action.recovery_case_id,
+                disposition=RecoveryActionExecutionDisposition.NEEDS_CHECK,
+            ),
+        )
     elif action.status not in {
         RecoveryActionStatus.ALLOWED.value,
         RecoveryActionStatus.SCHEDULED.value,
@@ -307,11 +518,6 @@ async def prepare_recovery_payment_link_action(
     }:
         raise RecoveryActionNotExecutableError(
             f"Recovery action {action_id} cannot execute from {action.status}",
-        )
-
-    if action.execution_attempt_count >= maximum_attempts:
-        raise RecoveryActionNotExecutableError(
-            f"Recovery action {action_id} reached its execution-attempt limit",
         )
 
     case_result = await session.execute(
@@ -342,19 +548,44 @@ async def prepare_recovery_payment_link_action(
             f"Payment attempt {recovery_case.payment_attempt_id} does not exist",
         )
 
+    # Locking the purchase makes a success on another attempt either visible here
+    # or strictly later, where the late-success guard withdraws the link.
+    purchase = await lock_purchase_for_attempt(
+        session,
+        payment_attempt,
+        observed_at=executed_at,
+    )
     incident_context = await _load_active_incident_context(
         session,
         recovery_case=recovery_case,
     )
 
-    snapshot = _build_case_snapshot(
+    snapshot = build_recovery_case_snapshot(
         recovery_case,
         payment_attempt,
         incident_severity=(incident_context.severity if incident_context is not None else None),
+        purchase_paid=purchase.status == PurchaseStatus.PAID.value,
+        limits=await load_purchase_recovery_limits(
+            session,
+            purchase_id=purchase.id,
+            account_id=payment_attempt.account_id,
+        ),
     )
     proposal = _build_proposal(action)
 
     decision = evaluate_recovery_proposal(snapshot, proposal, evaluated_at=executed_at)
+
+    if (
+        purchase.status == PurchaseStatus.PAID.value
+        and action.execution_attempt_count > 0
+        and action.provider_action_id is None
+    ):
+        # An earlier request may have created a link whose answer was lost. Stopping
+        # here would leave that link payable, so the late-success guard takes over:
+        # it looks the link up by reference and withdraws it.
+        raise RecoveryActionNotExecutableError(
+            f"Recovery action {action_id} is left to the late-success guard",
+        )
 
     action.policy_outcome = decision.outcome.value
     action.policy_guardrails = [guardrail.value for guardrail in decision.guardrails]
@@ -401,7 +632,18 @@ async def prepare_recovery_payment_link_action(
             recovery_case,
             outcome=decision.outcome,
             executed_at=executed_at,
+            recheck_at=temporary_refusal_recheck_at(decision, snapshot),
         )
+        if approval is not None and approval.status == RecoveryApprovalStatus.APPROVED.value:
+            mark_approval_invalidated(
+                approval,
+                reason=RecoveryApprovalInvalidation.POLICY_REFUSED,
+                changes=[
+                    {"fact": "policy", "before": "allow", "after": guardrail.value}
+                    for guardrail in decision.guardrails
+                ],
+                invalidated_at=executed_at,
+            )
 
         await append_recovery_audit_event(
             session,
@@ -442,6 +684,49 @@ async def prepare_recovery_payment_link_action(
             ),
         )
 
+    if used_execution_attempts(action) >= maximum_attempts:
+        await _hand_exhausted_action_to_person(
+            session,
+            action=action,
+            recovery_case=recovery_case,
+            exhausted_at=executed_at,
+        )
+        return RecoveryActionPreparation(
+            terminal_result=RecoveryActionExecutionResult(
+                action_id=action.id,
+                recovery_case_id=recovery_case.id,
+                disposition=RecoveryActionExecutionDisposition.NEEDS_PERSON,
+            ),
+        )
+
+    if approval is not None and not await _approval_still_holds(
+        session,
+        approval=approval,
+        action=action,
+        recovery_case=recovery_case,
+        purchase=purchase,
+        snapshot=snapshot,
+        executed_at=executed_at,
+    ):
+        return RecoveryActionPreparation(
+            terminal_result=RecoveryActionExecutionResult(
+                action_id=action.id,
+                recovery_case_id=recovery_case.id,
+                disposition=RecoveryActionExecutionDisposition.APPROVAL_INVALIDATED,
+            ),
+        )
+    if approval is None and _review_was_required(action):
+        raise RecoveryActionNotExecutableError(
+            f"Recovery action {action_id} requires an approval and has none",
+        )
+
+    if action.link_reference_action_id is None and action.execution_attempt_count == 0:
+        action.link_reference_action_id = await _unproven_link_reference(
+            session,
+            action=action,
+            purchase_id=purchase.id,
+        )
+
     action.status = RecoveryActionStatus.EXECUTING.value
     action.execution_attempt_count += 1
     action.started_at = executed_at
@@ -457,9 +742,7 @@ async def prepare_recovery_payment_link_action(
             f"Recovery action {action.id} has an invalid payment-link shape",
         )
 
-    reference_id = build_payment_link_reference_id(
-        action.id,
-    )
+    reference_id = payment_link_reference(action)
 
     request = RazorpayPaymentLinkRequest(
         amount_minor=action.amount_minor,
@@ -500,6 +783,7 @@ async def prepare_recovery_payment_link_action(
             attempt_number=(action.execution_attempt_count),
             reference_id=reference_id,
             request=request,
+            reference_used_before=action.link_reference_action_id is not None,
         ),
     )
 
@@ -564,7 +848,10 @@ async def complete_recovery_payment_link_action(
             recovered_existing_link=recovered_existing_link,
         )
 
-    if action.status != RecoveryActionStatus.EXECUTING.value:
+    if action.status not in {
+        RecoveryActionStatus.EXECUTING.value,
+        RecoveryActionStatus.NEEDS_CHECK.value,
+    }:
         raise RecoveryActionNotExecutableError(
             f"Recovery action {action.id} cannot complete from {action.status}",
         )
@@ -591,7 +878,9 @@ async def complete_recovery_payment_link_action(
         payment_link.provider_expires_at or prepared.request.expire_by
     )
     action.completed_at = completed_at
+    action.rate_limited_since = None
     action.last_error = None
+    action.unconfirmed_since = None
 
     recovery_case.active_payment_link_id = payment_link.payment_link_id
     recovery_case.recovery_attempt_count += 1
@@ -622,6 +911,15 @@ async def complete_recovery_payment_link_action(
             occurred_at=completed_at,
         ),
     )
+    await attach_recovery_link_order(
+        session,
+        action=action,
+        recovery_case=recovery_case,
+        provider="razorpay",
+        order_id=payment_link.order_id,
+        observed_at=completed_at,
+    )
+    await plan_message_again_if_lost(session, recovery_case, noticed_at=completed_at)
 
     return RecoveryActionExecutionResult(
         action_id=action.id,
@@ -674,11 +972,17 @@ async def fail_recovery_payment_link_action(
         )
 
     rate_limited = error.status_code == 429
-    # A provider throttle is not a failed recovery decision.  Do not consume the
-    # final bounded attempt just because Razorpay asks us to slow down.
-    retryable = error.retryable and (
-        rate_limited or action.execution_attempt_count < maximum_attempts
-    )
+    if rate_limited:
+        # A provider throttle is not a failed recovery decision. It uses up time, not attempts.
+        action.rate_limit_count += 1
+        action.rate_limited_since = action.rate_limited_since or failed_at
+        retry_delay = rate_limit_delay(action.rate_limit_count, error.retry_after)
+        retryable = failed_at + retry_delay <= action.rate_limited_since + RATE_LIMIT_DEADLINE
+    else:
+        action.rate_limited_since = None
+        used = used_execution_attempts(action)
+        retry_delay = DEFAULT_PROVIDER_RETRY_DELAY * 2 ** max(used - 1, 0)
+        retryable = error.retryable and used < maximum_attempts
 
     action.status = RecoveryActionStatus.FAILED.value
     action.completed_at = failed_at
@@ -694,14 +998,10 @@ async def fail_recovery_payment_link_action(
 
     if retryable:
         recovery_case.status = RecoveryCaseStatus.READY.value
-        retry_delay = (
-            DEFAULT_RATE_LIMIT_RETRY_DELAY
-            if rate_limited
-            else DEFAULT_PROVIDER_RETRY_DELAY * (2 ** (action.execution_attempt_count - 1))
-        )
         action.execute_after = failed_at + retry_delay
         recovery_case.next_action_at = action.execute_after
     else:
+        action.execute_after = None
         recovery_case.status = RecoveryCaseStatus.ESCALATED.value
         recovery_case.next_action_at = None
 
@@ -711,7 +1011,13 @@ async def fail_recovery_payment_link_action(
         session,
         recovery_case_id=recovery_case.id,
         request=RecoveryAuditAppendRequest(
-            event_type="action.payment_link.failed",
+            event_type=(
+                "action.payment_link.failed"
+                if not rate_limited
+                else "action.payment_link.deferred"
+                if retryable
+                else "action.payment_link.rate_limit_exhausted"
+            ),
             actor_type=RecoveryAuditActor.RAZORPAY,
             recovery_action_id=action.id,
             agent_run_id=action.agent_run_id,
@@ -721,6 +1027,20 @@ async def fail_recovery_payment_link_action(
                 "provider_status_code": (error.status_code),
                 "provider_error_code": (error.provider_error_code),
                 "rate_limited": rate_limited,
+                **(
+                    {
+                        "rate_limited_attempts": action.rate_limit_count,
+                        "rate_limited_since": action.rate_limited_since.isoformat(),
+                        "provider_asked_to_wait_seconds": (
+                            int(error.retry_after.total_seconds()) if error.retry_after else None
+                        ),
+                        "next_try_at": (
+                            action.execute_after.isoformat() if action.execute_after else None
+                        ),
+                    }
+                    if action.rate_limited_since is not None
+                    else {}
+                ),
                 "error_type": type(error).__name__,
             },
             occurred_at=failed_at,
@@ -728,6 +1048,324 @@ async def fail_recovery_payment_link_action(
     )
 
     return retryable
+
+
+def _link_may_have_been_created(
+    error: RazorpayPaymentLinkProviderError,
+    *,
+    reference_used_before: bool,
+) -> bool:
+    """Whether a failed create request leaves it unknown that a link exists.
+
+    Only a clear refusal counts as "nothing was created". A refusal of a repeated
+    reference can mean the opposite, so it is looked up as well.
+    """
+    if error.reference_already_used or error.status_code is None or error.status_code < 400:
+        return True
+    if error.status_code in {408, 409} or error.status_code >= 500:
+        return True
+    return reference_used_before and error.status_code in {400, 422}
+
+
+async def _record_unknown_link_creation(
+    session: AsyncSession,
+    *,
+    prepared: PreparedPaymentLinkAction,
+    error: RazorpayPaymentLinkProviderError,
+    failed_at: datetime,
+) -> None:
+    action = (
+        await session.execute(
+            select(RecoveryAction).where(RecoveryAction.id == prepared.action_id).with_for_update(),
+        )
+    ).scalar_one_or_none()
+    if action is None:
+        raise RecoveryActionNotFoundError(f"Recovery action {prepared.action_id} does not exist")
+    if action.status != RecoveryActionStatus.EXECUTING.value:
+        return
+    if error.reference_already_used:
+        reason = "reference_already_used"
+    elif error.status_code is None:
+        reason = "no_answer"
+    else:
+        reason = f"unusable_answer status_code={error.status_code}"
+    await _mark_link_unconfirmed(
+        session,
+        action=action,
+        reason=reason,
+        marked_at=failed_at,
+        search_at=failed_at + LINK_SEARCH_DELAYS[0],
+    )
+
+
+async def prepare_unconfirmed_link_search(
+    session: AsyncSession,
+    *,
+    action_id: UUID,
+    searched_at: datetime,
+    payment_link_lifetime: timedelta = DEFAULT_PAYMENT_LINK_LIFETIME,
+) -> tuple[PreparedPaymentLinkAction, int]:
+    """Return what to search for and how many empty searches came before."""
+    action = (
+        await session.execute(
+            select(RecoveryAction).where(RecoveryAction.id == action_id).with_for_update(),
+        )
+    ).scalar_one_or_none()
+    if action is None:
+        raise RecoveryActionNotFoundError(f"Recovery action {action_id} does not exist")
+    if (
+        action.status != RecoveryActionStatus.NEEDS_CHECK.value
+        or action.execute_after is None
+        or action.amount_minor is None
+        or action.currency is None
+    ):
+        raise RecoveryActionNotExecutableError(
+            f"Recovery action {action_id} has no link search due",
+        )
+    if action.execute_after > searched_at:
+        raise RecoveryActionNotDueError(f"Link search for action {action_id} is not due")
+    recovery_case = await _load_action_case(session, action)
+    if (
+        recovery_case.late_authorization_detected_at is not None
+        or recovery_case.link_withdrawal_reason is not None
+    ):
+        raise RecoveryActionNotExecutableError(
+            f"Recovery action {action_id} is left to the late-success guard",
+        )
+    provider_payment_id = (
+        await session.execute(
+            select(PaymentAttempt.provider_payment_id).where(
+                PaymentAttempt.id == recovery_case.payment_attempt_id,
+            ),
+        )
+    ).scalar_one()
+    reference_id = payment_link_reference(action)
+    return (
+        PreparedPaymentLinkAction(
+            action_id=action.id,
+            recovery_case_id=recovery_case.id,
+            provider_payment_id=provider_payment_id,
+            customer_contact_allowed=recovery_case.customer_contact_allowed,
+            attempt_number=action.execution_attempt_count,
+            reference_id=reference_id,
+            request=RazorpayPaymentLinkRequest(
+                amount_minor=action.amount_minor,
+                currency=action.currency,
+                reference_id=reference_id,
+                description=f"ReclaimRail recovery for payment {provider_payment_id}",
+                expire_by=(action.started_at or searched_at) + payment_link_lifetime,
+            ),
+        ),
+        action.provider_lookup_count,
+    )
+
+
+async def record_unsuccessful_link_search(
+    session: AsyncSession,
+    *,
+    action_id: UUID,
+    earlier_searches: int,
+    error: RazorpayPaymentLinkProviderError | None,
+    searched_at: datetime,
+) -> RecoveryActionExecutionResult:
+    """Plan the next search, or hand the case to a person after the last one.
+
+    ``error`` is set when the search itself failed; that says nothing about the link,
+    so it is not counted as an empty search.
+    """
+    action = (
+        await session.execute(
+            select(RecoveryAction).where(RecoveryAction.id == action_id).with_for_update(),
+        )
+    ).scalar_one()
+    result = RecoveryActionExecutionResult(
+        action_id=action.id,
+        recovery_case_id=action.recovery_case_id,
+        disposition=RecoveryActionExecutionDisposition.NEEDS_CHECK,
+    )
+    if (
+        action.status != RecoveryActionStatus.NEEDS_CHECK.value
+        or action.provider_lookup_count != earlier_searches
+    ):
+        # Another worker recorded a search at the same time.
+        return result
+
+    recovery_case = await _load_action_case(session, action)
+    unconfirmed_since = action.unconfirmed_since or searched_at
+    if error is None:
+        action.provider_lookup_count += 1
+        ask_person = action.provider_lookup_count >= len(LINK_SEARCH_DELAYS)
+        next_search_at = (
+            None if ask_person else searched_at + LINK_SEARCH_DELAYS[action.provider_lookup_count]
+        )
+    else:
+        # A mismatched link, or several links for one reference: more searching
+        # cannot settle it.
+        wrong_link = not error.retryable and (error.status_code or 0) < 400
+        ask_person = wrong_link or searched_at >= unconfirmed_since + LINK_SEARCH_DEADLINE
+        next_search_at = None if ask_person else searched_at + LINK_SEARCH_RETRY_DELAY
+
+    action.execute_after = next_search_at
+    recovery_case.next_action_at = next_search_at
+    if ask_person:
+        recovery_case.status = RecoveryCaseStatus.ESCALATED.value
+        result = replace(result, disposition=RecoveryActionExecutionDisposition.NEEDS_PERSON)
+    recovery_case.version += 1
+    await append_recovery_audit_event(
+        session,
+        recovery_case_id=recovery_case.id,
+        request=RecoveryAuditAppendRequest(
+            event_type=(
+                "action.payment_link.unconfirmed_escalated"
+                if ask_person
+                else "action.payment_link.searched"
+            ),
+            actor_type=RecoveryAuditActor.RAZORPAY,
+            recovery_action_id=action.id,
+            agent_run_id=action.agent_run_id,
+            event_data={
+                "reference_id": payment_link_reference(action),
+                "empty_searches": action.provider_lookup_count,
+                "search_failed": error is not None,
+                "provider_status_code": error.status_code if error is not None else None,
+                "next_search_at": next_search_at.isoformat() if next_search_at else None,
+            },
+            occurred_at=searched_at,
+        ),
+    )
+    return result
+
+
+async def search_unconfirmed_payment_link(
+    session_factory: SessionFactory,
+    *,
+    action_id: UUID,
+    provider: RazorpayPaymentLinkProvider,
+    searched_at: datetime,
+    payment_link_lifetime: timedelta = DEFAULT_PAYMENT_LINK_LIFETIME,
+) -> RecoveryActionExecutionResult:
+    """Look for a link whose creation was never confirmed. Never creates one."""
+    _require_timezone_aware(searched_at)
+    async with session_factory.begin() as session:
+        prepared, earlier_searches = await prepare_unconfirmed_link_search(
+            session,
+            action_id=action_id,
+            searched_at=searched_at,
+            payment_link_lifetime=payment_link_lifetime,
+        )
+
+    search_error: RazorpayPaymentLinkProviderError | None = None
+    payment_link: RazorpayPaymentLink | None = None
+    try:
+        payment_link = await provider.find_payment_link_by_reference(prepared.reference_id)
+        if payment_link is not None:
+            _validate_provider_link(prepared, payment_link)
+    except RazorpayPaymentLinkProviderError as error:
+        search_error = error
+
+    async with session_factory.begin() as session:
+        if payment_link is not None and search_error is None:
+            return await complete_recovery_payment_link_action(
+                session,
+                prepared=prepared,
+                payment_link=payment_link,
+                recovered_existing_link=True,
+                completed_at=searched_at,
+            )
+        return await record_unsuccessful_link_search(
+            session,
+            action_id=action_id,
+            earlier_searches=earlier_searches,
+            error=search_error,
+            searched_at=searched_at,
+        )
+
+
+class UnconfirmedLinkDecision(StrEnum):
+    SEARCH_AGAIN = "search_again"
+    CONFIRM_NO_LINK = "confirm_no_link"
+
+
+async def decide_unconfirmed_payment_link(
+    session: AsyncSession,
+    *,
+    action_id: UUID,
+    decision: UnconfirmedLinkDecision,
+    operator_id: str,
+    reason: str,
+    decided_at: datetime,
+    maximum_attempts: int = DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS,
+) -> RecoveryAction:
+    """Record what a person found in the Razorpay dashboard.
+
+    "No link exists" allows one more try of the same action. It keeps the same
+    reference, so Razorpay itself refuses it if a link does exist after all.
+    """
+    _require_timezone_aware(decided_at)
+    operator, explanation = " ".join(operator_id.split()), " ".join(reason.split())
+    if not operator or not explanation:
+        raise ValueError("A decision needs an operator and a reason")
+    action = (
+        await session.execute(
+            select(RecoveryAction).where(RecoveryAction.id == action_id).with_for_update(),
+        )
+    ).scalar_one_or_none()
+    if action is None:
+        raise RecoveryActionNotFoundError(f"Recovery action {action_id} does not exist")
+    recovery_case = await _load_action_case(session, action)
+    if (
+        action.status != RecoveryActionStatus.NEEDS_CHECK.value
+        or recovery_case.status != RecoveryCaseStatus.ESCALATED.value
+        or action.execute_after is not None
+    ):
+        raise RecoveryActionNotExecutableError(
+            f"Recovery action {action_id} is not waiting for a person",
+        )
+
+    if decision is UnconfirmedLinkDecision.SEARCH_AGAIN:
+        action.provider_lookup_count = 0
+        action.unconfirmed_since = decided_at
+        action.execute_after = decided_at
+        recovery_case.status = RecoveryCaseStatus.EXECUTING.value
+        recovery_case.next_action_at = decided_at
+    elif action.provider_lookup_count < len(LINK_SEARCH_DELAYS):
+        raise RecoveryActionNotExecutableError(
+            "Razorpay has not answered enough searches yet; search again first",
+        )
+    elif used_execution_attempts(action) >= maximum_attempts:
+        action.status = RecoveryActionStatus.CANCELLED.value
+        action.completed_at = decided_at
+        recovery_case.status = RecoveryCaseStatus.EXHAUSTED.value
+        recovery_case.next_action_at = None
+        recovery_case.closed_at = decided_at
+        recovery_case.close_reason = "link_attempts_exhausted"
+    else:
+        action.status = RecoveryActionStatus.FAILED.value
+        action.completed_at = decided_at
+        action.execute_after = decided_at
+        action.last_error = LINK_CONFIRMED_ABSENT_BY_PERSON
+        action.unconfirmed_since = None
+        recovery_case.status = RecoveryCaseStatus.READY.value
+        recovery_case.next_action_at = decided_at
+    recovery_case.version += 1
+    await append_recovery_audit_event(
+        session,
+        recovery_case_id=recovery_case.id,
+        request=RecoveryAuditAppendRequest(
+            event_type=f"action.payment_link.{decision.value}",
+            actor_type=RecoveryAuditActor.OPERATOR,
+            recovery_action_id=action.id,
+            agent_run_id=action.agent_run_id,
+            event_data={
+                "operator_id": operator,
+                "reason": explanation,
+                "empty_searches": action.provider_lookup_count,
+                "reference_id": payment_link_reference(action),
+            },
+            occurred_at=decided_at,
+        ),
+    )
+    return action
 
 
 async def attach_transient_customer_to_payment_link_request(
@@ -793,6 +1431,17 @@ async def execute_recovery_payment_link_action(
         )
 
     if preparation.terminal_result is not None:
+        if (
+            preparation.terminal_result.disposition
+            is RecoveryActionExecutionDisposition.NEEDS_CHECK
+        ):
+            return await search_unconfirmed_payment_link(
+                session_factory,
+                action_id=action_id,
+                provider=provider,
+                searched_at=executed_at,
+                payment_link_lifetime=payment_link_lifetime,
+            )
         return preparation.terminal_result
 
     prepared = preparation.prepared
@@ -802,6 +1451,7 @@ async def execute_recovery_payment_link_action(
             "Payment-link action preparation returned no result",
         )
 
+    create_requested = False
     try:
         prepared = await attach_transient_customer_to_payment_link_request(
             prepared,
@@ -813,7 +1463,8 @@ async def execute_recovery_payment_link_action(
         # before the real action.  Retry attempts still recover any existing
         # link by that same reference before creating another one.
         payment_link: RazorpayPaymentLink | None
-        if prepared.attempt_number == 1:
+        if not prepared.link_may_exist:
+            create_requested = True
             payment_link = await provider.create_payment_link(
                 prepared.request,
             )
@@ -825,6 +1476,7 @@ async def execute_recovery_payment_link_action(
             recovered_existing_link = payment_link is not None
 
             if payment_link is None:
+                create_requested = True
                 payment_link = await provider.create_payment_link(
                     prepared.request,
                 )
@@ -834,6 +1486,23 @@ async def execute_recovery_payment_link_action(
             payment_link,
         )
     except RazorpayPaymentLinkProviderError as error:
+        if create_requested and _link_may_have_been_created(
+            error,
+            reference_used_before=prepared.link_may_exist,
+        ):
+            async with session_factory.begin() as unknown_session:
+                await _record_unknown_link_creation(
+                    unknown_session,
+                    prepared=prepared,
+                    error=error,
+                    failed_at=executed_at,
+                )
+            raise RecoveryActionProviderFailure(
+                "Razorpay did not confirm whether the payment link was created",
+                retryable=True,
+                status_code=error.status_code,
+            ) from error
+
         async with session_factory.begin() as failure_session:
             retryable = await fail_recovery_payment_link_action(
                 failure_session,

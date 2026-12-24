@@ -312,6 +312,29 @@ async def test_batch_classifies_provider_and_unexpected_failures(
 
 
 @pytest.mark.asyncio
+async def test_a_429_ends_the_pass_and_leaves_the_rest_for_later(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    execute = AsyncMock(
+        side_effect=RecoveryActionProviderFailure("busy", retryable=True, status_code=429),
+    )
+    monkeypatch.setattr(
+        recovery_action_batch,
+        "discover_executable_recovery_action_ids",
+        AsyncMock(return_value=ACTION_IDS[:3]),
+    )
+    monkeypatch.setattr(recovery_action_batch, "execute_recovery_payment_link_action", execute)
+
+    result = await run_recovery_action_batch(
+        StubSessionFactory(),  # type: ignore[arg-type]
+        provider=MagicMock(spec=RazorpayPaymentLinkProvider),
+        reference_time=NOW,
+    )
+
+    assert (execute.await_count, result.retryable_failures) == (1, 1)
+
+
+@pytest.mark.asyncio
 async def test_batch_skips_actions_changed_by_competing_worker(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

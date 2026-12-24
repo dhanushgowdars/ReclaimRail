@@ -3,9 +3,10 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.reviewer_access import require_reviewer_access
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
 from app.services.recovery_case_queue_service import (
@@ -17,6 +18,8 @@ from app.services.recovery_case_queue_service import (
     load_recovery_case_queue,
 )
 from app.services.recovery_dashboard_service import (
+    LedgerEntryType,
+    list_ledger_purchases,
     load_recovery_dashboard_summary,
 )
 
@@ -55,6 +58,7 @@ RecoveryCaseStatusQuery = Annotated[
 router = APIRouter(
     prefix="/recovery/dashboard",
     tags=["recovery-dashboard"],
+    dependencies=[Depends(require_reviewer_access)],
 )
 
 
@@ -62,7 +66,13 @@ class RecoveryDashboardSummaryResponse(BaseModel):
     currency: str = Field(min_length=3, max_length=3)
     revenue_at_risk_minor: int = Field(ge=0)
     verified_recovered_minor: int = Field(ge=0)
-    duplicate_collection_prevented_minor: int = Field(ge=0)
+    duplicate_collection_prevented_minor: int = Field(
+        ge=0,
+        description="Amount of recovery links withdrawn after the customer had already paid",
+    )
+    link_withdrawn_count: int = Field(ge=0)
+    possible_double_payment_minor: int = Field(ge=0)
+    possible_double_payment_count: int = Field(ge=0)
     active_incident_revenue_at_risk_minor: int = Field(ge=0)
     active_case_count: int = Field(ge=0)
     recovered_case_count: int = Field(ge=0)
@@ -122,12 +132,58 @@ async def get_recovery_dashboard_summary(
         revenue_at_risk_minor=summary.revenue_at_risk_minor,
         verified_recovered_minor=summary.verified_recovered_minor,
         duplicate_collection_prevented_minor=(summary.duplicate_collection_prevented_minor),
+        link_withdrawn_count=summary.link_withdrawn_count,
+        possible_double_payment_minor=summary.possible_double_payment_minor,
+        possible_double_payment_count=summary.possible_double_payment_count,
         active_incident_revenue_at_risk_minor=(summary.active_incident_revenue_at_risk_minor),
         active_case_count=summary.active_case_count,
         recovered_case_count=summary.recovered_case_count,
         pending_outcome_count=summary.pending_outcome_count,
         open_incident_count=summary.open_incident_count,
         generated_at=datetime.now(UTC),
+    )
+
+
+class LedgerPurchaseResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    purchase_id: UUID
+    purchase_reference: str | None
+    recovery_case_id: UUID | None
+    amount_minor: int = Field(gt=0)
+    occurred_at: datetime
+    paid_payment_id: str | None
+    extra_payment_id: str | None
+
+
+class LedgerPurchaseListResponse(BaseModel):
+    entry: LedgerEntryType
+    items: list[LedgerPurchaseResponse]
+
+
+@router.get(
+    "/ledger",
+    response_model=LedgerPurchaseListResponse,
+    summary="List the purchases behind one dashboard total",
+)
+async def get_ledger_purchases(
+    session: DatabaseSessionDependency,
+    settings: SettingsDependency,
+    entry: LedgerEntryType,
+    currency: CurrencyQuery = None,
+    limit: QueueLimitQuery = 25,
+    offset: QueueOffsetQuery = 0,
+) -> LedgerPurchaseListResponse:
+    purchases = await list_ledger_purchases(
+        session,
+        currency=currency or settings.incident_currency,
+        entry=entry,
+        limit=limit,
+        offset=offset,
+    )
+    return LedgerPurchaseListResponse(
+        entry=entry,
+        items=[LedgerPurchaseResponse.model_validate(item) for item in purchases],
     )
 
 

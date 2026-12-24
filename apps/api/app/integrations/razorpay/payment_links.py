@@ -1,5 +1,6 @@
 import json
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from enum import StrEnum
 from typing import Final
 from urllib.parse import quote, urlparse
@@ -18,6 +19,7 @@ from app.core.config import Settings
 
 RAZORPAY_API_BASE_URL: Final = "https://api.razorpay.com"
 RAZORPAY_PAYMENT_LINK_PATH: Final = "/v1/payment_links"
+MAXIMUM_RETRY_AFTER: Final = timedelta(days=7)
 
 
 def _safe_provider_error_code(response: httpx2.Response) -> str | None:
@@ -35,6 +37,37 @@ def _safe_provider_error_code(response: httpx2.Response) -> str | None:
 
     normalized = code.strip()
     return normalized[:80] if normalized else None
+
+
+def _names_used_reference(response: httpx2.Response) -> bool:
+    """Whether Razorpay refused the request because the reference already has a link.
+
+    Only the yes or no answer leaves this function. The wording is matched loosely
+    because Razorpay does not document a separate code for it.
+    """
+    try:
+        error = json.loads(response.content).get("error")
+        description = error.get("description") if isinstance(error, dict) else None
+    except (json.JSONDecodeError, TypeError, AttributeError):
+        return False
+    text = description.casefold() if isinstance(description, str) else ""
+    return "reference" in text and ("exist" in text or "unique" in text or "already" in text)
+
+
+def parse_retry_after(value: str | None, *, received_at: datetime) -> timedelta | None:
+    """How long a provider asks us to wait: seconds or an HTTP date. Nonsense counts as absent."""
+    text = (value or "").strip()
+    if text.isascii() and text.isdigit():
+        wait = timedelta(seconds=min(int(text[:12]), int(MAXIMUM_RETRY_AFTER.total_seconds())))
+    else:
+        try:
+            until = parsedate_to_datetime(text)
+        except ValueError:
+            return None
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=UTC)
+        wait = min(until - received_at, MAXIMUM_RETRY_AFTER)
+    return wait if wait > timedelta(0) else None
 
 
 class RazorpayPaymentLinkStatus(StrEnum):
@@ -272,6 +305,27 @@ class RazorpayPaymentLink(BaseModel):
         default=None,
         alias="expire_by",
     )
+    order_id: str | None = Field(default=None, max_length=128)
+    # Razorpay payment IDs only. The rest of each payment object is discarded.
+    payment_ids: tuple[str, ...] = Field(default=(), alias="payments")
+
+    @field_validator("payment_ids", mode="before")
+    @classmethod
+    def keep_payment_ids_only(
+        cls,
+        value: object,
+    ) -> object:
+        if value is None:
+            return ()
+        items = [value] if isinstance(value, dict) else value
+        if not isinstance(items, list | tuple):
+            return ()
+        payment_ids: list[str] = []
+        for item in items:
+            payment_id = item.get("payment_id") if isinstance(item, dict) else item
+            if isinstance(payment_id, str) and 0 < len(payment_id) <= 128:
+                payment_ids.append(payment_id)
+        return tuple(dict.fromkeys(payment_ids))
 
     @field_validator("short_url")
     @classmethod
@@ -335,11 +389,15 @@ class RazorpayPaymentLinkProviderError(RuntimeError):
         retryable: bool,
         status_code: int | None = None,
         provider_error_code: str | None = None,
+        reference_already_used: bool = False,
+        retry_after: timedelta | None = None,
     ) -> None:
         super().__init__(message)
         self.retryable = retryable
         self.status_code = status_code
         self.provider_error_code = provider_error_code
+        self.reference_already_used = reference_already_used
+        self.retry_after = retry_after
 
 
 class RazorpayPaymentLinkProvider:
@@ -458,6 +516,11 @@ class RazorpayPaymentLinkProvider:
                 retryable=retryable,
                 status_code=response.status_code,
                 provider_error_code=provider_error_code,
+                reference_already_used=_names_used_reference(response),
+                retry_after=parse_retry_after(
+                    response.headers.get("retry-after"),
+                    received_at=datetime.now(UTC),
+                ),
             )
 
         return response

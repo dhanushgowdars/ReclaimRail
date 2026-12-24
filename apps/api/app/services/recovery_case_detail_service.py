@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.investigation import (
     RecoveryInvestigationHypothesis,
+    RecoveryInvestigationProviderAttempt,
     RecoveryInvestigationSession,
     RecoveryInvestigationStep,
 )
@@ -20,6 +21,7 @@ from app.db.models.recovery import (
     RecoveryCase,
 )
 from app.db.models.recovery_outcome import RecoveryOutcome
+from app.services.decision_source import DecisionSource, investigation_source, plan_source
 from app.services.recovery_ai_trace import RecoveryAiTrace, build_recovery_ai_trace
 from app.services.recovery_audit import (
     RecoveryAuditChainEntry,
@@ -94,6 +96,7 @@ class RecoveryAgentRunSummary:
     started_at: datetime
     completed_at: datetime | None
     ai_trace: RecoveryAiTrace
+    decision_source: DecisionSource
 
 
 @dataclass(frozen=True, slots=True)
@@ -235,6 +238,24 @@ class InvestigationHypothesisSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class InvestigationProviderAttemptSummary:
+    sequence_number: int
+    provider: str
+    requested_model: str
+    returned_model: str | None
+    model_version: str | None
+    started_at: datetime
+    completed_at: datetime | None
+    latency_ms: int
+    status: str
+    failure_kind: str | None
+    http_status_code: int | None
+    input_token_count: int
+    output_token_count: int
+    selected_result: bool
+
+
+@dataclass(frozen=True, slots=True)
 class InvestigationSessionSummary:
     session_id: UUID
     case_version: int
@@ -256,8 +277,10 @@ class InvestigationSessionSummary:
     result_digest: str | None
     started_at: datetime
     completed_at: datetime | None
+    decision_source: DecisionSource
     steps: tuple[InvestigationStepSummary, ...]
     hypotheses: tuple[InvestigationHypothesisSummary, ...]
+    provider_attempts: tuple[InvestigationProviderAttemptSummary, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -341,6 +364,7 @@ def build_payment_lifecycle_snapshot(
 
 
 def build_agent_run_summary(agent_run: RecoveryAgentRun) -> RecoveryAgentRunSummary:
+    trace = build_recovery_ai_trace(agent_run.evidence)
     return RecoveryAgentRunSummary(
         agent_run_id=agent_run.id,
         run_number=agent_run.run_number,
@@ -353,7 +377,13 @@ def build_agent_run_summary(agent_run: RecoveryAgentRun) -> RecoveryAgentRunSumm
         failure_code=agent_run.failure_code,
         started_at=agent_run.started_at,
         completed_at=agent_run.completed_at,
-        ai_trace=build_recovery_ai_trace(agent_run.evidence),
+        ai_trace=trace,
+        decision_source=plan_source(
+            planner_provider=agent_run.planner_provider,
+            model_name=agent_run.model_name,
+            fallback_used=trace.fallback_used,
+            fallback_reason=trace.fallback_reason,
+        ),
     )
 
 
@@ -585,6 +615,7 @@ async def load_recovery_case_detail(
     investigation_ids = tuple(item.id for item in investigation_sessions)
     steps_by_session: dict[UUID, list[RecoveryInvestigationStep]] = {}
     hypotheses_by_session: dict[UUID, list[RecoveryInvestigationHypothesis]] = {}
+    attempts_by_session: dict[UUID, list[RecoveryInvestigationProviderAttempt]] = {}
     if investigation_ids:
         steps_result = await session.execute(
             select(RecoveryInvestigationStep)
@@ -606,6 +637,16 @@ async def load_recovery_case_detail(
         )
         for hypothesis in hypotheses_result.scalars().all():
             hypotheses_by_session.setdefault(hypothesis.session_id, []).append(hypothesis)
+        attempts_result = await session.execute(
+            select(RecoveryInvestigationProviderAttempt)
+            .where(RecoveryInvestigationProviderAttempt.session_id.in_(investigation_ids))
+            .order_by(
+                RecoveryInvestigationProviderAttempt.session_id,
+                RecoveryInvestigationProviderAttempt.sequence_number,
+            )
+        )
+        for attempt in attempts_result.scalars().all():
+            attempts_by_session.setdefault(attempt.session_id, []).append(attempt)
 
     audit_entries = await load_recovery_audit_chain(
         session,
@@ -659,6 +700,9 @@ async def load_recovery_case_detail(
                 result_digest=item.result_digest,
                 started_at=item.started_at,
                 completed_at=item.completed_at,
+                decision_source=investigation_source(
+                    provider=item.provider, model_name=item.model_name, status=item.status
+                ),
                 steps=tuple(
                     InvestigationStepSummary(
                         sequence_number=step.sequence_number,
@@ -688,6 +732,25 @@ async def load_recovery_case_detail(
                         version=hypothesis.version,
                     )
                     for hypothesis in hypotheses_by_session.get(item.id, [])
+                ),
+                provider_attempts=tuple(
+                    InvestigationProviderAttemptSummary(
+                        sequence_number=attempt.sequence_number,
+                        provider=attempt.provider,
+                        requested_model=attempt.requested_model,
+                        returned_model=attempt.returned_model,
+                        model_version=attempt.model_version,
+                        started_at=attempt.started_at,
+                        completed_at=attempt.completed_at,
+                        latency_ms=attempt.latency_ms,
+                        status=attempt.status,
+                        failure_kind=attempt.failure_kind,
+                        http_status_code=attempt.http_status_code,
+                        input_token_count=attempt.input_token_count,
+                        output_token_count=attempt.output_token_count,
+                        selected_result=attempt.selected_result,
+                    )
+                    for attempt in attempts_by_session.get(item.id, [])
                 ),
             )
             for item in investigation_sessions

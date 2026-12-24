@@ -36,3 +36,6 @@ pnpm-debug.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Unfinished simulation runs
+.simulation-runs/

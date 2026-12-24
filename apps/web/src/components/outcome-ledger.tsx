@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowUpRight, CheckCircle2, Clock3, Search, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Clock3, Search } from "lucide-react";
 
-import { type RecoveryOutcome } from "@/lib/recovery-api";
-import { formatMoney, formatTimestamp } from "@/lib/presentation";
+import { type LedgerPurchase, type RecoveryOutcome } from "@/lib/recovery-api";
+import { formatMoney, formatTimestamp, titleCase } from "@/lib/presentation";
 
-type EvidenceState = "all" | "recovered" | "pending" | "protected";
+type EvidenceState = "all" | "recovered" | "pending" | "protected" | "double" | "closed";
 const LEDGER_PAGE_SIZE = 10;
 
-function stateOf(outcome: RecoveryOutcome): Exclude<EvidenceState, "all"> {
+/** A paid link counts only while its purchase is in the recovered total. */
+function stateOf(outcome: RecoveryOutcome, counted: ReadonlySet<string | null>): Exclude<EvidenceState, "all"> {
   const netRecovered = outcome.gross_recovered_minor - outcome.reversed_minor;
   if (
     outcome.status === "duplicate_collection_prevented" ||
@@ -18,10 +19,11 @@ function stateOf(outcome: RecoveryOutcome): Exclude<EvidenceState, "all"> {
   ) {
     return "protected";
   }
-  return outcome.status === "recovered" || netRecovered > 0 ? "recovered" : "pending";
+  if (netRecovered > 0) return counted.has(outcome.recovery_case_id) ? "recovered" : "double";
+  return outcome.status === "payment_link_pending" ? "pending" : "closed";
 }
 
-function stateCopy(state: Exclude<EvidenceState, "all">) {
+function stateCopy(state: Exclude<EvidenceState, "all">, status: string) {
   if (state === "recovered") {
     return {
       label: "Recovered",
@@ -33,11 +35,29 @@ function stateCopy(state: Exclude<EvidenceState, "all">) {
   }
   if (state === "protected") {
     return {
-      label: "Duplicate prevented",
-      detail: "No duplicate recovery payment was collected",
+      label: "Link withdrawn",
+      detail: "The customer paid another way, so the link was taken back",
       background: "#fff3df",
       color: "#a85300",
       border: "#f7cf91",
+    };
+  }
+  if (state === "double") {
+    return {
+      label: "Possible double payment",
+      detail: "Two payments succeeded. Nothing is counted until a person has checked",
+      background: "#fff1ef",
+      color: "#a52a1a",
+      border: "#f2b8ae",
+    };
+  }
+  if (state === "closed") {
+    return {
+      label: titleCase(status),
+      detail: status === "reversed" ? "The recovered payment was refunded in full" : "The link closed without a payment",
+      background: "#f3f5f8",
+      color: "#4a5d73",
+      border: "#d3dce6",
     };
   }
   return {
@@ -49,46 +69,48 @@ function stateCopy(state: Exclude<EvidenceState, "all">) {
   };
 }
 
-export function OutcomeLedger({ outcomes, currency }: { outcomes: RecoveryOutcome[]; currency: string }) {
+export function OutcomeLedger({ outcomes, recoveredPurchases, currency }: { outcomes: RecoveryOutcome[]; recoveredPurchases: LedgerPurchase[]; currency: string }) {
   const [stateFilter, setStateFilter] = useState<EvidenceState>("all");
   const [query, setQuery] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [visibleCount, setVisibleCount] = useState(LEDGER_PAGE_SIZE);
 
+  const counted = useMemo(
+    () => new Set(recoveredPurchases.map((purchase) => purchase.recovery_case_id)),
+    [recoveredPurchases],
+  );
   const recovered = useMemo(
-    () => outcomes.filter((outcome) => stateOf(outcome) === "recovered"),
-    [outcomes],
+    () => outcomes.filter((outcome) => stateOf(outcome, counted) === "recovered"),
+    [outcomes, counted],
   );
   const pending = useMemo(
-    () => outcomes.filter((outcome) => stateOf(outcome) === "pending"),
-    [outcomes],
+    () => outcomes.filter((outcome) => stateOf(outcome, counted) === "pending"),
+    [outcomes, counted],
   );
   const protectedOutcomes = useMemo(
-    () => outcomes.filter((outcome) => stateOf(outcome) === "protected"),
-    [outcomes],
+    () => outcomes.filter((outcome) => stateOf(outcome, counted) === "protected"),
+    [outcomes, counted],
   );
 
-  const recoveredValue = recovered.reduce(
-    (total, outcome) => total + Math.max(0, outcome.gross_recovered_minor - outcome.reversed_minor),
-    0,
+  const double = outcomes.filter((outcome) => stateOf(outcome, counted) === "double");
+  const closed = useMemo(
+    () => outcomes.filter((outcome) => stateOf(outcome, counted) === "closed"),
+    [outcomes, counted],
   );
+
   const pendingValue = pending.reduce(
     (total, outcome) => total + Math.max(0, outcome.original_amount_minor),
     0,
   );
-  const protectedValue = protectedOutcomes.reduce(
-    (total, outcome) => total + Math.max(0, outcome.duplicate_collection_prevented_minor),
-    0,
-  );
-  const conversionBase = recovered.length + pending.length + protectedOutcomes.length;
+  const conversionBase = outcomes.length;
   const conversion = conversionBase === 0
     ? null
     : (recovered.length / conversionBase) * 100;
 
-  const dailyRecovery = recovered.reduce<Record<string, { amount: number; cases: number; label: string }>>(
-    (result, outcome) => {
-      const date = new Date(outcome.occurred_at);
+  const dailyRecovery = recoveredPurchases.reduce<Record<string, { amount: number; cases: number; label: string }>>(
+    (result, purchase) => {
+      const date = new Date(purchase.occurred_at);
       const key = date.toISOString().slice(0, 10);
       const current = result[key] ?? {
         amount: 0,
@@ -97,7 +119,7 @@ export function OutcomeLedger({ outcomes, currency }: { outcomes: RecoveryOutcom
       };
       result[key] = {
         ...current,
-        amount: current.amount + Math.max(0, outcome.gross_recovered_minor - outcome.reversed_minor),
+        amount: current.amount + purchase.amount_minor,
         cases: current.cases + 1,
       };
       return result;
@@ -108,7 +130,7 @@ export function OutcomeLedger({ outcomes, currency }: { outcomes: RecoveryOutcom
   const largestBar = Math.max(...bars.map(([, value]) => value.amount), 1);
 
   const filtered = outcomes.filter((outcome) => {
-    const matchesState = stateFilter === "all" || stateOf(outcome) === stateFilter;
+    const matchesState = stateFilter === "all" || stateOf(outcome, counted) === stateFilter;
     const occurredOn = outcome.occurred_at.slice(0, 10);
     const matchesDate = (!dateFrom || occurredOn >= dateFrom) && (!dateTo || occurredOn <= dateTo);
     const haystack = [
@@ -122,15 +144,6 @@ export function OutcomeLedger({ outcomes, currency }: { outcomes: RecoveryOutcom
 
   const metrics = [
     {
-      label: "Provider-confirmed recovered",
-      value: formatMoney(recoveredValue, currency),
-      note: `${recovered.length} provider-confirmed recovered case${recovered.length === 1 ? "" : "s"}`,
-      icon: CheckCircle2,
-      color: "#087a55",
-      background: "#f3fcf7",
-      border: "#b7ebd0",
-    },
-    {
       label: "Pending recovery value",
       value: formatMoney(pendingValue, currency),
       note: `${pending.length} payment link${pending.length === 1 ? "" : "s"} awaiting payment - not revenue`,
@@ -139,17 +152,6 @@ export function OutcomeLedger({ outcomes, currency }: { outcomes: RecoveryOutcom
       background: "#fffaf0",
       border: "#f8d9a0",
     },
-    ...(protectedOutcomes.length > 0
-      ? [{
-          label: "Duplicate recovery prevented",
-          value: formatMoney(protectedValue, currency),
-          note: `${protectedOutcomes.length} duplicate-risk case${protectedOutcomes.length === 1 ? "" : "s"} prevented`,
-          icon: ShieldCheck,
-          color: "#9b4d00",
-          background: "#fff7ed",
-          border: "#fed7aa",
-        }]
-      : []),
     {
       label: "Provider-confirmed recovery rate",
       value: conversion === null ? "—" : `${conversion.toFixed(1)}%`,
@@ -230,7 +232,7 @@ export function OutcomeLedger({ outcomes, currency }: { outcomes: RecoveryOutcom
               }}
             >
               {bars.map(([date, value]) => (
-                <div key={date} title={`${value.label}: ${formatMoney(value.amount, currency)} across ${value.cases} case${value.cases === 1 ? "" : "s"}`} style={{ display: "grid", gridTemplateRows: "auto 1fr auto", alignItems: "end", height: "100%" }}>
+                <div key={date} title={`${value.label}: ${formatMoney(value.amount, currency)} across ${value.cases} purchase${value.cases === 1 ? "" : "s"}`} style={{ display: "grid", gridTemplateRows: "auto 1fr auto", alignItems: "end", height: "100%" }}>
                   <strong style={{ display: "block", marginBottom: 8, color: "#082f5c", fontSize: 15, textAlign: "left" }}>{formatMoney(value.amount, currency)}</strong>
                   <div style={{ height: "100%", display: "flex", alignItems: "end" }}>
                     <i style={{ display: "block", width: "100%", height: `${Math.max(16, (value.amount / largestBar) * 100)}%`, borderRadius: "7px 7px 1px 1px", background: "#2563eb" }} />
@@ -251,7 +253,9 @@ export function OutcomeLedger({ outcomes, currency }: { outcomes: RecoveryOutcom
               ["all", `All evidence (${outcomes.length})`],
               ["recovered", `Recovered (${recovered.length})`],
               ["pending", `Pending (${pending.length})`],
-              ["protected", `Duplicate prevented (${protectedOutcomes.length})`],
+              ["protected", `Link withdrawn (${protectedOutcomes.length})`],
+              ["double", `Possible double payment (${double.length})`],
+              ["closed", `Closed (${closed.length})`],
             ] as const).map(([value, label]) => (
               <button className={stateFilter === value ? "is-active" : ""} key={value} onClick={() => { setStateFilter(value); setVisibleCount(LEDGER_PAGE_SIZE); }}>{label}</button>
             ))}
@@ -273,7 +277,7 @@ export function OutcomeLedger({ outcomes, currency }: { outcomes: RecoveryOutcom
         <div style={{ display: "flex", alignItems: "end", justifyContent: "space-between", marginBottom: 10 }}>
           <div>
             <p className="kicker">Recovery proof</p>
-            <h3 style={{ margin: 0, fontSize: 22 }}>{stateFilter === "all" ? "All recovery outcomes" : stateFilter === "recovered" ? "Recovered payments" : stateFilter === "pending" ? "Payment links awaiting payment" : "Duplicate recoveries prevented"}</h3>
+            <h3 style={{ margin: 0, fontSize: 22 }}>{stateFilter === "all" ? "All recovery outcomes" : stateFilter === "recovered" ? "Recovered payments" : stateFilter === "pending" ? "Payment links awaiting payment" : stateFilter === "protected" ? "Links withdrawn" : stateFilter === "double" ? "Possible double payments" : "Links closed without payment"}</h3>
           </div>
           <span style={{ color: "#52708c", fontSize: 13, fontWeight: 800 }}>Showing {shown.length} of {filtered.length} matching · {outcomes.length} stored</span>
         </div>
@@ -285,19 +289,19 @@ export function OutcomeLedger({ outcomes, currency }: { outcomes: RecoveryOutcom
           {shown.length === 0 ? (
             <p style={{ padding: 20, margin: 0, color: "#5f7287" }}>No cases match this evidence view.</p>
           ) : shown.map((outcome) => {
-            const state = stateOf(outcome);
-            const presentation = stateCopy(state);
+            const state = stateOf(outcome, counted);
+            const presentation = stateCopy(state, outcome.status);
             const value = state === "recovered"
               ? Math.max(0, outcome.gross_recovered_minor - outcome.reversed_minor)
               : state === "protected"
                 ? Math.max(0, outcome.duplicate_collection_prevented_minor)
                 : Math.max(0, outcome.original_amount_minor);
-            const recordedAction = state === "recovered"
+            const recordedAction = state === "recovered" || state === "double"
               ? "Payment link paid"
               : state === "pending"
                 ? "Payment link created"
                 : outcome.payment_link_id
-                  ? "Duplicate payment stopped"
+                  ? state === "protected" ? "Payment link withdrawn" : "Payment link closed"
                   : "No payment link executed";
             return (
               <Link
@@ -309,7 +313,7 @@ export function OutcomeLedger({ outcomes, currency }: { outcomes: RecoveryOutcom
                 <span style={{ color: "#314f6c", fontSize: 13, fontWeight: 700 }}>{recordedAction}</span>
                 <span><b style={{ display: "inline-block", padding: "5px 8px", border: `1px solid ${presentation.border}`, borderRadius: 99, background: presentation.background, color: presentation.color, fontSize: 12 }}>{presentation.label}</b><small style={{ display: "block", marginTop: 6, color: "#526b85", fontSize: 12, lineHeight: 1.35 }}>{presentation.detail}</small></span>
                 <span style={{ color: "#4c6882", fontSize: 13, fontWeight: 650 }}>{state === "recovered" ? formatTimestamp(outcome.occurred_at) : "Not recovered yet"}</span>
-                <span><strong style={{ display: "block", color: "#082f5c", fontSize: 15 }}>{formatMoney(value, outcome.currency)}</strong><small style={{ color: "#5d738c", fontSize: 12 }}>{state === "recovered" ? "Recovered" : state === "protected" ? "Duplicate risk avoided" : "Not revenue"}</small></span>
+                <span><strong style={{ display: "block", color: "#082f5c", fontSize: 15 }}>{formatMoney(value, outcome.currency)}</strong><small style={{ color: "#5d738c", fontSize: 12 }}>{state === "recovered" ? "Recovered" : state === "protected" ? "Withdrawn, not revenue" : state === "double" ? "Not counted yet" : "Not revenue"}</small></span>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "#1e63c6", fontSize: 13, fontWeight: 800 }}>Open proof <ArrowUpRight size={15} /></span>
               </Link>
             );

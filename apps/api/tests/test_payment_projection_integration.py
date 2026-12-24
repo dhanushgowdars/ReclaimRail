@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import delete, select
 
-from app.core.database import get_session_factory
+from app.core.database import close_database, get_session_factory
 from app.db.models.payment import (
     PaymentAttempt,
     PaymentStateTransition,
@@ -349,3 +349,5 @@ async def test_failure_then_late_authorization_is_atomic_and_idempotent() -> Non
                     ),
                 ),
             )
+        # The shared engine belongs to this test's event loop.
+        await close_database()

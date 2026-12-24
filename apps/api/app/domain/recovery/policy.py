@@ -37,6 +37,8 @@ AUTOMATED_INTERVENTION_ACTIONS: Final = frozenset(
 class RecoveryPolicy:
     maximum_recovery_attempts: int = 3
     customer_quiet_period: timedelta = timedelta(hours=4)
+    # One first message and at most one reminder for a whole purchase.
+    maximum_customer_messages: int = 2
     # Hard execution boundary. The lower, independently configured approval
     # threshold pauses an otherwise allowed action for operator review.
     automatic_amount_limit_minor: int = 5_000_000
@@ -55,6 +57,9 @@ class RecoveryPolicy:
             raise ValueError(
                 "Customer quiet period cannot be negative",
             )
+
+        if self.maximum_customer_messages < 1:
+            raise ValueError("Maximum customer messages must be positive")
 
         if self.automatic_amount_limit_minor < 1:
             raise ValueError(
@@ -177,6 +182,11 @@ def evaluate_recovery_proposal(
             RecoveryGuardrail.PAYMENT_ALREADY_COMPLETED,
         )
 
+    if case.purchase_paid:
+        stop_guardrails.append(
+            RecoveryGuardrail.PURCHASE_ALREADY_PAID,
+        )
+
     if case.late_authorization_detected_at is not None:
         stop_guardrails.append(
             RecoveryGuardrail.LATE_AUTHORIZATION_DETECTED,
@@ -210,6 +220,14 @@ def evaluate_recovery_proposal(
             evaluated_at=evaluated_at,
         )
 
+    if case.dispute_reported and proposal.action_type in AUTOMATED_INTERVENTION_ACTIONS:
+        # A dispute is settled between people. An automatic link or message could harm it.
+        return _build_decision(
+            outcome=RecoveryPolicyOutcome.ESCALATE,
+            guardrails=(RecoveryGuardrail.DISPUTE_REPORTED,),
+            evaluated_at=evaluated_at,
+        )
+
     if case.recovery_attempt_count >= policy.maximum_recovery_attempts:
         return _build_decision(
             outcome=RecoveryPolicyOutcome.STOP,
@@ -228,7 +246,28 @@ def evaluate_recovery_proposal(
             RecoveryGuardrail.INCIDENT_CIRCUIT_BREAKER,
         )
 
+    if proposal.action_type in AUTOMATED_INTERVENTION_ACTIONS:
+        block_guardrails.extend(
+            {
+                "global": RecoveryGuardrail.EMERGENCY_STOP_GLOBAL,
+                "account": RecoveryGuardrail.EMERGENCY_STOP_ACCOUNT,
+            }[scope]
+            for scope in case.emergency_stops
+        )
+        if case.purchase_join_pending:
+            block_guardrails.append(RecoveryGuardrail.PURCHASE_JOIN_PENDING)
+        if case.customer_message_open:
+            block_guardrails.append(RecoveryGuardrail.CUSTOMER_MESSAGE_OPEN)
+        if case.uncertain_failure_until is not None and (
+            evaluated_at < case.uncertain_failure_until
+        ):
+            block_guardrails.append(RecoveryGuardrail.UNCERTAIN_FAILURE_HOLD)
+
     if proposal.action_type is RecoveryActionType.CREATE_PAYMENT_LINK:
+        if case.customer_asked_to_stop:
+            # The link was planned before the stop. Nobody could send it any more.
+            block_guardrails.append(RecoveryGuardrail.CUSTOMER_ASKED_TO_STOP)
+
         if case.active_payment_link_id is not None:
             block_guardrails.append(
                 RecoveryGuardrail.DUPLICATE_PAYMENT_LINK,
@@ -257,6 +296,9 @@ def evaluate_recovery_proposal(
             block_guardrails.append(
                 RecoveryGuardrail.CONTACT_CONSENT_MISSING,
             )
+
+        if case.customer_message_count >= policy.maximum_customer_messages:
+            block_guardrails.append(RecoveryGuardrail.CONTACT_LIMIT_REACHED)
 
         if (
             case.last_customer_contact_at is not None
@@ -353,6 +395,13 @@ def build_recovery_policy_checks(
         case.payment_state not in STOP_RECOVERY_STATES,
     )
     append(
+        "purchase_not_paid",
+        "Purchase is not already paid",
+        "Already paid" if case.purchase_paid else "No successful payment recorded",
+        "A successful payment on any attempt for the purchase stops recovery",
+        not case.purchase_paid,
+    )
+    append(
         "late_authorization_absent",
         "No late authorization detected",
         "Not detected" if case.late_authorization_detected_at is None else "Detected",
@@ -376,7 +425,63 @@ def build_recovery_policy_checks(
             "High or critical rail incidents block automated recovery",
             incident not in policy.circuit_breaker_severities,
         )
+        append(
+            "emergency_stop_clear",
+            "Emergency stop",
+            ", ".join(case.emergency_stops) or "None active",
+            "An operator's global or account stop blocks links and messages",
+            not case.emergency_stops,
+        )
+        append(
+            "purchase_orders_joined",
+            "Orders for the purchase are joined",
+            "Another order is being joined" if case.purchase_join_pending else "Complete",
+            "Every order with the same shop purchase number must be joined first",
+            not case.purchase_join_pending,
+        )
+        hold = case.uncertain_failure_until
+        append(
+            "uncertain_failure_hold",
+            "Hold after an uncertain failure",
+            (
+                "No uncertain failure"
+                if hold is None
+                else (
+                    f"Active until {hold.isoformat()}"
+                    if evaluated_at < hold
+                    else f"Ended {hold.isoformat()}"
+                )
+            ),
+            "A payment that may still succeed late is waited for before asking again",
+            hold is None or evaluated_at >= hold,
+        )
+        append(
+            "no_dispute_reported",
+            "No dispute on the purchase",
+            "Reported by Razorpay" if case.dispute_reported else "None reported",
+            "A disputed purchase is handled by a person, never automatically",
+            not case.dispute_reported,
+        )
+        append(
+            "no_open_customer_message",
+            "No customer message waiting for a person",
+            "One is waiting" if case.customer_message_open else "None waiting",
+            "A customer who says something important is read before being asked to pay again",
+            not case.customer_message_open,
+        )
     else:
+        for code, label in (
+            ("emergency_stop_clear", "Emergency stop"),
+            ("purchase_orders_joined", "Orders for the purchase are joined"),
+            ("uncertain_failure_hold", "Hold after an uncertain failure"),
+            ("no_dispute_reported", "No dispute on the purchase"),
+            ("no_open_customer_message", "No customer message waiting for a person"),
+        ):
+            not_applicable(
+                code,
+                label,
+                "Applies to automated provider or customer interventions",
+            )
         not_applicable(
             "incident_circuit_breaker",
             "Payment-rail incident circuit breaker",
@@ -384,6 +489,13 @@ def build_recovery_policy_checks(
         )
 
     if proposal.action_type is RecoveryActionType.CREATE_PAYMENT_LINK:
+        append(
+            "customer_did_not_stop",
+            "Customer did not ask us to stop",
+            "Asked to stop" if case.customer_asked_to_stop else "No stop recorded",
+            "No link is made for a customer who asked us to stop",
+            not case.customer_asked_to_stop,
+        )
         append(
             "no_duplicate_payment_link",
             "No existing payment link",
@@ -415,6 +527,11 @@ def build_recovery_policy_checks(
         )
     else:
         not_applicable(
+            "customer_did_not_stop",
+            "Customer did not ask us to stop",
+            "Applies only when creating a payment link",
+        )
+        not_applicable(
             "no_duplicate_payment_link",
             "No existing payment link",
             "Applies only when creating a payment link",
@@ -443,6 +560,13 @@ def build_recovery_policy_checks(
             "Customer-contact actions require recorded consent",
             case.customer_contact_allowed,
         )
+        append(
+            "customer_message_limit",
+            "Messages for this purchase",
+            f"{case.customer_message_count} of {policy.maximum_customer_messages}",
+            "One first message and at most one reminder for a purchase",
+            case.customer_message_count < policy.maximum_customer_messages,
+        )
         quiet_until = (
             case.last_customer_contact_at + policy.customer_quiet_period
             if case.last_customer_contact_at is not None
@@ -467,6 +591,11 @@ def build_recovery_policy_checks(
         not_applicable(
             "customer_contact_consent",
             "Customer contact consent",
+            "This action does not contact the customer",
+        )
+        not_applicable(
+            "customer_message_limit",
+            "Messages for this purchase",
             "This action does not contact the customer",
         )
         not_applicable(

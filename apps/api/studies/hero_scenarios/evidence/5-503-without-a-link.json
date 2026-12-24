@@ -1,0 +1,57 @@
+{
+ "label": "simulated Razorpay, real services, development only",
+ "steps": [
+  "3 min: Razorpay answers 503: needs_check",
+  "90 min: 1 requests, all with one reference; action needs_check"
+ ],
+ "end": {
+  "purchase": "unpaid",
+  "paid_source": null,
+  "possible_double_payment": false,
+  "case": "escalated",
+  "case_reason": null,
+  "links": [],
+  "razorpay_link_calls": [
+   "find",
+   "find",
+   "find"
+  ],
+  "ledger": {
+   "at_risk": 349900
+  }
+ },
+ "case_history": [
+  [
+   1,
+   "case.opened"
+  ],
+  [
+   2,
+   "agent.plan.persisted"
+  ],
+  [
+   3,
+   "action.payment_link.started"
+  ],
+  [
+   4,
+   "action.payment_link.unconfirmed"
+  ],
+  [
+   5,
+   "action.payment_link.searched"
+  ],
+  [
+   6,
+   "action.payment_link.searched"
+  ],
+  [
+   7,
+   "action.payment_link.unconfirmed_escalated"
+  ]
+ ],
+ "case_history_hashes_valid": true,
+ "last_history_hash": true,
+ "rule_monitor_problems": 0,
+ "recovery_receipt": "not implemented (F-28, Stage 4)"
+}

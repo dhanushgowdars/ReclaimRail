@@ -1,0 +1,11363 @@
+{
+ "declaration_sha256": "db3ec0038e6834e3d9f4e501b2dad999a3646d1c5b38b53d5c00f02219af1404",
+ "label": "Development only. Simulation. Not part of the final evaluation.",
+ "same_as_saved_option_b": "10 of 10",
+ "worlds": {
+  "as assumed": {
+   "problems": {
+    "with grouping": {},
+    "without grouping": {}
+   },
+   "purchases_that_differ": [
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 3,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 24,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 29,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 36,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 50,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 54,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 63,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 74,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 75,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 79,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 112,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      3
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 118,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 1,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      3
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 3,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 6,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 9,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 11,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 18,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -16050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 21,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 40,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -3550,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 50,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      3
+     ],
+     "net_minor": -50,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 71,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -50,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 77,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 86,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 87,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 119,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 11,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 18,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 19,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -3500,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 76,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 101,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": 0,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 9,
+     "second_order": false,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      4
+     ],
+     "net_minor": -1075,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 25,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 49,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 62,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 69,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 81,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 86,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 90,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 93,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 109,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 113,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 2,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 21,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      1
+     ],
+     "messages": [
+      0,
+      1
+     ],
+     "net_minor": -22035,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 28,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      0
+     ],
+     "net_minor": 25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 30,
+     "second_order": false,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 76,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 98,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -16050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 1,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -3500,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 9,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -2550,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 10,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 11,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 13,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 23,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 32,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 33,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 39,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 78,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 97,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 118,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 38,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 70,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 11,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 38,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 44,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 51,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 54,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 66,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 73,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 82,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      1,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 108,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 109,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 4,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 10,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 12,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 13,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 15,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 42,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      4
+     ],
+     "net_minor": -1075,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 55,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      1,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 74,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 83,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 98,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 105,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 108,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 113,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      3
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 117,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -3500,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 1,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 2,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      1
+     ],
+     "messages": [
+      0,
+      1
+     ],
+     "net_minor": -27709,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 31,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 76,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 78,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 94,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 98,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 101,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 102,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 109,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 110,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 114,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    }
+   ],
+   "totals": {
+    "do nothing": {
+     "after payment, discoverable before communication": 0,
+     "after payment, known paid before communication": 0,
+     "after payment, unobservable at communication time": 0,
+     "complaints": 26,
+     "customers_with_more_than_two_messages": 0,
+     "customers_with_two_cases": 0,
+     "customers_with_two_links": 0,
+     "double_payments": 26,
+     "double_payments_from_recovery": 0,
+     "links": 0,
+     "messages": 0,
+     "messages_after_payment": 0,
+     "messages_without_permission": 0,
+     "net_minor": 99526366,
+     "paid": 396,
+     "person_minutes": 260,
+     "person_tasks": 26,
+     "problems": 0,
+     "recovery_cases": 0,
+     "second_orders": 134
+    },
+    "with grouping": {
+     "after payment, discoverable before communication": 0,
+     "after payment, known paid before communication": 0,
+     "after payment, unobservable at communication time": 2,
+     "complaints": 0,
+     "customers_with_more_than_two_messages": 0,
+     "customers_with_two_cases": 0,
+     "customers_with_two_links": 0,
+     "double_payments": 27,
+     "double_payments_from_recovery": 1,
+     "links": 686,
+     "messages": 1171,
+     "messages_after_payment": 2,
+     "messages_without_permission": 0,
+     "net_minor": 123546293,
+     "paid": 477,
+     "person_minutes": 1328,
+     "person_tasks": 499,
+     "problems": 0,
+     "recovered": 82,
+     "recovery_cases": 1168,
+     "sales_lost_by_acting": 1,
+     "second_orders": 127
+    },
+    "without grouping": {
+     "after payment, discoverable before communication": 0,
+     "after payment, known paid before communication": 123,
+     "after payment, unobservable at communication time": 3,
+     "complaints": 9,
+     "customers_with_more_than_two_messages": 19,
+     "customers_with_two_cases": 33,
+     "customers_with_two_links": 19,
+     "double_payments": 29,
+     "double_payments_from_recovery": 3,
+     "links": 757,
+     "messages": 1330,
+     "messages_after_payment": 126,
+     "messages_without_permission": 0,
+     "net_minor": 123311124,
+     "paid": 477,
+     "person_minutes": 1505,
+     "person_tasks": 572,
+     "problems": 0,
+     "recovered": 82,
+     "recovery_cases": 1199,
+     "sales_lost_by_acting": 1,
+     "second_orders": 127
+    }
+   },
+   "without_minus_with": {
+    "double_payments": {
+     "average": 0.2,
+     "bootstrap_95": [
+      0.0,
+      0.5
+     ],
+     "by_set": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+     ],
+     "sets_higher_without": 2,
+     "sets_lower_without": 0,
+     "t_95": [
+      -0.1,
+      0.5
+     ]
+    },
+    "double_payments_from_recovery": {
+     "average": 0.2,
+     "bootstrap_95": [
+      0.0,
+      0.5
+     ],
+     "by_set": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+     ],
+     "sets_higher_without": 2,
+     "sets_lower_without": 0,
+     "t_95": [
+      -0.1,
+      0.5
+     ]
+    },
+    "messages": {
+     "average": 15.9,
+     "bootstrap_95": [
+      11.1,
+      20.3
+     ],
+     "by_set": [
+      23,
+      26,
+      6,
+      18,
+      7,
+      21,
+      3,
+      16,
+      20,
+      19
+     ],
+     "sets_higher_without": 10,
+     "sets_lower_without": 0,
+     "t_95": [
+      10.29,
+      21.51
+     ]
+    },
+    "messages_after_payment": {
+     "average": 12.4,
+     "bootstrap_95": [
+      9.2,
+      15.4
+     ],
+     "by_set": [
+      15,
+      20,
+      6,
+      15,
+      8,
+      13,
+      3,
+      12,
+      17,
+      15
+     ],
+     "sets_higher_without": 10,
+     "sets_lower_without": 0,
+     "t_95": [
+      8.64,
+      16.16
+     ]
+    },
+    "net_minor": {
+     "average": -23516.9,
+     "bootstrap_95": [
+      -32810.9,
+      -14746.9
+     ],
+     "by_set": [
+      -9575,
+      -27150,
+      -21650,
+      -7450,
+      -25185,
+      -28525,
+      -1075,
+      -22400,
+      -53500,
+      -38659
+     ],
+     "sets_higher_without": 0,
+     "sets_lower_without": 10,
+     "t_95": [
+      -34522.52,
+      -12511.28
+     ]
+    },
+    "paid": {
+     "average": 0,
+     "bootstrap_95": [
+      0.0,
+      0.0
+     ],
+     "by_set": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sets_higher_without": 0,
+     "sets_lower_without": 0,
+     "t_95": [
+      0.0,
+      0.0
+     ]
+    },
+    "person_tasks": {
+     "average": 7.3,
+     "bootstrap_95": [
+      5.4,
+      9.0
+     ],
+     "by_set": [
+      9,
+      10,
+      5,
+      7,
+      5,
+      10,
+      1,
+      7,
+      8,
+      11
+     ],
+     "sets_higher_without": 10,
+     "sets_lower_without": 0,
+     "t_95": [
+      5.14,
+      9.46
+     ]
+    }
+   }
+  },
+  "every own retry opens a new order": {
+   "problems": {
+    "with grouping": {},
+    "without grouping": {}
+   },
+   "purchases_that_differ": [
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 3,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 6,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      0
+     ],
+     "net_minor": 1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      0
+     ],
+     "purchase": 13,
+     "second_order": false,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 20,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 23,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 24,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 26,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 29,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 31,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 33,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 35,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 36,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 42,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 43,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 46,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 50,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 54,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -50,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      2,
+      2
+     ],
+     "purchase": 55,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 62,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 63,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 64,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 74,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 76,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 78,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 79,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 83,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 95,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 97,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 100,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 102,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 109,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 112,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 115,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      3
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 118,
+     "second_order": true,
+     "seed": "timing-2026-12-01"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 1,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      3
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 3,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 4,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 6,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 7,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 9,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 11,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 17,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 18,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -16050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 21,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      3
+     ],
+     "net_minor": -1025,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 23,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 28,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 30,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 34,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 40,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 45,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -3550,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 50,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 67,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      3
+     ],
+     "net_minor": -50,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 71,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -50,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 77,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 86,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 87,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 88,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 109,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 116,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 119,
+     "second_order": true,
+     "seed": "timing-2026-12-02"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 2,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 8,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 9,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 10,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 11,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -3550,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 17,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 18,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 19,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 28,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 32,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 33,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 34,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -3550,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      3
+     ],
+     "purchase": 36,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 48,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 50,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -50,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 55,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 56,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      1
+     ],
+     "messages": [
+      0,
+      1
+     ],
+     "net_minor": -37703,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 59,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 60,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 63,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 65,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 66,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 70,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -3500,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 76,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      1
+     ],
+     "messages": [
+      0,
+      1
+     ],
+     "net_minor": -23000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 84,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 85,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 86,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 96,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 101,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 102,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -3550,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      3
+     ],
+     "purchase": 103,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 107,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 108,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 118,
+     "second_order": true,
+     "seed": "timing-2026-12-03"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      1
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -22759,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 3,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 6,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -2500,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 9,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 13,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 17,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      4
+     ],
+     "net_minor": -1075,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 25,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 26,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 27,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 29,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 32,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 35,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 38,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 44,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 46,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      1
+     ],
+     "messages": [
+      0,
+      1
+     ],
+     "net_minor": -21394,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 47,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 49,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 52,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 53,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 55,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 62,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 69,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      2,
+      3
+     ],
+     "purchase": 73,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 81,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 86,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 90,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 93,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 96,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 109,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 111,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 113,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 116,
+     "second_order": true,
+     "seed": "timing-2026-12-04"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 1,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 2,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 9,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 10,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 12,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      4
+     ],
+     "net_minor": -1075,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 17,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 19,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 20,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 21,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 23,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      1
+     ],
+     "messages": [
+      0,
+      1
+     ],
+     "net_minor": -22035,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 28,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 30,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 37,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 43,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      1
+     ],
+     "net_minor": -1025,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 46,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 52,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 57,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 58,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 61,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 62,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      3
+     ],
+     "net_minor": -1025,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 66,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 72,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      2
+     ],
+     "net_minor": 0,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 73,
+     "second_order": false,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 75,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 76,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      1
+     ],
+     "messages": [
+      1,
+      1
+     ],
+     "net_minor": -25773,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 78,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 79,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 81,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 82,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 85,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 90,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 98,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 99,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 103,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 104,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      4
+     ],
+     "net_minor": -1075,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 107,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      3
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 109,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 113,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 119,
+     "second_order": true,
+     "seed": "timing-2026-12-05"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -16050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 1,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 8,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -3500,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 9,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -2550,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 10,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 11,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 13,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 14,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 23,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 28,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      1
+     ],
+     "messages": [
+      1,
+      1
+     ],
+     "net_minor": -42314,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 30,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 32,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 33,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 35,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 37,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 38,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 39,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 50,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 59,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -50,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 60,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 62,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 68,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 69,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 72,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 78,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 82,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 91,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 92,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 97,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 100,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 110,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      4
+     ],
+     "net_minor": -1075,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 114,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 115,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 118,
+     "second_order": true,
+     "seed": "timing-2026-12-06"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 5,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 7,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 9,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 10,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 12,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      2,
+      3
+     ],
+     "purchase": 15,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 16,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 23,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 31,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 38,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 41,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 45,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      4
+     ],
+     "net_minor": -1075,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 53,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 56,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 57,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 62,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 67,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 69,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 70,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 71,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      1,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 76,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 91,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 96,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 101,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -3550,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      3
+     ],
+     "purchase": 103,
+     "second_order": true,
+     "seed": "timing-2026-12-07"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 6,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 9,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 11,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      3
+     ],
+     "net_minor": -1025,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 18,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 20,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      1
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -3436,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 25,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 31,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 38,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 39,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 41,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 44,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      1
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -41912,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 50,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 51,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 54,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 61,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 65,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 66,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 69,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 70,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 73,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 82,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 87,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      1,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 108,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 109,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -50,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      2,
+      2
+     ],
+     "purchase": 110,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 115,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 117,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 118,
+     "second_order": true,
+     "seed": "timing-2026-12-08"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 0,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 2,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 4,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 5,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 10,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 12,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 13,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 15,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      3
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 21,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 23,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 42,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 43,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 44,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 51,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 54,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      4
+     ],
+     "net_minor": -1075,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 55,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 57,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 59,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      3
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 65,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      1,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 74,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 80,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 81,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 83,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 88,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 89,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -3550,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      3
+     ],
+     "purchase": 93,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 96,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 98,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 105,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 108,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      3
+     ],
+     "net_minor": 56704,
+     "paid": [
+      false,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 111,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 113,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      3
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 117,
+     "second_order": true,
+     "seed": "timing-2026-12-09"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -3500,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 1,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 2,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 4,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      2
+     ],
+     "net_minor": 0,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 5,
+     "second_order": false,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 8,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 10,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 13,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      2,
+      3
+     ],
+     "purchase": 15,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 18,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 20,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 21,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 23,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 27,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 28,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      4
+     ],
+     "net_minor": -3126,
+     "paid": [
+      false,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 30,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      1
+     ],
+     "messages": [
+      0,
+      1
+     ],
+     "net_minor": -27709,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      2
+     ],
+     "purchase": 31,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 35,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 36,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 42,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      1
+     ],
+     "net_minor": -1025,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 60,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 68,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 69,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 76,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 78,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 79,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 81,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 94,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      2,
+      4
+     ],
+     "net_minor": -1050,
+     "paid": [
+      false,
+      false
+     ],
+     "person_tasks": [
+      1,
+      2
+     ],
+     "purchase": 98,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 101,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -50,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 102,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 109,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      1
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      1,
+      2
+     ],
+     "net_minor": -25,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      0
+     ],
+     "purchase": 110,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 111,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 114,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      0
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      0
+     ],
+     "net_minor": -15000,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      1,
+      1
+     ],
+     "purchase": 115,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    },
+    {
+     "after_payment": [
+      0,
+      2
+     ],
+     "doubles_by_link": [
+      0,
+      0
+     ],
+     "messages": [
+      0,
+      2
+     ],
+     "net_minor": -1050,
+     "paid": [
+      true,
+      true
+     ],
+     "person_tasks": [
+      0,
+      1
+     ],
+     "purchase": 117,
+     "second_order": true,
+     "seed": "timing-2026-12-10"
+    }
+   ],
+   "totals": {
+    "do nothing": {
+     "after payment, discoverable before communication": 0,
+     "after payment, known paid before communication": 0,
+     "after payment, unobservable at communication time": 0,
+     "complaints": 28,
+     "customers_with_more_than_two_messages": 0,
+     "customers_with_two_cases": 0,
+     "customers_with_two_links": 0,
+     "double_payments": 28,
+     "double_payments_from_recovery": 0,
+     "links": 0,
+     "messages": 0,
+     "messages_after_payment": 0,
+     "messages_without_permission": 0,
+     "net_minor": 99483852,
+     "paid": 396,
+     "person_minutes": 280,
+     "person_tasks": 28,
+     "problems": 0,
+     "recovery_cases": 0,
+     "second_orders": 430
+    },
+    "with grouping": {
+     "after payment, discoverable before communication": 0,
+     "after payment, known paid before communication": 0,
+     "after payment, unobservable at communication time": 3,
+     "complaints": 0,
+     "customers_with_more_than_two_messages": 0,
+     "customers_with_two_cases": 0,
+     "customers_with_two_links": 0,
+     "double_payments": 29,
+     "double_payments_from_recovery": 1,
+     "links": 687,
+     "messages": 1171,
+     "messages_after_payment": 3,
+     "messages_without_permission": 0,
+     "net_minor": 123534779,
+     "paid": 477,
+     "person_minutes": 1346,
+     "person_tasks": 500,
+     "problems": 0,
+     "recovered": 82,
+     "recovery_cases": 1169,
+     "sales_lost_by_acting": 1,
+     "second_orders": 412
+    },
+    "without grouping": {
+     "after payment, discoverable before communication": 0,
+     "after payment, known paid before communication": 367,
+     "after payment, unobservable at communication time": 7,
+     "complaints": 36,
+     "customers_with_more_than_two_messages": 79,
+     "customers_with_two_cases": 122,
+     "customers_with_two_links": 81,
+     "double_payments": 39,
+     "double_payments_from_recovery": 11,
+     "links": 919,
+     "messages": 1686,
+     "messages_after_payment": 374,
+     "messages_without_permission": 0,
+     "net_minor": 122666297,
+     "paid": 479,
+     "person_minutes": 1923,
+     "person_tasks": 736,
+     "problems": 0,
+     "recovered": 84,
+     "recovery_cases": 1311,
+     "sales_lost_by_acting": 1,
+     "second_orders": 412
+    }
+   },
+   "without_minus_with": {
+    "double_payments": {
+     "average": 1,
+     "bootstrap_95": [
+      0.5,
+      1.5
+     ],
+     "by_set": [
+      0,
+      0,
+      2,
+      2,
+      2,
+      1,
+      0,
+      2,
+      0,
+      1
+     ],
+     "sets_higher_without": 6,
+     "sets_lower_without": 0,
+     "t_95": [
+      0.33,
+      1.67
+     ]
+    },
+    "double_payments_from_recovery": {
+     "average": 1,
+     "bootstrap_95": [
+      0.5,
+      1.5
+     ],
+     "by_set": [
+      0,
+      0,
+      2,
+      2,
+      2,
+      1,
+      0,
+      2,
+      0,
+      1
+     ],
+     "sets_higher_without": 6,
+     "sets_lower_without": 0,
+     "t_95": [
+      0.33,
+      1.67
+     ]
+    },
+    "messages": {
+     "average": 51.5,
+     "bootstrap_95": [
+      46.3,
+      56.3
+     ],
+     "by_set": [
+      61,
+      47,
+      53,
+      49,
+      62,
+      56,
+      43,
+      35,
+      50,
+      59
+     ],
+     "sets_higher_without": 10,
+     "sets_lower_without": 0,
+     "t_95": [
+      45.41,
+      57.59
+     ]
+    },
+    "messages_after_payment": {
+     "average": 37.1,
+     "bootstrap_95": [
+      33.0,
+      41.1
+     ],
+     "by_set": [
+      35,
+      36,
+      38,
+      36,
+      48,
+      39,
+      24,
+      31,
+      38,
+      46
+     ],
+     "sets_higher_without": 10,
+     "sets_lower_without": 0,
+     "t_95": [
+      32.22,
+      41.98
+     ]
+    },
+    "net_minor": {
+     "average": -86848.2,
+     "bootstrap_95": [
+      -112415.3,
+      -60711.5
+     ],
+     "by_set": [
+      -26525,
+      -37675,
+      -138978,
+      -112803,
+      -106333,
+      -115714,
+      -35575,
+      -146148,
+      -58021,
+      -90710
+     ],
+     "sets_higher_without": 0,
+     "sets_lower_without": 10,
+     "t_95": [
+      -118529.42,
+      -55166.98
+     ]
+    },
+    "paid": {
+     "average": 0.2,
+     "bootstrap_95": [
+      0.0,
+      0.5
+     ],
+     "by_set": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1
+     ],
+     "sets_higher_without": 2,
+     "sets_lower_without": 0,
+     "t_95": [
+      -0.1,
+      0.5
+     ]
+    },
+    "person_tasks": {
+     "average": 23.6,
+     "bootstrap_95": [
+      20.0,
+      26.9
+     ],
+     "by_set": [
+      25,
+      20,
+      30,
+      24,
+      30,
+      25,
+      18,
+      12,
+      22,
+      30
+     ],
+     "sets_higher_without": 10,
+     "sets_lower_without": 0,
+     "t_95": [
+      19.41,
+      27.79
+     ]
+    }
+   }
+  }
+ }
+}

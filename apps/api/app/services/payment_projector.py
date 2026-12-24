@@ -21,6 +21,10 @@ from app.domain.payments import (
 )
 from app.domain.recovery.contracts import PaymentEvidenceSource, PaymentTruthState
 from app.services.payment_truth_service import record_webhook_transition_truth
+from app.services.purchase_service import (
+    PurchaseConflictError,
+    lock_purchase_for_attempt,
+)
 
 
 class PaymentProjectionConflictError(ValueError):
@@ -178,6 +182,15 @@ def apply_payment_event_to_projection(
         transition_reason=decision.reason,
         event_created_at=event.event_created_at,
         processed_at=processed_at,
+    )
+
+    # The shop's purchase number and our own marker are facts about the payment, not
+    # about one event, so the first one seen is kept.
+    attempt.merchant_reference = attempt.merchant_reference or event.merchant_reference
+    attempt.recovery_action_id = attempt.recovery_action_id or event.recovery_action_id
+    attempt.amount_refunded_minor = max(
+        attempt.amount_refunded_minor or 0,
+        event.amount_refunded_minor,
     )
 
     if decision.applied:
@@ -360,6 +373,15 @@ async def project_payment_lifecycle_event(
 
     session.add(transition)
     await session.flush()
+
+    try:
+        await lock_purchase_for_attempt(
+            session,
+            attempt,
+            observed_at=processed_at,
+        )
+    except PurchaseConflictError as error:
+        raise PaymentProjectionConflictError(str(error)) from error
 
     truth = await record_webhook_transition_truth(
         session,

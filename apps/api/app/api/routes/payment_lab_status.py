@@ -12,6 +12,7 @@ from app.api.routes.payment_lab import PaymentLabTokenHeader, require_payment_la
 from app.core.cache import get_redis_client
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
+from app.services.decision_source import DecisionSourceKind
 from app.services.payment_lab_live_run_service import (
     PaymentLabLiveRunNotFoundError,
     PaymentLabVerifiedReplayNotFoundError,
@@ -37,6 +38,14 @@ class ResponseModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class DecisionSourceResponse(ResponseModel):
+    kind: DecisionSourceKind
+    label: str
+    detail: str
+    provider: str | None
+    model: str | None
+
+
 class PaymentLabLiveStepResponse(ResponseModel):
     key: str
     label: str
@@ -54,6 +63,7 @@ class PaymentLabPaymentEvidenceResponse(ResponseModel):
     failure_reason: str | None
     observed_at: datetime
     source: str | None = None
+    decision_source: DecisionSourceResponse | None = None
 
 
 class RecoveryAiTraceResponse(ResponseModel):
@@ -107,6 +117,7 @@ class PaymentLabAgentEvidenceResponse(ResponseModel):
     started_at: datetime | None
     completed_at: datetime | None
     ai_trace: RecoveryAiTraceResponse | None
+    decision_source: DecisionSourceResponse | None
 
 
 class PaymentLabActionEvidenceResponse(ResponseModel):

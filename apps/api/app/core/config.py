@@ -22,6 +22,12 @@ class Settings(BaseSettings):
         min_length=1,
         max_length=128,
     )
+    gemini_fallback_model_name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+    )
+    gemini_thinking_level: Literal["minimal", "low", "medium", "high"] = "minimal"
     gemini_temperature: float = Field(
         default=0.1,
         ge=0.0,
@@ -37,9 +43,17 @@ class Settings(BaseSettings):
         ge=1.0,
         le=60.0,
     )
+    groq_api_key: SecretStr | None = None
+    groq_model_name: str | None = Field(default=None, min_length=1, max_length=128)
+    groq_max_output_tokens: int = Field(default=4096, ge=256, le=4096)
+    groq_request_timeout_seconds: float = Field(default=60.0, ge=1.0, le=60.0)
+    recovery_investigator_provider_order: str = "groq"
     recovery_investigator_shadow_enabled: bool = True
     recovery_investigator_max_tool_calls: int = Field(default=8, ge=1, le=20)
     recovery_investigator_max_model_retries: int = Field(default=2, ge=0, le=5)
+    recovery_investigator_retry_base_seconds: float = Field(default=0.5, ge=0.0, le=30.0)
+    recovery_investigator_retry_max_seconds: float = Field(default=4.0, ge=0.0, le=60.0)
+    recovery_investigator_retry_jitter_ratio: float = Field(default=0.2, ge=0.0, le=1.0)
     recovery_investigator_max_total_tokens: int = Field(default=12_000, ge=256, le=100_000)
     recovery_investigator_max_duration_seconds: int = Field(default=30, ge=1, le=300)
 
@@ -143,6 +157,59 @@ class Settings(BaseSettings):
         le=3600,
     )
 
+    # Off until Test Mode confirms how payments on our own links are marked. Turning
+    # it on also needs a reference to the recorded evidence, so it cannot be switched
+    # on by accident.
+    recovery_general_intake_enabled: bool = False
+    recovery_general_intake_evidence_ref: str | None = Field(default=None, max_length=300)
+
+    # Where a shop writes its own purchase number, so several Razorpay orders for one
+    # purchase share one recovery. Razorpay says that a receipt must be unique, so a receipt
+    # can name one order but can never join two orders of one purchase. Keep this off: it
+    # only gives a purchase with exactly one order its receipt as a name.
+    merchant_purchase_note_key: str = Field(default="purchase_id", min_length=1, max_length=256)
+    merchant_purchase_from_receipt: bool = False
+    # The order note in which a shop says that this customer agreed to be contacted about
+    # this purchase: "sms", "email" or "sms,email".
+    contact_permission_note_key: str = Field(
+        default="recovery_contact",
+        min_length=1,
+        max_length=256,
+    )
+    # Turns a phone number or email address into a fingerprint, so a "stop" can be kept
+    # without keeping the contact. Without it nobody outside the Payment Lab is contacted.
+    contact_fingerprint_key: SecretStr | None = Field(default=None, min_length=32)
+    # One signing secret per Razorpay account that may send us its customers' messages, as JSON:
+    # {"acc_...": "a long random secret"}. Empty means that the entry is closed.
+    merchant_message_keys: dict[str, SecretStr] = Field(default_factory=dict)
+    # After this many days the text of a customer message is deleted. What was done stays.
+    customer_message_retention_days: int = Field(default=30, ge=1, le=180)
+    # A pause that only language or an AI caused is moved up for a person after this time, and
+    # marked overdue after the same time again. It never ends by itself.
+    customer_message_pause_hours: int = Field(default=24, ge=1, le=168)
+    # Limits for one UTC day. A clear stop always takes effect, whatever the limits say.
+    customer_message_daily_limit_per_purchase: int = Field(default=20, ge=1, le=1_000)
+    customer_message_daily_limit_per_shop: int = Field(default=5_000, ge=1, le=1_000_000)
+    # "recorded" compares the rules with saved answers to invented messages, without a network.
+    # There is deliberately no value that calls a provider: DEC-108 and the protected evaluation
+    # come first.
+    customer_message_ai_mode: Literal["off", "recorded"] = "off"
+    customer_message_ai_daily_calls_per_purchase: int = Field(default=6, ge=1, le=100)
+    customer_message_ai_daily_calls_per_shop: int = Field(default=60, ge=1, le=100_000)
+    customer_message_ai_daily_tokens_per_shop: int = Field(default=120_000, ge=1_000)
+    customer_message_ai_daily_calls_per_provider: int = Field(default=90, ge=1, le=1_000_000)
+    customer_message_ai_daily_tokens_per_provider: int = Field(default=180_000, ge=1_000)
+    customer_message_ai_max_attempts: int = Field(default=3, ge=1, le=5)
+    customer_message_ai_timeout_seconds: float = Field(default=20.0, ge=1.0, le=60.0)
+    customer_message_ai_give_up_minutes: int = Field(default=60, ge=1, le=1_440)
+    customer_message_worker_poll_seconds: float = Field(default=5.0, ge=0.1, le=300.0)
+    # At most one reminder per purchase, for the link the customer already has.
+    recovery_reminder_enabled: bool = True
+    recovery_general_intake_settle_seconds: int = Field(
+        default=60,
+        ge=5,
+        le=3600,
+    )
     recovery_action_batch_size: int = Field(
         default=25,
         ge=1,
@@ -178,6 +245,9 @@ class Settings(BaseSettings):
         ge=60,
         le=86_400,
     )
+    # Server-to-server credential for reviewer-safe reads and diagnostics.
+    # This is separate from the stronger operator and Payment Lab mutation tokens.
+    reviewer_access_token: SecretStr | None = None
     recovery_operator_access_token: SecretStr | None = None
 
     recovery_outcome_batch_size: int = Field(
@@ -243,6 +313,31 @@ class Settings(BaseSettings):
         ge=10,
         le=3600,
     )
+    payment_truth_reconciliation_retry_base_seconds: float = Field(
+        default=15.0,
+        ge=1.0,
+        le=300.0,
+    )
+    payment_truth_reconciliation_retry_max_seconds: float = Field(
+        default=300.0,
+        ge=1.0,
+        le=3600.0,
+    )
+    payment_truth_reconciliation_max_attempts: int = Field(
+        default=5,
+        ge=1,
+        le=20,
+    )
+    payment_truth_reconciliation_circuit_failure_threshold: int = Field(
+        default=3,
+        ge=1,
+        le=20,
+    )
+    payment_truth_reconciliation_circuit_open_seconds: float = Field(
+        default=300.0,
+        ge=1.0,
+        le=3600.0,
+    )
 
     worker_heartbeat_interval_seconds: float = Field(
         default=5.0,
@@ -267,6 +362,26 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_worker_supervision_intervals(self) -> Self:
+        if self.recovery_investigator_provider_order != "groq":
+            raise ValueError("Phase 17B active investigator provider order must be groq")
+        if (
+            self.recovery_general_intake_enabled
+            and not (self.recovery_general_intake_evidence_ref or "").strip()
+        ):
+            raise ValueError(
+                "General recovery intake needs recorded Razorpay Test Mode evidence first",
+            )
+        if self.recovery_general_intake_enabled and self.contact_fingerprint_key is None:
+            raise ValueError(
+                "General recovery intake needs a contact fingerprint key to honour stops",
+            )
+        if any(
+            not account.strip() or len(key.get_secret_value()) < 32
+            for account, key in self.merchant_message_keys.items()
+        ):
+            raise ValueError("Every merchant message key needs an account and 32 characters")
+        if self.customer_message_ai_mode == "recorded" and self.app_env == "production":
+            raise ValueError("Recorded answers are for invented messages, not for production")
         if self.worker_heartbeat_ttl_seconds <= self.worker_heartbeat_interval_seconds * 2:
             raise ValueError(
                 "Worker heartbeat TTL must exceed two heartbeat intervals",
@@ -274,6 +389,27 @@ class Settings(BaseSettings):
         if self.worker_delayed_after_seconds >= self.worker_heartbeat_ttl_seconds:
             raise ValueError(
                 "Worker delayed threshold must be lower than heartbeat TTL",
+            )
+        if (
+            self.payment_truth_reconciliation_retry_max_seconds
+            < self.payment_truth_reconciliation_retry_base_seconds
+        ):
+            raise ValueError(
+                "Payment truth reconciliation retry maximum must not be lower than base",
+            )
+        if (
+            self.recovery_investigator_retry_max_seconds
+            < self.recovery_investigator_retry_base_seconds
+        ):
+            raise ValueError(
+                "Recovery investigator retry maximum must not be lower than base",
+            )
+        if (
+            self.payment_truth_reconciliation_circuit_failure_threshold
+            > self.payment_truth_reconciliation_max_attempts
+        ):
+            raise ValueError(
+                "Payment truth reconciliation circuit threshold must fit the retry budget",
             )
         return self
 

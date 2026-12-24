@@ -4,10 +4,13 @@ import Link from "next/link";
 import { CaseEvidenceTabs } from "@/components/case-evidence-tabs";
 import { DashboardLiveRefresh } from "@/components/dashboard-live-refresh";
 import { LinkExpiryCountdown } from "@/components/live-time";
+import { PurchaseSafety } from "@/components/purchase-safety";
 import { RecoveryNavigation } from "@/components/recovery-navigation";
 import {
   type RecoveryCaseDetail,
+  type RecoveryPurchase,
   loadRecoveryCaseDetail,
+  loadRecoveryPurchase,
 } from "@/lib/recovery-api";
 import { formatMoney, formatTimestamp, titleCase } from "@/lib/presentation";
 
@@ -19,8 +22,8 @@ function shortValue(value: string): string {
 
 function badgeTone(value: string): string {
   if (["recovered", "succeeded", "allow", "allowed", "open"].includes(value)) return "success";
-  if (["blocked", "cancelled", "closed_without_execution", "escalated", "failed", "stopped"].includes(value)) return "danger";
-  if (["waiting", "executing", "scheduled", "payment_link_pending"].includes(value)) return "warning";
+  if (["blocked", "cancelled", "closed_without_execution", "escalated", "failed", "invalidated", "stopped"].includes(value)) return "danger";
+  if (["waiting", "needs_check", "executing", "scheduled", "payment_link_pending"].includes(value)) return "warning";
   if (value === "duplicate_collection_prevented") return "protected";
   return "neutral";
 }
@@ -84,24 +87,25 @@ function DecisionTrace({ detail }: { detail: RecoveryCaseDetail }) {
   const evidence = [...new Set([...(trace?.evidence_references ?? []), ...(trace?.evidence_codes ?? [])])];
   const latestApproval = [...detail.approvals].sort((left, right) => right.requested_at.localeCompare(left.requested_at))[0];
   const investigation = [...detail.investigations].sort((left, right) => right.started_at.localeCompare(left.started_at))[0];
-  return <DetailCard eyebrow="AI recovery brain" title="Gemini recommendation under control">
-    <div className="decision-boundary"><strong>AI recommends.</strong><span>Deterministic policy and authorized humans decide what may execute.</span></div>
-    <div className="decision-provider"><span>Planning run {latestRun?.run_number ?? "—"}</span><strong>{latestRun === undefined ? "Awaiting evidence" : trace?.fallback_used ? "Deterministic fallback" : titleCase(latestRun.planner_provider)}</strong></div>
+  return <DetailCard eyebrow="Recovery decision" title="Who proposed what, and who decided">
+    <div className="decision-boundary"><strong>A proposal is not permission.</strong><span>Fixed safety rules and authorized people decide what may execute.</span></div>
+    <div className="decision-provider"><span>Planning run {latestRun?.run_number ?? "—"}</span><strong>{latestRun?.decision_source.label ?? "Awaiting evidence"}</strong></div>
     <p className="decision-summary">{latestRun?.reasoning_summary ?? "No planner reasoning is available for this case."}</p>
-    <div className="case-ai-readout"><article><span>What Gemini observed</span><strong>{trace?.root_cause_category ? titleCase(trace.root_cause_category) : "No diagnosis recorded"}</strong></article><article><span>What Gemini proposed</span><strong>{trace?.recommended_action ? titleCase(trace.recommended_action) : "No action proposed"}</strong></article><article><span>Who controls money movement</span><strong>Policy, authorised humans, and Razorpay evidence</strong></article></div>
+    <div className="case-ai-readout"><article><span>What the record shows</span><strong>{trace?.root_cause_category ? titleCase(trace.root_cause_category) : "No diagnosis recorded"}</strong></article><article><span>What was proposed</span><strong>{trace?.recommended_action ? titleCase(trace.recommended_action) : "No action proposed"}</strong></article><article><span>Who controls money movement</span><strong>Policy, authorised humans, and Razorpay evidence</strong></article></div>
     {trace?.operator_explanation ? <p className="brain-operator-explanation"><b>Why this recommendation:</b> {trace.operator_explanation}</p> : null}
-    {latestRun ? <dl className="brain-facts"><div><dt>Observed diagnosis</dt><dd>{trace?.root_cause_category ? titleCase(trace.root_cause_category) : "Not classified"}</dd></div><div><dt>Recoverability</dt><dd>{trace?.recoverability_assessment ? titleCase(trace.recoverability_assessment) : "Not assessed"}</dd></div><div><dt>AI recommendation</dt><dd>{trace?.recommended_action ? titleCase(trace.recommended_action) : "No action proposed"}</dd></div><div><dt>Evidence citations</dt><dd>{trace?.evidence_references.length ? `${trace.evidence_references.length} persisted reference${trace.evidence_references.length === 1 ? "" : "s"}` : "Not recorded"}</dd></div></dl> : null}
-    {trace?.fallback_used ? <p className="brain-fallback"><b>Fallback recorded:</b> {trace.fallback_reason ? titleCase(trace.fallback_reason) : "The model result was not used; deterministic recovery logic produced the proposal."}</p> : null}
+    {latestRun ? <dl className="brain-facts"><div><dt>Observed diagnosis</dt><dd>{trace?.root_cause_category ? titleCase(trace.root_cause_category) : "Not classified"}</dd></div><div><dt>Recoverability</dt><dd>{trace?.recoverability_assessment ? titleCase(trace.recoverability_assessment) : "Not assessed"}</dd></div><div><dt>Proposal</dt><dd>{trace?.recommended_action ? titleCase(trace.recommended_action) : "No action proposed"}</dd></div><div><dt>Evidence citations</dt><dd>{trace?.evidence_references.length ? `${trace.evidence_references.length} persisted reference${trace.evidence_references.length === 1 ? "" : "s"}` : "Not recorded"}</dd></div></dl> : null}
+    {latestRun ? <p className={latestRun.decision_source.kind === "fallback_rules" ? "brain-fallback" : "brain-tools"}><b>Who decided:</b> {latestRun.decision_source.detail}</p> : null}
     <div className="brain-evidence"><span>Evidence used by the planner</span>{evidence.length === 0 ? <p>No display-safe evidence references were persisted.</p> : <ul>{evidence.map((item) => <li key={item}>{titleCase(item)}</li>)}</ul>}</div>
     {trace?.evidence_citations.length ? <div className="trace-citations">{trace.evidence_citations.map((citation) => <article key={citation.reference}><strong>{citation.label}</strong><span>{citation.observations.join(" · ")}</span></article>)}</div> : null}
     {trace?.reasoning_items.length ? <div className="trace-citations"><b>Evidence-cited decision trace</b>{trace.reasoning_items.map((item, index) => <article key={`${item.interpretation}-${index}`}><strong>{item.interpretation}</strong><span><b>Effect on this plan:</b> {item.action_impact}</span></article>)}</div> : null}
     {trace?.alternatives_considered.length ? <div className="trace-citations"><b>Alternatives evaluated</b>{trace.alternatives_considered.map((item) => <article key={`${item.action_type}-${item.disposition}`}><strong>{titleCase(item.action_type)}</strong><span>{item.reason}</span></article>)}</div> : null}
     {trace?.known_uncertainties.length ? <p className="brain-operator-explanation"><b>Known uncertainty:</b> {trace.known_uncertainties.join(" ")}</p> : null}
     {trace?.evidence_tool_names.length ? <p className="brain-tools"><b>Bounded evidence tools:</b> {trace.evidence_tool_names.map(titleCase).join(" · ")}</p> : null}
-    {investigation ? <div className="trace-citations">
-      <b>Live evidence investigation · {investigation.shadow_mode ? "shadow mode" : "active mode"}</b>
+    {investigation ? <div className="trace-citations" data-investigation-state={investigation.status}>
+      <b>{investigation.decision_source.label}</b>
       <article>
         <strong><Badge value={investigation.status} /> {investigation.result_summary ?? titleCase(investigation.terminal_reason ?? "Investigation running")}</strong>
+        <span>{investigation.decision_source.detail}</span>
         <span>Case v{investigation.case_version} · truth v{investigation.truth_version} · evidence cutoff {formatTimestamp(investigation.evidence_cutoff_at)}</span>
         <span>{titleCase(investigation.provider)}{investigation.model_name ? ` · ${investigation.model_name}` : ""} · {investigation.tool_call_count} bounded read-only call{investigation.tool_call_count === 1 ? "" : "s"} · {investigation.input_token_count + investigation.output_token_count} tokens</span>
       </article>
@@ -114,6 +118,11 @@ function DecisionTrace({ detail }: { detail: RecoveryCaseDetail }) {
         <strong>{hypothesis.claim} · {titleCase(hypothesis.status)}</strong>
         <span>{hypothesis.supporting_evidence_ids.length} supporting · {hypothesis.contradicting_evidence_ids.length} contradicting citation{hypothesis.contradicting_evidence_ids.length === 1 ? "" : "s"}</span>
         {hypothesis.next_observation ? <span>Next observation: {hypothesis.next_observation}</span> : null}
+      </article>)}
+      {investigation.provider_attempts.length === 0 ? <article><strong>Provider attempts</strong><span>No provider attempt receipt is available for this older investigation.</span></article> : investigation.provider_attempts.map((attempt) => <article key={`${investigation.session_id}-provider-${attempt.sequence_number}`}>
+        <strong>{attempt.sequence_number}. {titleCase(attempt.provider)} · {attempt.returned_model ?? attempt.requested_model} · <Badge value={attempt.status} />{attempt.selected_result ? " Selected result" : ""}</strong>
+        <span>Started {formatTimestamp(attempt.started_at)} · {attempt.completed_at ? `${attempt.latency_ms}ms` : "Interrupted before completion"} · {attempt.input_token_count + attempt.output_token_count} tokens</span>
+        {attempt.failure_kind ? <span>Safe provider failure: {titleCase(attempt.failure_kind)}{attempt.http_status_code ? ` · HTTP ${attempt.http_status_code}` : ""}</span> : null}
       </article>)}
     </div> : <p className="brain-fallback"><b>Evidence investigator:</b> No shadow investigation is recorded for this older case.</p>}
     {runs.length > 1 ? <p className="brain-replan"><b>{runs.length} planning runs are recorded.</b> The latest recommendation is shown above; earlier plans remain in the audit chain instead of being overwritten.</p> : null}
@@ -153,7 +162,7 @@ function ProviderActions({ detail }: { detail: RecoveryCaseDetail }) {
   </DetailCard>;
 }
 
-function OutcomeProof({ detail }: { detail: RecoveryCaseDetail }) {
+function OutcomeProof({ detail, purchase }: { detail: RecoveryCaseDetail; purchase: RecoveryPurchase | null }) {
   const outcome = detail.outcome;
   const latestApproval = [...detail.approvals].sort((left, right) => right.requested_at.localeCompare(left.requested_at))[0];
   const providerAction = detail.actions.find((action) => action.provider_action_id !== null || action.started_at !== null);
@@ -162,7 +171,8 @@ function OutcomeProof({ detail }: { detail: RecoveryCaseDetail }) {
   if (outcome === null && latestApproval?.status === "expired") return <DetailCard eyebrow="Outcome proof" title="Approval expired before execution"><p className="detail-empty">The protected approval window ended before execution. No provider action ran, no provider outcome is expected, and this recovery attempt is closed safely.</p></DetailCard>;
   if (outcome === null && providerAction === undefined) return <DetailCard eyebrow="Outcome proof" title="No provider outcome expected yet"><p className="detail-empty">This case has no recorded provider execution. {detail.recovery_case.status === "escalated" ? "The historical escalation also has no active approval record; it is not in the Human Review queue." : "A provider outcome will appear only after an allowed action executes."}</p></DetailCard>;
   if (outcome === null) return <DetailCard eyebrow="Outcome proof" title="Awaiting payment confirmation"><p className="detail-empty">A provider action was recorded, but Razorpay has not confirmed a recovery payment yet.</p></DetailCard>;
-  const recovered = outcome.gross_recovered_minor - outcome.reversed_minor;
+  const doublePayment = purchase?.possible_double_payment ?? false;
+  const recovered = doublePayment ? 0 : outcome.gross_recovered_minor - outcome.reversed_minor;
   const isRecovered = recovered > 0;
   const duplicatePrevented = outcome.status === "duplicate_collection_prevented";
   const pending = outcome.status === "payment_link_pending";
@@ -170,19 +180,21 @@ function OutcomeProof({ detail }: { detail: RecoveryCaseDetail }) {
   const cancelled = outcome.status === "payment_link_cancelled";
   const lateAuthorizationStop = detail.recovery_case.late_authorization_detected_at !== null && (cancelled || duplicatePrevented);
   const amount = isRecovered ? recovered : duplicatePrevented ? outcome.duplicate_collection_prevented_minor : 0;
-  const title = pending
+  const title = doublePayment
+    ? "Possible double payment. Nothing is claimed yet"
+    : pending
     ? "Awaiting recovery-link payment"
     : lateAuthorizationStop
-      ? "Unsafe duplicate recovery stopped"
+      ? "Link withdrawn after a late payment"
       : expired
         ? "Recovery link expired safely"
         : cancelled
           ? "Recovery link cancelled safely"
           : "Verified recovery result";
   const amountClass = isRecovered ? "outcome-proof__money outcome-proof__money--recovered" : duplicatePrevented ? "outcome-proof__money outcome-proof__money--protected" : "outcome-proof__money";
-  const amountLabel = isRecovered ? "Verified recovered" : duplicatePrevented ? "Duplicate collection prevented" : expired || cancelled ? "Recovered so far" : "Recovered so far";
+  const amountLabel = isRecovered ? "Verified recovered" : duplicatePrevented ? "Link withdrawn. This is not recovered revenue" : "Recovered so far";
   const safetyExplanation = lateAuthorizationStop
-    ? "Original payment authorization arrived after the failure. ReclaimRail stopped the obsolete recovery action and preserved the provider evidence to prevent duplicate collection."
+    ? "Original payment authorization arrived after the failure. ReclaimRail withdrew the recovery link so the customer cannot pay twice."
     : expired
       ? "The provider-confirmed recovery window ended. The link is no longer actionable and no recovered revenue was recorded."
       : cancelled
@@ -209,7 +221,7 @@ function AuditTimeline({ detail }: { detail: RecoveryCaseDetail }) {
   </section>;
 }
 
-function CaseDetail({ detail }: { detail: RecoveryCaseDetail }) {
+function CaseDetail({ detail, purchase }: { detail: RecoveryCaseDetail; purchase: RecoveryPurchase | null }) {
   const latestApproval = [...detail.approvals].sort((left, right) => right.requested_at.localeCompare(left.requested_at))[0];
   const displayStatus = detail.outcome?.status === "payment_link_pending"
     ? "payment_link_pending"
@@ -222,11 +234,12 @@ function CaseDetail({ detail }: { detail: RecoveryCaseDetail }) {
   return <div className="app-shell"><RecoveryNavigation active="case" /><DashboardLiveRefresh /><main className="workspace case-workspace">
     <header className="case-header"><div><Link className="back-link" href="/"><ArrowLeft size={16} /> Command center</Link><p className="kicker">Recovery case evidence</p><h1>CASE-{shortValue(detail.recovery_case.recovery_case_id)}</h1><p>Opened {formatTimestamp(detail.recovery_case.opened_at)} IST</p></div><div className="case-header__hero"><span>Amount under control</span><strong>{formatMoney(detail.recovery_case.amount_minor, detail.recovery_case.currency)}</strong><div><Badge value={displayStatus} /><span>{detail.recovery_case.active_payment_link_id === null ? "No active payment link" : `Test Link ${shortValue(detail.recovery_case.active_payment_link_id)}`}</span></div></div></header>
     <section className="case-summary"><div><span>Original payment</span><strong>{titleCase(detail.payment_lifecycle.current_state)}</strong><small>Recovery: {titleCase(displayStatus)}</small></div><div><span>Recovery attempts</span><strong>{detail.recovery_case.recovery_attempt_count}</strong></div><div><span>Actions planned</span><strong>{detail.actions.length}</strong></div><div><span>Audit events</span><strong>{detail.audit_chain.total_event_count}</strong></div></section>
+    {purchase ? <PurchaseSafety purchase={purchase} recoveryCaseId={detail.recovery_case.recovery_case_id} /> : <p className="detail-empty">The purchase behind this case could not be read, or it is older than purchase tracking.</p>}
     <CaseEvidenceTabs
       lifecycle={<div className="case-tab-stack"><FailureContext detail={detail} /><PaymentEventProof detail={detail} /></div>}
       decision={<div className="case-tab-grid"><DecisionTrace detail={detail} /><PolicyExecution detail={detail} /></div>}
       provider={<ProviderActions detail={detail} />}
-      outcome={<div className="case-tab-stack"><OutcomeProof detail={detail} /><AuditTimeline detail={detail} /></div>}
+      outcome={<div className="case-tab-stack"><OutcomeProof detail={detail} purchase={purchase} /><AuditTimeline detail={detail} /></div>}
       caseStatus={detail.recovery_case.status}
       outcomeStatus={detail.outcome?.status ?? null}
       providerStatus={latestProviderStatus}
@@ -240,7 +253,10 @@ function CaseUnavailable() {
 
 export default async function RecoveryCasePage({ params }: { params: Promise<{ caseId: string }> }) {
   const { caseId } = await params;
-  const detail = await loadRecoveryCaseDetail(caseId).catch(() => null);
+  const [detail, purchase] = await Promise.all([
+    loadRecoveryCaseDetail(caseId).catch(() => null),
+    loadRecoveryPurchase(caseId).catch(() => null),
+  ]);
   if (detail === null) return <CaseUnavailable />;
-  return <CaseDetail detail={detail} />;
+  return <CaseDetail detail={detail} purchase={purchase} />;
 }

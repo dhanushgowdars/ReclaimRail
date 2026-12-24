@@ -9,10 +9,13 @@ from app.core.database import close_database, get_session_factory
 from app.domain.investigation import InvestigationBudgets
 from app.domain.recovery import RecoveryPlannerPolicy
 from app.integrations.gemini import (
-    create_gemini_evidence_investigator,
-    create_gemini_recovery_plan_provider,
+    create_gemini_evidence_investigator,  # noqa: F401
+    create_gemini_recovery_plan_provider,  # noqa: F401
 )
+from app.integrations.groq import create_groq_evidence_investigator
 from app.integrations.razorpay.orders import create_razorpay_order_provider
+from app.services.contact_permission_service import contact_key
+from app.services.failed_payment_recovery_batch import run_failed_payment_recovery_batch
 from app.services.payment_lab_provider_verification import (
     verify_payment_lab_provider_evidence_batch,
 )
@@ -65,8 +68,10 @@ def log_batch_result(result: PaymentLabRecoveryBatchResult) -> None:
 
 async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
     settings = get_settings()
-    provider = create_gemini_recovery_plan_provider(settings)
-    investigator_provider = create_gemini_evidence_investigator(settings)
+    # Groq-only Phase 17B must not invoke the unrelated legacy Gemini planner.
+    provider = None
+    # Gemini is retained for historic evidence only. Phase 17B activates Groq alone.
+    investigator_provider = create_groq_evidence_investigator(settings)
     order_provider = create_razorpay_order_provider(settings)
     session_factory = get_session_factory()
     heartbeat = create_worker_heartbeat_reporter(
@@ -97,11 +102,15 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
         max_model_retries=settings.recovery_investigator_max_model_retries,
         max_total_tokens=settings.recovery_investigator_max_total_tokens,
         max_duration=timedelta(seconds=settings.recovery_investigator_max_duration_seconds),
+        retry_base_seconds=settings.recovery_investigator_retry_base_seconds,
+        retry_max_seconds=settings.recovery_investigator_retry_max_seconds,
+        retry_jitter_ratio=settings.recovery_investigator_retry_jitter_ratio,
     )
 
     await heartbeat.start()
     try:
         while True:
+            reconciliation = None
             try:
                 if order_provider is not None:
                     reconciliation = await reconcile_payment_truth_batch(
@@ -109,16 +118,41 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                         provider=order_provider,
                         reference_time=utc_now(),
                         batch_size=settings.payment_lab_recovery_batch_size,
+                        retry_base_delay=timedelta(
+                            seconds=(settings.payment_truth_reconciliation_retry_base_seconds),
+                        ),
+                        retry_maximum_delay=timedelta(
+                            seconds=(settings.payment_truth_reconciliation_retry_max_seconds),
+                        ),
+                        max_attempts=settings.payment_truth_reconciliation_max_attempts,
+                        circuit_failure_threshold=(
+                            settings.payment_truth_reconciliation_circuit_failure_threshold
+                        ),
+                        circuit_open_duration=timedelta(
+                            seconds=(settings.payment_truth_reconciliation_circuit_open_seconds),
+                        ),
                     )
                     if reconciliation.checked > 0:
                         LOGGER.info(
                             (
                                 "Payment truth reconciliation checked=%d projected=%d "
-                                "unavailable=%d persistence_failures=%d circuit_opened=%s"
+                                "provider_calls=%d unavailable=%d deferred=%d exhausted=%d "
+                                "synthetic_blocked=%d cooling_controls=%d "
+                                "open_circuit_controls=%d exhausted_controls=%d "
+                                "synthetic_blocked_controls=%d persistence_failures=%d "
+                                "circuit_opened=%s"
                             ),
                             reconciliation.checked,
                             reconciliation.projected,
+                            reconciliation.provider_calls,
                             reconciliation.unavailable,
+                            reconciliation.deferred,
+                            reconciliation.exhausted,
+                            reconciliation.synthetic_blocked,
+                            reconciliation.cooling_down_controls,
+                            reconciliation.open_circuit_controls,
+                            reconciliation.exhausted_controls,
+                            reconciliation.synthetic_blocked_controls,
                             reconciliation.persistence_failures,
                             reconciliation.circuit_opened,
                         )
@@ -148,6 +182,32 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                     ),
                     planner_policy=planner_policy,
                 )
+                if settings.recovery_general_intake_enabled:
+                    intake = await run_failed_payment_recovery_batch(
+                        session_factory,
+                        reference_time=utc_now(),
+                        provider=provider,
+                        investigator_provider=investigator_provider,
+                        investigator_budgets=investigator_budgets,
+                        batch_size=settings.payment_lab_recovery_batch_size,
+                        settle_delay=timedelta(
+                            seconds=settings.recovery_general_intake_settle_seconds,
+                        ),
+                        claim_timeout=claim_timeout,
+                        approval_threshold_minor=settings.recovery_approval_threshold_minor,
+                        approval_window=timedelta(
+                            seconds=settings.recovery_approval_ttl_seconds,
+                        ),
+                        planner_policy=planner_policy,
+                        contact_key=contact_key(settings),
+                    )
+                    if intake.opened_case_ids or intake.planned_case_ids or intake.failed_ids:
+                        LOGGER.info(
+                            "Failed-payment intake opened=%d planned=%d failed=%d",
+                            len(intake.opened_case_ids),
+                            len(intake.planned_case_ids),
+                            len(intake.failed_ids),
+                        )
             except asyncio.CancelledError:
                 raise
             except Exception as error:
@@ -168,6 +228,47 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                     "started": result.started,
                     "retryable_failures": result.retryable_failures,
                     "truth_reconciliation_enabled": order_provider is not None,
+                    "truth_reconciliation_checked": (
+                        reconciliation.checked if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_provider_calls": (
+                        reconciliation.provider_calls if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_unavailable": (
+                        reconciliation.unavailable if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_deferred": (
+                        reconciliation.deferred if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_exhausted": (
+                        reconciliation.exhausted if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_synthetic_blocked": (
+                        reconciliation.synthetic_blocked if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_circuit_opened": (
+                        reconciliation.circuit_opened if reconciliation is not None else False
+                    ),
+                    "truth_reconciliation_cooling_controls": (
+                        reconciliation.cooling_down_controls if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_open_circuit_controls": (
+                        reconciliation.open_circuit_controls if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_exhausted_controls": (
+                        reconciliation.exhausted_controls if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_finished_controls": (
+                        reconciliation.finished_controls if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_undecided_controls": (
+                        reconciliation.undecided_controls if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_synthetic_blocked_controls": (
+                        reconciliation.synthetic_blocked_controls
+                        if reconciliation is not None
+                        else 0
+                    ),
                 },
             )
 

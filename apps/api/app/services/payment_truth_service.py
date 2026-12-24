@@ -7,7 +7,7 @@ from datetime import datetime
 from string import hexdigits
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
-from sqlalchemy import select, update
+from sqlalchemy import exists, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,8 +35,10 @@ from app.domain.payments.truth import (
     resolve_payment_truth,
 )
 from app.domain.recovery.contracts import PaymentEvidenceSource, PaymentTruthState
+from app.domain.recovery.models import RecoveryActionType, RecoveryCaseStatus
+from app.services.recovery_limits import plan_message_again_if_lost
 
-TRUTH_RESOLVER_VERSION = "payment-truth-v1"
+TRUTH_RESOLVER_VERSION = "payment-truth-v2"
 
 
 @dataclass(frozen=True, slots=True)
@@ -350,36 +352,75 @@ async def _invalidate_stale_recovery_plan(
         )
         .values(status=RecoveryAgentRunStatus.SUPERSEDED.value, completed_at=resolved_at),
     )
-    await session.execute(
-        update(RecoveryAction)
-        .where(
-            RecoveryAction.recovery_case_id == recovery_case.id,
-            RecoveryAction.status.in_(
-                (
-                    RecoveryActionStatus.ALLOWED.value,
-                    RecoveryActionStatus.APPROVAL_REQUIRED.value,
-                    RecoveryActionStatus.SCHEDULED.value,
+    cancelled_action_ids = tuple(
+        (
+            await session.execute(
+                update(RecoveryAction)
+                .where(
+                    RecoveryAction.recovery_case_id == recovery_case.id,
+                    RecoveryAction.status.in_(
+                        (
+                            RecoveryActionStatus.ALLOWED.value,
+                            RecoveryActionStatus.APPROVAL_REQUIRED.value,
+                            RecoveryActionStatus.SCHEDULED.value,
+                        ),
+                    ),
+                )
+                .values(
+                    status=RecoveryActionStatus.CANCELLED.value,
+                    last_error=f"Invalidated by payment truth version {new_truth_version}",
+                )
+                .returning(RecoveryAction.id),
+            )
+        ).scalars()
+    )
+    link_request_open = await session.scalar(
+        select(
+            exists().where(
+                RecoveryAction.recovery_case_id == recovery_case.id,
+                RecoveryAction.action_type == RecoveryActionType.CREATE_PAYMENT_LINK.value,
+                RecoveryAction.status.in_(
+                    (
+                        RecoveryActionStatus.EXECUTING.value,
+                        RecoveryActionStatus.NEEDS_CHECK.value,
+                        RecoveryActionStatus.FAILED.value,
+                    ),
                 ),
             ),
-        )
-        .values(
-            status=RecoveryActionStatus.CANCELLED.value,
-            last_error=f"Invalidated by payment truth version {new_truth_version}",
         ),
     )
+    if (
+        cancelled_action_ids
+        and not link_request_open
+        and recovery_case.active_payment_link_id is None
+        and recovery_case.status
+        in {RecoveryCaseStatus.AWAITING_APPROVAL.value, RecoveryCaseStatus.READY.value}
+    ):
+        # Nothing is left to run, so the case is planned again from the new evidence.
+        recovery_case.status = RecoveryCaseStatus.WAITING.value
+        recovery_case.next_action_at = resolved_at
+    await plan_message_again_if_lost(session, recovery_case, noticed_at=resolved_at)
+    # An approval that was already used stays on the record as it was given.
     await session.execute(
         update(RecoveryApproval)
         .where(
-            RecoveryApproval.recovery_case_id == recovery_case.id,
+            RecoveryApproval.recovery_action_id.in_(cancelled_action_ids),
             RecoveryApproval.status.in_(
                 (RecoveryApprovalStatus.PENDING.value, RecoveryApprovalStatus.APPROVED.value),
             ),
         )
         .values(
-            status=RecoveryApprovalStatus.EXPIRED.value,
-            decided_at=resolved_at,
-            decided_by=None,
-            decision_reason=f"Invalidated by payment truth version {new_truth_version}",
+            status=RecoveryApprovalStatus.INVALIDATED.value,
+            invalidated_at=resolved_at,
+            invalidation_reason="payment_evidence_changed",
+            invalidation_changes=[
+                {
+                    "fact": "payment.truth_version",
+                    "before": new_truth_version - 1,
+                    "after": new_truth_version,
+                },
+            ],
+            version=RecoveryApproval.version + 1,
         ),
     )
 

@@ -18,7 +18,7 @@ export default function PaymentLabPage() {
             </p>
           </div>
           <aside className="live-demo-header__contract" aria-label="Live run contract">
-            <span><Sparkles size={15} /> Gemini proposes</span>
+            <span><Sparkles size={15} /> Rules propose</span>
             <span><ShieldCheck size={15} /> Policy decides</span>
             <span><Radio size={15} /> Provider proves</span>
             <small>Razorpay Test Mode · no real money moves</small>

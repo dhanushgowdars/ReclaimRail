@@ -29,3 +29,7 @@ class PaymentLifecycleEvent:
     error_source: str | None
     error_step: str | None
     error_reason: str | None
+
+    merchant_reference: str | None = None
+    recovery_action_id: UUID | None = None
+    amount_refunded_minor: int = 0

@@ -1,0 +1,187 @@
+# ReclaimRail progress
+
+Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.md).
+
+- Current stage: **2, Proof** and **3, AI**, in parallel on separate branches (`DEC-094`). The benchmark for 2.6 is
+  **locked** and waits. 2.6 itself is not approved
+- Last updated: 24 December 2026
+
+## Current session handoff
+
+| Item | State |
+| --- | --- |
+| Branch | `stage3/ai-intelligence` (this file). Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
+| Latest verified commit | this file's own commit: the four conditions of `DEC-108` and the shadow comparison. Before it `aa68469` (second AI run) |
+| Completed task | `DEC-116` accepted (`DEC-117`). Deadlines, limits, privacy step, provider failures, and the single call connected in shadow with saved answers, off by default (`DEC-118` to `DEC-122`). The grouping study is merged in (`DEC-123`) |
+| Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** `draw` needs the start time and address of the GitHub Actions run of the lock commit; it must be before 25 December, 12:00 UTC |
+| Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
+| Next exact task | Stage 3: the payment investigator finds the evidence of the whole purchase (F-12). Plan: `MASTER-ROADMAP.md`, Stage 3. No provider call. Next to it the owner reviews the pull request to `main` |
+| Not approved | drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, a page redesign, another 2.5 round |
+| Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
+| Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). **Not resolved.** See "Open points" |
+| Blockers | none |
+| Test results | see "Latest checks" |
+| Uncommitted work | none at this commit |
+| Other branches | `stage2/grouping-and-scenarios`: merged into this branch, kept. `stage3/ai-intelligence`: product work (`DEC-094`) |
+
+Pending decisions for the owner:
+
+1. **Draw the random number** after its round is published, and derive the 20 seeds.
+2. **Open the final purchases and run 2.6.**
+3. **The "too many requests" defect** is fixed on `stage3/ai-intelligence` (`DEC-095`). The locked benchmark still has
+   it, and its simulated Razorpay never answers 429, so 2.6 cannot measure it. Reported as a limitation.
+4. **Approvals after the hold.** 360 of 434 approvals now come after the customer has left. Reviewing all cases of
+   one outage together would save time without dropping a check. Not built; a Stage 3 research priority.
+5. **Trying again after a link request that never arrived.** Needs Test Mode proof.
+6. **Permission for real shops**: `docs/contracts.md`, section 26. **Order registration**: section 27.
+7. **Stage 3**: the way in for customer messages is built, and AI may only add caution (`DEC-097`). Open: a paid plan with a
+   limit, and a separate simulator version with messages. Research priorities: `MASTER-ROADMAP.md`, Stage 3.
+8. **30 days** for keeping the text of a customer message is a starting value (`DEC-099`).
+9. **Start values** of `DEC-118` and `DEC-119`: 24 hours for a pause; 20 messages a day per purchase, 5,000 per shop; the AI limits. And: **merge to `main`** before or after 2.6?
+10. **May a good AI ever lift the pause "not understood"?** 142 of the 212 known messages are paused only for that. Measured in evaluation or
+   shadow mode only (`DEC-109`); the product is unchanged.
+11. **Rule for "good enough"**: accepted in principle (`DEC-107`); approve the final text before protected messages are opened.
+12. **People for the protected messages**: writers, two who label, one who settles, fluent in Hindi and Hinglish.
+
+## Stages
+
+| Stage | Status |
+| --- | --- |
+| 0 Reconciliation | done, except a check of files that exist only on the owner's PC |
+| 1 Safe core | done with a simulated Razorpay; provider-backed verification pending |
+| 2 Proof | in progress, see below |
+| 3 AI | in progress on `stage3/ai-intelligence`, steps in `MASTER-ROADMAP.md`. AI readers built, tried twice with a real model (10 and 40 messages); the single call is the selected candidate, connected in shadow only |
+| 4 Experience | not started |
+| 5 Real run | not started |
+| 6 Submission | not started |
+
+## Stage 2 tasks
+
+"Done" means measured in simulation. No Razorpay or AI provider was called.
+
+| Task | Status | Notes |
+| --- | --- | --- |
+| 2.0 Measurement plan | done | [`MEASUREMENT-PLAN.md`](MEASUREMENT-PLAN.md), written before the first run; later changes are listed in it |
+| 2.1 Purchase generator | done | hidden facts cannot be read by an approach; final purchases locked in code |
+| 2.2 Simulated Razorpay and clock | done | network blocked, throwaway databases |
+| 2.3 Four approaches | done | ReclaimRail runs the real services, AI off |
+| 2.4 Scoring | done | every case saved, totals rebuilt from logs |
+| 2.5 Tuning, then freeze | done, `93d5136` | 28 setups on 40 purchases, run twice with identical results |
+| 2.5b Improvements before the final test | done, `e1d95f9` | DEC-064 to DEC-072 |
+| 2.5c Recovery investigation | done, one finding open | DEC-073 to DEC-079; messages after a payment are not solved |
+| 2.5d Safety corrections after the review | done, one finding open | DEC-080 to DEC-087; costs sales, see below; messages after a payment are not solved |
+| 2.6 Final test and stress test | locked, not started | DEC-088 to DEC-092; the final test needs approval. The stress test "without purchase grouping" is run (development purchases), see `MEASUREMENT-PLAN.md` |
+| 2.7 Six key scenarios | prepared, **not finished** | 15 replays with bad endings, matrix in `ACCEPTANCE-MATRIX.md` (P23-06). Open: demo and page, receipt, one defect in scenario 5, Test Mode payment (1), AI half (5) |
+| 2.8 One command and results page | not started | the page still shows the old scripted totals |
+| 2.9 Exit gate | not started | |
+
+Newest development results (simulation, 1,200 known purchases, not the final result). Details: `MEASUREMENT-PLAN.md`,
+Amendment 2.
+
+| Approach | Paid | Better than doing nothing | Messages | Messages after payment | Person tasks | Double payments caused |
+| --- | --- | --- | --- | --- | --- | --- |
+| Simple rules | 517 | Rs 364,559 | 1,285 | 136 | 31 | 5 |
+| Basic agent | 599 | Rs 612,032 | 2,427 | 501 | 56 | 31 |
+| ReclaimRail before 2.5d | 534 | Rs 401,848 | 1,208 | 3 | 302 | 1 |
+| **ReclaimRail now** | 477 | Rs 240,199 | 1,171 | 2 | 499 | 1 |
+
+Earlier development results (simulation, 640 purchases, not the final result). Details, losses first:
+`MEASUREMENT-PLAN.md`, Amendment 1.
+
+| Approach | Paid | Better than doing nothing | Messages | Messages after payment | Person tasks | Double payments caused |
+| --- | --- | --- | --- | --- | --- | --- |
+| Simple rules | 280 | Rs 206,790 | 627 | 50 | 12 | 5 |
+| Basic agent | 314 | Rs 280,287 | 1,186 | 225 | 25 | 18 |
+| Original ReclaimRail | 278 | Rs 154,124 | 378 | 0 | 183 | 2 |
+| New ReclaimRail, with reminder | 286 | Rs 181,432 | 606 | 0 | 132 | 2 |
+
+Original build results of 2.5 (simulation, 40 purchases, used for choosing settings and **not proof of anything**):
+
+| Approach | Paid | Better than doing nothing | Messages | Messages after payment | Person tasks | Double payments |
+| --- | --- | --- | --- | --- | --- | --- |
+| Do nothing | 10 | Rs 0 | 0 | 0 | 0 | 0 |
+| Simple rules, 180 minutes | 16 | Rs 15,851 | 43 | 4 | 0 | 0 |
+| Basic agent | 17 | Rs 15,795 | 83 | 13 | 0 | 0 |
+| ReclaimRail, chosen and today's settings alike | 16 | Rs 15,706 | 26 | 0 | 12 | 0 |
+
+By the written definition **ReclaimRail loses here**, by Rs 145 to simple rules and Rs 89 to the
+basic agent: the cost of person time. No double payment happened in this set, so it cannot show
+the safety difference either way.
+
+## Stage 1 tasks
+
+First milestone (1.0 to 1.5): commit `9e5c2d0`. Second milestone (everything else in this table):
+approved by the owner on 22 December 2026 and committed together with this file. "Done" means
+proved with a simulated Razorpay. Provider-backed verification is still pending.
+
+| Task | Status | Notes |
+| --- | --- | --- |
+| 1.0 Documents and branch | done, `9e5c2d0` | |
+| 1.1 Record every payment on an order | done, `9e5c2d0` | |
+| 1.2 Purchase record | done | several Razorpay orders for one shop purchase now share one recovery (DEC-052) |
+| 1.3 One active recovery per purchase | done, `9e5c2d0` | |
+| 1.4 Recovery for any failed payment | done, **kept off** | cannot be switched on without recorded Test Mode evidence (DEC-054) |
+| 1.5 Purchase-wide late-success guard | done, `9e5c2d0` | extended for joined orders and links nobody can find |
+| 1.6 Approvals bound to facts | done | DEC-050 |
+| 1.7 Crash-safe link creation | done | DEC-051 |
+| 1.8 Limits and emergency stop | done | DEC-053, DEC-055 |
+| 1.9 Ledger | done | DEC-056 |
+| 1.10 Frontend | done | browser tests added to CI |
+| 1.11 Exit gate | done | DEC-057, DEC-058 |
+
+## Latest checks
+
+**Stage 3 branch**, 24 December 2026, with the conditions of `DEC-108` and the shadow comparison. Linux, PostgreSQL 16, Redis.
+
+| Check | Result |
+| --- | --- |
+| Backend tests | 1,771 passed, 0 failed, 0 skipped, in four parts with separate databases (includes 28 random-story tests and 4 full simulation tests) |
+| Ruff, mypy (203 files), migration check | passed. New migration `d58b3e6f1a24`; four since `8dc10c3` |
+| Rules on the 212 known messages | F1 0.53, exactly right 83 of 212, 0 safety violations. A development number, not a result |
+| Scenario replays (`studies/hero_scenarios`) | 15 passed; not part of GitHub Actions |
+| Website | not changed. Its checks and browser tests run in GitHub Actions |
+| Razorpay | not called |
+| AI provider | not called in this milestone. Before: 73 requests to Groq in two runs, Free plan, invented messages |
+
+**Locked benchmark branch**, unchanged:
+
+Run on 23 and 24 December 2026 before the lock was committed. The website did not change, so its row is from 2.5d. Linux, PostgreSQL 16, Redis.
+
+| Check | Result |
+| --- | --- |
+| Backend tests | 1,399 passed, 0 failed, 0 skipped (includes 28 random-story tests and 4 full simulation tests) |
+| Saved results rebuilt from their logs | 28 original runs, lock `cc9b67555896`; the version comparison, lock `613d6b60ad74`; 80 timing runs, `7c4095e9efa6`; 18 diagnosis runs, `13dee371460d`; 30 classification runs, `6022572e6530` |
+| Same run again | set 02, option B: same outcome `e5d4782e9c6e`. Only the order of entries at the same minute differs in the raw log |
+| Ruff format and lint, mypy (174 files), migration check | passed; no new migration |
+| Browser tests, frontend types, lint and build | 16 passed; passed; passed; passed |
+| Broken-rule check for the new rules | 28 of 28 noticed, in a separate copy that was checked to be clean first; 14 of the 16 new tests also notice the old rule (it already covered the other two) |
+| GitHub Actions | runs on every push; passed on `44fd62a` |
+| Razorpay and AI providers | not called |
+
+## The two items that kept Stage 1 open
+
+1. **Several orders for one purchase: solved in code.** The shop's purchase number is read from the
+   order's notes. The order behind our own link is tied to the purchase too. A shop that sends no
+   purchase number still gets one recovery per order.
+2. **Recovery outside the Payment Lab: validated in simulation, still off.** The setting is refused
+   without a reference to recorded Test Mode evidence. That evidence does not exist yet, because
+   it needs Test Mode keys and the owner's approval for live calls.
+
+## Open points
+
+| Point | Needed for |
+| --- | --- |
+| **429 dead end: fixed on the Stage 3 branch only** (`DEC-095`). The benchmark branch keeps it, as a stated limitation | measured in the evaluation after AI, with a simulator that sends 429 |
+| **The simulated check queue can be full**, so a few links come late. A limit of the simulator (one pass after each webhook, else every 15 to 60 minutes; the real worker every second) | listed with the final result of 2.6 |
+| **Shops without a purchase number** get no protection across orders: 126 instead of 2 late messages in the simulation, and the rule monitor cannot see it | onboarding rule for Stage 5; what the pitch may claim |
+| **Unresolved: messages after a payment.** 2 of 1,171 messages went out after the customer had paid on a new order that had not been reported to us (3 of 1,208 before). No check of known orders can see it. The rule "no message after a payment" is **not fully met** | a full claim that customers are never asked after paying; needs order registration by the shop |
+| **ReclaimRail earns less than the simple rules** on the known purchases since vague failures wait. Reported, not tuned away | what the pitch may claim |
+| How Razorpay fills `error_source`, and how often vague failures succeed late | option C and the price of caution |
+| Test Mode keys, then the original-order versus recovery-link order experiment | turning on 1.4, the double-payment pitch |
+| How Razorpay words "this reference is already used", and whether search shows a new link at once | confirming 1.7 against the real service |
+| **Privacy step not measured with a model.** Both runs were made without it | before an AI reader is switched on |
+| **Names are not always found** (small letters, Hindi without a cue), and "customer" means one purchase in the limits. `docs/contracts.md`, section 28 | before an AI reader is switched on |
+| The written rules read "no refund wanted" as a dispute (`hl-048`) and a conditional stop as a stop (`hi-023`, `hl-109`). Too careful, not unsafe. Unchanged, so that the comparison bar stays the same | a later version of the rules |
+| No page shows messages or readings | Stage 4 |
+| Files that may exist only on the owner's PC | before Stage 3 |
+| Hosting account | Stage 5 |

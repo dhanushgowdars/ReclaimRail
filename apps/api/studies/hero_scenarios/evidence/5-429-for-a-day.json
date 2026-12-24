@@ -1,0 +1,115 @@
+{
+ "label": "simulated Razorpay, real services, development only",
+ "steps": [
+  "3 min: Razorpay answers 429: failed",
+  "1560 min: 9 requests, all with one reference; action failed",
+  "1560 min: no more tries, case 'escalated': a person decides"
+ ],
+ "end": {
+  "purchase": "unpaid",
+  "paid_source": null,
+  "possible_double_payment": false,
+  "case": "escalated",
+  "case_reason": null,
+  "links": [],
+  "razorpay_link_calls": [
+   "find",
+   "find",
+   "find",
+   "find",
+   "find",
+   "find",
+   "find",
+   "find"
+  ],
+  "ledger": {
+   "at_risk": 349900
+  }
+ },
+ "case_history": [
+  [
+   1,
+   "case.opened"
+  ],
+  [
+   2,
+   "agent.plan.persisted"
+  ],
+  [
+   3,
+   "action.payment_link.started"
+  ],
+  [
+   4,
+   "action.payment_link.deferred"
+  ],
+  [
+   5,
+   "action.payment_link.started"
+  ],
+  [
+   6,
+   "action.payment_link.deferred"
+  ],
+  [
+   7,
+   "action.payment_link.started"
+  ],
+  [
+   8,
+   "action.payment_link.deferred"
+  ],
+  [
+   9,
+   "action.payment_link.started"
+  ],
+  [
+   10,
+   "action.payment_link.deferred"
+  ],
+  [
+   11,
+   "action.payment_link.started"
+  ],
+  [
+   12,
+   "action.payment_link.deferred"
+  ],
+  [
+   13,
+   "action.payment_link.started"
+  ],
+  [
+   14,
+   "action.payment_link.deferred"
+  ],
+  [
+   15,
+   "action.payment_link.started"
+  ],
+  [
+   16,
+   "action.payment_link.deferred"
+  ],
+  [
+   17,
+   "action.payment_link.started"
+  ],
+  [
+   18,
+   "action.payment_link.deferred"
+  ],
+  [
+   19,
+   "action.payment_link.started"
+  ],
+  [
+   20,
+   "action.payment_link.rate_limit_exhausted"
+  ]
+ ],
+ "case_history_hashes_valid": true,
+ "last_history_hash": true,
+ "rule_monitor_problems": 0,
+ "recovery_receipt": "not implemented (F-28, Stage 4)"
+}

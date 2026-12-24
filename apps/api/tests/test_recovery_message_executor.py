@@ -5,6 +5,7 @@ from uuid import UUID
 
 import pytest
 
+from app.integrations.razorpay.orders import RazorpayOrderPaymentStatus
 from app.integrations.razorpay.payment_customers import (
     RazorpayPaymentCustomerProviderError,
 )
@@ -12,7 +13,9 @@ from app.integrations.razorpay.payment_link_notifications import (
     RazorpayPaymentLinkNotificationError,
     RazorpayPaymentLinkNotificationMedium,
 )
+from app.integrations.razorpay.payment_links import RazorpayPaymentLinkStatus
 from app.services import recovery_message_executor
+from app.services.pre_contact_check import KnownFacts, PreContactProviders
 from app.services.recovery_action_executor import (
     RecoveryActionExecutionDisposition,
     RecoveryActionExecutionResult,
@@ -32,6 +35,39 @@ NOW = datetime(2026, 8, 25, 12, 0, tzinfo=UTC)
 
 ACTION_ID = UUID("10000000-0000-0000-0000-000000000001")
 CASE_ID = UUID("20000000-0000-0000-0000-000000000001")
+KNOWN = KnownFacts(
+    purchase_id=UUID("30000000-0000-0000-0000-000000000001"),
+    link_id="plink_rr_message_001",
+    link_expires_at=None,
+    orders={"order_rr_message_001": (("pay_rr_message_001", "failed"),)},
+)
+# What it does is tested against PostgreSQL in test_pre_contact_check_integration.py.
+PAYMENT_PROVIDERS = PreContactProviders(
+    links=MagicMock(
+        fetch_payment_link=AsyncMock(
+            return_value=SimpleNamespace(
+                payment_link_id="plink_rr_message_001", status=RazorpayPaymentLinkStatus.CREATED
+            )
+        )
+    ),
+    orders=MagicMock(
+        fetch_order_payments=AsyncMock(
+            return_value=(
+                SimpleNamespace(
+                    payment_id="pay_rr_message_001", status=RazorpayOrderPaymentStatus.FAILED
+                ),
+            )
+        )
+    ),
+)
+
+
+@pytest.fixture(autouse=True)
+def last_look(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """The check just before sending says yes unless a test changes it."""
+    confirm = AsyncMock(return_value=None)
+    monkeypatch.setattr(recovery_message_executor, "confirm_recovery_message_send", confirm)
+    return confirm
 
 
 def build_prepared_action(
@@ -45,6 +81,7 @@ def build_prepared_action(
         payment_link_id="plink_rr_message_001",
         medium=medium,
         attempt_number=1,
+        known=KNOWN,
     )
 
 
@@ -63,7 +100,7 @@ def build_session_factory() -> MagicMock:
 
     contexts: list[MagicMock] = []
 
-    for _ in range(3):
+    for _ in range(4):
         context = MagicMock()
         context.__aenter__ = AsyncMock(
             return_value=MagicMock(),
@@ -229,6 +266,7 @@ async def test_successfully_sends_email_without_persisting_contact(
         action_id=ACTION_ID,
         customer_provider=customer_provider,
         notification_provider=notification_provider,
+        payment_providers=PAYMENT_PROVIDERS,
         executed_at=NOW,
     )
 
@@ -261,6 +299,7 @@ async def test_uses_direct_email_only_for_consent_recorded_demo_run(
         payment_link_id="plink_rr_message_001",
         medium=RazorpayPaymentLinkNotificationMedium.EMAIL,
         attempt_number=1,
+        known=KNOWN,
         direct_email_eligible=True,
         payment_link_url="https://rzp.io/i/test",
         amount_minor=349_900,
@@ -285,6 +324,7 @@ async def test_uses_direct_email_only_for_consent_recorded_demo_run(
         notification_provider=notification_provider,
         direct_email_provider=direct_email_provider,
         direct_email_recipient="demo@example.com",
+        payment_providers=PAYMENT_PROVIDERS,
         executed_at=NOW,
     )
 
@@ -331,6 +371,7 @@ async def test_policy_terminal_result_does_not_fetch_or_notify_customer(
         action_id=ACTION_ID,
         customer_provider=customer_provider,
         notification_provider=notification_provider,
+        payment_providers=PAYMENT_PROVIDERS,
         executed_at=NOW,
     )
 
@@ -365,6 +406,7 @@ async def test_already_succeeded_action_does_not_send_duplicate_message(
         action_id=ACTION_ID,
         customer_provider=customer_provider,
         notification_provider=notification_provider,
+        payment_providers=PAYMENT_PROVIDERS,
         executed_at=NOW,
     )
 
@@ -412,6 +454,7 @@ async def test_missing_selected_channel_contact_is_not_sent_and_is_escalated(
             action_id=ACTION_ID,
             customer_provider=customer_provider,
             notification_provider=notification_provider,
+            payment_providers=PAYMENT_PROVIDERS,
             executed_at=NOW,
         )
 
@@ -468,6 +511,7 @@ async def test_customer_lookup_failure_can_retry_before_delivery_attempt(
             action_id=ACTION_ID,
             customer_provider=customer_provider,
             notification_provider=notification_provider,
+            payment_providers=PAYMENT_PROVIDERS,
             executed_at=NOW,
         )
 
@@ -527,6 +571,7 @@ async def test_notification_provider_failure_is_never_retried_automatically(
             action_id=ACTION_ID,
             customer_provider=customer_provider,
             notification_provider=notification_provider,
+            payment_providers=PAYMENT_PROVIDERS,
             executed_at=NOW,
         )
 
@@ -538,3 +583,28 @@ async def test_notification_provider_failure_is_never_retried_automatically(
     assert failure_error.delivery_attempted is True
     assert failure_error.retryable is False
     assert failure_error.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_a_no_at_the_last_look_sends_nothing(
+    monkeypatch: pytest.MonkeyPatch, last_look: AsyncMock
+) -> None:
+    monkeypatch.setattr(
+        recovery_message_executor,
+        "prepare_recovery_message_action",
+        AsyncMock(return_value=RecoveryMessageActionPreparation(prepared=build_prepared_action())),
+    )
+    last_look.return_value = RecoveryActionExecutionDisposition.POLICY_BLOCKED
+    notifications = build_notification_provider()
+
+    result = await execute_recovery_message_action(
+        build_session_factory(),
+        action_id=ACTION_ID,
+        customer_provider=build_customer_provider(),
+        notification_provider=notifications,
+        payment_providers=PAYMENT_PROVIDERS,
+        executed_at=NOW,
+    )
+
+    notifications.send_notification.assert_not_awaited()
+    assert result.disposition is RecoveryActionExecutionDisposition.POLICY_BLOCKED

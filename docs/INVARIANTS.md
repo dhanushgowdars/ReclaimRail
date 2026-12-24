@@ -13,6 +13,7 @@ them. A phase cannot be marked complete while its tests violate an invariant.
 4. Conflicting sources produce `SOURCE_CONFLICT` or escalation; source order alone
    cannot silently resolve the conflict.
 5. New material evidence creates a new truth version and makes older plans stale.
+   Rule 30 below adds how a failure reason is read.
 
 ## AI authority
 
@@ -24,6 +25,9 @@ them. A phase cannot be marked complete while its tests violate an invariant.
 9. Unsupported claims, invalid evidence identifiers, malformed output and model
    unavailability fail closed to deterministic fallback, abstention or escalation.
 10. Untrusted provider, merchant and customer text is data, never instruction.
+    What a customer writes is a claim, never payment truth and never a permission. A reader of messages,
+    rules or AI, can only add care: stop contact, ask for a payment check, or pause until a person has read it.
+    An AI reader cannot even write the stop; it asks a person.
 
 ## Policy and approval
 
@@ -41,7 +45,7 @@ them. A phase cannot be marked complete while its tests violate an invariant.
     concurrency protection.
 17. A lost or ambiguous provider response becomes `IN_FLIGHT` or
     `RECONCILIATION_REQUIRED`; it is not treated as failure and blindly retried.
-18. Reconciliation happens before retry.
+18. Reconciliation happens before retry. An empty search is not proof that no link exists.
 19. Provider action success is verified against provider state before it can become
     an attributed recovery outcome.
 20. Amounts are positive integer minor units; currency and case ownership are
@@ -57,3 +61,47 @@ them. A phase cannot be marked complete while its tests violate an invariant.
 24. Missing denominators produce unavailable metrics, not invented zeroes or
     percentages.
 25. Deterministic fallback is visible and is never reported as a Gemini decision.
+
+## Contact with customers
+
+26. No recovery link is made for a customer and no message is sent without a recorded
+    permission for that purchase and channel. A permission that cannot be checked counts as no.
+27. A stop is always stronger than an earlier permission and works at once. It also cancels a link that
+    was planned but not made. An explicit stop never waits for an AI provider.
+28. A purchase gets at most two messages: one first message and one reminder. A reminder
+    never creates a link, and everything is checked again just before it is sent.
+29. A message whose delivery is unknown is never sent again.
+30. A failed payment counts as over only for an exact reason on the short "definite" list. A vague,
+    new or missing reason is treated like an uncertain one: wait, then a person decides. "Over" never
+    means "the customer was not debited".
+31. No message leaves without a fresh read of our link and of every order we know for the purchase,
+    compared with the stored facts under lock. An error, a timeout, a missing payment, an unknown
+    state or an old answer never counts as "not paid". The record says that only known orders were
+    checked, never that the customer has not paid.
+
+Rules 30 and 31 were approved by the owner on 23 December 2026 (`DEC-080`, `DEC-081`). They do not
+cover an order the shop has not reported to us: that gap stays open.
+
+Rule 10 for customer messages, and the stop before a link (rule 27), are proved in `test_customer_message_integration.py`:
+`test_hostile_text_can_only_bring_a_person_in`, `test_the_database_refuses_a_permission_from_a_message`,
+`test_a_reader_can_add_caution_but_not_write_a_stop`, `test_a_reader_cannot_take_caution_away`,
+`test_a_stop_ends_contact_at_once_without_any_ai`, `test_a_model_that_believes_the_customer_changes_no_fact`,
+`test_real_evidence_of_another_shop_is_neither_shown_nor_accepted`, `test_a_stop_stays_when_the_model_fails`.
+
+Deadlines, limits and the shadow comparison keep these rules, proved in `test_customer_message_ai_integration.py`:
+`test_a_language_pause_moves_up_twice_and_never_ends_by_itself`, `test_the_database_refuses_a_pause_that_ended_without_a_person`,
+`test_a_stop_works_however_many_messages_came_before`, `test_the_ai_cannot_take_back_a_stop_or_settle_a_payment`.
+
+Tests that prove these six rules (`apps/api/tests/`; each name was checked against the code on
+23 December 2026):
+
+| Rule | Tests |
+| --- | --- |
+| 26 | `test_purchase_recovery_integration.py`: `test_a_message_is_planned_only_with_recorded_permission`. `test_recovery_reminder_integration.py`: `test_no_permission_means_no_link_and_a_later_yes_starts_recovery`, `test_recovery_without_permission_ends_after_a_day`, `test_without_the_key_nobody_is_contacted`. `test_payment_check_schedule_integration.py`: `test_an_order_without_the_note_gives_no_permission`. `test_contact_permission.py`: `test_a_yes_is_for_one_channel_and_a_no_for_all`, `test_only_named_channels_in_the_order_are_a_yes` |
+| 27 | `test_contact_permission.py`: `test_the_last_answer_counts_and_a_shop_note_never_undoes_a_no`, `test_a_persons_no_beats_a_yes_for_this_purchase`. `test_recovery_reminder_integration.py`: `test_a_stop_during_the_first_message_stops_that_message_too`, `test_a_stop_covers_the_same_person_on_every_purchase`, `test_a_yes_in_the_order_does_not_undo_a_stop`, `test_a_stop_under_an_older_key_stops_everyone`. `test_recovery_safety_endpoints_integration.py`: `test_a_stop_is_recorded_shown_and_covers_every_channel` |
+| 28 | `test_recovery_policy.py`: `test_a_purchase_gets_at_most_two_messages`. `test_recovery_reminder_integration.py`: `test_one_reminder_goes_out_in_the_morning_for_the_same_link`, `test_two_workers_send_one_reminder`, `test_the_database_refuses_a_second_reminder`, `test_a_reason_that_stays_ends_the_reminder`, `test_a_change_while_razorpay_is_being_asked_stops_the_reminder` |
+| 29 | `test_recovery_reminder_integration.py`: `test_a_reminder_is_tried_once_whatever_happens`, `test_a_first_message_cut_off_by_a_crash_is_settled`. `test_recovery_message_executor.py`: `test_already_succeeded_action_does_not_send_duplicate_message` |
+| 30 | `test_payment_failures.py`: `test_an_unknown_missing_or_vague_reason_waits_with_every_code`, `test_only_an_exact_known_reason_is_definite`, `test_no_failure_is_treated_less_carefully_than_before`, `test_a_second_failure_never_shortens_an_earlier_hold`, `test_the_product_waits_24_hours_and_a_session_uses_only_its_own_policy`. `test_safe_core_integration.py`: `test_weak_failure_evidence_never_leads_to_an_immediate_link`, `test_a_weak_second_failure_stops_a_link_that_was_already_planned` |
+| 31 | `test_pre_contact_check_integration.py`: `test_a_payment_without_a_notice_stops_the_first_message`, `test_a_payment_on_a_second_known_order_stops_both_messages`, `test_silence_and_half_answers_never_count_as_not_paid`, `test_a_payment_without_an_order_can_never_be_called_checked`, `test_a_change_while_razorpay_is_asked_stops_the_first_message`, `test_an_old_answer_is_not_used`, `test_two_workers_send_one_first_message`, `test_an_order_nobody_told_us_about_stays_invisible_and_we_say_so` |
+
+The Payment Lab is the one place where permission comes from the person starting the run.

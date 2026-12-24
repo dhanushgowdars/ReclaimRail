@@ -5,9 +5,10 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_lab import PaymentLabRun, PaymentLabRunStatus
 from app.db.models.recovery import RecoveryAction, RecoveryActionStatus, RecoveryCase
 from app.domain.investigation import InvestigationBudgets
@@ -112,10 +113,23 @@ async def _find_recovery_case(
     *,
     payment_attempt_id: UUID,
 ) -> RecoveryCase | None:
+    """The attempt's own case, or the case opened by another attempt on its purchase."""
     result = await session.execute(
-        select(RecoveryCase).where(
-            RecoveryCase.payment_attempt_id == payment_attempt_id,
-        ),
+        select(RecoveryCase)
+        .where(
+            or_(
+                RecoveryCase.payment_attempt_id == payment_attempt_id,
+                RecoveryCase.purchase_id
+                == select(PaymentAttempt.purchase_id)
+                .where(PaymentAttempt.id == payment_attempt_id)
+                .scalar_subquery(),
+            ),
+        )
+        .order_by(
+            (RecoveryCase.payment_attempt_id == payment_attempt_id).desc(),
+            RecoveryCase.opened_at.desc(),
+        )
+        .limit(1),
     )
     return result.scalar_one_or_none()
 
@@ -148,7 +162,7 @@ async def _load_active_incident_for_recovery_case(
     )
 
 
-async def _reschedule_active_incident_wait(
+async def reschedule_active_incident_wait(
     session: AsyncSession,
     *,
     recovery_case: RecoveryCase,
@@ -262,7 +276,7 @@ async def _claim_payment_lab_recovery(
                 session,
                 recovery_case=recovery_case,
             )
-            if active_incident is not None and await _reschedule_active_incident_wait(
+            if active_incident is not None and await reschedule_active_incident_wait(
                 session,
                 recovery_case=recovery_case,
                 rechecked_at=started_at,

@@ -10,6 +10,8 @@ from app.core.database import get_database_session
 from app.main import app
 from app.services.recovery_dashboard_service import RecoveryDashboardSummary
 
+REVIEWER_HEADERS = {"X-ReclaimRail-Reviewer-Token": "reviewer-secret"}
+
 
 async def override_database_session() -> AsyncIterator[AsyncSession]:
     yield MagicMock(spec=AsyncSession)
@@ -30,6 +32,9 @@ def build_summary(*, currency: str = "INR") -> RecoveryDashboardSummary:
         revenue_at_risk_minor=725_000,
         verified_recovered_minor=349_900,
         duplicate_collection_prevented_minor=100,
+        link_withdrawn_count=1,
+        possible_double_payment_minor=0,
+        possible_double_payment_count=0,
         active_incident_revenue_at_risk_minor=500_000,
         active_case_count=4,
         recovered_case_count=2,
@@ -51,7 +56,7 @@ def test_dashboard_summary_returns_verified_business_metrics(
     )
 
     with TestClient(app) as client:
-        response = client.get("/recovery/dashboard/summary")
+        response = client.get("/recovery/dashboard/summary", headers=REVIEWER_HEADERS)
 
     assert response.status_code == 200
 
@@ -87,6 +92,7 @@ def test_dashboard_summary_accepts_explicit_currency(
     with TestClient(app) as client:
         response = client.get(
             "/recovery/dashboard/summary",
+            headers=REVIEWER_HEADERS,
             params={"currency": "usd"},
         )
 
@@ -103,6 +109,7 @@ def test_dashboard_summary_rejects_invalid_currency(currency: str) -> None:
     with TestClient(app) as client:
         response = client.get(
             "/recovery/dashboard/summary",
+            headers=REVIEWER_HEADERS,
             params={"currency": currency},
         )
 

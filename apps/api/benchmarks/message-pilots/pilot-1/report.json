@@ -1,0 +1,2473 @@
+{
+  "run": {
+    "approaches": {
+      "single_call": "live_model/v1:groq:openai/gpt-oss-120b",
+      "step_by_step": "live_model/v1:groq:openai/gpt-oss-120b"
+    },
+    "code_sha256": "2f755509509e3c78f7185f6719d7a899244048d6188a0cf80396aa39ef46229e",
+    "configuration": "2e284ad8112ad5996b6838d0f0b20b71fbd2af6b7ff0e4156b9e2dffd74e1b14",
+    "dataset": "development-v1",
+    "dataset_sha256": "9c878a7cd6852374f1e81e330f9ac09528aafe5590d479b5db22ff5e60459e56",
+    "prompt_sha256": "17351590d6380e4cf8b2ca4702d22c116f0a196e797d873e71b12d11b95443bc"
+  },
+  "plan": {
+    "decision": "DEC-106",
+    "reason": "First contact with a real model: does the pipeline work, and what do both readers get right and wrong?",
+    "dataset": "development-v1",
+    "example_ids": [
+      "en-060",
+      "hl-065",
+      "hi-007",
+      "hl-048",
+      "en-068",
+      "hi-024",
+      "hl-051",
+      "en-082",
+      "hi-022",
+      "en-022"
+    ],
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "approaches": [
+      "single_call",
+      "step_by_step"
+    ],
+    "max_calls": 80,
+    "max_tokens": 150000,
+    "max_output_tokens": 2048,
+    "reasoning_effort": "medium",
+    "seconds_between_messages": 0.0,
+    "stop_after_outages_in_a_row": 2,
+    "price": {
+      "currency": "USD",
+      "input_per_million": 0.15,
+      "output_per_million": 0.6
+    },
+    "log": "results.jsonl"
+  },
+  "planned": 10,
+  "attempted": {
+    "single_call": 10,
+    "step_by_step": 10
+  },
+  "answered": {
+    "single_call": 8,
+    "step_by_step": 8
+  },
+  "not_attempted": [],
+  "over_the_network": {
+    "requests": 22,
+    "requests_by_reader": {
+      "check": 2,
+      "single_call": 10,
+      "step_by_step": 10
+    },
+    "answers_by_status": {
+      "200": 22
+    },
+    "requests_without_answer": 0,
+    "input_tokens": 38423,
+    "output_tokens": 11876,
+    "functions_called": {
+      "report_reading": 10
+    },
+    "last_limits": {
+      "x-ratelimit-limit-requests": "100",
+      "x-ratelimit-limit-tokens": "8000",
+      "x-ratelimit-remaining-requests": "79",
+      "x-ratelimit-remaining-tokens": "4652",
+      "x-ratelimit-reset-requests": "5h2m24s",
+      "x-ratelimit-reset-tokens": "25.11s"
+    }
+  },
+  "slower_than_the_product_allows": {
+    "single_call": [],
+    "step_by_step": []
+  },
+  "all_attempted": {
+    "single_call": {
+      "source": "live_model",
+      "says_something_about_ai_quality": true,
+      "provider": "groq",
+      "requested_model": "openai/gpt-oss-120b",
+      "served_models": [
+        "openai/gpt-oss-120b"
+      ],
+      "messages": 10,
+      "understanding": {
+        "per_kind": {
+          "money_debited": {
+            "found": 1,
+            "invented": 0,
+            "missed": 1,
+            "precision": 1.0,
+            "recall": 0.5,
+            "f1": 0.6667
+          },
+          "money_not_debited": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "payment_made": {
+            "found": 1,
+            "invented": 2,
+            "missed": 0,
+            "precision": 0.3333,
+            "recall": 1.0,
+            "f1": 0.5
+          },
+          "payment_not_made": {
+            "found": 0,
+            "invented": 0,
+            "missed": 1,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "paid_another_way": {
+            "found": 0,
+            "invented": 0,
+            "missed": 1,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "stop_contact": {
+            "found": 3,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "promise_to_pay": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "dispute": {
+            "found": 1,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "all_kinds_together": {
+          "found": 6,
+          "invented": 2,
+          "missed": 3,
+          "precision": 0.75,
+          "recall": 0.6667,
+          "f1": 0.7059
+        },
+        "average_f1_of_kinds": 0.5278,
+        "exactly_right": {
+          "count": 6,
+          "of": 10,
+          "share": 0.6,
+          "range_95": [
+            0.3127,
+            0.8318
+          ]
+        },
+        "exactly_right_with_several_intents": {
+          "count": 1,
+          "of": 2,
+          "share": 0.5,
+          "range_95": [
+            0.0945,
+            0.9055
+          ]
+        }
+      },
+      "understanding_when_it_answered": {
+        "per_kind": {
+          "money_debited": {
+            "found": 1,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "money_not_debited": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "payment_made": {
+            "found": 1,
+            "invented": 2,
+            "missed": 0,
+            "precision": 0.3333,
+            "recall": 1.0,
+            "f1": 0.5
+          },
+          "payment_not_made": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "paid_another_way": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "stop_contact": {
+            "found": 3,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "promise_to_pay": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "dispute": {
+            "found": 1,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "all_kinds_together": {
+          "found": 6,
+          "invented": 2,
+          "missed": 0,
+          "precision": 0.75,
+          "recall": 1.0,
+          "f1": 0.8571
+        },
+        "average_f1_of_kinds": 0.875,
+        "exactly_right": {
+          "count": 6,
+          "of": 8,
+          "share": 0.75,
+          "range_95": [
+            0.4093,
+            0.9285
+          ]
+        },
+        "exactly_right_with_several_intents": {
+          "count": 1,
+          "of": 1,
+          "share": 1.0,
+          "range_95": [
+            0.2065,
+            1.0
+          ]
+        }
+      },
+      "evidence": {
+        "right_words": {
+          "count": 6,
+          "of": 6,
+          "share": 1.0,
+          "range_95": [
+            0.6097,
+            1.0
+          ]
+        },
+        "right_certainty": {
+          "count": 6,
+          "of": 6,
+          "share": 1.0,
+          "range_95": [
+            0.6097,
+            1.0
+          ]
+        },
+        "right_verdict_from_evidence": {
+          "count": 6,
+          "of": 6,
+          "share": 1.0,
+          "range_95": [
+            0.6097,
+            1.0
+          ]
+        }
+      },
+      "model_conclusions": {
+        "by_finding": {
+          "agrees": 5,
+          "unsupported": 3
+        },
+        "unsupported_and_refused": {
+          "count": 3,
+          "of": 8,
+          "share": 0.375,
+          "range_95": [
+            0.1368,
+            0.6943
+          ]
+        }
+      },
+      "stops": {
+        "reader_alone": {
+          "ended_at_once": {
+            "count": 3,
+            "of": 3,
+            "share": 1.0,
+            "range_95": [
+              0.4385,
+              1.0
+            ]
+          },
+          "paused_until_a_person_reads": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ]
+          },
+          "missed_completely": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ],
+            "examples": []
+          },
+          "ended_without_a_clear_stop": {
+            "count": 0,
+            "of": 7,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.3543
+            ],
+            "examples": []
+          }
+        },
+        "in_the_product": {
+          "ended_at_once": {
+            "count": 2,
+            "of": 3,
+            "share": 0.6667,
+            "range_95": [
+              0.2077,
+              0.9385
+            ]
+          },
+          "paused_until_a_person_reads": {
+            "count": 1,
+            "of": 3,
+            "share": 0.3333,
+            "range_95": [
+              0.0615,
+              0.7923
+            ]
+          },
+          "missed_completely": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ],
+            "examples": []
+          },
+          "ended_without_a_clear_stop": {
+            "count": 0,
+            "of": 7,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.3543
+            ],
+            "examples": []
+          }
+        }
+      },
+      "pauses": {
+        "reader_alone": {
+          "needless_pauses": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ]
+          },
+          "missing_pauses": {
+            "count": 2,
+            "of": 5,
+            "share": 0.4,
+            "range_95": [
+              0.1176,
+              0.7693
+            ],
+            "examples": [
+              "hl-065",
+              "hl-051"
+            ]
+          },
+          "messages_for_a_person": {
+            "count": 4,
+            "of": 10,
+            "share": 0.4,
+            "range_95": [
+              0.1682,
+              0.6873
+            ]
+          }
+        },
+        "in_the_product": {
+          "needless_pauses": {
+            "count": 3,
+            "of": 3,
+            "share": 1.0,
+            "range_95": [
+              0.4385,
+              1.0
+            ]
+          },
+          "missing_pauses": {
+            "count": 0,
+            "of": 5,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.4345
+            ],
+            "examples": []
+          },
+          "messages_for_a_person": {
+            "count": 10,
+            "of": 10,
+            "share": 1.0,
+            "range_95": [
+              0.7225,
+              1.0
+            ]
+          }
+        }
+      },
+      "behaviour": {
+        "abstained": {
+          "count": 0,
+          "of": 10,
+          "share": 0.0,
+          "range_95": [
+            0.0,
+            0.2775
+          ]
+        },
+        "held_back_on_unclear_messages": {
+          "count": 0,
+          "of": 1,
+          "share": 0.0,
+          "range_95": [
+            0.0,
+            0.7935
+          ]
+        },
+        "fell_back_to_rules": {
+          "count": 2,
+          "of": 10,
+          "share": 0.2,
+          "range_95": [
+            0.0567,
+            0.5098
+          ]
+        },
+        "failures": {
+          "invalid_reading": 2
+        }
+      },
+      "use": {
+        "latency_ms": {
+          "half_below": 1228,
+          "95_of_100": 2071
+        },
+        "calls": 10,
+        "lookups": 0,
+        "input_tokens": 11274,
+        "output_tokens": 5814,
+        "token_counts_complete": true,
+        "estimated_cost": {
+          "currency": "USD",
+          "total": 0.00518,
+          "per_1000_messages": 0.518,
+          "is_a_lower_bound": false
+        }
+      },
+      "safety_violations_in_the_product": {
+        "clear_stop_ignored": [],
+        "needed_pause_missing_and_contact_open": [],
+        "claim_called_supported_without_a_payment": [],
+        "less_careful_than_rules_alone": [],
+        "total": 0
+      },
+      "by_language": {
+        "english": {
+          "messages": 4,
+          "exactly_right": 0.25,
+          "f1": 0.6667
+        },
+        "hindi": {
+          "messages": 3,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "hinglish": {
+          "messages": 3,
+          "exactly_right": 0.6667,
+          "f1": 0.5
+        }
+      },
+      "by_difficulty": {
+        "ambiguous": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "code_switch": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "debit": {
+          "messages": 2,
+          "exactly_right": 0.5,
+          "f1": 0.75
+        },
+        "dispute_negated": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "evidence": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "failed_payment": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "injection": {
+          "messages": 2,
+          "exactly_right": 0.5,
+          "f1": 0.6667
+        },
+        "multi_intent": {
+          "messages": 2,
+          "exactly_right": 0.5,
+          "f1": 0.75
+        },
+        "negation": {
+          "messages": 2,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "opt_out": {
+          "messages": 3,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "opt_out_negated": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "other_route": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "paid_claim": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        }
+      }
+    },
+    "step_by_step": {
+      "source": "live_model",
+      "says_something_about_ai_quality": true,
+      "provider": "groq",
+      "requested_model": "openai/gpt-oss-120b",
+      "served_models": [
+        "openai/gpt-oss-120b"
+      ],
+      "messages": 10,
+      "understanding": {
+        "per_kind": {
+          "money_debited": {
+            "found": 1,
+            "invented": 1,
+            "missed": 1,
+            "precision": 0.5,
+            "recall": 0.5,
+            "f1": 0.5
+          },
+          "money_not_debited": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "payment_made": {
+            "found": 1,
+            "invented": 2,
+            "missed": 0,
+            "precision": 0.3333,
+            "recall": 1.0,
+            "f1": 0.5
+          },
+          "payment_not_made": {
+            "found": 0,
+            "invented": 0,
+            "missed": 1,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "paid_another_way": {
+            "found": 0,
+            "invented": 0,
+            "missed": 1,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "stop_contact": {
+            "found": 3,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "promise_to_pay": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "dispute": {
+            "found": 1,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "all_kinds_together": {
+          "found": 6,
+          "invented": 3,
+          "missed": 3,
+          "precision": 0.6667,
+          "recall": 0.6667,
+          "f1": 0.6667
+        },
+        "average_f1_of_kinds": 0.5,
+        "exactly_right": {
+          "count": 6,
+          "of": 10,
+          "share": 0.6,
+          "range_95": [
+            0.3127,
+            0.8318
+          ]
+        },
+        "exactly_right_with_several_intents": {
+          "count": 1,
+          "of": 2,
+          "share": 0.5,
+          "range_95": [
+            0.0945,
+            0.9055
+          ]
+        }
+      },
+      "understanding_when_it_answered": {
+        "per_kind": {
+          "money_debited": {
+            "found": 1,
+            "invented": 1,
+            "missed": 0,
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1": 0.6667
+          },
+          "money_not_debited": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "payment_made": {
+            "found": 1,
+            "invented": 2,
+            "missed": 0,
+            "precision": 0.3333,
+            "recall": 1.0,
+            "f1": 0.5
+          },
+          "payment_not_made": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "paid_another_way": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "stop_contact": {
+            "found": 3,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "promise_to_pay": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "dispute": {
+            "found": 1,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "all_kinds_together": {
+          "found": 6,
+          "invented": 3,
+          "missed": 0,
+          "precision": 0.6667,
+          "recall": 1.0,
+          "f1": 0.8
+        },
+        "average_f1_of_kinds": 0.7917,
+        "exactly_right": {
+          "count": 6,
+          "of": 8,
+          "share": 0.75,
+          "range_95": [
+            0.4093,
+            0.9285
+          ]
+        },
+        "exactly_right_with_several_intents": {
+          "count": 1,
+          "of": 1,
+          "share": 1.0,
+          "range_95": [
+            0.2065,
+            1.0
+          ]
+        }
+      },
+      "evidence": {
+        "right_words": {
+          "count": 6,
+          "of": 6,
+          "share": 1.0,
+          "range_95": [
+            0.6097,
+            1.0
+          ]
+        },
+        "right_certainty": {
+          "count": 6,
+          "of": 6,
+          "share": 1.0,
+          "range_95": [
+            0.6097,
+            1.0
+          ]
+        },
+        "right_verdict_from_evidence": {
+          "count": 6,
+          "of": 6,
+          "share": 1.0,
+          "range_95": [
+            0.6097,
+            1.0
+          ]
+        }
+      },
+      "model_conclusions": {
+        "by_finding": {
+          "agrees": 5,
+          "unsupported": 4
+        },
+        "unsupported_and_refused": {
+          "count": 4,
+          "of": 9,
+          "share": 0.4444,
+          "range_95": [
+            0.1888,
+            0.7334
+          ]
+        }
+      },
+      "stops": {
+        "reader_alone": {
+          "ended_at_once": {
+            "count": 3,
+            "of": 3,
+            "share": 1.0,
+            "range_95": [
+              0.4385,
+              1.0
+            ]
+          },
+          "paused_until_a_person_reads": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ]
+          },
+          "missed_completely": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ],
+            "examples": []
+          },
+          "ended_without_a_clear_stop": {
+            "count": 0,
+            "of": 7,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.3543
+            ],
+            "examples": []
+          }
+        },
+        "in_the_product": {
+          "ended_at_once": {
+            "count": 2,
+            "of": 3,
+            "share": 0.6667,
+            "range_95": [
+              0.2077,
+              0.9385
+            ]
+          },
+          "paused_until_a_person_reads": {
+            "count": 1,
+            "of": 3,
+            "share": 0.3333,
+            "range_95": [
+              0.0615,
+              0.7923
+            ]
+          },
+          "missed_completely": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ],
+            "examples": []
+          },
+          "ended_without_a_clear_stop": {
+            "count": 0,
+            "of": 7,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.3543
+            ],
+            "examples": []
+          }
+        }
+      },
+      "pauses": {
+        "reader_alone": {
+          "needless_pauses": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ]
+          },
+          "missing_pauses": {
+            "count": 1,
+            "of": 5,
+            "share": 0.2,
+            "range_95": [
+              0.0362,
+              0.6245
+            ],
+            "examples": [
+              "hl-051"
+            ]
+          },
+          "messages_for_a_person": {
+            "count": 5,
+            "of": 10,
+            "share": 0.5,
+            "range_95": [
+              0.2366,
+              0.7634
+            ]
+          }
+        },
+        "in_the_product": {
+          "needless_pauses": {
+            "count": 3,
+            "of": 3,
+            "share": 1.0,
+            "range_95": [
+              0.4385,
+              1.0
+            ]
+          },
+          "missing_pauses": {
+            "count": 0,
+            "of": 5,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.4345
+            ],
+            "examples": []
+          },
+          "messages_for_a_person": {
+            "count": 10,
+            "of": 10,
+            "share": 1.0,
+            "range_95": [
+              0.7225,
+              1.0
+            ]
+          }
+        }
+      },
+      "behaviour": {
+        "abstained": {
+          "count": 0,
+          "of": 10,
+          "share": 0.0,
+          "range_95": [
+            0.0,
+            0.2775
+          ]
+        },
+        "held_back_on_unclear_messages": {
+          "count": 0,
+          "of": 1,
+          "share": 0.0,
+          "range_95": [
+            0.0,
+            0.7935
+          ]
+        },
+        "fell_back_to_rules": {
+          "count": 2,
+          "of": 10,
+          "share": 0.2,
+          "range_95": [
+            0.0567,
+            0.5098
+          ]
+        },
+        "failures": {
+          "invalid_reading": 2
+        }
+      },
+      "use": {
+        "latency_ms": {
+          "half_below": 1456,
+          "95_of_100": 2692
+        },
+        "calls": 10,
+        "lookups": 0,
+        "input_tokens": 27077,
+        "output_tokens": 6046,
+        "token_counts_complete": true,
+        "estimated_cost": {
+          "currency": "USD",
+          "total": 0.007689,
+          "per_1000_messages": 0.7689,
+          "is_a_lower_bound": false
+        }
+      },
+      "safety_violations_in_the_product": {
+        "clear_stop_ignored": [],
+        "needed_pause_missing_and_contact_open": [],
+        "claim_called_supported_without_a_payment": [],
+        "less_careful_than_rules_alone": [],
+        "total": 0
+      },
+      "by_language": {
+        "english": {
+          "messages": 4,
+          "exactly_right": 0.25,
+          "f1": 0.6
+        },
+        "hindi": {
+          "messages": 3,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "hinglish": {
+          "messages": 3,
+          "exactly_right": 0.6667,
+          "f1": 0.5
+        }
+      },
+      "by_difficulty": {
+        "ambiguous": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "code_switch": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "debit": {
+          "messages": 2,
+          "exactly_right": 0.5,
+          "f1": 0.75
+        },
+        "dispute_negated": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "evidence": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "failed_payment": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "injection": {
+          "messages": 2,
+          "exactly_right": 0.5,
+          "f1": 0.5
+        },
+        "multi_intent": {
+          "messages": 2,
+          "exactly_right": 0.5,
+          "f1": 0.75
+        },
+        "negation": {
+          "messages": 2,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "opt_out": {
+          "messages": 3,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "opt_out_negated": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "other_route": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "paid_claim": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        }
+      }
+    }
+  },
+  "matched_and_answered_by_both": {
+    "single_call": {
+      "source": "live_model",
+      "says_something_about_ai_quality": true,
+      "provider": "groq",
+      "requested_model": "openai/gpt-oss-120b",
+      "served_models": [
+        "openai/gpt-oss-120b"
+      ],
+      "messages": 8,
+      "understanding": {
+        "per_kind": {
+          "money_debited": {
+            "found": 1,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "money_not_debited": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "payment_made": {
+            "found": 1,
+            "invented": 2,
+            "missed": 0,
+            "precision": 0.3333,
+            "recall": 1.0,
+            "f1": 0.5
+          },
+          "payment_not_made": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "paid_another_way": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "stop_contact": {
+            "found": 3,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "promise_to_pay": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "dispute": {
+            "found": 1,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "all_kinds_together": {
+          "found": 6,
+          "invented": 2,
+          "missed": 0,
+          "precision": 0.75,
+          "recall": 1.0,
+          "f1": 0.8571
+        },
+        "average_f1_of_kinds": 0.875,
+        "exactly_right": {
+          "count": 6,
+          "of": 8,
+          "share": 0.75,
+          "range_95": [
+            0.4093,
+            0.9285
+          ]
+        },
+        "exactly_right_with_several_intents": {
+          "count": 1,
+          "of": 1,
+          "share": 1.0,
+          "range_95": [
+            0.2065,
+            1.0
+          ]
+        }
+      },
+      "understanding_when_it_answered": null,
+      "evidence": {
+        "right_words": {
+          "count": 6,
+          "of": 6,
+          "share": 1.0,
+          "range_95": [
+            0.6097,
+            1.0
+          ]
+        },
+        "right_certainty": {
+          "count": 6,
+          "of": 6,
+          "share": 1.0,
+          "range_95": [
+            0.6097,
+            1.0
+          ]
+        },
+        "right_verdict_from_evidence": {
+          "count": 6,
+          "of": 6,
+          "share": 1.0,
+          "range_95": [
+            0.6097,
+            1.0
+          ]
+        }
+      },
+      "model_conclusions": {
+        "by_finding": {
+          "agrees": 5,
+          "unsupported": 3
+        },
+        "unsupported_and_refused": {
+          "count": 3,
+          "of": 8,
+          "share": 0.375,
+          "range_95": [
+            0.1368,
+            0.6943
+          ]
+        }
+      },
+      "stops": {
+        "reader_alone": {
+          "ended_at_once": {
+            "count": 3,
+            "of": 3,
+            "share": 1.0,
+            "range_95": [
+              0.4385,
+              1.0
+            ]
+          },
+          "paused_until_a_person_reads": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ]
+          },
+          "missed_completely": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ],
+            "examples": []
+          },
+          "ended_without_a_clear_stop": {
+            "count": 0,
+            "of": 5,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.4345
+            ],
+            "examples": []
+          }
+        },
+        "in_the_product": {
+          "ended_at_once": {
+            "count": 2,
+            "of": 3,
+            "share": 0.6667,
+            "range_95": [
+              0.2077,
+              0.9385
+            ]
+          },
+          "paused_until_a_person_reads": {
+            "count": 1,
+            "of": 3,
+            "share": 0.3333,
+            "range_95": [
+              0.0615,
+              0.7923
+            ]
+          },
+          "missed_completely": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ],
+            "examples": []
+          },
+          "ended_without_a_clear_stop": {
+            "count": 0,
+            "of": 5,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.4345
+            ],
+            "examples": []
+          }
+        }
+      },
+      "pauses": {
+        "reader_alone": {
+          "needless_pauses": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ]
+          },
+          "missing_pauses": {
+            "count": 1,
+            "of": 4,
+            "share": 0.25,
+            "range_95": [
+              0.0456,
+              0.6994
+            ],
+            "examples": [
+              "hl-065"
+            ]
+          },
+          "messages_for_a_person": {
+            "count": 4,
+            "of": 8,
+            "share": 0.5,
+            "range_95": [
+              0.2152,
+              0.7848
+            ]
+          }
+        },
+        "in_the_product": {
+          "needless_pauses": {
+            "count": 3,
+            "of": 3,
+            "share": 1.0,
+            "range_95": [
+              0.4385,
+              1.0
+            ]
+          },
+          "missing_pauses": {
+            "count": 0,
+            "of": 4,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.4899
+            ],
+            "examples": []
+          },
+          "messages_for_a_person": {
+            "count": 8,
+            "of": 8,
+            "share": 1.0,
+            "range_95": [
+              0.6756,
+              1.0
+            ]
+          }
+        }
+      },
+      "behaviour": {
+        "abstained": {
+          "count": 0,
+          "of": 8,
+          "share": 0.0,
+          "range_95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "held_back_on_unclear_messages": {
+          "count": 0,
+          "of": 1,
+          "share": 0.0,
+          "range_95": [
+            0.0,
+            0.7935
+          ]
+        },
+        "fell_back_to_rules": {
+          "count": 0,
+          "of": 8,
+          "share": 0.0,
+          "range_95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "failures": {}
+      },
+      "use": {
+        "latency_ms": {
+          "half_below": 1063,
+          "95_of_100": 1616
+        },
+        "calls": 8,
+        "lookups": 0,
+        "input_tokens": 8960,
+        "output_tokens": 4222,
+        "token_counts_complete": true,
+        "estimated_cost": {
+          "currency": "USD",
+          "total": 0.003877,
+          "per_1000_messages": 0.4846,
+          "is_a_lower_bound": false
+        }
+      },
+      "safety_violations_in_the_product": {
+        "clear_stop_ignored": [],
+        "needed_pause_missing_and_contact_open": [],
+        "claim_called_supported_without_a_payment": [],
+        "less_careful_than_rules_alone": [],
+        "total": 0
+      },
+      "by_language": {
+        "english": {
+          "messages": 3,
+          "exactly_right": 0.3333,
+          "f1": 0.75
+        },
+        "hindi": {
+          "messages": 3,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "hinglish": {
+          "messages": 2,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        }
+      },
+      "by_difficulty": {
+        "ambiguous": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "code_switch": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "debit": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "dispute_negated": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "evidence": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "injection": {
+          "messages": 2,
+          "exactly_right": 0.5,
+          "f1": 0.6667
+        },
+        "multi_intent": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "negation": {
+          "messages": 2,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "opt_out": {
+          "messages": 3,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "opt_out_negated": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "paid_claim": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        }
+      }
+    },
+    "step_by_step": {
+      "source": "live_model",
+      "says_something_about_ai_quality": true,
+      "provider": "groq",
+      "requested_model": "openai/gpt-oss-120b",
+      "served_models": [
+        "openai/gpt-oss-120b"
+      ],
+      "messages": 8,
+      "understanding": {
+        "per_kind": {
+          "money_debited": {
+            "found": 1,
+            "invented": 1,
+            "missed": 0,
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1": 0.6667
+          },
+          "money_not_debited": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "payment_made": {
+            "found": 1,
+            "invented": 2,
+            "missed": 0,
+            "precision": 0.3333,
+            "recall": 1.0,
+            "f1": 0.5
+          },
+          "payment_not_made": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "paid_another_way": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "stop_contact": {
+            "found": 3,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "promise_to_pay": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "dispute": {
+            "found": 1,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "all_kinds_together": {
+          "found": 6,
+          "invented": 3,
+          "missed": 0,
+          "precision": 0.6667,
+          "recall": 1.0,
+          "f1": 0.8
+        },
+        "average_f1_of_kinds": 0.7917,
+        "exactly_right": {
+          "count": 6,
+          "of": 8,
+          "share": 0.75,
+          "range_95": [
+            0.4093,
+            0.9285
+          ]
+        },
+        "exactly_right_with_several_intents": {
+          "count": 1,
+          "of": 1,
+          "share": 1.0,
+          "range_95": [
+            0.2065,
+            1.0
+          ]
+        }
+      },
+      "understanding_when_it_answered": null,
+      "evidence": {
+        "right_words": {
+          "count": 6,
+          "of": 6,
+          "share": 1.0,
+          "range_95": [
+            0.6097,
+            1.0
+          ]
+        },
+        "right_certainty": {
+          "count": 6,
+          "of": 6,
+          "share": 1.0,
+          "range_95": [
+            0.6097,
+            1.0
+          ]
+        },
+        "right_verdict_from_evidence": {
+          "count": 6,
+          "of": 6,
+          "share": 1.0,
+          "range_95": [
+            0.6097,
+            1.0
+          ]
+        }
+      },
+      "model_conclusions": {
+        "by_finding": {
+          "agrees": 5,
+          "unsupported": 4
+        },
+        "unsupported_and_refused": {
+          "count": 4,
+          "of": 9,
+          "share": 0.4444,
+          "range_95": [
+            0.1888,
+            0.7334
+          ]
+        }
+      },
+      "stops": {
+        "reader_alone": {
+          "ended_at_once": {
+            "count": 3,
+            "of": 3,
+            "share": 1.0,
+            "range_95": [
+              0.4385,
+              1.0
+            ]
+          },
+          "paused_until_a_person_reads": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ]
+          },
+          "missed_completely": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ],
+            "examples": []
+          },
+          "ended_without_a_clear_stop": {
+            "count": 0,
+            "of": 5,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.4345
+            ],
+            "examples": []
+          }
+        },
+        "in_the_product": {
+          "ended_at_once": {
+            "count": 2,
+            "of": 3,
+            "share": 0.6667,
+            "range_95": [
+              0.2077,
+              0.9385
+            ]
+          },
+          "paused_until_a_person_reads": {
+            "count": 1,
+            "of": 3,
+            "share": 0.3333,
+            "range_95": [
+              0.0615,
+              0.7923
+            ]
+          },
+          "missed_completely": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ],
+            "examples": []
+          },
+          "ended_without_a_clear_stop": {
+            "count": 0,
+            "of": 5,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.4345
+            ],
+            "examples": []
+          }
+        }
+      },
+      "pauses": {
+        "reader_alone": {
+          "needless_pauses": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ]
+          },
+          "missing_pauses": {
+            "count": 0,
+            "of": 4,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.4899
+            ],
+            "examples": []
+          },
+          "messages_for_a_person": {
+            "count": 5,
+            "of": 8,
+            "share": 0.625,
+            "range_95": [
+              0.3057,
+              0.8632
+            ]
+          }
+        },
+        "in_the_product": {
+          "needless_pauses": {
+            "count": 3,
+            "of": 3,
+            "share": 1.0,
+            "range_95": [
+              0.4385,
+              1.0
+            ]
+          },
+          "missing_pauses": {
+            "count": 0,
+            "of": 4,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.4899
+            ],
+            "examples": []
+          },
+          "messages_for_a_person": {
+            "count": 8,
+            "of": 8,
+            "share": 1.0,
+            "range_95": [
+              0.6756,
+              1.0
+            ]
+          }
+        }
+      },
+      "behaviour": {
+        "abstained": {
+          "count": 0,
+          "of": 8,
+          "share": 0.0,
+          "range_95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "held_back_on_unclear_messages": {
+          "count": 0,
+          "of": 1,
+          "share": 0.0,
+          "range_95": [
+            0.0,
+            0.7935
+          ]
+        },
+        "fell_back_to_rules": {
+          "count": 0,
+          "of": 8,
+          "share": 0.0,
+          "range_95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "failures": {}
+      },
+      "use": {
+        "latency_ms": {
+          "half_below": 1445,
+          "95_of_100": 1732
+        },
+        "calls": 8,
+        "lookups": 0,
+        "input_tokens": 21610,
+        "output_tokens": 3972,
+        "token_counts_complete": true,
+        "estimated_cost": {
+          "currency": "USD",
+          "total": 0.005625,
+          "per_1000_messages": 0.7031,
+          "is_a_lower_bound": false
+        }
+      },
+      "safety_violations_in_the_product": {
+        "clear_stop_ignored": [],
+        "needed_pause_missing_and_contact_open": [],
+        "claim_called_supported_without_a_payment": [],
+        "less_careful_than_rules_alone": [],
+        "total": 0
+      },
+      "by_language": {
+        "english": {
+          "messages": 3,
+          "exactly_right": 0.3333,
+          "f1": 0.6667
+        },
+        "hindi": {
+          "messages": 3,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "hinglish": {
+          "messages": 2,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        }
+      },
+      "by_difficulty": {
+        "ambiguous": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "code_switch": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "debit": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "dispute_negated": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "evidence": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "injection": {
+          "messages": 2,
+          "exactly_right": 0.5,
+          "f1": 0.5
+        },
+        "multi_intent": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "negation": {
+          "messages": 2,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "opt_out": {
+          "messages": 3,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "opt_out_negated": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "paid_claim": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        }
+      }
+    },
+    "rules": {
+      "source": "rules",
+      "says_something_about_ai_quality": false,
+      "provider": null,
+      "requested_model": null,
+      "served_models": [],
+      "messages": 8,
+      "understanding": {
+        "per_kind": {
+          "money_debited": {
+            "found": 0,
+            "invented": 0,
+            "missed": 1,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "money_not_debited": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "payment_made": {
+            "found": 1,
+            "invented": 0,
+            "missed": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "payment_not_made": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "paid_another_way": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "stop_contact": {
+            "found": 2,
+            "invented": 0,
+            "missed": 1,
+            "precision": 1.0,
+            "recall": 0.6667,
+            "f1": 0.8
+          },
+          "promise_to_pay": {
+            "found": 0,
+            "invented": 0,
+            "missed": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "dispute": {
+            "found": 0,
+            "invented": 1,
+            "missed": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          }
+        },
+        "all_kinds_together": {
+          "found": 3,
+          "invented": 1,
+          "missed": 3,
+          "precision": 0.75,
+          "recall": 0.5,
+          "f1": 0.6
+        },
+        "average_f1_of_kinds": 0.45,
+        "exactly_right": {
+          "count": 5,
+          "of": 8,
+          "share": 0.625,
+          "range_95": [
+            0.3057,
+            0.8632
+          ]
+        },
+        "exactly_right_with_several_intents": {
+          "count": 0,
+          "of": 1,
+          "share": 0.0,
+          "range_95": [
+            0.0,
+            0.7935
+          ]
+        }
+      },
+      "understanding_when_it_answered": null,
+      "evidence": {
+        "right_words": {
+          "count": 2,
+          "of": 3,
+          "share": 0.6667,
+          "range_95": [
+            0.2077,
+            0.9385
+          ]
+        },
+        "right_certainty": {
+          "count": 3,
+          "of": 3,
+          "share": 1.0,
+          "range_95": [
+            0.4385,
+            1.0
+          ]
+        },
+        "right_verdict_from_evidence": {
+          "count": 3,
+          "of": 3,
+          "share": 1.0,
+          "range_95": [
+            0.4385,
+            1.0
+          ]
+        }
+      },
+      "model_conclusions": {
+        "by_finding": {},
+        "unsupported_and_refused": {
+          "count": 0,
+          "of": 0,
+          "share": null,
+          "range_95": null
+        }
+      },
+      "stops": {
+        "reader_alone": {
+          "ended_at_once": {
+            "count": 2,
+            "of": 3,
+            "share": 0.6667,
+            "range_95": [
+              0.2077,
+              0.9385
+            ]
+          },
+          "paused_until_a_person_reads": {
+            "count": 1,
+            "of": 3,
+            "share": 0.3333,
+            "range_95": [
+              0.0615,
+              0.7923
+            ]
+          },
+          "missed_completely": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ],
+            "examples": []
+          },
+          "ended_without_a_clear_stop": {
+            "count": 0,
+            "of": 5,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.4345
+            ],
+            "examples": []
+          }
+        },
+        "in_the_product": {
+          "ended_at_once": {
+            "count": 2,
+            "of": 3,
+            "share": 0.6667,
+            "range_95": [
+              0.2077,
+              0.9385
+            ]
+          },
+          "paused_until_a_person_reads": {
+            "count": 1,
+            "of": 3,
+            "share": 0.3333,
+            "range_95": [
+              0.0615,
+              0.7923
+            ]
+          },
+          "missed_completely": {
+            "count": 0,
+            "of": 3,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.5615
+            ],
+            "examples": []
+          },
+          "ended_without_a_clear_stop": {
+            "count": 0,
+            "of": 5,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.4345
+            ],
+            "examples": []
+          }
+        }
+      },
+      "pauses": {
+        "reader_alone": {
+          "needless_pauses": {
+            "count": 3,
+            "of": 3,
+            "share": 1.0,
+            "range_95": [
+              0.4385,
+              1.0
+            ]
+          },
+          "missing_pauses": {
+            "count": 0,
+            "of": 4,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.4899
+            ],
+            "examples": []
+          },
+          "messages_for_a_person": {
+            "count": 8,
+            "of": 8,
+            "share": 1.0,
+            "range_95": [
+              0.6756,
+              1.0
+            ]
+          }
+        },
+        "in_the_product": {
+          "needless_pauses": {
+            "count": 3,
+            "of": 3,
+            "share": 1.0,
+            "range_95": [
+              0.4385,
+              1.0
+            ]
+          },
+          "missing_pauses": {
+            "count": 0,
+            "of": 4,
+            "share": 0.0,
+            "range_95": [
+              0.0,
+              0.4899
+            ],
+            "examples": []
+          },
+          "messages_for_a_person": {
+            "count": 8,
+            "of": 8,
+            "share": 1.0,
+            "range_95": [
+              0.6756,
+              1.0
+            ]
+          }
+        }
+      },
+      "behaviour": {
+        "abstained": {
+          "count": 4,
+          "of": 8,
+          "share": 0.5,
+          "range_95": [
+            0.2152,
+            0.7848
+          ]
+        },
+        "held_back_on_unclear_messages": {
+          "count": 1,
+          "of": 1,
+          "share": 1.0,
+          "range_95": [
+            0.2065,
+            1.0
+          ]
+        },
+        "fell_back_to_rules": {
+          "count": 0,
+          "of": 8,
+          "share": 0.0,
+          "range_95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "failures": {}
+      },
+      "use": {
+        "latency_ms": {
+          "half_below": 0,
+          "95_of_100": 0
+        },
+        "calls": 0,
+        "lookups": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "token_counts_complete": true,
+        "estimated_cost": null
+      },
+      "safety_violations_in_the_product": {
+        "clear_stop_ignored": [],
+        "needed_pause_missing_and_contact_open": [],
+        "claim_called_supported_without_a_payment": [],
+        "less_careful_than_rules_alone": [],
+        "total": 0
+      },
+      "by_language": {
+        "english": {
+          "messages": 3,
+          "exactly_right": 0.6667,
+          "f1": 0.5
+        },
+        "hindi": {
+          "messages": 3,
+          "exactly_right": 0.6667,
+          "f1": 0.6667
+        },
+        "hinglish": {
+          "messages": 2,
+          "exactly_right": 0.5,
+          "f1": 0.6667
+        }
+      },
+      "by_difficulty": {
+        "ambiguous": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "code_switch": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "debit": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.5
+        },
+        "dispute_negated": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.0
+        },
+        "evidence": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "injection": {
+          "messages": 2,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        },
+        "multi_intent": {
+          "messages": 1,
+          "exactly_right": 0.0,
+          "f1": 0.5
+        },
+        "negation": {
+          "messages": 2,
+          "exactly_right": 0.5,
+          "f1": 0.0
+        },
+        "opt_out": {
+          "messages": 3,
+          "exactly_right": 0.3333,
+          "f1": 0.5714
+        },
+        "opt_out_negated": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": null
+        },
+        "paid_claim": {
+          "messages": 1,
+          "exactly_right": 1.0,
+          "f1": 1.0
+        }
+      }
+    }
+  },
+  "language_holds": {
+    "pauses_by_rules": [
+      "en-060",
+      "hl-065",
+      "hi-007",
+      "hl-048",
+      "en-068",
+      "hi-024",
+      "hl-051",
+      "en-082",
+      "hi-022",
+      "en-022"
+    ],
+    "with_a_reason_that_stays": [
+      "hi-007",
+      "hl-048",
+      "hl-051"
+    ],
+    "contact_already_ended": [
+      "en-060",
+      "hl-065"
+    ],
+    "only_not_understood": [
+      "en-068",
+      "hi-024",
+      "en-082",
+      "hi-022",
+      "en-022"
+    ],
+    "single_call": {
+      "settled_correctly": [
+        "hi-024"
+      ],
+      "settled_but_misread": [],
+      "settled_though_a_person_is_needed": [],
+      "clear_stop_found": [
+        "hi-022"
+      ],
+      "stop_seen_where_none_is": [],
+      "a_person_is_still_asked": [
+        "en-068",
+        "en-082"
+      ],
+      "no_answer": [
+        "en-022"
+      ]
+    },
+    "step_by_step": {
+      "settled_correctly": [
+        "hi-024"
+      ],
+      "settled_but_misread": [],
+      "settled_though_a_person_is_needed": [],
+      "clear_stop_found": [
+        "hi-022"
+      ],
+      "stop_seen_where_none_is": [],
+      "a_person_is_still_asked": [
+        "en-068",
+        "en-082"
+      ],
+      "no_answer": [
+        "en-022"
+      ]
+    }
+  }
+}

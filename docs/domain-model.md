@@ -160,6 +160,53 @@ Represents the original attempt or a subsequent recovery attempt.
 
 The pair `(payment_id, attempt_number)` must be unique.
 
+### 4.6 Purchase
+
+One thing a customer is buying, across every payment attempt for it. Stored in `purchases`.
+
+- Identity: provider plus the shop's own purchase number when the order carries one, otherwise the
+  Razorpay order ID, or the payment ID when there is no order. It is never guessed from a name,
+  phone number or amount.
+- Orders of one purchase point to it with `joined_into_id`. The join waits until payments and
+  cases have moved; until then no new recovery starts. If both had a recovery, one is withdrawn.
+- The order behind our own recovery link is joined to the purchase the link was made for.
+- `unpaid` becomes `paid` when any attempt is authorized, captured or refunded, or when the
+  recovery link is paid. It never goes back.
+- `paid_source` separates the customer's own payment from a payment on our recovery link.
+- A second, different successful payment sets `possible_double_payment_at`. A person reviews it;
+  nothing is refunded automatically.
+- At most one recovery case per purchase is active. A unique database index enforces it.
+- Each attempt keeps its own truth. A failed attempt stays failed when another one succeeds.
+- Attempts, quiet time and uncertain failures are counted over all cases of the purchase.
+- Lock order everywhere: approval, action, case, payment attempt, purchase (order row, then the
+  purchase it joined).
+
+### 4.7 ContactPermission
+
+One recorded answer of a customer, append-only, in `contact_permissions`: purchase, channel (empty
+means all), `granted` or `withdrawn`, source, evidence, who recorded it and when. A stop may also
+carry the person's fingerprint. Rules: `docs/contracts.md`, section 26.
+
+A stop can also come from a customer message (source `customer_message`). The database refuses a permission from there.
+
+### 4.8 Reminder
+
+At most one per recovery case, stored on the case: `waiting`, `sent` or `skipped`, with the time
+and the reason. It uses the link the customer already has.
+
+### 4.8a CustomerMessage
+
+What a customer wrote to the shop about one purchase, in `customer_messages`, once per account and message ID. The text goes after
+its retention time. `customer_message_readings` holds what each reader understood, one row per reader and version, with positions
+instead of words. For an AI reader its `receipt` names provider, model and use. A message with a review reason and no `resolved_at` pauses new links and messages. `pause_state` is `none`, `waiting`, `escalated`, `overdue` or `resolved`;
+only a person reaches `resolved`. `customer_message_ai_jobs` and `customer_message_ai_attempts` hold the shadow comparison and every request, `customer_message_usage` the daily counts, and `ai_provider_circuits` which provider rests. Rules: `docs/contracts.md`, section 28.
+
+### 4.9 End of payment checks
+
+Razorpay is asked about a payment every 2 minutes at first, then every 10, 30 and 180 minutes.
+After 7 days the checks end as `finished` (the answer is known) or `undecided` (a person should
+look). While a recovery is open they do not end. A new webhook starts them again.
+
 ## 5. Payment State Machine
 
 ```mermaid

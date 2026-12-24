@@ -1,5 +1,6 @@
 import { DashboardLiveRefresh } from "@/components/dashboard-live-refresh";
 import {
+  CancelledReviewRecords,
   ExpiredReviewRecords,
   HumanReviewQueue,
 } from "@/components/human-review-queue";
@@ -12,13 +13,15 @@ export default async function ReviewsPage() {
   const result = await Promise.all([
     loadRecoveryApprovals("pending"),
     loadRecoveryApprovals("expired"),
+    loadRecoveryApprovals("invalidated"),
   ])
-    .then(([approvals, expiredApprovals]) => ({
+    .then(([approvals, expiredApprovals, cancelledApprovals]) => ({
       approvals,
       expiredApprovals,
+      cancelledApprovals,
       unavailable: false,
     }))
-    .catch(() => ({ approvals: [], expiredApprovals: [], unavailable: true }));
+    .catch(() => ({ approvals: [], expiredApprovals: [], cancelledApprovals: [], unavailable: true }));
 
   return (
     <div className="app-shell">
@@ -29,8 +32,8 @@ export default async function ReviewsPage() {
           <p className="kicker">Protected automation</p>
           <h1>Human review control</h1>
           <p>
-            Review only payment-link actions at or above the configured ₹10,000
-            protection threshold. Every decision and expiry is persisted with its case
+            Review payment links of ₹10,000 or more, and links after a failure that
+            stayed uncertain for 24 hours. Every decision and expiry is persisted with its case
             evidence and audit trail.
           </p>
           <span className="test-mode"><i /> Razorpay Test Mode · protected operator action</span>
@@ -41,13 +44,13 @@ export default async function ReviewsPage() {
             <p className="kicker">Purpose</p>
             <h2>Why a person enters the workflow</h2>
             <p>
-              When a permitted recovery payment link is worth ₹10,000 or more,
-              execution pauses for an authorised reviewer. Lower-value actions continue
+              When a permitted recovery payment link is worth ₹10,000 or more, or the
+              failure is still not final, execution pauses for an authorised reviewer. Lower-value actions continue
               through deterministic policy without entering this queue.
             </p>
           </div>
           <ol>
-            <li><b>01</b><span><strong>Threshold reached</strong><small>A permitted payment-link action is ₹10,000 or more.</small></span></li>
+            <li><b>01</b><span><strong>A person is needed</strong><small>The link is ₹10,000 or more, or the failure is still uncertain.</small></span></li>
             <li><b>02</b><span><strong>Policy pauses</strong><small>The exact action cannot execute while approval is pending.</small></span></li>
             <li><b>03</b><span><strong>Decision or expiry</strong><small>The reviewer records a reason, or the unanswered request expires safely.</small></span></li>
             <li><b>04</b><span><strong>System updates</strong><small>Command Center, case state, queue, and audit trail refresh.</small></span></li>
@@ -72,6 +75,7 @@ export default async function ReviewsPage() {
           <HumanReviewQueue approvals={result.approvals} unavailable={result.unavailable} />
         </section>
 
+        <CancelledReviewRecords approvals={result.cancelledApprovals} />
         <ExpiredReviewRecords
           approvals={result.expiredApprovals}
           unavailable={result.unavailable}

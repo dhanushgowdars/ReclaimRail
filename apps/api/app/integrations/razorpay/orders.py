@@ -12,6 +12,7 @@ from pydantic import (
 )
 
 from app.core.config import Settings
+from app.integrations.razorpay.references import keep_reference_notes
 
 RAZORPAY_API_BASE_URL: Final = "https://api.razorpay.com"
 RAZORPAY_ORDERS_PATH: Final = "/v1/orders"
@@ -117,11 +118,17 @@ class RazorpayOrder(BaseModel):
     status: RazorpayOrderStatus
     attempts: int = Field(ge=0)
     provider_created_at: int = Field(alias="created_at", ge=0)
+    notes: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("currency")
     @classmethod
     def normalize_currency(cls, value: str) -> str:
         return value.upper()
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def drop_other_notes(cls, value: object) -> dict[str, str]:
+        return keep_reference_notes(value)
 
 
 class RazorpayOrderPayment(BaseModel):
@@ -141,11 +148,18 @@ class RazorpayOrderPayment(BaseModel):
     error_source: str | None = Field(default=None, max_length=128)
     error_step: str | None = Field(default=None, max_length=128)
     error_reason: str | None = Field(default=None, max_length=128)
+    amount_refunded: int | None = Field(default=None, ge=0)
+    notes: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("currency")
     @classmethod
     def normalize_currency(cls, value: str) -> str:
         return value.upper()
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def drop_other_notes(cls, value: object) -> dict[str, str]:
+        return keep_reference_notes(value)
 
 
 class RazorpayOrderProviderError(RuntimeError):
@@ -177,6 +191,14 @@ def _status_failure_kind(status_code: int) -> RazorpayProviderFailureKind:
     if status_code >= 500:
         return RazorpayProviderFailureKind.SERVER_ERROR
     return RazorpayProviderFailureKind.VALIDATION_REJECTED
+
+
+def _malformed_order_read() -> RazorpayOrderProviderError:
+    return RazorpayOrderProviderError(
+        "Razorpay Order payment verification returned an invalid response",
+        retryable=False,
+        kind=RazorpayProviderFailureKind.MALFORMED_RESPONSE,
+    )
 
 
 class RazorpayOrderProvider:
@@ -256,9 +278,14 @@ class RazorpayOrderProvider:
                 kind=RazorpayProviderFailureKind.MALFORMED_RESPONSE,
             ) from error
 
-    async def fetch_order_payments(self, order_id: str) -> tuple[RazorpayOrderPayment, ...]:
-        """Read Razorpay's current payment evidence for a known Test Mode Order."""
+    async def fetch_order(self, order_id: str) -> RazorpayOrder:
+        """Read one order, to learn which shop purchase it belongs to."""
+        try:
+            return RazorpayOrder.model_validate(await self._read_order(order_id))
+        except (ValidationError, TypeError) as error:
+            raise _malformed_order_read() from error
 
+    async def _read_order(self, order_id: str, suffix: str = "") -> object:
         normalized_order_id = order_id.strip()
         if not normalized_order_id:
             raise ValueError("Razorpay Order ID cannot be empty")
@@ -271,7 +298,7 @@ class RazorpayOrderProvider:
                 transport=self._transport,
             ) as client:
                 response = await client.get(
-                    f"{RAZORPAY_ORDERS_PATH}/{normalized_order_id}/payments",
+                    f"{RAZORPAY_ORDERS_PATH}/{normalized_order_id}{suffix}",
                     headers={"Accept": "application/json"},
                 )
         except httpx2.RequestError as error:
@@ -288,20 +315,22 @@ class RazorpayOrderProvider:
                 status_code=response.status_code,
                 kind=_status_failure_kind(response.status_code),
             )
-
         try:
-            payload = json.loads(response.content)
-            items = payload["items"]
+            return json.loads(response.content)
+        except json.JSONDecodeError as error:
+            raise _malformed_order_read() from error
+
+    async def fetch_order_payments(self, order_id: str) -> tuple[RazorpayOrderPayment, ...]:
+        """Read Razorpay's current payment evidence for a known Test Mode Order."""
+
+        payload = await self._read_order(order_id, "/payments")
+        try:
+            items = payload["items"] if isinstance(payload, dict) else None
             if not isinstance(items, list):
                 raise TypeError("items is not a list")
             return tuple(RazorpayOrderPayment.model_validate(item) for item in items)
-        except (KeyError, json.JSONDecodeError, ValidationError, TypeError) as error:
-            raise RazorpayOrderProviderError(
-                "Razorpay Order payment verification returned an invalid response",
-                retryable=False,
-                status_code=response.status_code,
-                kind=RazorpayProviderFailureKind.MALFORMED_RESPONSE,
-            ) from error
+        except (KeyError, ValidationError, TypeError) as error:
+            raise _malformed_order_read() from error
 
 
 def create_razorpay_order_provider(

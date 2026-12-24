@@ -84,9 +84,10 @@ async def _validate_existing_payment_attempt(
             "Payment Lab run references a missing payment attempt",
         )
 
+    # A customer may retry on the same Order, and each retry is a new provider
+    # payment. The Order is therefore the identity boundary, not the payment ID.
     if (
         payment_attempt.provider != event.provider
-        or payment_attempt.provider_payment_id != event.payment_id
         or payment_attempt.provider_order_id != event.order_id
     ):
         raise PaymentLabWebhookCorrelationError(
@@ -166,13 +167,10 @@ def apply_payment_lab_webhook_correlation(
 
     payment_lab_run = prepared.payment_lab_run
 
-    if (
+    is_later_attempt = (
         payment_lab_run.payment_attempt_id is not None
         and payment_lab_run.payment_attempt_id != projection.payment_attempt_id
-    ):
-        raise PaymentLabWebhookCorrelationError(
-            "Payment Lab projection resolved to a different payment attempt",
-        )
+    )
 
     try:
         current_status = PaymentLabRunStatus(payment_lab_run.status)
@@ -190,6 +188,29 @@ def apply_payment_lab_webhook_correlation(
     )
 
     changed = False
+
+    if is_later_attempt:
+        # The run keeps describing the attempt that started it. A later success
+        # completes the run; a later failure adds nothing to the run itself.
+        if (
+            target_status is PaymentLabRunStatus.COMPLETED
+            and current_status is not PaymentLabRunStatus.COMPLETED
+        ):
+            payment_lab_run.status = target_status.value
+            payment_lab_run.updated_at = observed_at
+            payment_lab_run.version += 1
+            changed = True
+
+        return PaymentLabWebhookCorrelationResult(
+            payment_lab_run_id=payment_lab_run.id,
+            payment_attempt_id=projection.payment_attempt_id,
+            status=PaymentLabRunStatus(payment_lab_run.status),
+            disposition=(
+                PaymentLabWebhookCorrelationDisposition.CORRELATED
+                if changed
+                else PaymentLabWebhookCorrelationDisposition.ALREADY_CURRENT
+            ),
+        )
 
     if payment_lab_run.payment_attempt_id is None:
         payment_lab_run.payment_attempt_id = projection.payment_attempt_id

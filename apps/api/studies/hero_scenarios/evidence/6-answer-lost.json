@@ -1,0 +1,50 @@
+{
+ "label": "simulated Razorpay, real services, development only",
+ "steps": [
+  "3 min: Razorpay made the link; answer lost",
+  "40 min: action succeeded"
+ ],
+ "end": {
+  "purchase": "unpaid",
+  "paid_source": null,
+  "possible_double_payment": false,
+  "case": "ready",
+  "case_reason": null,
+  "links": [
+   "created"
+  ],
+  "razorpay_link_calls": [
+   "create",
+   "find"
+  ],
+  "ledger": {
+   "at_risk": 349900
+  }
+ },
+ "case_history": [
+  [
+   1,
+   "case.opened"
+  ],
+  [
+   2,
+   "agent.plan.persisted"
+  ],
+  [
+   3,
+   "action.payment_link.started"
+  ],
+  [
+   4,
+   "action.payment_link.unconfirmed"
+  ],
+  [
+   5,
+   "action.payment_link.succeeded"
+  ]
+ ],
+ "case_history_hashes_valid": true,
+ "last_history_hash": true,
+ "rule_monitor_problems": 0,
+ "recovery_receipt": "not implemented (F-28, Stage 4)"
+}

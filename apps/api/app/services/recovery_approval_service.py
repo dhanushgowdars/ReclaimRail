@@ -3,9 +3,12 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models.payment import PaymentAttempt
+from app.db.models.payment_truth import PaymentTruthSnapshotRecord
+from app.db.models.purchase import Purchase, PurchaseStatus
 from app.db.models.recovery import (
     RecoveryAction,
     RecoveryActionStatus,
@@ -15,10 +18,27 @@ from app.db.models.recovery import (
     RecoveryCase,
 )
 from app.domain.incidents import IncidentSeverity
-from app.domain.recovery import DEFAULT_RECOVERY_POLICY, RecoveryCaseStatus
+from app.domain.recovery import (
+    DEFAULT_RECOVERY_POLICY,
+    TEMPORARY_GUARDRAILS,
+    RecoveryActionProposal,
+    RecoveryActionType,
+    RecoveryCaseSnapshot,
+    RecoveryCaseStatus,
+    RecoveryChannel,
+    RecoveryPolicyOutcome,
+    evaluate_recovery_proposal,
+)
+from app.services.payment_truth_service import canonical_sha256
+from app.services.purchase_service import lock_purchase_for_attempt
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
+)
+from app.services.recovery_incident_context import load_active_recovery_incident_context
+from app.services.recovery_limits import (
+    build_recovery_case_snapshot,
+    load_purchase_recovery_limits,
 )
 
 DEFAULT_APPROVAL_THRESHOLD_MINOR = 1_000_000
@@ -34,6 +54,19 @@ class RecoveryApprovalReason(StrEnum):
     PARTIAL_RECOVERY = "partial_recovery"
     PROVIDER_STATE_CONFLICT = "provider_state_conflict"
     POLICY_REQUIRES_REVIEW = "policy_requires_review"
+    # The hold ended without an answer from the bank, so a person decides.
+    UNCERTAIN_FAILURE = "uncertain_failure"
+
+
+class RecoveryApprovalInvalidation(StrEnum):
+    """Why an approval can no longer be used."""
+
+    FACTS_CHANGED = "facts_changed"
+    FACTS_NOT_RECORDED = "facts_not_recorded"
+    APPROVAL_EXPIRED = "approval_expired"
+    POLICY_REFUSED = "policy_refused"
+    PURCHASE_PAID = "purchase_paid"
+    PAYMENT_EVIDENCE_CHANGED = "payment_evidence_changed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +91,7 @@ class RecoveryApprovalDecisionDisposition(StrEnum):
     DECIDED = "decided"
     ALREADY_DECIDED = "already_decided"
     EXPIRED = "expired"
+    INVALIDATED = "invalidated"
 
 
 class RecoveryApprovalNotFoundError(LookupError):
@@ -106,6 +140,7 @@ def build_recovery_approval_requirement(
     partial_recovery: bool = False,
     provider_state_conflict: bool = False,
     policy_requires_review: bool = False,
+    uncertain_failure: bool = False,
 ) -> RecoveryApprovalRequirement | None:
     """Return the review gate for a policy-allowed provider action.
 
@@ -130,10 +165,13 @@ def build_recovery_approval_requirement(
     ):
         return None
 
-    if action.amount_minor < threshold_minor:
+    reasons: list[RecoveryApprovalReason] = []
+    if action.amount_minor >= threshold_minor:
+        reasons.append(RecoveryApprovalReason.AMOUNT_THRESHOLD)
+    if uncertain_failure:
+        reasons.append(RecoveryApprovalReason.UNCERTAIN_FAILURE)
+    if not reasons:
         return None
-
-    reasons = [RecoveryApprovalReason.AMOUNT_THRESHOLD]
 
     return RecoveryApprovalRequirement(
         reasons=tuple(reasons),
@@ -150,6 +188,7 @@ def build_recovery_approval_requirement(
             "partial_recovery": partial_recovery,
             "provider_state_conflict": provider_state_conflict,
             "policy_requires_review": policy_requires_review,
+            "uncertain_failure": uncertain_failure,
         },
     )
 
@@ -177,6 +216,7 @@ async def create_recovery_approval_request(
     requirement: RecoveryApprovalRequirement,
     requested_at: datetime,
     approval_window: timedelta,
+    facts: dict[str, object],
 ) -> RecoveryApproval:
     _require_timezone_aware(requested_at, field_name="Approval request time")
     if approval_window <= timedelta(0):
@@ -200,6 +240,8 @@ async def create_recovery_approval_request(
         currency=action.currency,
         threshold_minor=requirement.threshold_minor,
         request_context=requirement.context,
+        approved_facts=facts,
+        facts_sha256=canonical_sha256(facts),
         requested_at=requested_at,
         expires_at=requested_at + approval_window,
         version=0,
@@ -223,6 +265,7 @@ async def create_recovery_approval_request(
                 "currency": approval.currency,
                 "threshold_minor": approval.threshold_minor,
                 "request_context": approval.request_context,
+                "facts_sha256": approval.facts_sha256,
                 "expires_at": approval.expires_at.isoformat(),
             },
             occurred_at=requested_at,
@@ -260,6 +303,292 @@ async def _load_approval_graph_for_update(
             f"Recovery approval {approval_id} has incomplete execution state",
         )
     return approval, action, recovery_case
+
+
+async def load_approval_facts(
+    session: AsyncSession,
+    *,
+    recovery_case: RecoveryCase,
+    action: RecoveryAction,
+    purchase: Purchase,
+    snapshot: RecoveryCaseSnapshot,
+) -> dict[str, object]:
+    """Everything a reviewer's decision depends on, as one flat, comparable record.
+
+    It holds identifiers, amounts and states only, never customer details. Facts that
+    end by themselves (a quiet period, an emergency stop) are checked by policy and
+    are left out, so they do not cancel a decision that is still right.
+    """
+    facts: dict[str, object] = {
+        "action.id": str(action.id),
+        "action.type": action.action_type,
+        "action.amount_minor": action.amount_minor,
+        "action.currency": action.currency,
+        "action.channel": action.channel,
+        "action.payment_method": action.target_payment_method,
+        "case.id": str(recovery_case.id),
+        "case.amount_minor": recovery_case.amount_minor,
+        "case.currency": recovery_case.currency,
+        "case.contact_consent": recovery_case.customer_contact_allowed,
+        "case.active_payment_link": recovery_case.active_payment_link_id,
+        "case.late_success_detected": snapshot.late_authorization_detected_at is not None,
+        "case.incident_severity": (
+            snapshot.active_incident_severity.value
+            if snapshot.active_incident_severity is not None
+            else None
+        ),
+        "purchase.id": str(purchase.id),
+        "purchase.status": purchase.status,
+        "purchase.possible_double_payment": purchase.possible_double_payment_at is not None,
+        "purchase.recovery_attempts": snapshot.recovery_attempt_count,
+    }
+    latest = (
+        select(
+            PaymentTruthSnapshotRecord.payment_attempt_id,
+            func.max(PaymentTruthSnapshotRecord.version).label("version"),
+        )
+        .group_by(PaymentTruthSnapshotRecord.payment_attempt_id)
+        .subquery()
+    )
+    payments = await session.execute(
+        select(
+            PaymentAttempt.provider_payment_id,
+            PaymentAttempt.current_state,
+            PaymentAttempt.amount_refunded_minor,
+            PaymentTruthSnapshotRecord.version,
+            PaymentTruthSnapshotRecord.state,
+            PaymentTruthSnapshotRecord.evidence_digest,
+        )
+        .outerjoin(latest, latest.c.payment_attempt_id == PaymentAttempt.id)
+        .outerjoin(
+            PaymentTruthSnapshotRecord,
+            (PaymentTruthSnapshotRecord.payment_attempt_id == PaymentAttempt.id)
+            & (PaymentTruthSnapshotRecord.version == latest.c.version),
+        )
+        .where(PaymentAttempt.purchase_id == purchase.id)
+        .order_by(PaymentAttempt.provider_payment_id),
+    )
+    for payment_id, state, refunded, version, truth_state, digest in payments:
+        prefix = f"payment.{payment_id}"
+        facts[f"{prefix}.state"] = state
+        facts[f"{prefix}.refunded_minor"] = refunded
+        facts[f"{prefix}.truth"] = truth_state
+        facts[f"{prefix}.truth_version"] = version
+        facts[f"{prefix}.evidence_sha256"] = digest
+    return facts
+
+
+def compare_approval_facts(
+    approved: dict[str, object],
+    current: dict[str, object],
+) -> list[dict[str, object]]:
+    return [
+        {"fact": name, "before": approved.get(name), "after": current.get(name)}
+        for name in sorted(approved.keys() | current.keys())
+        if approved.get(name) != current.get(name)
+    ]
+
+
+async def _load_current_approval_state(
+    session: AsyncSession,
+    *,
+    action: RecoveryAction,
+    recovery_case: RecoveryCase,
+    evaluated_at: datetime,
+) -> tuple[dict[str, object], RecoveryPolicyOutcome, tuple[str, ...], bool]:
+    """Lock the payment and purchase, then read the facts and rules as they are now."""
+    payment_attempt = (
+        await session.execute(
+            select(PaymentAttempt)
+            .where(PaymentAttempt.id == recovery_case.payment_attempt_id)
+            .with_for_update(),
+        )
+    ).scalar_one()
+    purchase = await lock_purchase_for_attempt(
+        session,
+        payment_attempt,
+        observed_at=evaluated_at,
+    )
+    incident = await load_active_recovery_incident_context(
+        session,
+        source_incident_id=recovery_case.source_incident_id,
+        currency=recovery_case.currency,
+        payment_method=recovery_case.payment_method,
+    )
+    snapshot = build_recovery_case_snapshot(
+        recovery_case,
+        payment_attempt,
+        incident_severity=incident.severity if incident is not None else None,
+        purchase_paid=purchase.status == PurchaseStatus.PAID.value,
+        limits=await load_purchase_recovery_limits(
+            session,
+            purchase_id=purchase.id,
+            account_id=payment_attempt.account_id,
+        ),
+    )
+    decision = evaluate_recovery_proposal(
+        snapshot,
+        RecoveryActionProposal(
+            action_type=RecoveryActionType(action.action_type),
+            reason=action.proposal_reason,
+            amount_minor=action.amount_minor,
+            currency=action.currency,
+            channel=RecoveryChannel(action.channel) if action.channel is not None else None,
+            target_payment_method=action.target_payment_method,
+            execute_after=action.execute_after,
+        ),
+        evaluated_at=evaluated_at,
+    )
+    facts = await load_approval_facts(
+        session,
+        recovery_case=recovery_case,
+        action=action,
+        purchase=purchase,
+        snapshot=snapshot,
+    )
+    return (
+        facts,
+        decision.outcome,
+        tuple(guardrail.value for guardrail in decision.guardrails),
+        bool(decision.guardrails) and set(decision.guardrails) <= TEMPORARY_GUARDRAILS,
+    )
+
+
+async def lock_action_approval(
+    session: AsyncSession,
+    *,
+    action_id: UUID,
+) -> RecoveryApproval | None:
+    """Lock the action's approval. Callers take this lock before the action's."""
+    return (
+        await session.execute(
+            select(RecoveryApproval)
+            .where(RecoveryApproval.recovery_action_id == action_id)
+            .with_for_update(),
+        )
+    ).scalar_one_or_none()
+
+
+def mark_approval_invalidated(
+    approval: RecoveryApproval,
+    *,
+    reason: RecoveryApprovalInvalidation,
+    changes: list[dict[str, object]],
+    invalidated_at: datetime,
+) -> None:
+    """End an approval. The reviewer's earlier decision stays on the record."""
+    approval.status = RecoveryApprovalStatus.INVALIDATED.value
+    approval.invalidated_at = invalidated_at
+    approval.invalidation_reason = reason.value
+    approval.invalidation_changes = changes
+    approval.version += 1
+
+
+async def invalidate_recovery_approval(
+    session: AsyncSession,
+    *,
+    approval: RecoveryApproval,
+    action: RecoveryAction,
+    recovery_case: RecoveryCase,
+    reason: RecoveryApprovalInvalidation,
+    changes: list[dict[str, object]],
+    invalidated_at: datetime,
+) -> None:
+    """Cancel the approval and its action, and let the case be planned again."""
+    mark_approval_invalidated(
+        approval,
+        reason=reason,
+        changes=changes,
+        invalidated_at=invalidated_at,
+    )
+    action.status = RecoveryActionStatus.CANCELLED.value
+    action.completed_at = invalidated_at
+    action.last_error = f"approval_invalidated: {reason.value}"
+    recovery_case.status = RecoveryCaseStatus.WAITING.value
+    recovery_case.next_action_at = invalidated_at
+    recovery_case.version += 1
+    await append_recovery_audit_event(
+        session,
+        recovery_case_id=recovery_case.id,
+        request=RecoveryAuditAppendRequest(
+            event_type="approval.invalidated",
+            actor_type=RecoveryAuditActor.POLICY,
+            recovery_action_id=action.id,
+            agent_run_id=action.agent_run_id,
+            event_data={
+                "approval_id": str(approval.id),
+                "approval_version": approval.version,
+                "reason": reason.value,
+                "changes": changes,
+                "approved_facts_sha256": approval.facts_sha256,
+            },
+            occurred_at=invalidated_at,
+        ),
+    )
+
+
+def approval_refusal(
+    approval: RecoveryApproval,
+    *,
+    current_facts: dict[str, object],
+    evaluated_at: datetime,
+) -> tuple[RecoveryApprovalInvalidation, list[dict[str, object]]] | None:
+    """Why this approval cannot be used now, or None when it still holds."""
+    if approval.approved_facts is None or approval.facts_sha256 is None:
+        return RecoveryApprovalInvalidation.FACTS_NOT_RECORDED, []
+    changes = compare_approval_facts(approval.approved_facts, current_facts)
+    if changes or canonical_sha256(current_facts) != approval.facts_sha256:
+        return RecoveryApprovalInvalidation.FACTS_CHANGED, changes
+    if (
+        approval.status == RecoveryApprovalStatus.APPROVED.value
+        and evaluated_at >= approval.expires_at
+    ):
+        return RecoveryApprovalInvalidation.APPROVAL_EXPIRED, []
+    return None
+
+
+async def _recheck_before_approving(
+    session: AsyncSession,
+    *,
+    approval: RecoveryApproval,
+    action: RecoveryAction,
+    recovery_case: RecoveryCase,
+    evaluated_at: datetime,
+) -> bool:
+    """Return False when the approval was invalidated instead.
+
+    A reviewer cannot approve work whose facts have moved on, and cannot override a
+    rule that refuses it.
+    """
+    facts, outcome, guardrails, temporary = await _load_current_approval_state(
+        session,
+        action=action,
+        recovery_case=recovery_case,
+        evaluated_at=evaluated_at,
+    )
+    refusal = approval_refusal(approval, current_facts=facts, evaluated_at=evaluated_at)
+    if refusal is None and outcome is not RecoveryPolicyOutcome.ALLOW:
+        if temporary:
+            raise RecoveryApprovalConflictError(
+                "Approval is not possible right now: " + ", ".join(guardrails),
+            )
+        refusal = (
+            RecoveryApprovalInvalidation.POLICY_REFUSED,
+            [{"fact": "policy", "before": "allow", "after": code} for code in guardrails],
+        )
+    if refusal is None:
+        return True
+    reason, changes = refusal
+    await invalidate_recovery_approval(
+        session,
+        approval=approval,
+        action=action,
+        recovery_case=recovery_case,
+        reason=reason,
+        changes=changes,
+        invalidated_at=evaluated_at,
+    )
+    return False
 
 
 async def _expire_approval(
@@ -371,6 +700,21 @@ async def decide_recovery_approval(
             f"Recovery action cannot be approved from {action.status}",
         )
 
+    if decision is RecoveryApprovalDecision.APPROVE and not await _recheck_before_approving(
+        session,
+        approval=approval,
+        action=action,
+        recovery_case=recovery_case,
+        evaluated_at=decided_at,
+    ):
+        return RecoveryApprovalDecisionResult(
+            approval=approval,
+            disposition=RecoveryApprovalDecisionDisposition.INVALIDATED,
+        )
+
+    if decision is RecoveryApprovalDecision.APPROVE:
+        # The decision itself is valid for one approval window.
+        approval.expires_at = decided_at + (approval.expires_at - approval.requested_at)
     approval.status = target_status.value
     approval.decided_at = decided_at
     approval.decided_by = normalized_reviewer
@@ -409,6 +753,8 @@ async def decide_recovery_approval(
                 "decision_reason": normalized_reason,
                 "request_reason": approval.request_reason,
                 "request_context": approval.request_context,
+                "facts_sha256": approval.facts_sha256,
+                "valid_until": approval.expires_at.isoformat(),
             },
             occurred_at=decided_at,
         ),

@@ -1,0 +1,36 @@
+{
+ "label": "simulated Razorpay, real services, development only",
+ "steps": [
+  "0 min: the customer saw a timeout; Razorpay reports an uncertain failure",
+  "2 min: plan: wait; no second payment is asked for",
+  "10 min: our own check finds the money at Razorpay, although no webhook came"
+ ],
+ "end": {
+  "purchase": "paid",
+  "paid_source": "customer_payment",
+  "possible_double_payment": false,
+  "case": "cancelled",
+  "case_reason": "payment_completed_without_active_recovery_link",
+  "links": [],
+  "razorpay_link_calls": [],
+  "ledger": {}
+ },
+ "case_history": [
+  [
+   1,
+   "case.opened"
+  ],
+  [
+   2,
+   "agent.plan.persisted"
+  ],
+  [
+   3,
+   "recovery.late_authorization.closed_without_link"
+  ]
+ ],
+ "case_history_hashes_valid": true,
+ "last_history_hash": true,
+ "rule_monitor_problems": 0,
+ "recovery_receipt": "not implemented (F-28, Stage 4)"
+}

@@ -251,6 +251,45 @@ def build_deterministic_recovery_plan(
             policy=policy,
         )
 
+    if case.uncertain_failure_until is not None and (
+        context.planned_at < case.uncertain_failure_until
+    ):
+        return _bounded_plan(
+            decision=RecoveryPlanDecision.WAIT,
+            reasoning_summary="The failed payment may still succeed; wait before asking again",
+            proposals=(
+                RecoveryActionProposal(
+                    action_type=RecoveryActionType.WAIT,
+                    reason="Wait because it is not certain that the failed payment is over",
+                    execute_after=case.failure_policy.next_check(
+                        case.uncertain_failure_until,
+                        now=context.planned_at,
+                    ),
+                ),
+            ),
+            context=context,
+            policy=policy,
+        )
+
+    if case.emergency_stops or case.purchase_join_pending:
+        return _bounded_plan(
+            decision=RecoveryPlanDecision.WAIT,
+            reasoning_summary="Recovery is paused; check again later",
+            proposals=(
+                RecoveryActionProposal(
+                    action_type=RecoveryActionType.WAIT,
+                    reason=(
+                        "Wait because an operator stopped recovery"
+                        if case.emergency_stops
+                        else "Wait for another order of this purchase to be joined"
+                    ),
+                    execute_after=context.planned_at + policy.incident_recheck_delay,
+                ),
+            ),
+            context=context,
+            policy=policy,
+        )
+
     preferred_channel = context.available_channels[0] if context.available_channels else None
 
     if case.active_payment_link_id is not None:

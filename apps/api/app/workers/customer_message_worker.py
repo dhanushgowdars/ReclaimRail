@@ -1,0 +1,154 @@
+"""Move up customer messages that waited too long, and compare AI and rules when that is on.
+
+The first part always runs and needs no provider. The second is off unless
+``RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE`` says otherwise, and never changes a decision.
+"""
+
+import argparse
+import asyncio
+import logging
+from collections import Counter
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Final
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.cache import close_redis
+from app.core.config import Settings, get_settings
+from app.core.database import close_database, get_session_factory
+from app.db.models.customer_message import AIProviderCircuit, CustomerMessage
+from app.domain.customer_messages.claims import PauseState
+from app.services.customer_message_ai_service import (
+    OutsideReader,
+    close_waiting_jobs,
+    policy_from,
+    reader_from,
+    run_next_reading,
+)
+from app.services.customer_message_limits import forget_old_usage
+from app.services.customer_message_service import due_pauses, move_pause_up
+from app.services.worker_supervision_service import (
+    WorkerName,
+    create_worker_heartbeat_reporter,
+)
+
+LOGGER = logging.getLogger("reclaimrail.customer-message-worker")
+READINGS_PER_PASS: Final = 20
+
+Metrics = dict[str, int | float | str | bool | None]
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+async def run_customer_message_pass(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    settings: Settings,
+    outside: OutsideReader | None,
+    clock: Callable[[], datetime] = utc_now,
+) -> Metrics:
+    """One round of everything. The numbers show in the worker's health."""
+    pause_limit = timedelta(hours=settings.customer_message_pause_hours)
+    async with session_factory() as session:
+        due = await due_pauses(session, now=clock())
+    failed = 0
+    for message_id in due:
+        try:
+            await move_pause_up(
+                session_factory, message_id=message_id, now=clock(), pause_limit=pause_limit
+            )
+        except Exception as error:
+            # One broken message must not hold up the others. It stays due.
+            failed += 1
+            LOGGER.error("Could not move message %s up: %s", message_id, type(error).__name__)
+    results: Counter[str] = Counter()
+    if outside is None:
+        results["switched_off"] = await close_waiting_jobs(session_factory, now=clock())
+    else:
+        policy = policy_from(settings)
+        for _ in range(READINGS_PER_PASS):
+            result = await run_next_reading(
+                session_factory, outside=outside, policy=policy, clock=clock
+            )
+            if result is None:
+                break
+            results[result.value] += 1
+    await forget_old_usage(session_factory, clock())
+    async with session_factory() as session:
+        states: dict[str, int] = {
+            state: count
+            for state, count in (
+                await session.execute(
+                    select(CustomerMessage.pause_state, func.count())
+                    .where(
+                        CustomerMessage.pause_state.in_(
+                            [PauseState.ESCALATED.value, PauseState.OVERDUE.value]
+                        )
+                    )
+                    .group_by(CustomerMessage.pause_state)
+                )
+            ).tuples()
+        }
+        circuit = (
+            await session.get(AIProviderCircuit, outside.provider) if outside is not None else None
+        )
+    return {
+        "escalated_messages": states.get(PauseState.ESCALATED.value, 0),
+        "overdue_messages": states.get(PauseState.OVERDUE.value, 0),
+        "could_not_move_up": failed,
+        "ai_mode": settings.customer_message_ai_mode,
+        "ai_provider_needs_operator": circuit is not None and circuit.needs_operator,
+        **{f"ai_{name}": count for name, count in results.items()},
+    }
+
+
+async def run_customer_message_worker(*, run_once: bool = False) -> None:
+    settings = get_settings()
+    session_factory = get_session_factory()
+    outside = reader_from(settings)
+    heartbeat = create_worker_heartbeat_reporter(settings, worker_name=WorkerName.CUSTOMER_MESSAGE)
+    LOGGER.info("Customer message worker started: ai_mode=%s", settings.customer_message_ai_mode)
+    await heartbeat.start()
+    try:
+        while True:
+            try:
+                metrics = await run_customer_message_pass(
+                    session_factory, settings=settings, outside=outside
+                )
+            except Exception as error:
+                await heartbeat.record_failure(error)
+                # The type only: a database error may repeat stored values.
+                LOGGER.error("Customer message pass failed: %s", type(error).__name__)
+                if run_once:
+                    raise
+            else:
+                await heartbeat.record_success(metrics)
+            if run_once:
+                return
+            await asyncio.sleep(settings.customer_message_worker_poll_seconds)
+    finally:
+        await heartbeat.stop()
+        await asyncio.gather(close_redis(), close_database())
+        LOGGER.info("Customer message worker stopped")
+
+
+def parse_run_once() -> bool:
+    parser = argparse.ArgumentParser(description="Look after waiting customer messages.")
+    parser.add_argument("--once", action="store_true", help="Run one pass and exit.")
+    return bool(parser.parse_args().once)
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    try:
+        asyncio.run(run_customer_message_worker(run_once=parse_run_once()))
+    except KeyboardInterrupt:
+        LOGGER.info("Customer message worker interrupted")
+
+
+if __name__ == "__main__":
+    main()

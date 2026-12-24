@@ -200,3 +200,23 @@ def test_factory_allows_test_keys_only() -> None:
 
     assert test_provider is not None
     assert live_provider is None
+
+
+@pytest.mark.asyncio
+async def test_reads_an_order_without_keeping_customer_notes() -> None:
+    async def handler(request: httpx2.Request) -> httpx2.Response:
+        assert request.method == "GET"
+        assert str(request.url) == "https://api.razorpay.test/v1/orders/order_test_001"
+        notes = {"purchase_id": "P-1", "phone": "9999999999"}
+        return httpx2.Response(200, request=request, json=success_payload() | {"notes": notes})
+
+    provider = RazorpayOrderProvider(
+        key_id="rzp_test_key",
+        key_secret="test-secret",
+        base_url="https://api.razorpay.test",
+        transport=httpx2.MockTransport(handler),
+    )
+
+    order = await provider.fetch_order("order_test_001")
+
+    assert order.notes == {"purchase_id": "P-1"}

@@ -1,0 +1,202 @@
+{
+ "ai": "off",
+ "also_measured": {
+  "reclaimrail": {
+   "hold_hours": 24.0,
+   "settle_minutes": 1.0
+  }
+ },
+ "assumptions": {
+  "approval_minutes": 2,
+  "check_minutes": 5,
+  "clear_failure_share": 0.65,
+  "clear_late_success": 0.01,
+  "complaint_cost_minor": 15000,
+  "complaint_delay": [
+   1.0,
+   1440,
+   4320
+  ],
+  "contact_allowed": 0.75,
+  "crash_after_create": 0.03,
+  "crash_minutes": 10,
+  "create_answer_lost": 0.05,
+  "create_request_lost": 0.03,
+  "double_payment_minutes": 10,
+  "extra_message_annoys": 0.1,
+  "late_success_delay": [
+   [
+    0.5,
+    2,
+    30
+   ],
+   [
+    0.3,
+    30,
+    360
+   ],
+   [
+    0.15,
+    360,
+    1440
+   ],
+   [
+    0.05,
+    1440,
+    4320
+   ]
+  ],
+  "link_payment_fails": 0.1,
+  "link_payment_fails_in_outage": 0.4,
+  "link_payment_retried": 0.5,
+  "message_cost_minor": 25,
+  "message_fails": 0.02,
+  "outage_failure_share": 0.1,
+  "outage_late_success": 0.15,
+  "outage_minutes": [
+   120,
+   240
+  ],
+  "outage_noticed_after_minutes": 15,
+  "own_retry_delay": [
+   [
+    0.6,
+    1,
+    10
+   ],
+   [
+    0.25,
+    10,
+    120
+   ],
+   [
+    0.15,
+    120,
+    1440
+   ]
+  ],
+  "own_retry_new_order": 0.3,
+  "own_retry_succeeds": 0.8,
+  "patience": [
+   [
+    0.25,
+    15,
+    60
+   ],
+   [
+    0.3,
+    60,
+    360
+   ],
+   [
+    0.25,
+    360,
+    1440
+   ],
+   [
+    0.2,
+    1440,
+    7200
+   ]
+  ],
+  "payment_fee": 0.0236,
+  "pays_again_unasked": 0.35,
+  "pays_twice_after_own_payment": 0.1,
+  "pays_twice_informed": 0.25,
+  "pays_twice_unaware": 0.6,
+  "person_answers": [
+   5,
+   40
+  ],
+  "person_cost_minor_per_minute": 500,
+  "responds_to_message": [
+   0.35,
+   0.15,
+   0.08
+  ],
+  "response_delay": [
+   [
+    0.5,
+    1,
+    15
+   ],
+   [
+    0.3,
+    15,
+    120
+   ],
+   [
+    0.2,
+    120,
+    720
+   ]
+  ],
+  "return_delay": [
+   1.0,
+   1440,
+   5760
+  ],
+  "returns_purchase": 0.05,
+  "search_blind_minutes": 5,
+  "uncertain_failure_share": 0.25,
+  "uncertain_late_success": 0.35,
+  "webhook_delay": [
+   [
+    0.9,
+    0.02,
+    0.5
+   ],
+   [
+    0.08,
+    1,
+    30
+   ],
+   [
+    0.02,
+    60,
+    360
+   ]
+  ],
+  "webhook_repeated": 0.1,
+  "working_hours": [
+   9,
+   21
+  ]
+ },
+ "lock_sha256": "cc9b67555896368660d7d3f9456cccac1b33a6ef3c9b086d3808defeb4ea9136",
+ "measuring_code_sha256": "8b0d3373d059c2988624af8ae5db56ed24c8edf528c169ce305f0ee7674579f5",
+ "product_code_sha256": "45ee717e3cf4dc131c39211532baa947ae2b3d633714f197ac36655da9954874",
+ "purchase_sets": {
+  "after_ai": {
+   "purchases_per_seed": 120,
+   "seeds": [
+    "after-ai-a",
+    "after-ai-b",
+    "after-ai-c"
+   ]
+  },
+  "build": {
+   "purchases_per_seed": 40,
+   "seeds": [
+    "build-2026-12"
+   ]
+  },
+  "final": {
+   "purchases_per_seed": 120,
+   "seeds": [
+    "final-2026-12-a",
+    "final-2026-12-b",
+    "final-2026-12-c"
+   ]
+  }
+ },
+ "settings": {
+  "reclaimrail": {
+   "hold_hours": 48.0,
+   "settle_minutes": 1.0
+  },
+  "simple_rules": {
+   "wait_minutes": 180.0
+  }
+ }
+}

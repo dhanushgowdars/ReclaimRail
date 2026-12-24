@@ -158,7 +158,7 @@ async def test_verified_lab_failure_starts_agent_once() -> None:
         error_description="Test bank declined the payment",
         error_source="bank",
         error_step="payment_authorization",
-        error_reason="payment_failed",
+        error_reason="incorrect_pin",
         recovery_eligible=True,
     )
     payment_lab_run = PaymentLabRun(

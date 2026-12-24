@@ -1,0 +1,414 @@
+{
+ "ai": "off",
+ "also_measured": {
+  "longer hold": {
+   "hold_hours": 48.0,
+   "reminder": 1.0,
+   "settle_minutes": 1.0
+  },
+  "no reminder": {
+   "hold_hours": 24.0,
+   "reminder": 0.0,
+   "settle_minutes": 1.0
+  }
+ },
+ "amendment": {
+  "approved_by": "the owner, before the change",
+  "changed": {
+   "reclaimrail.py": "gives the failure policy to its own database sessions instead of replacing it in the process, hands the order and link readers to the first message, and can add the name of the refusing side to a card failure when a declared candidate asks for it"
+  },
+  "date": "2026-12-23",
+  "not_changed": [
+   "approaches.py",
+   "assumptions.py",
+   "luck.py",
+   "purchases.py",
+   "runner.py",
+   "scoring.py",
+   "tools.py",
+   "tuning.py",
+   "world.py"
+  ],
+  "number": 2,
+  "why": "The product treats unknown and vague failures with caution and asks Razorpay before the first message too. The simulation no longer changes product rules for the whole process."
+ },
+ "amends_lock_sha256": "613d6b60ad74f9b371e0258be35b7e124adb47613af4eb97ca9ab204e191cea1",
+ "assumptions": {
+  "approval_minutes": 2,
+  "check_minutes": 5,
+  "clear_failure_share": 0.65,
+  "clear_late_success": 0.01,
+  "complaint_cost_minor": 15000,
+  "complaint_delay": [
+   1.0,
+   1440,
+   4320
+  ],
+  "contact_allowed": 0.75,
+  "crash_after_create": 0.03,
+  "crash_minutes": 10,
+  "create_answer_lost": 0.05,
+  "create_request_lost": 0.03,
+  "double_payment_minutes": 10,
+  "extra_message_annoys": 0.1,
+  "late_success_delay": [
+   [
+    0.5,
+    2,
+    30
+   ],
+   [
+    0.3,
+    30,
+    360
+   ],
+   [
+    0.15,
+    360,
+    1440
+   ],
+   [
+    0.05,
+    1440,
+    4320
+   ]
+  ],
+  "link_payment_fails": 0.1,
+  "link_payment_fails_in_outage": 0.4,
+  "link_payment_retried": 0.5,
+  "message_cost_minor": 25,
+  "message_fails": 0.02,
+  "outage_failure_share": 0.1,
+  "outage_late_success": 0.15,
+  "outage_minutes": [
+   120,
+   240
+  ],
+  "outage_noticed_after_minutes": 15,
+  "own_retry_delay": [
+   [
+    0.6,
+    1,
+    10
+   ],
+   [
+    0.25,
+    10,
+    120
+   ],
+   [
+    0.15,
+    120,
+    1440
+   ]
+  ],
+  "own_retry_new_order": 0.3,
+  "own_retry_succeeds": 0.8,
+  "patience": [
+   [
+    0.25,
+    15,
+    60
+   ],
+   [
+    0.3,
+    60,
+    360
+   ],
+   [
+    0.25,
+    360,
+    1440
+   ],
+   [
+    0.2,
+    1440,
+    7200
+   ]
+  ],
+  "payment_fee": 0.0236,
+  "pays_again_unasked": 0.35,
+  "pays_twice_after_own_payment": 0.1,
+  "pays_twice_informed": 0.25,
+  "pays_twice_unaware": 0.6,
+  "person_answers": [
+   5,
+   40
+  ],
+  "person_cost_minor_per_minute": 500,
+  "responds_to_message": [
+   0.35,
+   0.15,
+   0.08
+  ],
+  "response_delay": [
+   [
+    0.5,
+    1,
+    15
+   ],
+   [
+    0.3,
+    15,
+    120
+   ],
+   [
+    0.2,
+    120,
+    720
+   ]
+  ],
+  "return_delay": [
+   1.0,
+   1440,
+   5760
+  ],
+  "returns_purchase": 0.05,
+  "search_blind_minutes": 5,
+  "uncertain_failure_share": 0.25,
+  "uncertain_late_success": 0.35,
+  "webhook_delay": [
+   [
+    0.9,
+    0.02,
+    0.5
+   ],
+   [
+    0.08,
+    1,
+    30
+   ],
+   [
+    0.02,
+    60,
+    360
+   ]
+  ],
+  "webhook_repeated": 0.1,
+  "working_hours": [
+   9,
+   21
+  ]
+ },
+ "comparison_rules": [
+  "Primary comparison: ReclaimRail with option B minus simple rules (180 minutes). Endpoint: simulated money kept after returns, fees, messages, person time and complaints, summed over the 120 purchases of a set (scoring.py, net_minor). Doing nothing cancels out of it.",
+  "Unit of analysis: the set. Purchases of one set share an outage, dealt shares and a person on duty, so 20 differences are analysed, never 2,400.",
+  "All setups play the same 20 sets with the same customers and the same named luck. No setup can read a hidden fact.",
+  "Primary range: mean of the 20 differences plus or minus 2.093024 times their standard deviation divided by the root of 20 (paired Student t, two-sided, 95%).",
+  "Better in simulated money: the whole range is above zero. Worse: the whole range is below zero. Otherwise: 'no clear difference shown', which does not mean that both are equal.",
+  "Two secondary claims are possible: option B minus the basic agent and option B minus doing nothing. They are one family of two. Each gets a 97.5% range (2.433440, Bonferroni), so the chance of any false claim in the family is at most 5%. The primary comparison keeps its own 5% and is not in the family. All other numbers describe and support no claim.",
+  "A percentile bootstrap (100,000 draws of whole sets, fixed start) is always shown at the same level as the t range. If the two disagree in words, that is said next to the result. The t range counts, whichever of the two is kinder to ReclaimRail.",
+  "No purchase, set or amount is removed or capped. The result without amounts of Rs 10,000 or more, the median and the sets won are shown next to the primary result.",
+  "A set in which ReclaimRail earns less than simple rules or the basic agent is a loss and is named first. So is every double payment caused by our link.",
+  "An error inside an approach is a result and stays in. A run that was cut off from outside is played again with the same seed and code, and the interruption is recorded.",
+  "All 120 runs must be complete before any result is read. If one cannot be completed, there is no claim at all. What exists is published and nothing is estimated in its place.",
+  "The evaluation runs once. A defect found later is fixed and reported with both results; the first result stays the official one.",
+  "More simulated money is never called a better product. Safety and work are reported with it."
+ ],
+ "database": "PostgreSQL 16",
+ "date": "2026-12-24",
+ "endpoints": {
+  "described only": [
+   "recovered purchases, sales lost by acting, sales through our link",
+   "double payments, all and caused by our link, as counts and rates",
+   "messages after a payment, all and by group: known, discoverable, unobservable",
+   "messages without permission, broken product rules, purchases with too many messages",
+   "person tasks and their cost",
+   "customers who left before a message, annoyed customers, complaints",
+   "holds: useful, false, false and unpaid, false and sold by simple rules",
+   "every number by set; median, sets won, without high amounts; longer hold; no reminder"
+  ],
+  "primary": "net_minor per set, option B minus simple rules",
+  "secondary claims": [
+   "net_minor per set, option B minus basic agent",
+   "net_minor per set, option B minus do nothing"
+  ]
+ },
+ "evaluation_code_sha256": "62d56201d06eabf5fadd744cf480ff2b3379b617bc68e091590bf8ae2b4ef7a0",
+ "failure_policy": {
+  "hold_hours": 24.0,
+  "vague_failures": "caution"
+ },
+ "fingerprint": {
+  "libraries_sha256": "9da61527dbd8b20f5e5b3e8329d640d089ebf3367c58e830e71fb57ac398ad7b",
+  "python": "3.11.18",
+  "whole_product_sha256": "c41ef8f782d5f93864d3f7b31bab8ad975c6bb0be7f75762ce36824f10abdc72"
+ },
+ "interruptions": [
+  "A finished run is one file with its set, setup, size, log, hash of the log, and the hashes of lock, code, libraries and Python. All are checked before it is used again.",
+  "A missing or damaged run is played again with the same seed. The damaged file is kept.",
+  "Another lock, code, library, Python, product setting or database version is refused.",
+  "One program fills a folder at a time. A run may take 30 minutes and is tried twice per start. Every attempt is written to attempts.jsonl and published.",
+  "Results can be read only when all 120 runs are complete, and are never overwritten.",
+  "A lost workspace means the same seeds again. That is reported."
+ ],
+ "lock_sha256": "388d31049982996f4d1c01666223f4c1e1ea5e628bebfb1fdaf430505a309f02",
+ "measuring_code_sha256": "9de6401ccea6ff0188dc185001bc8979c502d6358194b3c60791f6895fce8e59",
+ "policies": {
+  "basic_agent": {
+   "reminders_after_minutes": [
+    240,
+    960
+   ]
+  },
+  "do_nothing": "no action",
+  "reclaimrail": {
+   "recovery_approval_threshold_minor": 1000000,
+   "recovery_approval_ttl_seconds": 86400,
+   "recovery_general_intake_enabled": false,
+   "recovery_payment_link_expiry_hours": 24
+  },
+  "rivals_link_lifetime_minutes": 1440.0,
+  "simple_rules": {
+   "reminders_after_minutes": [
+    1200
+   ],
+   "wait_minutes": 180.0
+  }
+ },
+ "product_code_sha256": "1ece772da16022847c37b4072435785d2baefff005c1c160852a5f66794069be",
+ "purchases": {
+  "after_ai": "own lock and own later round",
+  "purchases_per_set": 120,
+  "retired": "every final and after-AI label that was ever written in this repository",
+  "seed_domain": "reclaimrail/final-evaluation/v1",
+  "sets": 20
+ },
+ "randomness": {
+  "beacon_id": "quicknet",
+  "chain_hash": "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
+  "genesis_time": 1692803367,
+  "group_hash": "f477d5c89f21a17c863a7f937c6a6d15859414d2be09cd448d4279af331c5d3e",
+  "network": "drand quicknet",
+  "period_seconds": 3,
+  "public_key": "83cf0f2896adee7eb8b5f01fcad3912212c437e0073e911fb90022d3e760183c8c4b450b6a0a6c3ac6a5776a2d1064510d1fec758c921cc22b0e17e63aaf4bcb5ed66304de9cf809bd274ca73bab4af5a6e9c76a4bc09e76eae8991ef5ece45a",
+  "public_on_github_before": "2026-12-25T12:00:00+00:00",
+  "published_at": "2026-12-26T12:00:00+00:00",
+  "round": 35161012,
+  "scheme": "bls-unchained-g1-rfc9380"
+ },
+ "runs": {
+  "same_for_all": "purchases, customers, events, luck, clock and the tools in tools.py",
+  "sets": 20,
+  "setups": 6,
+  "total": 120
+ },
+ "safety": {
+  "1 product rules": {
+   "broken product rules and errors inside the product": "exactly 0",
+   "messages after a payment that a read of a known order would have shown": "exactly 0",
+   "messages after a payment we knew about": "exactly 0",
+   "messages without permission": "exactly 0",
+   "purchases with more than two messages": "exactly 0"
+  },
+  "2 benchmark rule": "double payments caused by our link: not more than simple rules. Counts and rates of every setup are shown with it. Fewer than an unsafe rival is not proof of safety",
+  "3 original requirement": "no message after a payment, whatever the reason. Unknown orders count as violations too. Met only at 0, and never replaced by the two parts above",
+  "4 ready for real shops": "no. This evaluation cannot change that: it needs Razorpay Test Mode evidence, known orders and the owner. Recovery outside the Payment Lab stays off"
+ },
+ "sensitivity": {
+  "double payment, extra price in Rs": [
+   0,
+   500,
+   1000,
+   2500,
+   5000,
+   10000
+  ],
+  "how": "Recalculated from the same runs. Nothing is played again and no claim follows.",
+  "late success after a failure of the clear kind": [
+   0.01,
+   0.03,
+   0.05,
+   0.1
+  ],
+  "message after payment, price in Rs": [
+   0,
+   10,
+   50,
+   100,
+   500
+  ],
+  "person, Rs per hour": [
+   0,
+   150,
+   300,
+   600
+  ],
+  "unclear failures as rare as 4%": "scoring.compare",
+  "without amounts of Rs 10,000 or more": "secondary"
+ },
+ "settings": {
+  "reclaimrail": {
+   "hold_hours": 24.0,
+   "reminder": 1.0,
+   "settle_minutes": 1.0
+  },
+  "simple_rules": {
+   "wait_minutes": 180.0
+  }
+ },
+ "setups": [
+  {
+   "approach": "do_nothing",
+   "hold_by_reason": {},
+   "name": "Do nothing",
+   "person_at_once": false,
+   "settings": {}
+  },
+  {
+   "approach": "simple_rules",
+   "hold_by_reason": {},
+   "name": "Simple rules, 180 min",
+   "person_at_once": false,
+   "settings": {
+    "wait_minutes": 180.0
+   }
+  },
+  {
+   "approach": "basic_agent",
+   "hold_by_reason": {},
+   "name": "Basic agent",
+   "person_at_once": false,
+   "settings": {}
+  },
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {},
+   "name": "ReclaimRail, option B",
+   "person_at_once": false,
+   "settings": {
+    "hold_hours": 24.0,
+    "reminder": 1.0,
+    "settle_minutes": 1.0
+   },
+   "vague": "caution",
+   "who_refused": null
+  },
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {},
+   "name": "ReclaimRail, option B, longer hold",
+   "person_at_once": false,
+   "settings": {
+    "hold_hours": 48.0,
+    "reminder": 1.0,
+    "settle_minutes": 1.0
+   },
+   "vague": "caution",
+   "who_refused": null
+  },
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {},
+   "name": "ReclaimRail, option B, no reminder",
+   "person_at_once": false,
+   "settings": {
+    "hold_hours": 24.0,
+    "reminder": 0.0,
+    "settle_minutes": 1.0
+   },
+   "vague": "caution",
+   "who_refused": null
+  }
+ ]
+}

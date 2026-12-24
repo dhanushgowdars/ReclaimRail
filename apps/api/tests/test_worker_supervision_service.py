@@ -91,7 +91,7 @@ async def test_fleet_requires_every_expected_worker_to_be_healthy() -> None:
 
     assert result.status is WorkerFleetStatus.DEGRADED
     assert result.healthy_count == 1
-    assert result.expected_count == 8
+    assert result.expected_count == 9
     assert result.workers[0].status is WorkerHealthStatus.HEALTHY
     assert all(worker.status is WorkerHealthStatus.DOWN for worker in result.workers[1:])
     redis_client.mget.assert_awaited_once_with(

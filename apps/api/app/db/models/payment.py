@@ -76,9 +76,32 @@ class PaymentAttempt(Base):
         String(128),
         nullable=False,
     )
+    # Set by the purchase service in the same transaction as every projection.
+    purchase_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey(
+            "purchases.id",
+            ondelete="RESTRICT",
+        ),
+        nullable=True,
+        index=True,
+    )
     account_id: Mapped[str | None] = mapped_column(
         String(128),
         nullable=True,
+    )
+    # The shop's purchase number and our own recovery action, when the payment names
+    # them. Both only ever group payments together; neither can authorize anything.
+    merchant_reference: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    recovery_action_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        nullable=True,
+    )
+    amount_refunded_minor: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        default=0,
+        server_default="0",
     )
     provider_order_id: Mapped[str | None] = mapped_column(
         String(128),

@@ -73,29 +73,10 @@ def build_payment_link(
     )
 
 
-def build_recovery_case(
-    *,
-    late_authorization_detected_at: datetime | None = None,
-) -> SimpleNamespace:
-    return SimpleNamespace(
-        late_authorization_detected_at=late_authorization_detected_at,
-    )
-
-
-def build_payment_attempt(
-    *,
-    late_authorization_detected_at: datetime | None = None,
-) -> SimpleNamespace:
-    return SimpleNamespace(
-        late_authorization_detected_at=late_authorization_detected_at,
-    )
-
-
 def test_paid_payment_link_becomes_verified_recovered_outcome() -> None:
     proof = _build_outcome_proof(
         prepared=build_prepared(),
-        recovery_case=build_recovery_case(),
-        payment_attempt=build_payment_attempt(),
+        late_success_at=None,
         payment_link=build_payment_link(
             status=RazorpayPaymentLinkStatus.PAID,
             amount_paid_minor=349_900,
@@ -129,12 +110,7 @@ def test_cancelled_link_after_late_authorization_prevents_duplicate() -> None:
 
     proof = _build_outcome_proof(
         prepared=build_prepared(),
-        recovery_case=build_recovery_case(
-            late_authorization_detected_at=late_authorization_at,
-        ),
-        payment_attempt=build_payment_attempt(
-            late_authorization_detected_at=late_authorization_at,
-        ),
+        late_success_at=late_authorization_at,
         payment_link=build_payment_link(
             status=RazorpayPaymentLinkStatus.CANCELLED,
         ),
@@ -150,8 +126,7 @@ def test_cancelled_link_after_late_authorization_prevents_duplicate() -> None:
 def test_partially_paid_link_is_not_counted_as_recovered_revenue() -> None:
     proof = _build_outcome_proof(
         prepared=build_prepared(),
-        recovery_case=build_recovery_case(),
-        payment_attempt=build_payment_attempt(),
+        late_success_at=None,
         payment_link=build_payment_link(
             status=RazorpayPaymentLinkStatus.PARTIALLY_PAID,
             amount_paid_minor=100_000,
@@ -168,8 +143,7 @@ def test_partially_paid_link_is_not_counted_as_recovered_revenue() -> None:
 def test_created_link_remains_pending() -> None:
     proof = _build_outcome_proof(
         prepared=build_prepared(),
-        recovery_case=build_recovery_case(),
-        payment_attempt=build_payment_attempt(),
+        late_success_at=None,
         payment_link=build_payment_link(
             status=RazorpayPaymentLinkStatus.CREATED,
         ),
@@ -233,8 +207,7 @@ def test_paid_link_with_zero_amount_is_rejected_as_invalid_evidence() -> None:
     ):
         _build_outcome_proof(
             prepared=build_prepared(),
-            recovery_case=build_recovery_case(),
-            payment_attempt=build_payment_attempt(),
+            late_success_at=None,
             payment_link=build_payment_link(
                 status=RazorpayPaymentLinkStatus.PAID,
                 amount_paid_minor=0,

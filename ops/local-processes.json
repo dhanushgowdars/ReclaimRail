@@ -82,6 +82,14 @@
       "worker_name": "incident_detection"
     },
     {
+      "name": "customer-message",
+      "kind": "worker",
+      "working_directory": "apps/api",
+      "executable": "uv",
+      "arguments": ["run", "python", "-m", "app.workers.customer_message_worker"],
+      "worker_name": "customer_message"
+    },
+    {
       "name": "web",
       "kind": "service",
       "working_directory": "apps/web",

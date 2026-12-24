@@ -1,0 +1,51 @@
+{
+ "candidates": [
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {},
+   "name": "No hold",
+   "person_at_once": false,
+   "settings": {
+    "hold_hours": 0.001,
+    "reminder": 1.0,
+    "settle_minutes": 1.0
+   }
+  },
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {},
+   "name": "Person answers at once",
+   "person_at_once": true,
+   "settings": {
+    "hold_hours": 24,
+    "reminder": 1.0,
+    "settle_minutes": 1.0
+   }
+  },
+  {
+   "approach": "reclaimrail",
+   "hold_by_reason": {},
+   "name": "No hold, person at once",
+   "person_at_once": true,
+   "settings": {
+    "hold_hours": 0.001,
+    "reminder": 1.0,
+    "settle_minutes": 1.0
+   }
+  }
+ ],
+ "declaration_sha256": "13dee371460d6302bfcfdff4d8ae9656f6247f3f7bf60b56ba3676c87add9924",
+ "name": "diagnosis",
+ "purpose": "Explain the known result on the old development purchases by taking one delay away at a time. These are not policies: nobody proposes to run without the hold.",
+ "rules": [
+  "Used to explain, never to choose. No setting is taken from these runs."
+ ],
+ "seeds": {
+  "build-2026-12": 40,
+  "development-2026-12-1": 120,
+  "development-2026-12-2": 120,
+  "development-2026-12-3": 120,
+  "development-2026-12-4": 120,
+  "development-2026-12-5": 120
+ }
+}

@@ -8,7 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.reviewer_access import require_reviewer_access
 from app.core.database import get_database_session
+from app.services.decision_source import DecisionSourceKind
 from app.services.recovery_case_detail_service import (
     RecoveryCaseDetailNotFoundError,
     load_recovery_case_detail,
@@ -22,11 +24,20 @@ DatabaseSessionDependency = Annotated[
 router = APIRouter(
     prefix="/recovery/dashboard",
     tags=["recovery-dashboard"],
+    dependencies=[Depends(require_reviewer_access)],
 )
 
 
 class ResponseModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+
+class DecisionSourceResponse(ResponseModel):
+    kind: DecisionSourceKind
+    label: str
+    detail: str
+    provider: str | None
+    model: str | None
 
 
 class RecoveryCaseSnapshotResponse(ResponseModel):
@@ -113,6 +124,7 @@ class RecoveryAgentRunSummaryResponse(ResponseModel):
     started_at: datetime
     completed_at: datetime | None
     ai_trace: RecoveryAiTraceResponse
+    decision_source: DecisionSourceResponse
 
 
 class RecoveryActionSummaryResponse(ResponseModel):
@@ -245,6 +257,23 @@ class InvestigationHypothesisSummaryResponse(ResponseModel):
     version: int = Field(ge=1)
 
 
+class InvestigationProviderAttemptSummaryResponse(ResponseModel):
+    sequence_number: int = Field(ge=1)
+    provider: str
+    requested_model: str
+    returned_model: str | None
+    model_version: str | None
+    started_at: datetime
+    completed_at: datetime | None
+    latency_ms: int = Field(ge=0)
+    status: str
+    failure_kind: str | None
+    http_status_code: int | None = Field(default=None, ge=100, le=599)
+    input_token_count: int = Field(ge=0)
+    output_token_count: int = Field(ge=0)
+    selected_result: bool
+
+
 class InvestigationSessionSummaryResponse(ResponseModel):
     session_id: UUID
     case_version: int = Field(ge=0)
@@ -261,6 +290,7 @@ class InvestigationSessionSummaryResponse(ResponseModel):
     input_token_count: int = Field(ge=0)
     output_token_count: int = Field(ge=0)
     terminal_reason: str | None
+    decision_source: DecisionSourceResponse
     result_summary: str | None
     result_evidence_ids: list[str]
     result_digest: str | None
@@ -268,6 +298,7 @@ class InvestigationSessionSummaryResponse(ResponseModel):
     completed_at: datetime | None
     steps: list[InvestigationStepSummaryResponse]
     hypotheses: list[InvestigationHypothesisSummaryResponse]
+    provider_attempts: list[InvestigationProviderAttemptSummaryResponse]
 
 
 class RecoveryAuditEventSummaryResponse(ResponseModel):

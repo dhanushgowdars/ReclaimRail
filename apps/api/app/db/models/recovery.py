@@ -7,6 +7,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -16,7 +17,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -44,6 +45,8 @@ class RecoveryActionStatus(StrEnum):
     STOPPED = "stopped"
     SCHEDULED = "scheduled"
     EXECUTING = "executing"
+    # Razorpay may or may not have created the link. It is looked up, never recreated.
+    NEEDS_CHECK = "needs_check"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -63,6 +66,8 @@ class RecoveryApprovalStatus(StrEnum):
     APPROVED = "approved"
     REJECTED = "rejected"
     EXPIRED = "expired"
+    # The facts the reviewer saw have changed.
+    INVALIDATED = "invalidated"
 
 
 class RecoveryCase(Base):
@@ -111,6 +116,19 @@ class RecoveryCase(Base):
             ),
             name="ck_recovery_cases_lifecycle",
         ),
+        CheckConstraint(
+            "(reminder_status IS NULL AND reminder_due_at IS NULL AND reminder_reason IS NULL) "
+            "OR (reminder_status = 'waiting' AND reminder_due_at IS NOT NULL) "
+            "OR (reminder_status = 'sent' AND reminder_due_at IS NULL) "
+            "OR (reminder_status = 'skipped' AND reminder_due_at IS NULL "
+            "AND reminder_reason IS NOT NULL)",
+            name="ck_recovery_cases_reminder",
+        ),
+        Index(
+            "ix_recovery_cases_reminder_due",
+            "reminder_due_at",
+            postgresql_where=text("reminder_status = 'waiting'"),
+        ),
         Index(
             "ix_recovery_cases_work_queue",
             "status",
@@ -121,6 +139,17 @@ class RecoveryCase(Base):
             "ix_recovery_cases_incident_status",
             "source_incident_id",
             "status",
+        ),
+        Index(
+            "uq_recovery_cases_active_purchase",
+            "purchase_id",
+            unique=True,
+            # A case that only waits for its link to be withdrawn is no longer the
+            # purchase's recovery, so it does not hold the slot.
+            postgresql_where=text(
+                "status NOT IN ('recovered', 'exhausted', 'cancelled') "
+                "AND link_withdrawal_reason IS NULL"
+            ),
         ),
     )
 
@@ -136,6 +165,14 @@ class RecoveryCase(Base):
             ondelete="RESTRICT",
         ),
         nullable=False,
+    )
+    purchase_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey(
+            "purchases.id",
+            ondelete="RESTRICT",
+        ),
+        nullable=True,
     )
     source_incident_id: Mapped[UUID | None] = mapped_column(
         PostgreSQLUUID(as_uuid=True),
@@ -187,6 +224,11 @@ class RecoveryCase(Base):
         String(128),
         nullable=True,
     )
+    # Set when the link must be withdrawn although the purchase is not paid.
+    link_withdrawal_reason: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+    )
     last_customer_contact_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
@@ -199,6 +241,13 @@ class RecoveryCase(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    # The one reminder: waiting, sent or skipped. Empty until the first message went out.
+    reminder_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    reminder_due_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    reminder_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     opened_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -395,6 +444,17 @@ class RecoveryAction(Base):
             "idempotency_key",
             name="uq_recovery_actions_idempotency_key",
         ),
+        UniqueConstraint("reminder_of_action_id", name="uq_recovery_actions_reminder_of"),
+        ForeignKeyConstraint(
+            ["reminder_of_action_id"],
+            ["recovery_actions.id"],
+            name="fk_recovery_actions_reminder_of",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "reminder_of_action_id IS NULL OR action_type = 'send_recovery_message'",
+            name="ck_recovery_actions_reminder",
+        ),
         CheckConstraint(
             "sequence_number >= 1",
             name="ck_recovery_actions_sequence",
@@ -412,7 +472,7 @@ class RecoveryAction(Base):
             (
                 "status IN "
                 "('allowed', 'approval_required', 'blocked', 'escalated', 'stopped', "
-                "'scheduled', 'executing', 'succeeded', "
+                "'scheduled', 'executing', 'needs_check', 'succeeded', "
                 "'failed', 'cancelled')"
             ),
             name="ck_recovery_actions_status",
@@ -428,6 +488,10 @@ class RecoveryAction(Base):
         CheckConstraint(
             "execution_attempt_count >= 0",
             name="ck_recovery_actions_attempt_count",
+        ),
+        CheckConstraint(
+            "rate_limit_count >= 0 AND rate_limit_count <= execution_attempt_count",
+            name="ck_recovery_actions_rate_limit_count",
         ),
         CheckConstraint(
             (
@@ -470,7 +534,7 @@ class RecoveryAction(Base):
                 "OR (policy_outcome = 'allow' "
                 "AND status IN "
                 "('allowed', 'approval_required', 'scheduled', 'executing', "
-                "'succeeded', 'failed', 'cancelled'))"
+                "'needs_check', 'succeeded', 'failed', 'cancelled'))"
             ),
             name="ck_recovery_actions_policy_status",
         ),
@@ -483,6 +547,14 @@ class RecoveryAction(Base):
                 "OR status NOT IN ('succeeded', 'failed')"
             ),
             name="ck_recovery_actions_completion",
+        ),
+        CheckConstraint(
+            "status <> 'needs_check' OR unconfirmed_since IS NOT NULL",
+            name="ck_recovery_actions_unconfirmed",
+        ),
+        CheckConstraint(
+            "provider_lookup_count >= 0",
+            name="ck_recovery_actions_lookup_count",
         ),
         Index(
             "ix_recovery_actions_execution_queue",
@@ -596,6 +668,38 @@ class RecoveryAction(Base):
         default=0,
         server_default="0",
     )
+    # Requests refused with "too many requests". They are part of the count above, but they do
+    # not use up the bounded attempts. The time since the first one is bounded instead.
+    rate_limit_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+    rate_limited_since: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    # The order Razorpay created behind the link. Payments made on it belong to the
+    # original purchase.
+    provider_order_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Completed searches that found no link since the answer was lost.
+    # A link that was never confirmed may still exist. The next link for the purchase
+    # reuses that action's reference, so Razorpay itself refuses a second one.
+    link_reference_action_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        nullable=True,
+    )
+    provider_lookup_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+    unconfirmed_since: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
     provider_action_id: Mapped[str | None] = mapped_column(
         String(128),
         nullable=True,
@@ -612,6 +716,22 @@ class RecoveryAction(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    # The first message this one reminds of.
+    reminder_of_action_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        nullable=True,
+    )
+    # Saved just before a message is handed over. After it the message may have arrived.
+    delivery_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    # Who a message went to, as keyed fingerprints, so a later "stop" covers the person.
+    recipient_fingerprints: Mapped[list[str] | None] = mapped_column(
+        ARRAY(String(64)),
+        nullable=True,
+    )
+    recipient_key_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
     last_error: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
@@ -647,7 +767,7 @@ class RecoveryApproval(Base):
             name="uq_recovery_approvals_action",
         ),
         CheckConstraint(
-            "status IN ('pending', 'approved', 'rejected', 'expired')",
+            "status IN ('pending', 'approved', 'rejected', 'expired', 'invalidated')",
             name="ck_recovery_approvals_status",
         ),
         CheckConstraint(
@@ -678,7 +798,9 @@ class RecoveryApproval(Base):
                 "AND decided_at IS NOT NULL AND decided_by IS NOT NULL "
                 "AND decision_reason IS NOT NULL) "
                 "OR (status = 'expired' AND decided_at IS NOT NULL "
-                "AND decided_by IS NULL AND decision_reason IS NOT NULL)"
+                "AND decided_by IS NULL AND decision_reason IS NOT NULL) "
+                "OR (status = 'invalidated' AND invalidated_at IS NOT NULL "
+                "AND invalidation_reason IS NOT NULL)"
             ),
             name="ck_recovery_approvals_lifecycle",
         ),
@@ -732,6 +854,10 @@ class RecoveryApproval(Base):
         default=dict,
         server_default=text("'{}'::jsonb"),
     )
+    # What the reviewer is asked to approve, and its SHA-256. Approvals created
+    # before this existed have neither and can no longer be used.
+    approved_facts: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
+    facts_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     requested_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -746,6 +872,17 @@ class RecoveryApproval(Base):
     )
     decided_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     decision_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    invalidated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    invalidation_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    invalidation_changes: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+    )
     version: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

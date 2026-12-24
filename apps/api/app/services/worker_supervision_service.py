@@ -29,6 +29,7 @@ class WorkerName(StrEnum):
     RECOVERY_MESSAGE = "recovery_message"
     RECOVERY_OUTCOME = "recovery_outcome"
     INCIDENT_DETECTION = "incident_detection"
+    CUSTOMER_MESSAGE = "customer_message"
 
 
 EXPECTED_WORKERS = tuple(WorkerName)

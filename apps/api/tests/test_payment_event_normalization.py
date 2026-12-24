@@ -215,3 +215,57 @@ def test_uses_event_timestamp_when_payment_timestamp_is_missing() -> None:
     )
 
     assert normalized.payment_created_at == normalized.event_created_at
+
+
+@pytest.mark.parametrize(
+    ("status", "refunded", "state"),
+    [("captured", 20_000, PaymentState.CAPTURED), ("refunded", 49_900, PaymentState.REFUNDED)],
+)
+def test_partial_and_full_refunds_keep_the_refunded_amount(
+    status: str, refunded: int, state: PaymentState
+) -> None:
+    normalized = normalize_razorpay_payment_event(
+        webhook_event_id=WEBHOOK_EVENT_ID,
+        provider_event_id=PROVIDER_EVENT_ID,
+        envelope=make_envelope(
+            event_type="refund.processed",
+            payment_status=status,
+            overrides={"amount_refunded": refunded},
+        ),
+    )
+
+    assert normalized.state is state
+    assert normalized.amount_refunded_minor == refunded
+
+
+@pytest.mark.parametrize("notes", [[], None, {}, {"purchase_id": ""}, {"purchase_id": {"a": 1}}])
+def test_missing_or_odd_notes_give_no_purchase_number(notes: object) -> None:
+    normalized = normalize_razorpay_payment_event(
+        webhook_event_id=WEBHOOK_EVENT_ID,
+        provider_event_id=PROVIDER_EVENT_ID,
+        envelope=make_envelope(overrides={"notes": notes}),
+    )
+
+    assert normalized.merchant_reference is None
+    assert normalized.recovery_action_id is None
+
+
+def test_only_the_purchase_number_and_our_marker_are_read_from_notes() -> None:
+    action_id = "0b9f1c52-5a51-4d8e-9d0c-9a4f2d1f7b11"
+    normalized = normalize_razorpay_payment_event(
+        webhook_event_id=WEBHOOK_EVENT_ID,
+        provider_event_id=PROVIDER_EVENT_ID,
+        envelope=make_envelope(
+            overrides={
+                "notes": {
+                    "purchase_id": " P-1 ",
+                    "recovery_action_id": action_id,
+                    "email": "person@example.com",
+                },
+            },
+        ),
+    )
+
+    assert normalized.merchant_reference == "P-1"
+    assert normalized.recovery_action_id == UUID(action_id)
+    assert "person@example.com" not in repr(normalized)

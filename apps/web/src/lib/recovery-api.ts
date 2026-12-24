@@ -2,13 +2,35 @@
   currency: string;
   revenue_at_risk_minor: number;
   verified_recovered_minor: number;
+  /** Amount of recovery links withdrawn after the customer had already paid. */
   duplicate_collection_prevented_minor: number;
+  link_withdrawn_count: number;
+  possible_double_payment_minor: number;
+  possible_double_payment_count: number;
   active_incident_revenue_at_risk_minor: number;
   active_case_count: number;
   recovered_case_count: number;
   pending_outcome_count: number;
   open_incident_count: number;
   generated_at: string;
+};
+
+export type WorkerHealth = {
+  name: string;
+  status: string;
+  instance_id: string | null;
+  heartbeat_age_seconds: number | null;
+  consecutive_failures: number;
+  last_error_type: string | null;
+  metrics: Record<string, number | string | boolean | null>;
+};
+
+export type WorkerFleetHealth = {
+  status: "healthy" | "degraded" | "unavailable";
+  healthy_count: number;
+  expected_count: number;
+  generated_at: string;
+  workers: WorkerHealth[];
 };
 
 export type RecoveryIncident = {
@@ -100,7 +122,137 @@ export type RecoveryApproval = {
   decided_at: string | null;
   decided_by: string | null;
   decision_reason: string | null;
+  invalidated_at: string | null;
+  invalidation_reason: string | null;
+  invalidation_changes: FactChange[];
   version: number;
+};
+
+export type FactChange = { fact: string; before: unknown; after: unknown };
+
+export type RecoveryPurchase = {
+  purchase_id: string;
+  purchase_reference: string;
+  reference_type: string;
+  status: string;
+  amount_minor: number;
+  currency: string;
+  order_count: number;
+  join_pending: boolean;
+  paid_payment_id: string | null;
+  paid_source: string | null;
+  extra_payment_id: string | null;
+  possible_double_payment: boolean;
+  recovery_attempts_used: number;
+  recovery_attempts_allowed: number;
+  stop_reasons: string[];
+  uncertain_failure_until: string | null;
+  link_withdrawal_reason: string | null;
+  attempts: Array<{
+    provider_payment_id: string;
+    provider_order_id: string | null;
+    state: string;
+    amount_minor: number;
+    refunded_minor: number;
+    payment_method: string | null;
+    created_at: string;
+    failure_reason: string | null;
+    failure_kind: "definite" | "uncertain" | "unknown" | null;
+    started_recovery: boolean;
+    made_on_recovery_link: boolean;
+    /** active, retrying, finished, undecided, controlled_synthetic, or null before the first check. */
+    checks: string | null;
+    last_checked_at: string | null;
+    next_check_at: string | null;
+  }>;
+  approvals: Array<{
+    approval_id: string;
+    recovery_action_id: string;
+    status: string;
+    usable: boolean;
+    not_usable_reason: string | null;
+    changes: FactChange[];
+    valid_until: string;
+    decided_by: string | null;
+    decided_at: string | null;
+    decision_reason: string | null;
+  }>;
+  unconfirmed_link: {
+    recovery_action_id: string;
+    unconfirmed_since: string | null;
+    empty_searches: number;
+    next_search_at: string | null;
+    needs_person: boolean;
+  } | null;
+  /** Razorpay answered "too many requests" when we last asked for a link. */
+  link_retry: {
+    recovery_action_id: string;
+    refusals: number;
+    since: string;
+    next_try_at: string | null;
+    needs_person: boolean;
+  } | null;
+  contact: {
+    allowed: boolean;
+    payment_lab: boolean;
+    waiting_for_permission_until: string | null;
+    messages_sent: number;
+    messages_allowed: number;
+    answers: Array<{
+      decision: string;
+      channel: string | null;
+      source: string;
+      evidence: string;
+      recorded_by: string;
+      recorded_at: string;
+    }>;
+    reminder: {
+      status: string;
+      due_at: string | null;
+      reason: string | null;
+      sent_at: string | null;
+    } | null;
+  };
+};
+
+export type RecoveryStop = {
+  stop_id: string;
+  scope: string;
+  account_id: string | null;
+  reason: string;
+  activated_by: string;
+  activated_at: string;
+  release_reason: string | null;
+  released_by: string | null;
+  released_at: string | null;
+};
+
+export const LEDGER_ENTRIES = [
+  "at_risk",
+  "recovered",
+  "link_withdrawn",
+  "possible_double_payment",
+] as const;
+
+export type LedgerEntry = (typeof LEDGER_ENTRIES)[number];
+
+export type LedgerPurchase = {
+  purchase_id: string;
+  purchase_reference: string | null;
+  recovery_case_id: string | null;
+  amount_minor: number;
+  occurred_at: string;
+  paid_payment_id: string | null;
+  extra_payment_id: string | null;
+};
+
+/** Who made a proposal. The server works it out from the stored record; pages only show it. */
+export type DecisionSource = {
+  kind: "rules" | "fallback_rules" | "ai_proposal" | "ai_investigation" | "no_ai_investigation" | "test_mode";
+  label: string;
+  detail: string;
+  provider: string | null;
+  model: string | null;
 };
 
 export type RecoveryCaseDetail = {
@@ -178,6 +330,7 @@ export type RecoveryCaseDetail = {
       fallback_used: boolean | null;
       fallback_reason: string | null;
     };
+    decision_source: DecisionSource;
   }>;
   actions: Array<{
     recovery_action_id: string;
@@ -298,6 +451,7 @@ export type RecoveryCaseDetail = {
     input_token_count: number;
     output_token_count: number;
     terminal_reason: string | null;
+    decision_source: DecisionSource;
     result_summary: string | null;
     result_evidence_ids: string[];
     result_digest: string | null;
@@ -326,6 +480,13 @@ export type RecoveryCaseDetail = {
       first_step: number;
       last_step: number;
       version: number;
+    }>;
+    provider_attempts: Array<{
+      sequence_number: number; provider: string; requested_model: string;
+      returned_model: string | null; model_version: string | null;
+      started_at: string; completed_at: string | null; latency_ms: number;
+      status: string; failure_kind: string | null; http_status_code: number | null;
+      input_token_count: number; output_token_count: number; selected_result: boolean;
     }>;
   }>;
   audit_chain: {
@@ -358,10 +519,15 @@ function getApiBaseUrl(): string {
 }
 
 async function getRecoveryApiJson<T>(path: string): Promise<T> {
+  const reviewerAccessToken = process.env.RECLAIMRAIL_REVIEWER_ACCESS_TOKEN?.trim();
+  if (!reviewerAccessToken) {
+    throw new Error("Reviewer API access is not configured");
+  }
   const response = await fetch(`${getApiBaseUrl()}${path}`, {
     cache: "no-store",
     headers: {
       Accept: "application/json",
+      "X-ReclaimRail-Reviewer-Token": reviewerAccessToken,
     },
   });
 
@@ -388,6 +554,10 @@ export async function loadRecoveryDashboard(caseLimit = 8, outcomeLimit = 6): Pr
   return { summary, incidents, cases, outcomes };
 }
 
+export async function loadWorkerFleetHealth(): Promise<WorkerFleetHealth> {
+  return getRecoveryApiJson<WorkerFleetHealth>("/health/workers");
+}
+
 const OUTCOME_HISTORY_PAGE_SIZE = 100;
 const OUTCOME_HISTORY_MAX_OFFSET = 10_000;
 
@@ -411,7 +581,7 @@ export async function loadRecoveryOutcomeHistory(): Promise<RecoveryOutcome[]> {
 }
 
 export async function loadRecoveryApprovals(
-  status: "pending" | "approved" | "rejected" | "expired" = "pending",
+  status: "pending" | "approved" | "rejected" | "expired" | "invalidated" = "pending",
 ): Promise<RecoveryApproval[]> {
   const operatorToken = process.env.RECLAIMRAIL_RECOVERY_OPERATOR_ACCESS_TOKEN?.trim();
   if (!operatorToken) throw new Error("Protected-review access is not configured");
@@ -430,4 +600,27 @@ export async function loadRecoveryCaseDetail(
   return getRecoveryApiJson<RecoveryCaseDetail>(
     `/recovery/dashboard/cases/${encodeURIComponent(recoveryCaseId)}`,
   );
+}
+
+export async function loadRecoveryPurchase(recoveryCaseId: string): Promise<RecoveryPurchase> {
+  return getRecoveryApiJson<RecoveryPurchase>(
+    `/recovery/dashboard/cases/${encodeURIComponent(recoveryCaseId)}/purchase`,
+  );
+}
+
+export async function loadRecoveryStops(): Promise<RecoveryStop[]> {
+  return (await getRecoveryApiJson<{ stops: RecoveryStop[] }>("/recovery/stops")).stops;
+}
+
+/** Every purchase behind one total, so the list always adds up to it. */
+export async function loadLedgerPurchases(entry: LedgerEntry): Promise<LedgerPurchase[]> {
+  const purchases: LedgerPurchase[] = [];
+  for (let offset = 0; offset <= OUTCOME_HISTORY_MAX_OFFSET; offset += OUTCOME_HISTORY_PAGE_SIZE) {
+    const page = await getRecoveryApiJson<{ items: LedgerPurchase[] }>(
+      `/recovery/dashboard/ledger?entry=${entry}&limit=${OUTCOME_HISTORY_PAGE_SIZE}&offset=${offset}`,
+    );
+    purchases.push(...page.items);
+    if (page.items.length < OUTCOME_HISTORY_PAGE_SIZE) break;
+  }
+  return purchases;
 }

@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Final
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +16,7 @@ from app.db.models.recovery import RecoveryCase
 from app.domain.investigation import InvestigationToolObservation, InvestigationToolOutcome
 
 TOOL_REGISTRY_VERSION: Final = "recovery-read-tools-v1"
+PURCHASE_REGISTRY_VERSION: Final = "purchase-read-tools-v1"
 TOOL_TIMEOUT_SECONDS: Final = 5.0
 
 
@@ -28,6 +29,14 @@ class CaseToolArguments(BaseModel):
     case_id: UUID
 
 
+class PagedCaseArguments(CaseToolArguments):
+    page: int = Field(default=1, ge=1, le=50)
+
+
+class PaymentEvidenceArguments(PagedCaseArguments):
+    payment_id: str = Field(min_length=1, max_length=128)
+
+
 @dataclass(frozen=True, slots=True)
 class InvestigationToolSpec:
     name: str
@@ -35,6 +44,7 @@ class InvestigationToolSpec:
     input_schema: dict[str, object]
     output_schema: dict[str, object]
     mutates_state: bool = False
+    arguments: type[CaseToolArguments] = CaseToolArguments
 
 
 TOOL_OUTPUT_SCHEMA: Final[dict[str, object]] = {
@@ -48,12 +58,15 @@ TOOL_OUTPUT_SCHEMA: Final[dict[str, object]] = {
 }
 
 
-def _spec(name: str, description: str) -> InvestigationToolSpec:
+def _spec(
+    name: str, description: str, arguments: type[CaseToolArguments] = CaseToolArguments
+) -> InvestigationToolSpec:
     return InvestigationToolSpec(
         name=name,
         description=description,
-        input_schema=CaseToolArguments.model_json_schema(),
+        input_schema=arguments.model_json_schema(),
         output_schema=TOOL_OUTPUT_SCHEMA,
+        arguments=arguments,
     )
 
 
@@ -71,24 +84,84 @@ TOOL_SPECS: Final = (
     _spec("get_similar_outcomes", "Read merchant-scoped aggregate outcomes when scope exists"),
 )
 
+# These read the whole purchase: every known order and payment, not only the one that opened the
+# case. They run in ``purchase_investigation_tools``. The catalogue above stays as it was, because
+# earlier evaluations were made with exactly those tools.
+PURCHASE_TOOL_SPECS: Final = (
+    _spec(
+        "get_purchase_orders",
+        "List every known order of the purchase with its registration and check state",
+        PagedCaseArguments,
+    ),
+    _spec(
+        "get_purchase_payments",
+        "List every payment on every known order with state, amount, refund and age of evidence",
+        PagedCaseArguments,
+    ),
+    _spec(
+        "get_payment_evidence",
+        "Read the stored observations about one payment of this purchase",
+        PaymentEvidenceArguments,
+    ),
+    _spec(
+        "get_action_history",
+        "List recovery links, messages and other actions of the purchase",
+        PagedCaseArguments,
+    ),
+    _spec(
+        "get_approval_history",
+        "List human approvals, whether each still holds, and which facts changed",
+        PagedCaseArguments,
+    ),
+    _spec(
+        "get_customer_statements",
+        "List what the customer claimed and the contact limits. Claims are not payment evidence",
+        PagedCaseArguments,
+    ),
+    _spec(
+        "get_provider_incidents",
+        "List outages of the payment methods used for this purchase",
+        PagedCaseArguments,
+    ),
+)
+
 _TOOLS_BY_NAME: Final = {spec.name: spec for spec in TOOL_SPECS}
+_ALL_TOOLS: Final = {spec.name: spec for spec in (*TOOL_SPECS, *PURCHASE_TOOL_SPECS)}
 _SENSITIVE_KEYS: Final = frozenset(
     {"email", "phone", "mobile", "contact", "token", "secret", "authorization", "api_key"},
 )
 
 
+def _declaration(spec: InvestigationToolSpec) -> dict[str, object]:
+    return {
+        "name": spec.name,
+        "description": spec.description,
+        "input_schema": spec.input_schema,
+        "output_schema": spec.output_schema,
+        "read_only": not spec.mutates_state,
+        "timeout_seconds": TOOL_TIMEOUT_SECONDS,
+    }
+
+
 def public_tool_catalog() -> tuple[dict[str, object], ...]:
-    return tuple(
-        {
-            "name": spec.name,
-            "description": spec.description,
-            "input_schema": spec.input_schema,
-            "output_schema": spec.output_schema,
-            "read_only": not spec.mutates_state,
-            "timeout_seconds": TOOL_TIMEOUT_SECONDS,
-        }
-        for spec in TOOL_SPECS
-    )
+    """The tools that read one payment attempt, exactly as earlier evaluations used them."""
+    return tuple(_declaration(spec) for spec in TOOL_SPECS)
+
+
+def all_tool_declarations() -> dict[str, dict[str, object]]:
+    """Every read-only tool that exists. An adapter accepts no other declaration."""
+    return {name: _declaration(spec) for name, spec in _ALL_TOOLS.items()}
+
+
+def parse_tool_arguments(tool_name: str, arguments: Mapping[str, object]) -> CaseToolArguments:
+    """Refuse an unknown tool, an unknown argument and a value outside its bounds."""
+    spec = _ALL_TOOLS.get(tool_name)
+    if spec is None or spec.mutates_state:
+        raise InvestigationToolRejectedError("Tool is not in the read-only allow-list")
+    try:
+        return spec.arguments.model_validate(dict(arguments))
+    except ValidationError as error:
+        raise InvestigationToolRejectedError("Tool arguments failed strict validation") from error
 
 
 def _redact(value: object) -> object:

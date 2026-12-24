@@ -10,7 +10,6 @@ import time
 from collections.abc import Iterator
 from contextlib import suppress
 from dataclasses import dataclass, field
-from datetime import timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
 
@@ -35,7 +34,8 @@ from app.integrations.razorpay.orders import (
     RazorpayProviderFailureKind,
 )
 from app.main import app
-from app.services.order_registration_facts import NEW_ORDER_HOLD, load_registered_orders
+from app.services import order_registration_facts
+from app.services.order_registration_facts import load_registered_orders
 from app.services.order_registration_service import (
     MAXIMUM_OTHER_CLAIMS,
     OrderRegistrationCheckResult,
@@ -485,7 +485,8 @@ async def test_the_report_pauses_until_razorpay_was_asked_and_the_customer_had_t
 
     await orders.check(3)
     assert await stop_reasons(shop, case_id, 3.5) == ("new_order_started",)
-    hold = NEW_ORDER_HOLD.total_seconds() / 60
+    hold = get_settings().new_order_hold_minutes
+    assert hold == 30
     assert await stop_reasons(shop, case_id, 2 + hold - 0.1) == ("new_order_started",)
     assert await stop_reasons(shop, case_id, 2 + hold) == ()
 
@@ -1254,4 +1255,26 @@ def test_no_customer_detail_can_be_registered() -> None:
         OrderToRegister(
             order_id="order_1", purchase_number="A\u0000B", amount_minor=1, currency="INR"
         )
-    assert timedelta(0) < NEW_ORDER_HOLD <= timedelta(hours=1)
+
+
+@pytest.mark.asyncio
+async def test_the_wait_after_a_new_order_can_be_changed(
+    orders: Orders, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shop = orders.shop  # noqa: F811
+    await first_order_registered(orders)
+    case_id = await shop.failed_case()
+    await register(shop, orders.create(second_order(shop)), 2)
+    await orders.check(3)
+
+    longer = get_settings().model_copy(update={"new_order_hold_minutes": 45})
+    monkeypatch.setattr(order_registration_facts, "get_settings", lambda: longer)
+
+    assert await stop_reasons(shop, case_id, 2 + 44.9) == ("new_order_started",)
+    assert await stop_reasons(shop, case_id, 2 + 45) == ()
+
+
+@pytest.mark.parametrize("minutes", [0, -30, 9, 24 * 60 + 1])
+def test_the_wait_after_a_new_order_cannot_be_switched_off(minutes: int) -> None:
+    with pytest.raises(ValidationError):
+        Settings(new_order_hold_minutes=minutes)

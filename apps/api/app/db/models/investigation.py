@@ -5,6 +5,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -25,7 +26,13 @@ from app.db.base import Base
 class RecoveryInvestigationSession(Base):
     __tablename__ = "recovery_investigation_sessions"
     __table_args__ = (
-        UniqueConstraint("recovery_case_id", "case_version", name="uq_investigation_case_version"),
+        # New evidence about any order or payment of the purchase allows another investigation.
+        UniqueConstraint(
+            "recovery_case_id",
+            "case_version",
+            "evidence_version",
+            name="uq_investigation_case_evidence_version",
+        ),
         CheckConstraint(
             "status IN ('running','completed','abstained','fallback','failed_safe')",
             name="ck_investigation_session_status",
@@ -59,6 +66,29 @@ class RecoveryInvestigationSession(Base):
     case_version: Mapped[int] = mapped_column(Integer, nullable=False)
     truth_version: Mapped[int] = mapped_column(Integer, nullable=False)
     evidence_cutoff_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    purchase_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("purchases.id", ondelete="SET NULL"), nullable=True
+    )
+    # Fingerprint of everything known about the purchase. Empty for investigations of one payment.
+    evidence_version: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="", server_default=""
+    )
+    # What the purchase looked like at the start: counts, amounts, states and visibility.
+    purchase_overview: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
+    offered_tools: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
+    # What the existing rules answered to each recovery action at that moment.
+    policy_decision: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
+    # The model's own words. Never checked as a whole, so never shown as the result.
+    model_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    answer_problems: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
     status: Mapped[str] = mapped_column(
         String(24), nullable=False, default="running", server_default="running"
     )
@@ -214,4 +244,89 @@ class RecoveryInvestigationHypothesis(Base):
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class RecoveryInvestigationGap(Base):
+    """Something missing, old or contradictory that rules found before the model ran."""
+
+    __tablename__ = "recovery_investigation_gaps"
+    __table_args__ = (
+        UniqueConstraint("session_id", "gap_key", name="uq_investigation_gap_key"),
+        CheckConstraint(
+            "status IN ('not_examined','evidence_read','said_unresolved','passed_over')",
+            name="ck_investigation_gap_status",
+        ),
+    )
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    session_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("recovery_investigation_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    gap_key: Mapped[str] = mapped_column(String(240), nullable=False)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    must_be_said: Mapped[bool] = mapped_column(nullable=False)
+    wanted_evidence_ids: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+
+
+class RecoveryInvestigationFinding(Base):
+    """One conclusion of the model with the verdict of the code that checked it."""
+
+    __tablename__ = "recovery_investigation_findings"
+    __table_args__ = (
+        UniqueConstraint("session_id", "position", name="uq_investigation_finding_position"),
+        CheckConstraint(
+            "accepted = (jsonb_array_length(refusals) = 0)",
+            name="ck_investigation_finding_verdict",
+        ),
+    )
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    session_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("recovery_investigation_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    says: Mapped[str] = mapped_column(String(16), nullable=False)
+    subject: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    other_subject: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    amount_minor: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    evidence_ids: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    accepted: Mapped[bool] = mapped_column(nullable=False)
+    refusals: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+
+
+class RecoveryInvestigationAdvice(Base):
+    """A next step that fits or does not fit, from the rules or from the model. Advice only."""
+
+    __tablename__ = "recovery_investigation_advice"
+    __table_args__ = (
+        UniqueConstraint("session_id", "source", "position", name="uq_investigation_advice"),
+        CheckConstraint("source IN ('rules','model')", name="ck_investigation_advice_source"),
+    )
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    session_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("recovery_investigation_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    source: Mapped[str] = mapped_column(String(8), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    step: Mapped[str] = mapped_column(String(40), nullable=False)
+    # Rules: the step fits the facts. Model: the rules agree with the suggestion.
+    accepted: Mapped[bool] = mapped_column(nullable=False)
+    # Why it fits, or why it does not.
+    reasons: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    evidence_ids: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    recovery_action: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Only from the model: its words, and the other steps it did not choose.
+    model_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    not_chosen: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
     )

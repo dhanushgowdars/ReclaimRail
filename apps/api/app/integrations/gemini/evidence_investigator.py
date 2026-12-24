@@ -25,7 +25,8 @@ from app.integrations.investigator import (
     EvidenceInvestigatorProviderReason,
     InvestigatorTask,
 )
-from app.services.recovery_investigation_tools import public_tool_catalog
+from app.integrations.purchase_investigation_task import PURCHASE_INVESTIGATION_TASK
+from app.services.recovery_investigation_tools import all_tool_declarations
 
 LOGGER = logging.getLogger(__name__)
 _MAX_RETRIES_PER_MODEL = 2
@@ -131,7 +132,7 @@ def build_investigator_prompt(
     _reject_baseline_leakage(request)
     opening = task.opening if task else "Investigate this recovery case without taking action:\n"
     return opening + json.dumps(
-        request,
+        task.first_message(request) if task else request,
         sort_keys=True,
         separators=(",", ":"),
         default=str,
@@ -337,7 +338,7 @@ def _evidence_function_declarations(
         raise ValueError("Investigator request requires at least one read-only tool")
     tools: list[genai_types.FunctionDeclaration] = []
     seen: set[str] = set()
-    authoritative_catalog = {tool["name"]: tool for tool in public_tool_catalog()}
+    authoritative_catalog = all_tool_declarations()
     for raw_tool in catalog:
         if not isinstance(raw_tool, dict):
             raise ValueError("Investigator tool declaration must be an object")
@@ -730,4 +731,5 @@ def create_gemini_evidence_investigator(
         max_output_tokens=settings.gemini_max_output_tokens,
         request_timeout_seconds=settings.gemini_request_timeout_seconds,
         thinking_level=settings.gemini_thinking_level,
+        task=PURCHASE_INVESTIGATION_TASK,
     )

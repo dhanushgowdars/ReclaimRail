@@ -32,7 +32,11 @@ from app.integrations.investigator import (
     EvidenceInvestigatorRateLimitMetadata,
     InvestigatorTask,
 )
-from app.services.recovery_investigation_tools import CaseToolArguments, public_tool_catalog
+from app.integrations.purchase_investigation_task import PURCHASE_INVESTIGATION_TASK
+from app.services.recovery_investigation_tools import (
+    all_tool_declarations,
+    parse_tool_arguments,
+)
 
 GROQ_BASE_URL: Final = "https://api.groq.com/openai/v1"
 GROQ_EVALUATION_PROMPT_VERSION: Final = "groq-evaluation-v3-post-corpus-tuning"
@@ -55,6 +59,9 @@ class _GroqToolCall:
     assistant_message: dict[str, object]
 
 
+_MAXIMUM_OPEN_CONVERSATIONS: Final = 64
+
+
 @dataclass(slots=True)
 class _Conversation:
     messages: list[dict[str, object]]
@@ -67,7 +74,7 @@ def _tools(
     request: dict[str, object], task: InvestigatorTask | None = None
 ) -> list[dict[str, object]]:
     catalog = request.get("tools")
-    authoritative = {tool["name"]: tool for tool in public_tool_catalog()}
+    authoritative = all_tool_declarations()
     if not isinstance(catalog, (tuple, list)) or not catalog:
         raise ValueError("Investigator request requires read-only tools")
     definitions: list[dict[str, object]] = []
@@ -166,10 +173,9 @@ def _tool_call_from_response(
             }
         ],
     }
-    evidence_tools = {str(tool["name"]) for tool in public_tool_catalog()}
-    if name in allowed and name in evidence_tools:
-        # Every public evidence function has the exact, strict CaseToolArguments contract.
-        CaseToolArguments.model_validate(arguments)
+    if name in allowed and name in all_tool_declarations():
+        # Every evidence function has its own strict argument contract.
+        parse_tool_arguments(name, arguments)
         return _GroqToolCall(
             call_id=call_id,
             tool_name=name,
@@ -346,6 +352,10 @@ class GroqEvidenceInvestigator:
         benchmark = request.get("benchmark")
         if isinstance(benchmark, dict) and isinstance(benchmark.get("scenario_id"), str):
             return f"benchmark:{benchmark['scenario_id']}"
+        # An investigation that ended early must not leave its messages to the next one.
+        conversation = request.get("conversation_id")
+        if isinstance(conversation, str) and conversation:
+            return f"investigation:{conversation}"
         case = request.get("case")
         if isinstance(case, dict) and isinstance(case.get("id"), str):
             return f"case:{case['id']}"
@@ -354,6 +364,8 @@ class GroqEvidenceInvestigator:
     def _initial_messages(self, request: dict[str, object]) -> list[dict[str, object]]:
         initial_request = {**request, "observations": []}
         task = self._task
+        if task is not None:
+            initial_request = task.first_message(initial_request)
         return [
             {
                 "role": "system",
@@ -404,6 +416,9 @@ class GroqEvidenceInvestigator:
         if conversation is None:
             if observations not in ([], ()):
                 raise ValueError("Groq conversation cannot begin with a tool result")
+            # Investigations that were stopped from outside never close their conversation.
+            while len(self._conversations) >= _MAXIMUM_OPEN_CONVERSATIONS:
+                self._conversations.pop(next(iter(self._conversations)))
             conversation = _Conversation(messages=self._initial_messages(request))
             self._conversations[key] = conversation
             return key, conversation
@@ -648,6 +663,7 @@ def create_groq_evidence_investigator(settings: Settings) -> GroqEvidenceInvesti
             model_name=settings.groq_model_name,
             max_output_tokens=settings.groq_max_output_tokens,
             request_timeout_seconds=settings.groq_request_timeout_seconds,
+            task=PURCHASE_INVESTIGATION_TASK,
         )
         if key
         else None

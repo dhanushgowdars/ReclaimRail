@@ -48,6 +48,7 @@ Each document has one job. Do not record the same fact in two of them.
 | `docs/product/WORK-LOG.md` | commands, results and evidence, append-only |
 | `docs/product/FUTURE-FEATURES.md` | deferred and excluded features, with the reason and original requirement ID |
 | `docs/product/MEASUREMENT-PLAN.md` | how the four approaches are compared: definitions, assumptions and scoring |
+| `docs/product/INVESTIGATION-EVALUATION.md` | how investigations of payment cases are compared with a summary made by rules |
 | `docs/product/MESSAGE-EVALUATION.md` | how readers of customer messages are compared: messages, labels, scores and the protected set |
 
 Read `AGENTS.md`, `docs/INVARIANTS.md`, `PROGRESS.md`, the active stage in
@@ -115,6 +116,21 @@ compaction or in a new chat.
 
 The goal is an exceptional, technically defensible, fully demonstrable Razorpay Track 03 project
 that also works as a flagship portfolio project.
+
+## Backend first
+
+Set by the owner on 24 December 2026 (`DEC-133`). It holds until the core backend and the AI work of
+Stage 3 are finished.
+
+- First: backend intelligence, payment truth, financial safety, API contracts, integration tests and
+  commercial effect.
+- Moved to Stage 4: redesign, navigation, styling, polishing for small screens, animations and dashboard
+  improvements.
+- A small functional change to a page is allowed only when it is needed for compatibility, for correct
+  financial information, or to verify an integration.
+- The rules about frontend evidence below stay. They are checked at the gates of Stage 4 and must not force
+  early polishing. A row that still needs a page stays `PARTIAL` until then. Work that has no page yet says so.
+- No page that exists is deleted, and no requirement is lowered.
 
 ## Required workflow
 

@@ -90,6 +90,11 @@ Rule 10 for customer messages, and the stop before a link (rule 27), are proved 
 `test_a_stop_ends_contact_at_once_without_any_ai`, `test_a_model_that_believes_the_customer_changes_no_fact`,
 `test_real_evidence_of_another_shop_is_neither_shown_nor_accepted`, `test_a_stop_stays_when_the_model_fails`.
 
+Rule 6 for the investigator of a whole purchase is proved in `test_purchase_investigation_integration.py`:
+`test_a_suggested_action_needs_the_policy_and_changes_nothing`, `test_another_shop_cannot_be_reached`,
+`test_a_customers_word_is_not_a_payment`, `test_an_outdated_approval_is_seen_and_not_used`,
+`test_instructions_in_stored_text_never_reach_the_investigator`.
+
 Deadlines, limits and the shadow comparison keep these rules, proved in `test_customer_message_ai_integration.py`:
 `test_a_language_pause_moves_up_twice_and_never_ends_by_itself`, `test_the_database_refuses_a_pause_that_ended_without_a_person`,
 `test_a_stop_works_however_many_messages_came_before`, `test_the_ai_cannot_take_back_a_stop_or_settle_a_payment`.

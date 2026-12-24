@@ -17,6 +17,9 @@ from app.db.models.incident import (
     RevenueIncidentStatus,
 )
 from app.db.models.investigation import (
+    RecoveryInvestigationAdvice,
+    RecoveryInvestigationFinding,
+    RecoveryInvestigationGap,
     RecoveryInvestigationHypothesis,
     RecoveryInvestigationProviderAttempt,
     RecoveryInvestigationSession,
@@ -121,6 +124,9 @@ __all__ = [
     "RecoveryCase",
     "RecoveryInvestigationHypothesis",
     "RecoveryInvestigationProviderAttempt",
+    "RecoveryInvestigationAdvice",
+    "RecoveryInvestigationFinding",
+    "RecoveryInvestigationGap",
     "RecoveryInvestigationSession",
     "RecoveryInvestigationStep",
     "RecoveryOutcome",

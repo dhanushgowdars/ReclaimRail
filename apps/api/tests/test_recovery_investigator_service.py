@@ -15,11 +15,13 @@ from app.domain.investigation import (
     InvestigatorProviderResponse,
     InvestigatorTurn,
 )
+from app.domain.purchase_investigation.facts import PurchaseFacts
 from app.integrations.gemini.evidence_investigator import (
     EvidenceInvestigatorFailureKind,
     EvidenceInvestigatorProviderError,
 )
 from app.services import recovery_investigator_service
+from app.services.recovery_investigation_tools import public_tool_catalog
 from app.services.recovery_investigator_service import run_shadow_investigation
 
 CASE_ID = UUID("93000000-0000-0000-0000-000000000001")
@@ -96,6 +98,27 @@ class FakeSessionFactory:
 
     def begin(self) -> FakeBegin:
         return FakeBegin(self.session)
+
+
+@pytest.fixture(autouse=True)
+def purchase_without_payments(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests are about the loop and its budgets. The purchase has its own tests."""
+    facts = PurchaseFacts(
+        purchase_id=None,
+        as_of=NOW,
+        case_status="planning",
+        amount_minor=349_900,
+        currency="INR",
+        marked_paid=False,
+        double_payment_open=False,
+        payments=(),
+    )
+    monkeypatch.setattr(
+        recovery_investigator_service, "load_purchase_facts", AsyncMock(return_value=facts)
+    )
+    monkeypatch.setattr(
+        recovery_investigator_service, "offered_tools", lambda facts: public_tool_catalog()
+    )
 
 
 def make_record() -> SimpleNamespace:
@@ -301,7 +324,9 @@ async def test_explicit_abstention_is_persisted_as_abstained(
 
     assert result.status is InvestigationStatus.ABSTAINED
     assert result.terminal_reason == "model_abstained"
-    assert result.result_summary == "Verified sources conflict."
+    # The model's words are kept, but never shown as our own result.
+    assert record.model_summary == "Verified sources conflict."
+    assert (result.result_summary or "").startswith("The investigation reached no conclusion.")
 
 
 @pytest.mark.asyncio

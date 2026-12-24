@@ -87,6 +87,24 @@ async def test_the_number_of_requests_holds_across_restarts(tmp_path: Path) -> N
 
 
 @pytest.mark.asyncio
+async def test_the_token_limit_holds_for_the_last_request_too(tmp_path: Path) -> None:
+    here, _ = gate(tmp_path, lambda request: fine(700), most_tokens=1_000)
+    await here.handle_async_request(post())
+    with pytest.raises(GateClosedError):  # 700 used, and this one could need 400.
+        await here.handle_async_request(post({"max_completion_tokens": 400}))
+    assert (here.requests, here.tokens) == (1, 700)
+
+    def broken(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("no")
+
+    lost, _ = gate(tmp_path / "lost", broken)
+    with pytest.raises(httpx2.ConnectError):
+        await lost.handle_async_request(post())
+    again, _ = gate(tmp_path / "lost", broken)
+    assert again.tokens == lost.tokens > 100
+
+
+@pytest.mark.asyncio
 async def test_requests_and_tokens_are_spread_over_time(tmp_path: Path) -> None:
     here, time = gate(tmp_path, lambda request: fine(5_000))
     for _ in range(2):

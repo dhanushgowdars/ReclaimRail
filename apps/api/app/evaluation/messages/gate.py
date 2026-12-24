@@ -75,6 +75,8 @@ class RequestGate(httpx2.AsyncBaseTransport):
                 self.requests += 1
             elif entry["event"] == "answer":
                 self.tokens += entry["tokens"]
+            elif entry["event"] == "no_answer":
+                self.tokens += entry.get("tokens", 0)
 
     @staticmethod
     async def _over_the_network(request: httpx2.Request) -> httpx2.Response:
@@ -142,13 +144,14 @@ class RequestGate(httpx2.AsyncBaseTransport):
     async def _once(self, request: httpx2.Request) -> httpx2.Response:
         if self.closed is not None:
             raise GateClosedError(self.closed)
-        if self.requests >= self._most_requests or self.tokens >= self._most_tokens:
-            self.closed = "The approved number of requests or tokens is used up"
-            raise GateClosedError(self.closed)
         raw = await request.aread()
         body = json.loads(raw) if raw else {}
         # Three characters a token is on the careful side. The answer counts in full.
         expected = len(raw.decode()) // 3 + int(body.get("max_completion_tokens") or 0)
+        # Refused before it is sent, so the limit holds for the last request too.
+        if self.requests >= self._most_requests or self.tokens + expected > self._most_tokens:
+            self.closed = "The allowed number of requests or tokens is used up"
+            raise GateClosedError(self.closed)
         await self._make_room(min(expected, self._tokens_per_minute))
         self.requests += 1
         number, began = self.requests, self._clock()
@@ -167,7 +170,16 @@ class RequestGate(httpx2.AsyncBaseTransport):
             answer = await self._send(request)
         except httpx2.HTTPError as error:
             self._recent.append((began, expected))
-            self._write({"event": "no_answer", "number": number, "kind": type(error).__name__})
+            # Nobody says what it used, so the most it could have used counts.
+            self.tokens += expected
+            self._write(
+                {
+                    "event": "no_answer",
+                    "number": number,
+                    "kind": type(error).__name__,
+                    "tokens": expected,
+                }
+            )
             raise
         headers = {k.lower(): v for k, v in answer.headers.items() if KEPT_HEADERS.match(k.lower())}
         try:

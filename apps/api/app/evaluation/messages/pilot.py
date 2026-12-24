@@ -75,11 +75,14 @@ def _settings() -> Settings:
     return Settings(groq_api_key=SecretStr(key))
 
 
-def gate_for(plan: LivePlan, folder: Path, **options: Any) -> RequestGate:
+def gate_for(
+    plan: LivePlan, folder: Path, *, most_tokens: int | None = None, **options: Any
+) -> RequestGate:
+    """``most_tokens`` can only lower the plan's limit, for a day that is partly used."""
     return RequestGate(
         folder / "responses.jsonl",
         most_requests=plan.max_calls,
-        most_tokens=plan.max_tokens,
+        most_tokens=min(plan.max_tokens, most_tokens or plan.max_tokens),
         requests_per_minute=REQUESTS_PER_MINUTE,
         tokens_per_minute=TOKENS_PER_MINUTE,
         names={example.text: example.id for example in chosen(plan).examples},
@@ -239,6 +242,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     parser.add_argument("folder", type=Path)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--messages", type=int, default=10_000)
+    parser.add_argument("--most-tokens", type=int, help="less than the plan allows")
     parser.add_argument("--report", action="store_true")
     options = parser.parse_args(arguments)
     folder: Path = options.folder
@@ -248,7 +252,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         (folder / "report.json").write_text(text + "\n", "utf-8")
         return 0
     check_approval(plan)
-    settings, gate = _settings(), gate_for(plan, folder)
+    settings, gate = _settings(), gate_for(plan, folder, most_tokens=options.most_tokens)
     if options.check:
         code = subprocess.run(
             ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True

@@ -2033,3 +2033,14 @@ No AI, Razorpay or drand call, no protected data, Stage 2 untouched. Pilot files
 - **Offline evidence:** 20 saved answers replayed, see `MESSAGE-EVALUATION.md`, "Answer format v2". It shows that our code does what it should, not that a model reads better.
 - **Rules on the 40 new messages:** F1 0.31, exactly right 9 of 40; 32 paused for language only, 7 mandatory, 1 contact ended (`hl-109`, wrongly: a conditional stop).
 - **Checks:** 1,690 backend tests passed in four parallel parts, 0 failed, 0 skipped; Ruff; mypy (198 files). No migration. The website was not changed.
+
+## 24 December 2026: second run approved, not started
+
+The owner approved the plan `6839ec62…` for $0. Before the first request: plan, messages, instructions, product commit `3824647` and Stage 2 (`8dc10c3`) checked, all as
+expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
+
+- **Billing is not proven to be off.** The account reports 100 requests a day and 8,000 tokens a minute. Groq's page on rate limits gives these numbers for its Developer plan, which is
+  paid. So our earlier reading "like the free plan" was too sure, also for pilot 1. Only the owner can see the billing page.
+- **Limits made strict:** a request that could pass the token limit is now refused before it is sent, a request without an answer counts with the most it could have used, and
+  `--most-tokens` can lower the limit for a day that is partly used.
+- **Checks:** Ruff, mypy (198 files), 79 message evaluation tests passed.

@@ -2107,3 +2107,20 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
   migration up, down, up and `alembic check`.
 - **Broken-rule check:** 19 rules, each broken in a separate copy. 15 were noticed. Joined orders, evidence from later, shadow readings and "supported" ideas were not; three tests were added and all four are noticed now.
 - **Not done:** no provider call, no Razorpay call, no page, no measurement of model quality. Plan for that: `INVESTIGATION-EVALUATION.md`.
+
+## 24 December 2026: recovery decisions, outages in decisions, pilot prepared
+
+`DEC-141` to `DEC-150`. Stage 3, priority 3 and part of priority 4; F-18, F-09; P18-07 to P18-09. Branch `stage3/recovery-intelligence` from `main` at `62bba86`.
+
+- **Checkpoint:** `62bba86` has the content of `e9b2ad4`; its three GitHub checks passed.
+- **Built:** one stored decision per case and state of the evidence, also for doing nothing: choice, reasons, evidence, nine alternatives with the reasons against
+  them, uncertainty, approval, next look, and four separate sources. Two read-only addresses for reviewers. Contract: `docs/contracts.md`, section 30.
+- **Defects found and fixed:** a detected outage never paused recovery, because its window had always ended when it was found; only drills did. One customer who tried many times
+  could count as an outage. Sources that disagree did not block a link by themselves. Every waiting case was planned again every 15 minutes, with a possible model call. A model was
+  asked when the rules allowed nothing. A person was asked about a large amount while a wait was still running.
+- **Pilot:** six cases with expected findings and scoring rules, frozen before any answer. Measured offline: 46% of the tokens were parts of earlier requests sent again. The variant
+  of the pilot needs half (42,788 to 21,370, estimated), so 12,000 a case are enough.
+- **Tests:** 120 new. Full run: 2,037 passed in four parallel parts with separate databases, 0 failed, 0 skipped (4 min 45 s); then 3 tests added, passed. All answers of models are written by hand.
+- **Broken-rule check:** 15 rules, each broken in a separate copy. 14 were noticed. "New evidence during a hold is ignored" was not; a test was added and notices it now.
+- **Checked:** ruff, format, mypy (229 files); migration up, down, up and `alembic check` on an empty database.
+- **Not done:** no provider call, no Razorpay call, no page, no new benchmark, no measured gain in money. The rest of priority 4 is listed in `MASTER-ROADMAP.md`.

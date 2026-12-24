@@ -482,3 +482,15 @@ def test_provider_rejects_invalid_configuration(
 
     with pytest.raises(ValueError, match=message):
         GoogleGenAIRecoveryPlanProvider(**options)  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_no_model_is_asked_when_the_rules_allow_nothing() -> None:
+    """The stand-in raises when it is asked without an answer to give."""
+    context = create_context()
+    held = replace(context, case=replace(context.case, payment_evidence_conflict=True))
+
+    result = await plan_with_gemini_fallback(held, provider=StubProvider())
+
+    assert result.source is RecoveryPlannerSource.DETERMINISTIC
+    assert result.fallback_reason == "no_action_is_allowed"

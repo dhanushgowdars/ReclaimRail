@@ -202,6 +202,7 @@ async def _load_facts(
         source_incident_id=recovery_case.source_incident_id,
         currency=recovery_case.currency,
         payment_method=recovery_case.payment_method,
+        as_of=now,
     )
     refusal = await current_contact_refusal(
         session,

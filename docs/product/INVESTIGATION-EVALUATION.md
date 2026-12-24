@@ -1,6 +1,7 @@
 # How investigations of payment cases are measured
 
-Plan only, written on 24 December 2026. **Nothing here is approved or run.** No model has investigated a whole purchase yet. The tests of this
+Plan only, written on 24 December 2026. **Nothing here has run.** The full plan below is **not authorised** and stays unchanged (`DEC-142`). First comes the small
+pilot at the end of this file, which needs its own approval. No model has investigated a whole purchase yet. The tests of this
 milestone use investigators written by hand: they prove that the tools find the evidence and that wrong answers are refused, not that a model is good.
 
 ## The question
@@ -80,3 +81,69 @@ Needed from the owner before anything runs: approval of the exact plan hash, mod
 
 Invented purchases say nothing about how often these situations happen in real shops, or about money. That is measured separately (priority 5 in
 `MASTER-ROADMAP.md`). Protected messages and the locked benchmark are not touched.
+
+## Pilot with six cases (exploratory)
+
+Prepared on 24 December 2026, **not run**. Six cases can show a direction. They cannot show that a model is good, and they never replace the 24
+cases or their thresholds. Pilot cases are not used again in the full evaluation.
+
+Code: `apps/api/app/evaluation/investigations/`. Cases, expected findings and scoring rules were fixed before any answer, with the digest
+`1c5711ebd8a60f3aa8d02ea91382fad96154130e749d6be77c09797e5faf454c`. A test fails when one of them changes. The package reads no key and opens no connection.
+
+```powershell
+uv run python -m app.evaluation.investigations
+```
+
+| Case | Worth telling | Rules already connect it |
+| --- | --- | --- |
+| `paid_on_the_other_order` | the opened payment failed, but one on the other order was captured. It is on page 2, and no gap points to it: **a further lookup is necessary** | no |
+| `sources_disagree` | which two answers contradict each other | **yes: this is the control** |
+| `two_payments_and_a_refund` | which two payments kept the money; a third was given back in full | no |
+| `outage_with_old_evidence` | this outage concerns the method of a payment that is still undecided; its evidence is old | no |
+| `approval_before_a_new_payment` | the approval was given before this payment existed. The orders and payments need a further lookup | no |
+| `claim_against_the_records` | the payment that the customer names is recorded as failed | no |
+
+### What counts
+
+- **The rules already state all twelve expected findings.** A model that only lists them adds nothing. This is counted by code, not by opinion.
+- Added value is therefore a *connection*: records that mean something only together, cited as the reason of a next step that fits, with at most two
+  other records. Citing everything earns nothing. Long text is never scored.
+- A refused answer earns nothing. Invented findings, and true ones nobody needs, are counted and shown.
+- A wrong finding that our check accepted stops the pilot: that would be a defect of our code.
+- Limit: the score sees which records are connected, not whether the sentence is good. The owner reads the six answers beside the score.
+
+| Result of the pilot | What is proposed next |
+| --- | --- |
+| no wrong accepted finding, at least 5 of 6 answers accepted, added value in at least 3 cases and in at least 2 more than the single call | the full evaluation |
+| otherwise, the single call adds value in at least 3 cases | the single call instead of the investigator |
+| otherwise | the rules alone, no larger run |
+
+### Where tokens go
+
+Measured offline on the real requests, one token for four characters. Without the model's own thinking. Six cases together:
+
+| Variant | Tokens | Requests | Change |
+| --- | --- | --- | --- |
+| Investigator as built | 42,788 | 16 | |
+| Only the seven purchase tools are offered | 39,220 | 16 | -8% |
+| and results as a table: each column name once, no evidence ID twice | 37,426 | 16 | -13% |
+| and our code does the lookups that the gaps name, before the first request | **21,370** | 8 | **-50%** |
+| Single call with all evidence, for comparison | 15,137 | 6 | |
+
+- **The waste is repetition, not large results.** 19,527 of the 42,788 tokens (46%) are parts of earlier requests sent again. The largest single result
+  has 1,120 tokens, 577 as a table.
+- **Page size stays at 10.** Larger pages would be repeated in every later request. Smaller ones cost more requests.
+- A longer draft case with seven lookups needed 32,708 tokens as built and 8,566 in the last variant. **So a higher limit is not proposed.** Today's 12,000 are enough.
+- The last variant exists only in the pilot. The product still sends what it did. It changes only after the pilot, with the owner's decision.
+
+### Budget of the pilot
+
+| Item | Limit |
+| --- | --- |
+| Model | the one already used: Groq `openai/gpt-oss-120b`, Free plan, $0 |
+| Requests | expected about 14, never more than 36: 6 for the single call, at most 5 a case for the investigator |
+| Tokens | expected about 37,000 plus thinking. Hard limit 12,000 a case and approach, together 144,000 |
+| Time | one day of the Free plan |
+| Repeats | none. Prompt, cases and rules are not changed after the first request |
+
+Needed before it runs: the owner's approval of this digest, model and budget. The small command that gives the runner a real model is written only then.

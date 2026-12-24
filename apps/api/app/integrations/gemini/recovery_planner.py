@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from app.core.config import Settings
 from app.domain.recovery import (
+    AUTOMATED_INTERVENTION_ACTIONS,
     CUSTOMER_CONTACT_ACTIONS,
     DEFAULT_RECOVERY_PLANNER_POLICY,
     RecoveryActionProposal,
@@ -21,8 +22,10 @@ from app.domain.recovery import (
     RecoveryPlanDecision,
     RecoveryPlannerPolicy,
     RecoveryPlanningContext,
+    RecoveryPolicyOutcome,
     build_deterministic_recovery_plan,
     build_recovery_evidence_codes,
+    evaluate_recovery_proposal,
 )
 
 LOGGER = logging.getLogger(__name__)
@@ -240,6 +243,8 @@ GEMINI_RECOVERY_RESPONSE_JSON_SCHEMA: dict[str, object] = {
 
 class GeminiPlannerFallbackReason(StrEnum):
     NOT_CONFIGURED = "not_configured"
+    # The rules allow no link and no message, so there is nothing to plan.
+    NOT_NEEDED = "no_action_is_allowed"
     PROVIDER_ERROR = "provider_error"
     INVALID_RESPONSE = "invalid_response"
     POLICY_CONFLICT = "policy_conflict"
@@ -724,12 +729,31 @@ def _analysis_uses_only_supplied_evidence(
     )
 
 
+def _anything_allowed(context: RecoveryPlanningContext, *, policy: RecoveryPlannerPolicy) -> bool:
+    """Whether the rules would let any link or message through at this moment."""
+    return any(
+        proposal.action_type in AUTOMATED_INTERVENTION_ACTIONS
+        and evaluate_recovery_proposal(
+            context.case, proposal, evaluated_at=context.planned_at
+        ).outcome
+        is RecoveryPolicyOutcome.ALLOW
+        for proposal in build_deterministic_recovery_plan(context, policy=policy).proposals
+    )
+
+
 async def plan_with_gemini_fallback(
     context: RecoveryPlanningContext,
     *,
     provider: GeminiRecoveryPlanProvider | None,
     policy: RecoveryPlannerPolicy = DEFAULT_RECOVERY_PLANNER_POLICY,
 ) -> BoundedRecoveryPlannerResult:
+    if provider is not None and not _anything_allowed(context, policy=policy):
+        return _deterministic_fallback(
+            context,
+            reason=GeminiPlannerFallbackReason.NOT_NEEDED,
+            policy=policy,
+        )
+
     if provider is None:
         return _deterministic_fallback(
             context,

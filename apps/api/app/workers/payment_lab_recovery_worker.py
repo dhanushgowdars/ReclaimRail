@@ -28,6 +28,7 @@ from app.services.payment_lab_recovery_batch import (
     run_payment_lab_recovery_batch,
 )
 from app.services.payment_truth_reconciliation import reconcile_payment_truth_batch
+from app.services.recovery_decision_service import record_changed_cases
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
@@ -215,6 +216,12 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                         seconds=settings.recovery_approval_ttl_seconds,
                     ),
                     planner_policy=planner_policy,
+                )
+                await record_changed_cases(
+                    session_factory,
+                    reference_time=utc_now(),
+                    batch_size=settings.payment_lab_recovery_batch_size,
+                    approval_threshold_minor=settings.recovery_approval_threshold_minor,
                 )
                 if settings.recovery_general_intake_enabled:
                     intake = await run_failed_payment_recovery_batch(

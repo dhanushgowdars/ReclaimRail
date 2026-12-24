@@ -291,6 +291,8 @@ stateDiagram-v2
 - Active incidents can block retries for matching payment groups.
 - A closed incident is not reopened; a later degradation creates a new incident.
 - Every threshold and baseline value is stored for reproducibility.
+- As built: failures of at least 3 purchases to open, two good windows in a row to close, and an outage without news stops counting after two
+  window lengths. `docs/contracts.md`, section 30.
 
 ## 8. RecoveryCase
 
@@ -357,6 +359,11 @@ Any non-terminal case may transition to `STOPPED` when:
 `recovery_investigation_steps` and model calls in `recovery_investigation_provider_attempts`. Three tables hold the judgement:
 `recovery_investigation_gaps` (what was missing and how it ended), `recovery_investigation_findings` (each conclusion, accepted or refused with
 reasons) and `recovery_investigation_advice` (next steps from the rules and from the model). Rules: `docs/contracts.md`, section 29.
+
+### 10.0a RecoveryDecision
+
+`recovery_decisions` holds the decision about one case at one state of its evidence, also when nothing is done: choice, reasons, evidence, the options
+ruled out, what stays uncertain, and four separate sources. One row per case is current. Rules: `docs/contracts.md`, section 30.
 
 ### 10.1 AgentRun
 

@@ -792,6 +792,8 @@ Approval requirements:
 | `GET` | `/recovery/customer-messages` | Messages waiting for a person, with claims and evidence |
 | `POST` | `/recovery/customer-messages/{id}/resolve` | A person has read the message; the pause ends |
 | `GET` | `/recovery/dashboard/cases/{id}/investigations` | Investigations of a case with every checked and refused part (section 29) |
+| `GET` | `/recovery/dashboard/cases/{id}/decisions` | Decisions of a case with alternatives, sources and next look (section 30) |
+| `GET` | `/recovery/dashboard/decision-report` | What holds recovery, for how long, and why people are asked (section 30) |
 | `POST` | `/recovery/cases/{id}/contact-permission` | Record what the customer said: agreed to one channel, or stop |
 | `GET` | `/api/v1/metrics/recovery` | Recovery and safety metrics |
 | `POST` | `/api/v1/replay-runs` | Execute a seeded Replay Lab batch |
@@ -1213,7 +1215,81 @@ per version of the case. The same evidence is never investigated twice.
 output, accepted and refused findings, advice of rules and model, the policy answer at that moment, model, tokens and versions. An investigation is
 shown as stored and never recalculated. No page uses it yet (Stage 4).
 
-## 30. References
+## 30. Recovery Decision Contract
+
+One stored decision says what fits a purchase now, why, and why everything else does not. It is not a second engine: the existing policy
+decides what is allowed, and the decision explains it. Planning, approval, links and messages never read the table. They ask the policy again.
+Code: `app/domain/recovery/intervention.py`, `recovery_decision_service.py`; table `recovery_decisions`.
+
+### Interventions
+
+The first one that fits wins. A possible double payment moves "request human investigation" to the top.
+
+| Intervention | Chosen when |
+| --- | --- |
+| `suppress_paid_purchase` | any known payment of the purchase succeeded |
+| `close_case` | the case has ended or has no attempts left |
+| `request_human_investigation` | possible double payment, sources that disagree, a dispute, an open customer message |
+| `stop_customer_contact` | the customer said stop, or two messages were sent |
+| `pause_recovery` | outage, emergency stop, or no permission |
+| `wait_for_payment` | unclear failure, new order, quiet time, or the customer has the link |
+| `continue_reconciliation` | a reported or joined order is not checked yet |
+| `escalate_case` | the amount is above the automatic limit |
+| `suggest_recovery_link`, `suggest_message` | only when the policy allows exactly this now |
+
+Every rule of the policy belongs to one of them; a test fails for a new rule that was not placed. No rule gives an answer: a person looks.
+
+### What is stored
+
+| Field | Meaning |
+| --- | --- |
+| `intervention`, `reasons`, `evidence_ids` | the choice and what it rests on |
+| `alternatives` | all nine others, each with the reasons against it |
+| `hold`, `holds` | why it waits: `money_safety`, `order_evidence`, `permission`, `outage`, `operator`, `person`, `contact_timing`, `language_only` |
+| `uncertainty` | gaps that stay open (section 29) |
+| `required_approval` | `amount_threshold`, `uncertain_failure`, or none |
+| `reconsider_at`, `reconsider_when` | the next look, and the events that make the decision out of date |
+| `verified_facts`, `customer_claims`, `ai_advice`, `policy_answers` | four sources, never mixed |
+| `evidence_version`, `case_version`, `rules_version` | the state it belongs to |
+| `confirmed_count`, `plans_avoided`, `ended_at` | looked at again with the same result; plans left out; replaced |
+
+`language_only` is named only when nothing else holds. It says that no rule about money, permission or orders is in the way.
+
+### AI
+
+`ai_advice.contribution` is `none`, `failed`, `refused`, `outdated`, `agreed` or `disagreed`. The value is worked out **after** the decision, so no answer
+of a model can change it. `useful` means only: checked, about this evidence, with at least one accepted finding.
+
+### Same evidence, same decision
+
+- The same basis updates the current row. There is one current row per case, also with two workers. The clock alone never makes a new row.
+- A hold that did not change is not planned again and no model is asked. Razorpay is still asked about the payments, as before.
+- A worker looks at cases that changed: a payment, a stop, an approval, an end. It explains and changes no case.
+- If the records cannot be trusted, for example a payment of another shop, the decision is "a person looks" and shows none of them.
+
+### Reading it
+
+`GET /recovery/dashboard/cases/{id}/decisions`: the history, newest first, and whether the newest still holds on the evidence of this moment.
+`GET /recovery/dashboard/decision-report?days=7&currency=INR`: cases and hours by kind of hold, cases that ended unpaid after it, why people were asked,
+approvals that expired, language-only pauses with the shadow answer of an AI, AI contribution, plans avoided, and the cases that one outage holds.
+"Ended unpaid" is a count, not a loss caused by the hold. Both need the reviewer token. No page uses them yet (Stage 4).
+
+### Outages
+
+| Rule | Detail |
+| --- | --- |
+| What is an outage | the failure rate rule as before, **and** failures of at least 3 different purchases. One customer who tries again is none |
+| How long it counts | two window lengths after its last bad window. A drill counts until the end that it names |
+| When it is over | two good windows in a row with enough payments: `recovered_in_good_windows`. Silence: `evidence_too_old`, which does not claim a recovery |
+| What it does | it pauses new links and messages for the same method and currency. A payment that succeeds still ends recovery at once |
+| After it | the next look asks every rule again. An outage never releases another hold |
+
+### Sources that disagree
+
+The policy rule `payment_evidence_conflict` blocks a link and a message while the stored sources about any payment of the purchase contradict each other.
+It applies when planning, approving and executing.
+
+## 31. References
 
 - [Razorpay — Validate and Test Webhooks](https://razorpay.com/docs/webhooks/validate-test/)
 - [Razorpay — Payments Webhook Events](https://razorpay.com/docs/webhooks/payments/)

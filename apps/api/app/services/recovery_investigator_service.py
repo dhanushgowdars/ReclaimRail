@@ -553,6 +553,59 @@ def _gaps_left(gaps: Sequence[EvidenceGap], shown: set[str]) -> list[dict[str, o
     ]
 
 
+def build_request(
+    facts: PurchaseFacts,
+    gaps: Sequence[EvidenceGap],
+    *,
+    case: dict[str, object],
+    conversation_id: str,
+    tools: Sequence[dict[str, object]],
+    observations: Sequence[dict[str, object]],
+    tool_calls_left: int,
+    tokens_left: int,
+) -> dict[str, object]:
+    """What a model is told at each turn. The evaluation measures and plays exactly this."""
+    return {
+        "objective": (
+            "Determine what the evidence about this whole purchase supports, contradicts, or "
+            "leaves unresolved."
+        ),
+        "conversation_id": conversation_id,
+        "case": case,
+        "purchase": {
+            "known_orders": len(facts.orders),
+            "known_payments": len(facts.payments),
+            "order_visibility": ORDER_VISIBILITY,
+        },
+        "evidence_gaps": [gap.for_model() for gap in gaps[:SHOWN_GAPS]],
+        "tools": tools,
+        "observations": observations,
+        "budgets_remaining": {
+            "tool_calls": tool_calls_left,
+            "provider_retries": 0,
+            "tokens": tokens_left,
+        },
+        "response_contract": "call one tool, or report the investigation",
+    }
+
+
+def build_observation(
+    sequence: int,
+    observation: InvestigationToolObservation,
+    gaps: Sequence[EvidenceGap],
+    shown: set[str],
+) -> dict[str, object]:
+    """One tool result as the model sees it."""
+    return {
+        "sequence": sequence,
+        "tool": observation.tool_name,
+        "outcome": observation.outcome.value,
+        "evidence_ids": observation.evidence_ids,
+        "payload": observation.payload,
+        "gaps_left": _gaps_left(gaps, shown),
+    }
+
+
 async def _refuse_foreign_evidence(
     session_factory: SessionFactory,
     *,
@@ -662,34 +715,22 @@ async def run_shadow_investigation(
     while True:
         if time_left() <= 0:
             return await stop("duration_budget_exhausted", out_of_time)
-        request: dict[str, object] = {
-            "objective": (
-                "Determine what the evidence about this whole purchase supports, contradicts, or "
-                "leaves unresolved."
-            ),
-            "conversation_id": str(record.id),
-            "case": {
+        request = build_request(
+            facts,
+            purchase.gaps,
+            case={
                 "id": str(recovery_case_id),
                 "version": record.case_version,
                 "truth_snapshot_id": str(record.truth_snapshot_id),
                 "truth_version": record.truth_version,
                 "evidence_cutoff_at": record.evidence_cutoff_at.isoformat(),
             },
-            "purchase": {
-                "known_orders": len(facts.orders),
-                "known_payments": len(facts.payments),
-                "order_visibility": ORDER_VISIBILITY,
-            },
-            "evidence_gaps": [gap.for_model() for gap in purchase.gaps[:SHOWN_GAPS]],
-            "tools": tools,
-            "observations": observations,
-            "budgets_remaining": {
-                "tool_calls": budgets.max_tool_calls - tool_calls,
-                "provider_retries": 0,
-                "tokens": budgets.max_total_tokens - total_tokens,
-            },
-            "response_contract": "call one tool, or report the investigation",
-        }
+            conversation_id=str(record.id),
+            tools=tools,
+            observations=observations,
+            tool_calls_left=budgets.max_tool_calls - tool_calls,
+            tokens_left=budgets.max_total_tokens - total_tokens,
+        )
         attempt_id = await _start_provider_attempt(
             session_factory, session_id=record.id, provider=provider
         )
@@ -882,12 +923,5 @@ async def run_shadow_investigation(
                 session, current.id, review_gaps(purchase.gaps, shown=known_evidence)
             )
             observations.append(
-                {
-                    "sequence": sequence,
-                    "tool": observation.tool_name,
-                    "outcome": observation.outcome.value,
-                    "evidence_ids": observation.evidence_ids,
-                    "payload": observation.payload,
-                    "gaps_left": _gaps_left(purchase.gaps, known_evidence),
-                },
+                build_observation(sequence, observation, purchase.gaps, known_evidence)
             )

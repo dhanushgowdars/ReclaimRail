@@ -258,6 +258,8 @@ def evaluate_recovery_proposal(
             block_guardrails.append(RecoveryGuardrail.PURCHASE_JOIN_PENDING)
         if case.customer_message_open:
             block_guardrails.append(RecoveryGuardrail.CUSTOMER_MESSAGE_OPEN)
+        if case.payment_evidence_conflict:
+            block_guardrails.append(RecoveryGuardrail.PAYMENT_EVIDENCE_CONFLICT)
         if case.order_registration_open:
             block_guardrails.append(RecoveryGuardrail.ORDER_REGISTRATION_OPEN)
         if case.new_order_until is not None and evaluated_at < case.new_order_until:
@@ -480,6 +482,13 @@ def build_recovery_policy_checks(
             "A reported order may already be paid, so Razorpay is asked about it first",
             not case.order_registration_open,
         )
+        append(
+            "payment_sources_agree",
+            "Sources about every payment agree",
+            "They disagree" if case.payment_evidence_conflict else "No conflict recorded",
+            "Nobody is asked to pay while a source says that a payment may have succeeded",
+            not case.payment_evidence_conflict,
+        )
         new_order = case.new_order_until
         append(
             "no_new_order_started",
@@ -504,6 +513,7 @@ def build_recovery_policy_checks(
             ("no_dispute_reported", "No dispute on the purchase"),
             ("no_open_customer_message", "No customer message waiting for a person"),
             ("reported_orders_checked", "Every order the shop reported is checked"),
+            ("payment_sources_agree", "Sources about every payment agree"),
             ("no_new_order_started", "No new order started a moment ago"),
         ):
             not_applicable(

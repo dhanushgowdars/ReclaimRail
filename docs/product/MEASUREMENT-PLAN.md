@@ -679,6 +679,27 @@ From `613d6b60ad74`, which stays saved, like the first lock `cc9b67555896`.
 
 The libraries hash moved because the signature check needs `py-ecc`, a development tool that the product never loads.
 
+## Why we wait and ask too much, and what was changed (24 December 2026)
+
+Causes found in the known development results and in the code. **No new benchmark was run, so no gain in money is claimed.**
+
+| Cause | Evidence | What was done |
+| --- | --- | --- |
+| Waiting 24 hours after an unclear failure | most sales lost to simple rules come from here (Amendment 1 and 2) | kept: it protects money and the owner fixed it |
+| A person is asked after the wait, when the customer has left | 360 of 434 approvals; an approval that nobody answers within its window ends the case | measured now. A change needs the owner |
+| Pauses caused only by language | 142 of 212 known messages | named and counted, with the shadow answer. None released |
+| A person was asked about a large amount while a wait was still running | code | fixed: only when no wait is left |
+| A waiting case was planned again every 15 minutes, perhaps with a paid model call | code | fixed: an unchanged hold makes no plan and no call |
+| A model was asked when the rules allow nothing | code | fixed |
+| A detected outage never paused anything, so customers got links that could fail again | code | fixed. It costs waiting time in a real outage |
+| One customer who tried many times could count as an outage | code | fixed: 3 different purchases |
+
+New measures from `GET /recovery/dashboard/decision-report`: cases and hours by kind of hold, cases that ended unpaid after it, reasons for person work,
+expired approvals, language-only pauses, AI contribution, plans avoided. They say where time goes. They do **not** say that a hold caused a loss.
+
+Incremental recovery, running costs, double payments, messages after payment, missed sales and person work are still measured as defined above. The locked
+2.6 benchmark uses the product before these changes. Their effect belongs to the benchmark after Stage 3, on purchases nobody has seen.
+
 ## Assumptions
 
 Behaviour numbers are judgements unless a source is named. Sources, read on 22 December 2026:

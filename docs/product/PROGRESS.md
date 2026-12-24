@@ -21,12 +21,14 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | Blockers | none |
 | Test results | see "Latest checks" |
 | Uncommitted work | none at this commit |
+| Other branches | `stage2/grouping-and-scenarios`: grouping study and scenario replays, development evidence only. `stage3/ai-intelligence`: product work (`DEC-094`) |
 
 Pending decisions for the owner:
 
 1. **Draw the random number** after its round is published, and derive the 20 seeds.
 2. **Open the final purchases and run 2.6.**
-3. **The stress test "without purchase grouping"**, needed to finish 2.6. Separate approval, known purchases only (`DEC-091`).
+3. **A defect found on 24 December, not fixed because the product is frozen:** a recovery that Razorpay refuses three
+   times with "too many requests" stops without telling anyone. Fix after 2.6?
 4. **Approvals after the hold.** 360 of 434 approvals now come after the customer has left. Reviewing all cases of
    one outage together would save time without dropping a check. Not built; a Stage 3 research priority.
 5. **Trying again after a link request that never arrived.** Needs Test Mode proof.
@@ -61,8 +63,8 @@ Pending decisions for the owner:
 | 2.5b Improvements before the final test | done, `e1d95f9` | DEC-064 to DEC-072 |
 | 2.5c Recovery investigation | done, one finding open | DEC-073 to DEC-079; messages after a payment are not solved |
 | 2.5d Safety corrections after the review | done, one finding open | DEC-080 to DEC-087; costs sales, see below; messages after a payment are not solved |
-| 2.6 Final test and stress test | locked, not started | DEC-088 to DEC-092; needs approval. The stress test "without purchase grouping" is deferred and still required |
-| 2.7 Six key scenarios | not started | |
+| 2.6 Final test and stress test | locked, not started | DEC-088 to DEC-092; the final test needs approval. The stress test "without purchase grouping" is run (development purchases), see `MEASUREMENT-PLAN.md` |
+| 2.7 Six key scenarios | prepared, **not finished** | 15 replays with bad endings, matrix in `ACCEPTANCE-MATRIX.md` (P23-06). Open: demo and page, receipt, one defect in scenario 5, Test Mode payment (1), AI half (5) |
 | 2.8 One command and results page | not started | the page still shows the old scripted totals |
 | 2.9 Exit gate | not started | |
 
@@ -148,6 +150,9 @@ Run on 23 and 24 December 2026 before the lock was committed. The website did no
 
 | Point | Needed for |
 | --- | --- |
+| **429 dead end.** After three "too many requests" answers from Razorpay the executor refuses a fourth try (`recovery_action_executor.py`, attempt limit), while the retry code promises one. The case says "ready" for ever and no person is told | scenario 5 of 2.7; a fix with a test after 2.6 |
+| **The simulated check queue can be full**, so a few links come late. A limit of the simulator (one pass after each webhook, else every 15 to 60 minutes; the real worker every second) | listed with the final result of 2.6 |
+| **Shops without a purchase number** get no protection across orders: 126 instead of 2 late messages in the simulation, and the rule monitor cannot see it | onboarding rule for Stage 5; what the pitch may claim |
 | **Unresolved: messages after a payment.** 2 of 1,171 messages went out after the customer had paid on a new order that had not been reported to us (3 of 1,208 before). No check of known orders can see it. The rule "no message after a payment" is **not fully met** | a full claim that customers are never asked after paying; needs order registration by the shop |
 | **ReclaimRail earns less than the simple rules** on the known purchases since vague failures wait. Reported, not tuned away | what the pitch may claim |
 | How Razorpay fills `error_source`, and how often vague failures succeed late | option C and the price of caution |

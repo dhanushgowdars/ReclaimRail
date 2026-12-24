@@ -576,15 +576,85 @@ uninterrupted second run.
 
 **Time:** about 75 minutes for the 60 ReclaimRail runs with four side by side.
 
-#### Deferred: the stress test "without purchase grouping"
+#### The stress test "without purchase grouping"
 
 - **Requirement:** roadmap task 2.6 (F-31, F-37, P23-05). It stays required; 2.6 is not complete without it.
 - **Purpose:** show how much safety comes from knowing that several orders are one purchase. The simulator hides the shop's
   purchase number from ReclaimRail, and double payments and messages after a payment are counted again. No unsafe switch
   is added to the product.
-- **Status:** deferred by the owner's instruction, not built. It is not a seventh setup and not in the lock.
+- **Status:** approved by the owner on 24 December 2026 and run the same day, results below. It is not a seventh setup and not in the lock.
 - **Conditions:** its own approval; never a reason to tune anything; declared and hashed before its first run; only known development purchases, never the final ones, also
   not afterwards; it cannot change option B, the lock or a final result. Changed measuring files are archived first, as before.
+
+**Declared before the first run**, `db3ec0038e68`: hypotheses, arms, sets, metrics, limits, in
+`apps/api/studies/purchase_grouping/declared.json`, on branch `stage2/grouping-and-scenarios`. The harness lies outside `app`, so no locked file changed.
+
+- **With grouping:** option B as locked. **Without:** the same code and settings, but the shop's purchase number is taken
+  out of the webhooks and order answers ReclaimRail reads, as if the shop never sent it. Payments on one order, and on our
+  own link, still belong together. Every other safeguard stays on.
+- **Same in both arms:** purchases, customers, outage, luck, clock, person. Ten known sets `timing-2026-12-01` to `-10`, 1,200 purchases.
+- **Two worlds:** as assumed (30% of own retries open a new order), and a stress level where every own retry does. The
+  second is not a forecast.
+
+**Result (development only, simulation, known purchases):**
+
+| | As assumed: with | without | Stress: with | without |
+| --- | --- | --- | --- | --- |
+| Purchases with a second order | 127 | 127 | 412 | 412 |
+| Paid | 477 | 477 | 477 | **479** |
+| Better than doing nothing | Rs 240,199 | Rs 237,849 | Rs 240,509 | Rs 231,824 |
+| Messages after a payment | **2** | **126** | 3 | 374 |
+| Customers who got one | 2 | 71 | 3 | 212 |
+| Double payments caused by our link | 1 | 3 | 1 | 11 |
+| Double payments, every cause | 27 | 29 | 29 | 39 |
+| Messages | 1,171 | 1,330 | 1,171 | 1,686 |
+| Customers with more than two messages | 0 | 19 | 0 | 79 |
+| Customers with two recovery cases | 0 | 33 | 0 | 122 |
+| Person tasks | 499 | 572 | 500 | 736 |
+| Messages without permission; alarms of the rule monitor | 0; 0 | 0; 0 | 0; 0 | 0; 0 |
+
+Without minus with, per set of 120, paired over ten sets. Both ranges only describe these sets.
+
+| | Average | t range 95% | Bootstrap 95% | Sets worse / better without |
+| --- | --- | --- | --- | --- |
+| As assumed: messages after a payment | +12.4 | 8.6 to 16.2 | 9.2 to 15.4 | 10 / 0 |
+| As assumed: double payments by our link | +0.2 | **-0.1** to 0.5 | 0.0 to 0.5 | 2 / 0 |
+| As assumed: net gain | Rs -235 | -345 to -125 | -328 to -147 | 10 / 0 |
+| As assumed: person tasks | +7.3 | 5.1 to 9.5 | 5.4 to 9.0 | 10 / 0 |
+| Stress: messages after a payment | +37.1 | 32.2 to 42.0 | 33.0 to 41.1 | 10 / 0 |
+| Stress: double payments by our link | +1.0 | 0.3 to 1.7 | 0.5 to 1.5 | 6 / 0 |
+| Stress: net gain | Rs -868 | -1,185 to -552 | -1,124 to -607 | 10 / 0 |
+
+What speaks against grouping, first:
+
+- It sells nothing extra. As assumed both arms sell the same; under stress the arm **without** it sells 2 more.
+- Its money value is small: about 1% of the gain as assumed, 4% under stress. It comes from staff time, complaints and double payments.
+- As assumed, 1 against 3 double payments is too few to claim fewer double payments. Only the stress level shows a clear gap.
+
+What it does do: 123 of the 126 late messages went to customers whose payment ReclaimRail **had already been told about**,
+on an order it could not connect. H1 holds for messages; for double payments only under stress. H2 holds. H3: no gain without grouping in either world.
+
+**What this means for a real shop:** the protection exists only if the shop puts its purchase number in the order. A
+shop that does not is in the "without" column, where late messages (126) are about as many as those of the simple rules (136).
+The rule monitor stays silent there, because it cannot see the link either. **Silence of the monitor is no proof of safety.**
+
+Limits, besides those declared:
+
+- **The declaration was wrong on one point.** It said only customers with a second order can differ. 5 others did (2 as assumed, 3
+  under stress), because all customers share one queue of payment checks, see below. None of them adds a late message or a
+  double payment; the money moved by Rs 0 to 11 each.
+- With the number in the webhook, recovery need not wait for the first order check. Without it, it must. This is part of the effect.
+- The range of the bootstrap was first saved in whole numbers and then rebuilt with decimals. Nothing else changed.
+
+**Found on the way: the simulated check queue can be full.** The simulator makes one pass after each webhook, else every 15 to 60 minutes. One pass reads at most 100 payments, the longest unread first. With 120 failures a
+day more than 100 can be due at every pass, so a **new** failure waits behind routine repeats. In the traced case (without
+grouping, stress) a customer's link came after 11.5 hours instead of 5 minutes. Full passes also happen with grouping; two slow
+links traced there had other causes (outage, late webhook). It delays contact and is no money risk. **This is a limit of the
+simulator, not a proven defect of the product:** the real worker makes a pass of 25 every second. It touches every ReclaimRail run,
+the final ones too, and can only make ReclaimRail look slower. Nothing is changed, because the measuring code is locked.
+
+Checked: the arm with grouping gives the saved outcome of option B in 10 of 10 sets. Two runs repeated: same outcome.
+Rebuild every number: `python -m studies.purchase_grouping.study check` in `apps/api`.
 
 #### Change of the lock
 

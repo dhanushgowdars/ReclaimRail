@@ -1940,3 +1940,15 @@ All old results were rebuilt. No lock saved, no final seed or purchase made, no 
 The owner approved the lock, and nothing after it. Before saving, it was compared with the reviewed file: only the date, the
 round and its two times differ, because the UTC date had changed. Lock `388d31049982`, round 35,161,012. The test that wanted no lock now
 wants exactly this lock and nothing else in the folder. Neither the random number nor a final seed or purchase exists.
+
+## 24 December 2026: grouping stress test and preparation of 2.7
+
+Approved by the owner as separate work while the lock waits for its round. The locked branch, product and evaluation code were not touched. The two folders below exist only on branch `stage2/grouping-and-scenarios`.
+
+- `apps/api/studies/purchase_grouping/`: declared as `db3ec0038e68` before the first run, 60 runs on ten known sets. Results, those against
+  grouping first: `MEASUREMENT-PLAN.md`.
+- `apps/api/studies/hero_scenarios/`: 15 replays of the six scenarios with real services and a simulated Razorpay, stored as JSON, identical when
+  repeated. Matrix: `ACCEPTANCE-MATRIX.md`, P23-06. Task 2.7 stays open.
+- Found and not fixed: the 429 dead end in the product, and a check queue in the simulator that can be full. See `PROGRESS.md`.
+
+No final seed, random number, Razorpay or AI call. Nothing was tuned.

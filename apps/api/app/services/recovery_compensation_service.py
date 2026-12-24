@@ -585,7 +585,10 @@ async def complete_late_authorization_compensation(
             payment_link_lifetime=payment_link_lifetime,
         )
         if next_search_at is not None:
-            payment_link_action.status = RecoveryActionStatus.NEEDS_CHECK.value
+            if payment_link_action.unconfirmed_since is not None:
+                payment_link_action.status = RecoveryActionStatus.NEEDS_CHECK.value
+            # Otherwise Razorpay clearly refused the request. It stays "failed": the few
+            # searches only make sure, and nothing about the answer is unknown.
             payment_link_action.execute_after = next_search_at
             recovery_case.next_action_at = next_search_at
             recovery_case.version += 1

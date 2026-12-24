@@ -69,7 +69,12 @@ DEFAULT_ACTION_CLAIM_TIMEOUT = timedelta(minutes=2)
 DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS = 3
 DEFAULT_PAYMENT_LINK_LIFETIME = timedelta(hours=24)
 DEFAULT_PROVIDER_RETRY_DELAY = timedelta(seconds=30)
+
+# "Too many requests" means that Razorpay made nothing, so the same request may be repeated.
+# The wait doubles, is never shorter than Razorpay asks for, and ends with a person.
 DEFAULT_RATE_LIMIT_RETRY_DELAY = timedelta(minutes=5)
+RATE_LIMIT_MAXIMUM_DELAY = timedelta(hours=1)
+RATE_LIMIT_DEADLINE = timedelta(hours=6)
 
 # When Razorpay's answer is lost, the link is searched for by its reference this long
 # after each earlier look. One empty search is not proof, because a new link may not
@@ -282,6 +287,17 @@ def _apply_denied_case_projection(
     recovery_case.version += 1
 
 
+def used_execution_attempts(action: RecoveryAction) -> int:
+    """Attempts that count against the limit. A provider that is busy uses up none."""
+    return action.execution_attempt_count - action.rate_limit_count
+
+
+def rate_limit_delay(refusals: int, retry_after: timedelta | None) -> timedelta:
+    """The wait after this many refusals of one action, counted from 1."""
+    doubled = DEFAULT_RATE_LIMIT_RETRY_DELAY * (1 << min(refusals - 1, 10))
+    return max(min(doubled, RATE_LIMIT_MAXIMUM_DELAY), retry_after or timedelta(0))
+
+
 def _review_was_required(action: RecoveryAction) -> bool:
     return any(
         check.get("code") == "human_approval_boundary" and check.get("result") == "requires_review"
@@ -345,6 +361,39 @@ async def _load_action_case(session: AsyncSession, action: RecoveryAction) -> Re
     return recovery_case
 
 
+async def _hand_exhausted_action_to_person(
+    session: AsyncSession,
+    *,
+    action: RecoveryAction,
+    recovery_case: RecoveryCase,
+    exhausted_at: datetime,
+) -> None:
+    """An action without attempts left never waits silently behind a case that says "ready"."""
+    action.status = RecoveryActionStatus.FAILED.value
+    action.completed_at = exhausted_at
+    action.last_error = action.last_error or "execution_attempts_exhausted"
+    action.execute_after = None
+    recovery_case.status = RecoveryCaseStatus.ESCALATED.value
+    recovery_case.next_action_at = None
+    recovery_case.version += 1
+    await append_recovery_audit_event(
+        session,
+        recovery_case_id=recovery_case.id,
+        request=RecoveryAuditAppendRequest(
+            event_type="action.payment_link.attempts_exhausted",
+            actor_type=RecoveryAuditActor.WORKER,
+            recovery_action_id=action.id,
+            agent_run_id=action.agent_run_id,
+            event_data={
+                "attempts": action.execution_attempt_count,
+                "rate_limited_attempts": action.rate_limit_count,
+                "last_error": action.last_error,
+            },
+            occurred_at=exhausted_at,
+        ),
+    )
+
+
 async def _mark_link_unconfirmed(
     session: AsyncSession,
     *,
@@ -358,6 +407,7 @@ async def _mark_link_unconfirmed(
     action.status = RecoveryActionStatus.NEEDS_CHECK.value
     action.unconfirmed_since = marked_at
     action.provider_lookup_count = 0
+    action.rate_limited_since = None
     action.execute_after = search_at
     action.completed_at = None
     action.last_error = f"link_unconfirmed: {reason}"
@@ -433,7 +483,7 @@ async def prepare_recovery_payment_link_action(
         )
 
     if (
-        action.status == RecoveryActionStatus.SCHEDULED.value
+        action.status in {RecoveryActionStatus.SCHEDULED.value, RecoveryActionStatus.FAILED.value}
         and action.execute_after is not None
         and action.execute_after > executed_at
     ):
@@ -468,11 +518,6 @@ async def prepare_recovery_payment_link_action(
     }:
         raise RecoveryActionNotExecutableError(
             f"Recovery action {action_id} cannot execute from {action.status}",
-        )
-
-    if action.execution_attempt_count >= maximum_attempts:
-        raise RecoveryActionNotExecutableError(
-            f"Recovery action {action_id} reached its execution-attempt limit",
         )
 
     case_result = await session.execute(
@@ -636,6 +681,21 @@ async def prepare_recovery_payment_link_action(
                 disposition=_policy_disposition(
                     decision.outcome,
                 ),
+            ),
+        )
+
+    if used_execution_attempts(action) >= maximum_attempts:
+        await _hand_exhausted_action_to_person(
+            session,
+            action=action,
+            recovery_case=recovery_case,
+            exhausted_at=executed_at,
+        )
+        return RecoveryActionPreparation(
+            terminal_result=RecoveryActionExecutionResult(
+                action_id=action.id,
+                recovery_case_id=recovery_case.id,
+                disposition=RecoveryActionExecutionDisposition.NEEDS_PERSON,
             ),
         )
 
@@ -818,6 +878,7 @@ async def complete_recovery_payment_link_action(
         payment_link.provider_expires_at or prepared.request.expire_by
     )
     action.completed_at = completed_at
+    action.rate_limited_since = None
     action.last_error = None
     action.unconfirmed_since = None
 
@@ -911,11 +972,17 @@ async def fail_recovery_payment_link_action(
         )
 
     rate_limited = error.status_code == 429
-    # A provider throttle is not a failed recovery decision.  Do not consume the
-    # final bounded attempt just because Razorpay asks us to slow down.
-    retryable = error.retryable and (
-        rate_limited or action.execution_attempt_count < maximum_attempts
-    )
+    if rate_limited:
+        # A provider throttle is not a failed recovery decision. It uses up time, not attempts.
+        action.rate_limit_count += 1
+        action.rate_limited_since = action.rate_limited_since or failed_at
+        retry_delay = rate_limit_delay(action.rate_limit_count, error.retry_after)
+        retryable = failed_at + retry_delay <= action.rate_limited_since + RATE_LIMIT_DEADLINE
+    else:
+        action.rate_limited_since = None
+        used = used_execution_attempts(action)
+        retry_delay = DEFAULT_PROVIDER_RETRY_DELAY * 2 ** max(used - 1, 0)
+        retryable = error.retryable and used < maximum_attempts
 
     action.status = RecoveryActionStatus.FAILED.value
     action.completed_at = failed_at
@@ -931,14 +998,10 @@ async def fail_recovery_payment_link_action(
 
     if retryable:
         recovery_case.status = RecoveryCaseStatus.READY.value
-        retry_delay = (
-            DEFAULT_RATE_LIMIT_RETRY_DELAY
-            if rate_limited
-            else DEFAULT_PROVIDER_RETRY_DELAY * (2 ** (action.execution_attempt_count - 1))
-        )
         action.execute_after = failed_at + retry_delay
         recovery_case.next_action_at = action.execute_after
     else:
+        action.execute_after = None
         recovery_case.status = RecoveryCaseStatus.ESCALATED.value
         recovery_case.next_action_at = None
 
@@ -948,7 +1011,13 @@ async def fail_recovery_payment_link_action(
         session,
         recovery_case_id=recovery_case.id,
         request=RecoveryAuditAppendRequest(
-            event_type="action.payment_link.failed",
+            event_type=(
+                "action.payment_link.failed"
+                if not rate_limited
+                else "action.payment_link.deferred"
+                if retryable
+                else "action.payment_link.rate_limit_exhausted"
+            ),
             actor_type=RecoveryAuditActor.RAZORPAY,
             recovery_action_id=action.id,
             agent_run_id=action.agent_run_id,
@@ -958,6 +1027,20 @@ async def fail_recovery_payment_link_action(
                 "provider_status_code": (error.status_code),
                 "provider_error_code": (error.provider_error_code),
                 "rate_limited": rate_limited,
+                **(
+                    {
+                        "rate_limited_attempts": action.rate_limit_count,
+                        "rate_limited_since": action.rate_limited_since.isoformat(),
+                        "provider_asked_to_wait_seconds": (
+                            int(error.retry_after.total_seconds()) if error.retry_after else None
+                        ),
+                        "next_try_at": (
+                            action.execute_after.isoformat() if action.execute_after else None
+                        ),
+                    }
+                    if action.rate_limited_since is not None
+                    else {}
+                ),
                 "error_type": type(error).__name__,
             },
             occurred_at=failed_at,
@@ -1249,7 +1332,7 @@ async def decide_unconfirmed_payment_link(
         raise RecoveryActionNotExecutableError(
             "Razorpay has not answered enough searches yet; search again first",
         )
-    elif action.execution_attempt_count >= maximum_attempts:
+    elif used_execution_attempts(action) >= maximum_attempts:
         action.status = RecoveryActionStatus.CANCELLED.value
         action.completed_at = decided_at
         recovery_case.status = RecoveryCaseStatus.EXHAUSTED.value

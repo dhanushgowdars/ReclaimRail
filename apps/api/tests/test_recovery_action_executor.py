@@ -90,6 +90,7 @@ def create_action(
         policy_version="deterministic-v1",
         policy_evaluated_at=(NOW - timedelta(minutes=1)),
         execution_attempt_count=attempt_count,
+        rate_limit_count=0,
         started_at=started_at,
     )
 
@@ -522,6 +523,7 @@ async def test_rate_limited_provider_failure_waits_without_exhausting_attempts(
     )
 
     assert retryable is True
+    assert action.rate_limit_count == 1
     assert action.execute_after == NOW + timedelta(minutes=5)
     assert recovery_case.next_action_at == NOW + timedelta(minutes=5)
 

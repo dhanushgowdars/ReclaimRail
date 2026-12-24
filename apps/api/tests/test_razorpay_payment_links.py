@@ -1,6 +1,6 @@
 import base64
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
@@ -14,6 +14,7 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkRequest,
     RazorpayPaymentLinkStatus,
     create_razorpay_payment_link_provider,
+    parse_retry_after,
 )
 
 
@@ -478,3 +479,37 @@ async def test_notices_when_a_reference_already_has_a_link(
         await provider.create_payment_link(create_request())
 
     assert caught.value.reference_already_used is expected
+
+
+@pytest.mark.parametrize(
+    ("header", "seconds"),
+    [
+        ("120", 120),
+        (" 30 ", 30),
+        ("Tue, 25 Aug 2026 18:10:00 GMT", 600),
+        ("99999999999999999999", 7 * 24 * 3600),
+        # Not usable, so our own waiting time applies.
+        *((bad, None) for bad in (None, "", "0", "-5", "1.5", "soon", "\u0663")),
+        ("Tue, 25 Aug 2026 17:00:00 GMT", None),
+    ],
+)
+def test_reads_how_long_the_provider_asks_us_to_wait(
+    header: str | None, seconds: int | None
+) -> None:
+    wait = parse_retry_after(header, received_at=datetime(2026, 8, 25, 18, 0, tzinfo=UTC))
+    assert wait == (None if seconds is None else timedelta(seconds=seconds))
+
+
+@pytest.mark.asyncio
+async def test_a_429_carries_the_wait_the_provider_asked_for() -> None:
+    provider = RazorpayPaymentLinkProvider(
+        key_id="rzp_test_key",
+        key_secret="test-secret",
+        base_url="https://api.razorpay.test",
+        transport=httpx2.MockTransport(
+            lambda request: httpx2.Response(429, request=request, headers={"Retry-After": "90"})
+        ),
+    )
+    with pytest.raises(RazorpayPaymentLinkProviderError) as caught:
+        await provider.create_payment_link(create_request())
+    assert caught.value.retry_after == timedelta(seconds=90)

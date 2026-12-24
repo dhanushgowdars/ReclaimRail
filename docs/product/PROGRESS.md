@@ -27,8 +27,8 @@ Pending decisions for the owner:
 
 1. **Draw the random number** after its round is published, and derive the 20 seeds.
 2. **Open the final purchases and run 2.6.**
-3. **A defect found on 24 December, not fixed because the product is frozen:** a recovery that Razorpay refuses three
-   times with "too many requests" stops without telling anyone. Fix after 2.6?
+3. **The "too many requests" defect** is fixed on `stage3/ai-intelligence` (`DEC-095`). The locked benchmark still has
+   it, and its simulated Razorpay never answers 429, so 2.6 cannot measure it. Reported as a limitation.
 4. **Approvals after the hold.** 360 of 434 approvals now come after the customer has left. Reviewing all cases of
    one outage together would save time without dropping a check. Not built; a Stage 3 research priority.
 5. **Trying again after a link request that never arrived.** Needs Test Mode proof.
@@ -150,7 +150,7 @@ Run on 23 and 24 December 2026 before the lock was committed. The website did no
 
 | Point | Needed for |
 | --- | --- |
-| **429 dead end.** After three "too many requests" answers from Razorpay the executor refuses a fourth try (`recovery_action_executor.py`, attempt limit), while the retry code promises one. The case says "ready" for ever and no person is told | scenario 5 of 2.7; a fix with a test after 2.6 |
+| **429 dead end: fixed on the Stage 3 branch only** (`DEC-095`). The benchmark branch keeps it, as a stated limitation | measured in the evaluation after AI, with a simulator that sends 429 |
 | **The simulated check queue can be full**, so a few links come late. A limit of the simulator (one pass after each webhook, else every 15 to 60 minutes; the real worker every second) | listed with the final result of 2.6 |
 | **Shops without a purchase number** get no protection across orders: 126 instead of 2 late messages in the simulation, and the rule monitor cannot see it | onboarding rule for Stage 5; what the pitch may claim |
 | **Unresolved: messages after a payment.** 2 of 1,171 messages went out after the customer had paid on a new order that had not been reported to us (3 of 1,208 before). No check of known orders can see it. The rule "no message after a payment" is **not fully met** | a full claim that customers are never asked after paying; needs order registration by the shop |

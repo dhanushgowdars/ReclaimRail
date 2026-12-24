@@ -184,6 +184,14 @@ export type RecoveryPurchase = {
     next_search_at: string | null;
     needs_person: boolean;
   } | null;
+  /** Razorpay answered "too many requests" when we last asked for a link. */
+  link_retry: {
+    recovery_action_id: string;
+    refusals: number;
+    since: string;
+    next_try_at: string | null;
+    needs_person: boolean;
+  } | null;
   contact: {
     allowed: boolean;
     payment_lab: boolean;

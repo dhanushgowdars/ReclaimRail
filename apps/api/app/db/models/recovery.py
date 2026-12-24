@@ -490,6 +490,10 @@ class RecoveryAction(Base):
             name="ck_recovery_actions_attempt_count",
         ),
         CheckConstraint(
+            "rate_limit_count >= 0 AND rate_limit_count <= execution_attempt_count",
+            name="ck_recovery_actions_rate_limit_count",
+        ),
+        CheckConstraint(
             (
                 "(action_type = 'create_payment_link' "
                 "AND amount_minor IS NOT NULL "
@@ -663,6 +667,18 @@ class RecoveryAction(Base):
         nullable=False,
         default=0,
         server_default="0",
+    )
+    # Requests refused with "too many requests". They are part of the count above, but they do
+    # not use up the bounded attempts. The time since the first one is bounded instead.
+    rate_limit_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+    rate_limited_since: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )
     # The order Razorpay created behind the link. Payments made on it belong to the
     # original purchase.

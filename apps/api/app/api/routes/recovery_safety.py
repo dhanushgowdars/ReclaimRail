@@ -127,6 +127,14 @@ class UnconfirmedLinkResponse(_View):
     needs_person: bool
 
 
+class LinkRetryResponse(_View):
+    recovery_action_id: UUID
+    refusals: int
+    since: datetime
+    next_try_at: datetime | None
+    needs_person: bool
+
+
 class ReminderResponse(_View):
     status: str
     due_at: datetime | None
@@ -189,6 +197,7 @@ class RecoveryPurchaseResponse(_View):
     attempts: list[PurchaseAttemptResponse]
     approvals: list[PurchaseApprovalResponse]
     unconfirmed_link: UnconfirmedLinkResponse | None
+    link_retry: LinkRetryResponse | None
     contact: ContactResponse
 
 

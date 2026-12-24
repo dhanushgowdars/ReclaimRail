@@ -1,6 +1,7 @@
 import asyncio
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from http import HTTPStatus
 from uuid import UUID
 
 from sqlalchemy import and_, or_, select
@@ -14,7 +15,7 @@ from app.db.models.recovery import (
     RecoveryActionStatus,
     RecoveryCase,
 )
-from app.domain.recovery import RecoveryActionType
+from app.domain.recovery import RecoveryActionType, RecoveryCaseStatus
 from app.integrations.razorpay.payment_customers import (
     RazorpayPaymentCustomerProvider,
 )
@@ -162,16 +163,17 @@ async def discover_executable_recovery_action_ids(
 
     result = await session.execute(
         select(RecoveryAction.id)
+        .join(RecoveryCase, RecoveryCase.id == RecoveryAction.recovery_case_id)
         .where(
             RecoveryAction.action_type == RecoveryActionType.CREATE_PAYMENT_LINK.value,
             or_(
-                RecoveryAction.execution_attempt_count < maximum_attempts,
-                # A 429 is a temporary provider throttle, not a recovery-plan
-                # failure.  Its five-minute cooldown is enforced by
-                # execute_after below.
-                RecoveryAction.last_error.like("%status_code=429%"),
+                RecoveryAction.execution_attempt_count - RecoveryAction.rate_limit_count
+                < maximum_attempts,
                 # A lost last attempt still has to be looked up.
                 RecoveryAction.status == RecoveryActionStatus.EXECUTING.value,
+                # Without attempts left the executor hands the case to a person. Skipping it
+                # here would leave it waiting unnoticed.
+                RecoveryAction.status == RecoveryActionStatus.FAILED.value,
             ),
             or_(
                 RecoveryAction.status == RecoveryActionStatus.ALLOWED.value,
@@ -182,6 +184,8 @@ async def discover_executable_recovery_action_ids(
                 ),
                 and_(
                     RecoveryAction.status == RecoveryActionStatus.FAILED.value,
+                    # A case in any other state was handed over, closed or answered.
+                    RecoveryCase.status == RecoveryCaseStatus.READY.value,
                     or_(
                         RecoveryAction.execute_after.is_(None),
                         RecoveryAction.execute_after <= reference_time,
@@ -311,6 +315,9 @@ async def run_recovery_action_batch(
                     retryable=error.retryable,
                 ),
             )
+            if error.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+                # More requests now would only be refused too. The rest stays due.
+                break
         except (
             RecoveryActionInProgressError,
             RecoveryActionNotDueError,

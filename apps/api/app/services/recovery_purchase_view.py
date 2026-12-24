@@ -119,6 +119,17 @@ class UnconfirmedLinkView:
 
 
 @dataclass(frozen=True, slots=True)
+class LinkRetryView:
+    """Razorpay answered "too many requests" when we last asked for a link."""
+
+    recovery_action_id: UUID
+    refusals: int
+    since: datetime
+    next_try_at: datetime | None
+    needs_person: bool
+
+
+@dataclass(frozen=True, slots=True)
 class ReminderView:
     status: str
     due_at: datetime | None
@@ -173,6 +184,7 @@ class RecoveryPurchaseView:
     attempts: tuple[PurchaseAttemptView, ...]
     approvals: tuple[PurchaseApprovalView, ...]
     unconfirmed_link: UnconfirmedLinkView | None
+    link_retry: LinkRetryView | None
     contact: ContactView
 
 
@@ -435,6 +447,23 @@ async def load_recovery_purchase_view(
             )
             if unconfirmed is not None
             else None
+        ),
+        link_retry=next(
+            (
+                LinkRetryView(
+                    recovery_action_id=action.id,
+                    refusals=action.rate_limit_count,
+                    since=action.rate_limited_since,
+                    next_try_at=action.execute_after,
+                    needs_person=action.execute_after is None,
+                )
+                for action in case_actions.values()
+                if action.status == RecoveryActionStatus.FAILED.value
+                and action.rate_limited_since is not None
+                and recovery_case.status
+                in {RecoveryCaseStatus.READY.value, RecoveryCaseStatus.ESCALATED.value}
+            ),
+            None,
         ),
         contact=await _contact_view(
             session,

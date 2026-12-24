@@ -300,6 +300,19 @@ export function PurchaseSafety({
         </p>
       ) : null}
       {purchase.unconfirmed_link ? <UnconfirmedLink link={purchase.unconfirmed_link} /> : null}
+      {purchase.link_retry ? (
+        <div className="purchase-safety__block purchase-safety__block--warning" role="group" aria-label="Link delayed">
+          <h3>{purchase.link_retry.needs_person ? "Razorpay stayed too busy" : "The payment link is delayed"}</h3>
+          <p>
+            Razorpay refused {purchase.link_retry.refusals}{" "}
+            {purchase.link_retry.refusals === 1 ? "request" : "requests"} for this link because of too many
+            requests. No link was made.{" "}
+            {purchase.link_retry.next_try_at === null
+              ? "We stopped trying. A person should decide what to do."
+              : `We check the payment again and retry at ${formatTimestamp(purchase.link_retry.next_try_at)}.`}
+          </p>
+        </div>
+      ) : null}
       {purchase.stop_reasons.length > 0 ? (
         <div className="purchase-safety__block">
           <h3>Why no new link is sent now</h3>

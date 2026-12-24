@@ -1952,3 +1952,19 @@ Approved by the owner as separate work while the lock waits for its round. The l
 - Found and not fixed: the 429 dead end in the product, and a check queue in the simulator that can be full. See `PROGRESS.md`.
 
 No final seed, random number, Razorpay or AI call. Nothing was tuned.
+
+## 24 December 2026: Stage 3 starts, refused link requests
+
+Branch `stage3/ai-intelligence`, from `8dc10c3`. First the defect found by the scenario replays (`DEC-095`).
+
+- **Reproduced first.** With the old code a day of 429 ended with the case "ready" and nobody told; the new test failed there.
+- **Second defect, found by the new tests.** A customer pays after Razorpay clearly refused a link (429, or any other plain refusal). The
+  late-payment guard then tried to save "needs a check" without a start time, PostgreSQL refused, and the paid case never closed. No second link
+  or payment follows from it, but the paid case stays open and the guard fails on every pass. The action now stays "failed" during the closing searches. So the
+  earlier sentence "no harm was seen" covered less than it seemed: the replay never let the customer pay after the refusal.
+- New columns `rate_limit_count`, `rate_limited_since`; audit events `action.payment_link.deferred`, `.rate_limit_exhausted`, `.attempts_exhausted`; the
+  case page says when we try again or that a person must decide.
+- Rows stored before this change do not say how many tries were throttled. If they have no attempt left they go to a person.
+- **Benchmark limitation.** Nothing in `app/simulation` answers 429, so neither the development results nor 2.6 show either defect. The lock refuses to
+  play on this branch because the product changed. That is intended.
+- Messages were checked for the same dead end and do not have it: a refused message is tried at most three times and then goes to a person.

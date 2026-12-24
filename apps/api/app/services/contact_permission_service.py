@@ -8,6 +8,7 @@ person is recognised by a keyed fingerprint; the phone number or address is not 
 import hashlib
 import hmac
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
@@ -324,6 +325,95 @@ class ContactAnswerError(ValueError):
     pass
 
 
+async def _save_answer(
+    session: AsyncSession,
+    *,
+    purchase_id: UUID,
+    account_id: str | None,
+    cases: Sequence[RecoveryCase],
+    granted: bool,
+    covered: str | None,
+    source: ContactPermissionSource,
+    evidence: str,
+    recorded_by: str,
+    recorded_at: datetime,
+) -> bool:
+    """Save one answer. The caller holds the cases and the purchase.
+
+    Returns whether it also covers the people who got a message about the purchase.
+    """
+
+    def answer(**subject: object) -> ContactPermission:
+        return ContactPermission(
+            account_id=account_id,
+            channel=covered,
+            decision="granted" if granted else "withdrawn",
+            source=source.value,
+            evidence=evidence,
+            recorded_by=recorded_by,
+            recorded_at=recorded_at,
+            **subject,
+        )
+
+    session.add(answer(purchase_id=purchase_id))
+    people: set[tuple[str, str]] = set()
+    for fingerprints, key_id in (
+        await session.execute(
+            select(RecoveryAction.recipient_fingerprints, RecoveryAction.recipient_key_id).where(
+                RecoveryAction.recovery_case_id.in_([item.id for item in cases]),
+                RecoveryAction.recipient_key_id.is_not(None),
+            ),
+        )
+    ).tuples():
+        people.update((fingerprint, key_id or "") for fingerprint in fingerprints or ())
+    session.add_all(
+        answer(contact_fingerprint=fingerprint, fingerprint_key_id=key_id)
+        for fingerprint, key_id in sorted(people)
+    )
+    for item in cases:
+        if item.status in TERMINAL_CASE_STATUS_VALUES:
+            continue
+        item.customer_contact_allowed = granted
+        item.version += 1
+        if not granted and item.reminder_status == "waiting":
+            item.reminder_status = "skipped"
+            item.reminder_due_at = None
+            item.reminder_reason = ReminderReason.PERMISSION_WITHDRAWN.value
+        if (
+            granted
+            and item.status == RecoveryCaseStatus.WAITING.value
+            and item.next_action_at is None
+            and item.last_customer_contact_at is None
+            and item.link_withdrawal_reason is None
+        ):
+            item.next_action_at = recorded_at
+    return bool(people)
+
+
+async def record_customer_stop(
+    session: AsyncSession,
+    *,
+    purchase_id: UUID,
+    account_id: str,
+    cases: Sequence[RecoveryCase],
+    message_id: UUID,
+    recorded_at: datetime,
+) -> bool:
+    """Save a stop the customer wrote to the shop. A message can stop contact, never allow it."""
+    return await _save_answer(
+        session,
+        purchase_id=purchase_id,
+        account_id=account_id,
+        cases=cases,
+        granted=False,
+        covered=None,
+        source=ContactPermissionSource.CUSTOMER_MESSAGE,
+        evidence=f"Customer message {message_id}",
+        recorded_by="shop-message",
+        recorded_at=recorded_at,
+    )
+
+
 async def record_operator_answer(
     session: AsyncSession,
     *,
@@ -374,51 +464,18 @@ async def record_operator_answer(
 
     # A stop always covers every channel.
     covered = channel.value if granted and channel is not None else None
-
-    def answer(**subject: object) -> ContactPermission:
-        return ContactPermission(
-            account_id=attempt.account_id,
-            channel=covered,
-            decision="granted" if granted else "withdrawn",
-            source=ContactPermissionSource.OPERATOR.value,
-            evidence=evidence,
-            recorded_by=operator,
-            recorded_at=recorded_at,
-            **subject,
-        )
-
-    session.add(answer(purchase_id=purchase_id))
-    people: set[tuple[str, str]] = set()
-    for fingerprints, key_id in (
-        await session.execute(
-            select(RecoveryAction.recipient_fingerprints, RecoveryAction.recipient_key_id).where(
-                RecoveryAction.recovery_case_id.in_(cases),
-                RecoveryAction.recipient_key_id.is_not(None),
-            ),
-        )
-    ).tuples():
-        people.update((fingerprint, key_id or "") for fingerprint in fingerprints or ())
-    session.add_all(
-        answer(contact_fingerprint=fingerprint, fingerprint_key_id=key_id)
-        for fingerprint, key_id in sorted(people)
+    covers_people = await _save_answer(
+        session,
+        purchase_id=purchase_id,
+        account_id=attempt.account_id,
+        cases=list(cases.values()),
+        granted=granted,
+        covered=covered,
+        source=ContactPermissionSource.OPERATOR,
+        evidence=evidence,
+        recorded_by=operator,
+        recorded_at=recorded_at,
     )
-    for item in cases.values():
-        if item.status in TERMINAL_CASE_STATUS_VALUES:
-            continue
-        item.customer_contact_allowed = granted
-        item.version += 1
-        if not granted and item.reminder_status == "waiting":
-            item.reminder_status = "skipped"
-            item.reminder_due_at = None
-            item.reminder_reason = ReminderReason.PERMISSION_WITHDRAWN.value
-        if (
-            granted
-            and item.status == RecoveryCaseStatus.WAITING.value
-            and item.next_action_at is None
-            and item.last_customer_contact_at is None
-            and item.link_withdrawal_reason is None
-        ):
-            item.next_action_at = recorded_at
     await append_recovery_audit_event(
         session,
         recovery_case_id=recovery_case.id,
@@ -429,7 +486,7 @@ async def record_operator_answer(
                 "channel": covered,
                 "operator_id": operator,
                 "reason": evidence,
-                "covers_other_purchases": bool(people),
+                "covers_other_purchases": covers_people,
             },
             occurred_at=recorded_at,
         ),

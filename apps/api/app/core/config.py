@@ -179,6 +179,11 @@ class Settings(BaseSettings):
     # Turns a phone number or email address into a fingerprint, so a "stop" can be kept
     # without keeping the contact. Without it nobody outside the Payment Lab is contacted.
     contact_fingerprint_key: SecretStr | None = Field(default=None, min_length=32)
+    # One signing secret per Razorpay account that may send us its customers' messages, as JSON:
+    # {"acc_...": "a long random secret"}. Empty means that the entry is closed.
+    merchant_message_keys: dict[str, SecretStr] = Field(default_factory=dict)
+    # After this many days the text of a customer message is deleted. What was done stays.
+    customer_message_retention_days: int = Field(default=30, ge=1, le=180)
     # At most one reminder per purchase, for the link the customer already has.
     recovery_reminder_enabled: bool = True
     recovery_general_intake_settle_seconds: int = Field(
@@ -351,6 +356,11 @@ class Settings(BaseSettings):
             raise ValueError(
                 "General recovery intake needs a contact fingerprint key to honour stops",
             )
+        if any(
+            not account.strip() or len(key.get_secret_value()) < 32
+            for account, key in self.merchant_message_keys.items()
+        ):
+            raise ValueError("Every merchant message key needs an account and 32 characters")
         if self.worker_heartbeat_ttl_seconds <= self.worker_heartbeat_interval_seconds * 2:
             raise ValueError(
                 "Worker heartbeat TTL must exceed two heartbeat intervals",

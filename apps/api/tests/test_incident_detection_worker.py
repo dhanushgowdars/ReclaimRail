@@ -76,9 +76,15 @@ def test_parse_run_once_accepts_once_flag(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("deletion", [3, RuntimeError("deletion failed")])
 async def test_run_once_executes_batch_and_closes_database(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    deletion: int | Exception,
 ) -> None:
+    forget = AsyncMock(side_effect=[deletion])
+    monkeypatch.setattr(incident_detection_worker, "forget_expired_message_texts", forget)
+    caplog.set_level("INFO")
     settings = create_settings()
     session_factory = MagicMock()
 
@@ -128,6 +134,10 @@ async def test_run_once_executes_batch_and_closes_database(
         baseline_window_count=12,
     )
     close_database.assert_awaited_once_with()
+    # Old message texts are deleted at each pass. A problem there never stops the detection.
+    forget.assert_awaited_once_with(session_factory, now=REFERENCE_TIME)
+    expected = "Deleted the text of 3" if deletion == 3 else "Could not delete old customer message"
+    assert expected in caplog.text
 
 
 @pytest.mark.asyncio

@@ -22,6 +22,7 @@ from app.db.base import Base
 class ContactPermissionSource(StrEnum):
     SHOP_ORDER = "shop_order"
     OPERATOR = "operator"
+    CUSTOMER_MESSAGE = "customer_message"
 
 
 class ContactPermission(Base):
@@ -51,8 +52,12 @@ class ContactPermission(Base):
             name="ck_contact_permissions_decision",
         ),
         CheckConstraint(
-            "source IN ('shop_order', 'operator')",
+            "source IN ('shop_order', 'operator', 'customer_message')",
             name="ck_contact_permissions_source",
+        ),
+        CheckConstraint(
+            "source <> 'customer_message' OR decision = 'withdrawn'",
+            name="ck_contact_permissions_message_only_stops",
         ),
         Index("ix_contact_permissions_purchase", "purchase_id", "sequence"),
         Index("ix_contact_permissions_person", "contact_fingerprint", "sequence"),

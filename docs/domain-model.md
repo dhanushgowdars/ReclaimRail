@@ -187,10 +187,18 @@ One recorded answer of a customer, append-only, in `contact_permissions`: purcha
 means all), `granted` or `withdrawn`, source, evidence, who recorded it and when. A stop may also
 carry the person's fingerprint. Rules: `docs/contracts.md`, section 26.
 
+A stop can also come from a customer message (source `customer_message`). The database refuses a permission from there.
+
 ### 4.8 Reminder
 
 At most one per recovery case, stored on the case: `waiting`, `sent` or `skipped`, with the time
 and the reason. It uses the link the customer already has.
+
+### 4.8a CustomerMessage
+
+What a customer wrote to the shop about one purchase, in `customer_messages`, once per account and message ID. The text goes after
+its retention time. `customer_message_readings` holds what each reader understood, one row per reader and version, with positions
+instead of words. A message with a review reason and no `resolved_at` pauses new links and messages. Rules: `docs/contracts.md`, section 28.
 
 ### 4.9 End of payment checks
 

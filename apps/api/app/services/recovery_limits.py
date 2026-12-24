@@ -11,6 +11,8 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models.contact_permission import ContactPermission, ContactPermissionSource
+from app.db.models.customer_message import CustomerMessage
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryAction, RecoveryActionStatus, RecoveryCase
@@ -99,6 +101,8 @@ class PurchaseRecoveryLimits:
     join_pending: bool = False
     customer_message_count: int = 0
     dispute_reported: bool = False
+    customer_message_open: bool = False
+    customer_asked_to_stop: bool = False
 
 
 async def load_purchase_recovery_limits(
@@ -166,6 +170,42 @@ async def load_purchase_recovery_limits(
         join_pending=bool(join_pending),
         customer_message_count=int(messages or 0),
         dispute_reported=await _dispute_reported(session, purchase_id),
+        customer_message_open=await _customer_message_open(session, purchase_id),
+        customer_asked_to_stop=await _customer_asked_to_stop(session, purchase_id),
+    )
+
+
+async def _customer_asked_to_stop(session: AsyncSession, purchase_id: UUID) -> bool:
+    """The latest answer is a stop. A note in the shop's order never takes a stop back."""
+    orders = select(Purchase.id).where(
+        or_(Purchase.id == purchase_id, Purchase.joined_into_id == purchase_id),
+    )
+    latest = await session.scalar(
+        select(ContactPermission.decision)
+        .where(
+            ContactPermission.purchase_id.in_(orders),
+            ContactPermission.source != ContactPermissionSource.SHOP_ORDER.value,
+        )
+        .order_by(ContactPermission.sequence.desc())
+        .limit(1),
+    )
+    return latest == "withdrawn"
+
+
+async def _customer_message_open(session: AsyncSession, purchase_id: UUID) -> bool:
+    orders = select(Purchase.id).where(
+        or_(Purchase.id == purchase_id, Purchase.joined_into_id == purchase_id),
+    )
+    return bool(
+        await session.scalar(
+            select(
+                exists().where(
+                    CustomerMessage.purchase_id.in_(orders),
+                    func.cardinality(CustomerMessage.review_reasons) > 0,
+                    CustomerMessage.resolved_at.is_(None),
+                ),
+            ),
+        ),
     )
 
 
@@ -231,6 +271,8 @@ def build_recovery_case_snapshot(
         purchase_join_pending=limits.join_pending,
         customer_message_count=limits.customer_message_count,
         dispute_reported=limits.dispute_reported,
+        customer_message_open=limits.customer_message_open,
+        customer_asked_to_stop=limits.customer_asked_to_stop,
     )
 
 

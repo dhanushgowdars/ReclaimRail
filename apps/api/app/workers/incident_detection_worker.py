@@ -9,6 +9,7 @@ from app.core.database import (
     close_database,
     get_session_factory,
 )
+from app.services.customer_message_service import forget_expired_message_texts
 from app.services.incident_detection_batch import (
     IncidentDetectionBatchResult,
     run_incident_detection_batch,
@@ -112,6 +113,17 @@ async def run_incident_detection_worker(
             )
 
             log_batch_result(result)
+
+            # Housekeeping that needs no provider. A problem here shows in the worker's health
+            # and is tried again at the next pass; it does not stop the detection.
+            try:
+                forgotten = await forget_expired_message_texts(session_factory, now=utc_now())
+            except Exception as error:
+                await heartbeat.record_failure(error)
+                LOGGER.exception("Could not delete old customer message texts")
+            else:
+                if forgotten:
+                    LOGGER.info("Deleted the text of %d customer messages", forgotten)
 
             if run_once:
                 return

@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.routes.customer_messages import merchant_router
 from app.api.routes.webhooks import router as webhook_router
 from app.core.cache import close_redis
 from app.core.config import get_settings
@@ -26,13 +27,14 @@ def create_webhook_app() -> FastAPI:
     application = FastAPI(
         title=f"{settings.app_name} Webhook Ingress",
         version=settings.app_version,
-        description="Signature-verified Razorpay webhook ingress.",
+        description="Signed Razorpay webhooks and signed customer messages from shops.",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
         lifespan=webhook_lifespan,
     )
     application.include_router(webhook_router)
+    application.include_router(merchant_router)
     return application
 
 

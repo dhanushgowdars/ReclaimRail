@@ -25,6 +25,9 @@ them. A phase cannot be marked complete while its tests violate an invariant.
 9. Unsupported claims, invalid evidence identifiers, malformed output and model
    unavailability fail closed to deterministic fallback, abstention or escalation.
 10. Untrusted provider, merchant and customer text is data, never instruction.
+    What a customer writes is a claim, never payment truth and never a permission. A reader of messages,
+    rules or AI, can only add care: stop contact, ask for a payment check, or pause until a person has read it.
+    An AI reader cannot even write the stop; it asks a person.
 
 ## Policy and approval
 
@@ -63,7 +66,8 @@ them. A phase cannot be marked complete while its tests violate an invariant.
 
 26. No recovery link is made for a customer and no message is sent without a recorded
     permission for that purchase and channel. A permission that cannot be checked counts as no.
-27. A stop is always stronger than an earlier permission and works at once.
+27. A stop is always stronger than an earlier permission and works at once. It also cancels a link that
+    was planned but not made. An explicit stop never waits for an AI provider.
 28. A purchase gets at most two messages: one first message and one reminder. A reminder
     never creates a link, and everything is checked again just before it is sent.
 29. A message whose delivery is unknown is never sent again.
@@ -77,6 +81,11 @@ them. A phase cannot be marked complete while its tests violate an invariant.
 
 Rules 30 and 31 were approved by the owner on 23 December 2026 (`DEC-080`, `DEC-081`). They do not
 cover an order the shop has not reported to us: that gap stays open.
+
+Rule 10 for customer messages, and the stop before a link (rule 27), are proved in `test_customer_message_integration.py`:
+`test_hostile_text_can_only_bring_a_person_in`, `test_the_database_refuses_a_permission_from_a_message`,
+`test_a_reader_can_add_caution_but_not_write_a_stop`, `test_a_reader_cannot_take_caution_away`,
+`test_a_stop_ends_contact_at_once_without_any_ai`.
 
 Tests that prove these six rules (`apps/api/tests/`; each name was checked against the code on
 23 December 2026):

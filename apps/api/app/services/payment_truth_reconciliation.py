@@ -248,6 +248,37 @@ def _record_provider_success(
     state.last_failure_fingerprint = None
 
 
+async def request_payment_checks(
+    session: AsyncSession,
+    *,
+    purchase_ids: Collection[UUID],
+    requested_at: datetime,
+) -> int:
+    """Ask Razorpay soon about the payments of a purchase, whatever contact is allowed.
+
+    The normal gap between two checks stays, so many requests still mean one check. A payment
+    that is being checked right now is left alone, and so is an open circuit.
+    """
+    control = PaymentTruthReconciliationState
+    due = select(control).join(PaymentAttempt, PaymentAttempt.id == control.payment_attempt_id)
+    count = 0
+    for state in await session.scalars(
+        due.where(
+            PaymentAttempt.purchase_id.in_(purchase_ids),
+            PaymentAttempt.provider_order_id.is_not(None),
+            control.blocked_reason.is_distinct_from("controlled_synthetic"),
+        ).with_for_update(of=control, skip_locked=True),
+    ):
+        soon = requested_at
+        if state.last_attempt_at is not None:
+            soon = max(soon, state.last_attempt_at + RECONCILE_AFTER)
+        waiting = state.exhausted_at is not None or state.next_retry_at is not None
+        if waiting and (state.next_retry_at is None or state.next_retry_at > soon):
+            state.next_retry_at = soon
+        count += 1
+    return count
+
+
 async def _recovery_is_open(session: AsyncSession, attempt: PaymentAttempt) -> bool:
     return attempt.purchase_id is not None and bool(
         await session.scalar(

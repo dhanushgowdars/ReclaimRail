@@ -131,6 +131,21 @@ tests show it is reliable. The unmet Phase 17B quality thresholds move here. Exi
 are scored against simple keyword rules, a false claim is rejected on screen, and the product
 still works with AI switched off.
 
+**Built in parallel** (`DEC-094`): Stage 3 lives on `stage3/ai-intelligence` while 2.6 waits for its public random number.
+Nothing of Stage 2 is dropped by this. Still to do there: drawing the seeds, 2.6 from the locked branch, 2.7 to 2.9, and the
+benchmark again with AI before submission.
+
+| Step | State |
+| --- | --- |
+| Refused link requests (429) | done, `DEC-095` |
+| Customer messages: signed entry, storage, deletion, effects | done without AI |
+| Rule reader in English, Hindi and Hinglish (the bar for any AI) | done; tested on known examples, not yet scored |
+| Claim check for customer messages | done; not on a page yet |
+| Test messages with answers, split into known and unseen | next |
+| Single-call reader and step-by-step reader behind the same interface, with stand-ins | next |
+| Choosing provider and design by a fresh test | needs the owner's approval of calls and cost |
+| Same semantic check for the investigator's claims, action filter (F-18) | open |
+
 Research priorities, set by the owner on 23 December 2026 after 2.5d. They guide Stage 3 and are not started:
 
 1. Less unnecessary human review. Today 360 of 434 simulated approvals come after the customer has left.

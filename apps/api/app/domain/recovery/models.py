@@ -60,6 +60,8 @@ class RecoveryGuardrail(StrEnum):
     CONTACT_CONSENT_MISSING = "contact_consent_missing"
     CONTACT_LIMIT_REACHED = "contact_limit_reached"
     DISPUTE_REPORTED = "dispute_reported"
+    CUSTOMER_MESSAGE_OPEN = "customer_message_open"
+    CUSTOMER_ASKED_TO_STOP = "customer_asked_to_stop"
     AMOUNT_MISMATCH = "amount_mismatch"
     CURRENCY_MISMATCH = "currency_mismatch"
     AUTOMATIC_AMOUNT_LIMIT = "automatic_amount_limit"
@@ -67,7 +69,7 @@ class RecoveryGuardrail(StrEnum):
     AGENT_REQUESTED_STOP = "agent_requested_stop"
 
 
-# Refusals that end by themselves or when an operator releases a stop.
+# Refusals that end by themselves or when an operator releases a stop or answers a message.
 TEMPORARY_GUARDRAILS: Final = frozenset(
     {
         RecoveryGuardrail.QUIET_PERIOD_ACTIVE,
@@ -76,6 +78,7 @@ TEMPORARY_GUARDRAILS: Final = frozenset(
         RecoveryGuardrail.EMERGENCY_STOP_ACCOUNT,
         RecoveryGuardrail.UNCERTAIN_FAILURE_HOLD,
         RecoveryGuardrail.PURCHASE_JOIN_PENDING,
+        RecoveryGuardrail.CUSTOMER_MESSAGE_OPEN,
     },
 )
 
@@ -145,6 +148,10 @@ class RecoveryCaseSnapshot:
     customer_message_count: int = 0
     # Razorpay reported a dispute about one of the purchase's payments.
     dispute_reported: bool = False
+    # The customer wrote something that a person has to read first.
+    customer_message_open: bool = False
+    # The last answer about contact is a stop. A missing yes alone is not one.
+    customer_asked_to_stop: bool = False
 
     def __post_init__(self) -> None:
         provider_payment_id = _normalize_required_text(

@@ -1968,3 +1968,20 @@ Branch `stage3/ai-intelligence`, from `8dc10c3`. First the defect found by the s
 - **Benchmark limitation.** Nothing in `app/simulation` answers 429, so neither the development results nor 2.6 show either defect. The lock refuses to
   play on this branch because the product changed. That is intended.
 - Messages were checked for the same dead end and do not have it: a refused message is tried at most three times and then goes to a person.
+
+## 24 December 2026: customer messages, first Stage 3 milestone
+
+No AI provider was called and no protected purchase was opened. All messages in the tests are written by us.
+
+- Built: signed entry for shops, cleaning and storage, rule reader, claim check, effects, list and answer for a person, deletion of texts,
+  and the interface for later AI readers. Contract: `docs/contracts.md`, section 28. Decisions: `DEC-096` to `DEC-100`.
+- Reused: contact permission, payment checks, recovery rules, audit history, the investigator's read-only tools, both access tokens.
+- **Defect found by the first test.** A stop that arrives after a link is planned did not cancel the link: it was made, though never sent.
+  This was so before today, also for a stop recorded by a person. Fixed with a new rule `customer_asked_to_stop`. The locked benchmark
+  keeps the old behaviour.
+- **Own mistake, corrected.** The deletion of old texts first ran inside the incident batch, so a problem there would have been counted as a
+  failed detection. An existing worker test noticed. It now runs separately.
+- **About the rule reader.** After writing it, about 50 more messages were tried once; three wordings of a stop were missed and added. Those
+  messages are known now. A missed stop still pauses recovery, because a person has to read it. This is not a score: the unseen test comes with
+  the comparison against AI.
+- Limits: a reply to an SMS still reaches us only through the shop; names can remain in the text; no page shows the messages yet.

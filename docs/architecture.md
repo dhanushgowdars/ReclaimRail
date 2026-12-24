@@ -133,6 +133,12 @@ Only an approved action executor may call Razorpay Test Mode APIs.
 
 The system waits for verified webhook outcomes, reconciles the result and updates the recovery-attribution ledger.
 
+### Customer messages
+
+A signed message from the shop is cleaned, read by written rules, checked against stored evidence and acted on in one database
+transaction (`customer_message_service.py`). No provider is involved, so a stop works when every AI is down. An AI reader runs later, outside
+that transaction, and can only add care. Contract: `docs/contracts.md`, section 28.
+
 ## 6. Allowed Recovery Actions
 
 The agent may propose exactly one action:

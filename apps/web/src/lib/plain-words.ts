@@ -19,6 +19,8 @@ const STOP_REASONS: Record<string, string> = {
   contact_consent_missing: "The customer has not agreed to be contacted.",
   contact_limit_reached: "This customer already got the two messages we allow for a purchase.",
   dispute_reported: "The customer's bank reported a dispute. A person has to look at it.",
+  customer_asked_to_stop: "The customer asked us to stop.",
+  customer_message_open: "The customer wrote to the shop. A person has to read it first.",
   amount_mismatch: "The amount does not match the purchase.",
   currency_mismatch: "The currency does not match the purchase.",
   automatic_amount_limit: "The amount is too high to send without a person.",

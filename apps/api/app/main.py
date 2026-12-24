@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.customer_messages import merchant_router, operator_router
 from app.api.routes.evaluations import router as evaluations_router
 from app.api.routes.health import router as health_router
 from app.api.routes.payment_lab import router as payment_lab_router
@@ -63,6 +64,8 @@ def create_app() -> FastAPI:
     application.include_router(recovery_incidents_router)
     application.include_router(recovery_outcomes_router)
     application.include_router(recovery_safety_router)
+    application.include_router(merchant_router)
+    application.include_router(operator_router)
     application.include_router(evaluations_router)
     application.include_router(webhook_router)
 

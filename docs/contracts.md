@@ -788,6 +788,9 @@ Approval requirements:
 | `GET` | `/api/v1/recovery-cases/{id}` | Full recovery and agent trace |
 | `GET` | `/recovery/approvals` | List the protected operator approval queue |
 | `POST` | `/recovery/approvals/{id}/decision` | Approve or reject one gated action |
+| `POST` | `/merchant/customer-messages` | Signed by the shop: what a customer wrote about one purchase (section 28) |
+| `GET` | `/recovery/customer-messages` | Messages waiting for a person, with claims and evidence |
+| `POST` | `/recovery/customer-messages/{id}/resolve` | A person has read the message; the pause ends |
 | `POST` | `/recovery/cases/{id}/contact-permission` | Record what the customer said: agreed to one channel, or stop |
 | `GET` | `/api/v1/metrics/recovery` | Recovery and safety metrics |
 | `POST` | `/api/v1/replay-runs` | Execute a seeded Replay Lab batch |
@@ -921,8 +924,8 @@ This is a list of requirements, not legal advice. The product does not check the
 
 ### Known gaps
 
-- Customers cannot stop messages themselves yet. A reply to an SMS goes to Razorpay's sender, not
-  to us, so a person has to record the stop.
+- A reply to an SMS goes to Razorpay's sender, not to us. A stop works by itself only when the shop passes the
+  message on (section 28). Otherwise a person has to record it.
 - A stop recorded before any message was sent covers only that purchase, because the person's
   fingerprint is not known yet.
 
@@ -963,7 +966,67 @@ Before opening checkout, the shop's **server** tells ReclaimRail about the new o
 A search through recent orders by their notes may be added as a second source. It stays disabled until Test Mode
 shows that the order list contains the notes and new payments quickly enough.
 
-## 28. References
+## 28. Customer Message Contract
+
+Built and tested without any AI provider. No page shows the messages yet.
+
+### What a shop sends
+
+`POST /merchant/customer-messages`, from the shop's **server**:
+
+| Part | Rule |
+| --- | --- |
+| Headers | `X-ReclaimRail-Account`, `X-ReclaimRail-Timestamp` (seconds), `X-ReclaimRail-Signature` |
+| Signature | HMAC-SHA256 in hex over `account.timestamp.` followed by the exact body, with the secret of that account (`RECLAIMRAIL_MERCHANT_MESSAGE_KEYS`). At most 5 minutes old. Without configured secrets the entry is closed |
+| Body | `message_id`, either `order_id` or `purchase_number`, `channel`, `text` (up to 2,000 characters), `sent_at`. Any other field is refused, also names and numbers |
+| Answers | 202 stored, 200 the same message again, 401 not signed correctly, 404 no such purchase at this shop, 409 the ID was used for another text, 422 not valid |
+
+- The shop is known from the signature only. Another shop's purchase gives the same 404 as one that does not exist.
+- After a 404 nothing is stored. The shop sends the message again later, for example when the first payment
+  event has not arrived yet.
+
+### What is stored
+
+- The text without phone numbers, e-mail and UPI addresses, card and other long numbers, links and codes such as an OTP. Names and
+  postal addresses cannot be found reliably by rules and can remain. Razorpay IDs, dates and amounts stay.
+- The text and its fingerprint are deleted after 30 days (configurable). What was understood and done stays, without the words.
+- The words never enter the audit history, a log or an error answer.
+
+### What is understood
+
+Several claims per message, each with the exact words: money taken, money not taken, paid, not paid, paid another way, stop, promise
+to pay, dispute. A question or a guess is marked as unsure. Written rules read English, Hindi and Hinglish. What no rule covers
+goes to a person.
+
+Each claim is compared with the stored evidence of the same purchase, again at every look:
+
+| Verdict | Meaning |
+| --- | --- |
+| supported | evidence shows it, with evidence IDs |
+| not supported | every payment **we know** failed, by evidence newer than the message. Never "the customer is wrong" |
+| conflicting | evidence disagrees with the claim, the amount or itself |
+| cannot tell | no evidence, old evidence, undecided payment, or something Razorpay does not see, such as a debit at the bank |
+| own word | a stop, a promise or a dispute: only the customer knows |
+
+### What follows
+
+| Claim | Effect |
+| --- | --- |
+| Clear stop | contact ends at once for the purchase, and for the person if they already got a message. Payments are still checked |
+| Any claim about money, or a dispute | Razorpay is asked again soon |
+| Says paid without support, dispute, contradiction, unsure stop, not understood | no new link or message until a person has read it |
+| Promise to pay | recorded only |
+| "You may write to me" | grants nothing; a person reads it |
+
+A message can never mark a purchase paid, allow contact, end a hold, approve, create a link, send a message or refund.
+
+### Other readers
+
+`MessageReader` is the interface for a single AI call and for an AI that looks things up step by step (read-only tools, six lookups).
+Both get the same text and evidence and give the same structure. Invented words, amounts or payment IDs are refused. A reader is recorded only
+("shadow") unless it is switched on, and then it can only add care. **No AI reader exists yet and none is connected.**
+
+## 29. References
 
 - [Razorpay — Validate and Test Webhooks](https://razorpay.com/docs/webhooks/validate-test/)
 - [Razorpay — Payments Webhook Events](https://razorpay.com/docs/webhooks/payments/)

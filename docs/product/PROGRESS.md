@@ -2,20 +2,21 @@
 
 Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.md).
 
-- Current stage: **2, Proof**. Tasks 2.0 to 2.5d are done. The benchmark for 2.6 is **locked**. 2.6 itself is not approved
+- Current stage: **2, Proof** and **3, AI**, in parallel on separate branches (`DEC-094`). The benchmark for 2.6 is
+  **locked** and waits. 2.6 itself is not approved
 - Last updated: 24 December 2026
 
 ## Current session handoff
 
 | Item | State |
 | --- | --- |
-| Branch | `stage2/recovery-benchmark` |
-| Latest verified commit | this file's own commit (Amendment 2 lock), approved by the owner on 24 December 2026; before it `44fd62a` (2.5d) |
-| Completed task | Amendment 2 lock `388d31049982`: statistics, safety answers, drand protocol, final evaluation code and its tests |
+| Branch | `stage3/ai-intelligence` (this file). Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
+| Latest verified commit | this file's own commit: first Stage 3 milestone. Before it `172b1c0` (429 defect) and `2b85e6e` (findings carried over) |
+| Completed task | customer messages without AI: signed entry, storage and deletion, rule reader, claim check, effects, operator list (`DEC-096` to `DEC-100`) |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** `draw` needs the start time and address of the GitHub Actions run of the lock commit; it must be before 25 December, 12:00 UTC |
-| Frozen until 2.6 is finished | product, policies, assumptions, scoring, statistics, libraries, Python 3.11.18, PostgreSQL 16. A change makes the program refuse to play |
-| Next exact task | **wait for the owner.** See the first two decisions below |
-| Not approved | another 2.5 improvement round, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, Stage 3, any provider call or paid use, a page redesign |
+| Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
+| Next exact task | Stage 3: a set of test messages with answers, then the single-call and the step-by-step reader behind `MessageReader`, with stand-ins and no provider call |
+| Not approved | drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). **Not resolved.** See "Open points" |
 | Blockers | none |
@@ -33,8 +34,9 @@ Pending decisions for the owner:
    one outage together would save time without dropping a check. Not built; a Stage 3 research priority.
 5. **Trying again after a link request that never arrived.** Needs Test Mode proof.
 6. **Permission for real shops**: `docs/contracts.md`, section 26. **Order registration**: section 27.
-7. **Stage 3, four questions**: a way in for customer messages, AI may only add caution, a paid plan with a
-   limit, a separate simulator version with messages. Research priorities: `MASTER-ROADMAP.md`, Stage 3.
+7. **Stage 3**: the way in for customer messages is built, and AI may only add caution (`DEC-097`). Open: a paid plan with a
+   limit, and a separate simulator version with messages. Research priorities: `MASTER-ROADMAP.md`, Stage 3.
+8. **30 days** for keeping the text of a customer message is a starting value (`DEC-099`).
 
 ## Stages
 
@@ -43,7 +45,7 @@ Pending decisions for the owner:
 | 0 Reconciliation | done, except a check of files that exist only on the owner's PC |
 | 1 Safe core | done with a simulated Razorpay; provider-backed verification pending |
 | 2 Proof | in progress, see below |
-| 3 AI | not started |
+| 3 AI | in progress on `stage3/ai-intelligence`, steps in `MASTER-ROADMAP.md`. No AI reader or provider yet |
 | 4 Experience | not started |
 | 5 Real run | not started |
 | 6 Submission | not started |
@@ -123,6 +125,17 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 | 1.11 Exit gate | done | DEC-057, DEC-058 |
 
 ## Latest checks
+
+**Stage 3 branch**, 24 December 2026, before the commit of the first milestone. Linux, PostgreSQL 16, Redis.
+
+| Check | Result |
+| --- | --- |
+| Backend tests | 1,540 passed, 0 failed, 0 skipped (includes 28 random-story tests and 4 full simulation tests). After the full run only the cleaning of phone numbers changed; its tests were run again |
+| Ruff, mypy (181 files), migration up, down and check | passed; two new migrations since `8dc10c3` |
+| Frontend types and lint | passed. Browser tests run in GitHub Actions |
+| Razorpay and AI providers | not called |
+
+**Locked benchmark branch**, unchanged:
 
 Run on 23 and 24 December 2026 before the lock was committed. The website did not change, so its row is from 2.5d. Linux, PostgreSQL 16, Redis.
 

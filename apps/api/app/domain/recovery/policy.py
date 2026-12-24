@@ -256,12 +256,18 @@ def evaluate_recovery_proposal(
         )
         if case.purchase_join_pending:
             block_guardrails.append(RecoveryGuardrail.PURCHASE_JOIN_PENDING)
+        if case.customer_message_open:
+            block_guardrails.append(RecoveryGuardrail.CUSTOMER_MESSAGE_OPEN)
         if case.uncertain_failure_until is not None and (
             evaluated_at < case.uncertain_failure_until
         ):
             block_guardrails.append(RecoveryGuardrail.UNCERTAIN_FAILURE_HOLD)
 
     if proposal.action_type is RecoveryActionType.CREATE_PAYMENT_LINK:
+        if case.customer_asked_to_stop:
+            # The link was planned before the stop. Nobody could send it any more.
+            block_guardrails.append(RecoveryGuardrail.CUSTOMER_ASKED_TO_STOP)
+
         if case.active_payment_link_id is not None:
             block_guardrails.append(
                 RecoveryGuardrail.DUPLICATE_PAYMENT_LINK,
@@ -456,12 +462,20 @@ def build_recovery_policy_checks(
             "A disputed purchase is handled by a person, never automatically",
             not case.dispute_reported,
         )
+        append(
+            "no_open_customer_message",
+            "No customer message waiting for a person",
+            "One is waiting" if case.customer_message_open else "None waiting",
+            "A customer who says something important is read before being asked to pay again",
+            not case.customer_message_open,
+        )
     else:
         for code, label in (
             ("emergency_stop_clear", "Emergency stop"),
             ("purchase_orders_joined", "Orders for the purchase are joined"),
             ("uncertain_failure_hold", "Hold after an uncertain failure"),
             ("no_dispute_reported", "No dispute on the purchase"),
+            ("no_open_customer_message", "No customer message waiting for a person"),
         ):
             not_applicable(
                 code,
@@ -475,6 +489,13 @@ def build_recovery_policy_checks(
         )
 
     if proposal.action_type is RecoveryActionType.CREATE_PAYMENT_LINK:
+        append(
+            "customer_did_not_stop",
+            "Customer did not ask us to stop",
+            "Asked to stop" if case.customer_asked_to_stop else "No stop recorded",
+            "No link is made for a customer who asked us to stop",
+            not case.customer_asked_to_stop,
+        )
         append(
             "no_duplicate_payment_link",
             "No existing payment link",
@@ -505,6 +526,11 @@ def build_recovery_policy_checks(
             and proposal.amount_minor <= policy.automatic_amount_limit_minor,
         )
     else:
+        not_applicable(
+            "customer_did_not_stop",
+            "Customer did not ask us to stop",
+            "Applies only when creating a payment link",
+        )
         not_applicable(
             "no_duplicate_payment_link",
             "No existing payment link",

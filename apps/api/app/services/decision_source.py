@@ -3,6 +3,7 @@
 The pages show this text and never guess. A model is named only when its answer is stored.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
@@ -15,6 +16,7 @@ class DecisionSourceKind(StrEnum):
     FALLBACK_RULES = "fallback_rules"
     AI_PROPOSAL = "ai_proposal"
     AI_INVESTIGATION = "ai_investigation"
+    AI_READING = "ai_reading"
     NO_AI_INVESTIGATION = "no_ai_investigation"
     TEST_MODE = "test_mode"
 
@@ -114,3 +116,31 @@ def razorpay_test_mode_source(evidence_source: str | None) -> DecisionSource | N
     if how is None:
         return None
     return DecisionSource(DecisionSourceKind.TEST_MODE, "Razorpay Test Mode, verified", how)
+
+
+def reading_source(
+    *, rules: bool, receipt: Mapping[str, object] | None, failure: str | None
+) -> DecisionSource:
+    """Who read a customer message. The served model is named, not the one asked for."""
+    if rules:
+        return DecisionSource(
+            DecisionSourceKind.RULES, "Read by rules", "Written rules read this message."
+        )
+    asked = receipt or {}
+    provider = str(asked.get("provider") or "an unnamed reader")
+    model = asked.get("served_model") or asked.get("requested_model")
+    name = _named(provider, str(model) if model else None)
+    if failure is not None:
+        return DecisionSource(
+            DecisionSourceKind.FALLBACK_RULES,
+            "Read by rules, AI gave no usable answer",
+            f"{name} was asked and gave no usable answer ({failure.replace('_', ' ')}). "
+            "The written rules apply alone.",
+        )
+    return DecisionSource(
+        DecisionSourceKind.AI_READING,
+        f"Also read by AI ({name})",
+        "A model read this message. It can only ask for more care, and the rules stay in force.",
+        provider,
+        str(model) if model else None,
+    )

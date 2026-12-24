@@ -10,6 +10,7 @@ from typing import Protocol
 
 from google import genai
 from google.genai import types as genai_types
+from pydantic import BaseModel
 
 from app.core.config import Settings
 from app.domain.investigation import (
@@ -22,6 +23,7 @@ from app.integrations.investigator import (
     EvidenceInvestigatorProvider,
     EvidenceInvestigatorProviderError,
     EvidenceInvestigatorProviderReason,
+    InvestigatorTask,
 )
 from app.services.recovery_investigation_tools import public_tool_catalog
 
@@ -123,13 +125,18 @@ def _reject_baseline_leakage(value: object) -> None:
             _reject_baseline_leakage(item)
 
 
-def build_investigator_prompt(request: dict[str, object]) -> str:
+def build_investigator_prompt(
+    request: dict[str, object], *, task: InvestigatorTask | None = None
+) -> str:
     _reject_baseline_leakage(request)
-    return "Investigate this recovery case without taking action:\n" + json.dumps(
+    opening = task.opening if task else "Investigate this recovery case without taking action:\n"
+    return opening + json.dumps(
         request,
         sort_keys=True,
         separators=(",", ":"),
         default=str,
+        # Escaped Hindi costs many tokens and cannot be quoted back reliably.
+        ensure_ascii=task is None,
     )
 
 
@@ -399,7 +406,17 @@ def _provider_function_schema(schema: dict[str, object]) -> dict[str, object]:
     return result
 
 
-def _terminal_function_declarations() -> list[genai_types.FunctionDeclaration]:
+def _terminal_function_declarations(
+    task: InvestigatorTask | None = None,
+) -> list[genai_types.FunctionDeclaration]:
+    if task is not None:
+        return [
+            genai_types.FunctionDeclaration(
+                name=task.answer_name,
+                description=task.answer_description,
+                parameters_json_schema=_provider_function_schema(task.answer_schema),
+            )
+        ]
     return [
         genai_types.FunctionDeclaration(
             name=_COMPLETE_FUNCTION_NAME,
@@ -426,6 +443,7 @@ def build_gemini_generate_content_config(
     max_output_tokens: int,
     thinking_level: str,
     forced_tool_name: str | None = None,
+    task: InvestigatorTask | None = None,
 ) -> genai_types.GenerateContentConfig:
     """Build a typed Generate Content request config without credentials or network access."""
 
@@ -435,17 +453,17 @@ def build_gemini_generate_content_config(
         raise ValueError("Forced investigator tool is not in the read-only tool catalog")
     allowed_function_names: list[str]
     if forced_tool_name is None:
-        functions = [*evidence_tools, *_terminal_function_declarations()]
+        terminal = _terminal_function_declarations(task)
+        functions = [*evidence_tools, *terminal]
         allowed_function_names = [
             *evidence_tool_names,
-            _COMPLETE_FUNCTION_NAME,
-            _ABSTAIN_FUNCTION_NAME,
+            *(item.name for item in terminal if item.name is not None),
         ]
     else:
         functions = [tool for tool in evidence_tools if tool.name == forced_tool_name]
         allowed_function_names = [forced_tool_name]
     return genai_types.GenerateContentConfig(
-        system_instruction=INVESTIGATOR_SYSTEM_INSTRUCTION,
+        system_instruction=task.instruction if task else INVESTIGATOR_SYSTEM_INSTRUCTION,
         max_output_tokens=max_output_tokens,
         seed=0,
         thinking_config=genai_types.ThinkingConfig(
@@ -471,11 +489,17 @@ def _generate_content_turn(
     response: genai_types.GenerateContentResponse,
     *,
     allowed_evidence_tool_names: set[str],
-) -> InvestigatorTurn:
+    task: InvestigatorTask | None = None,
+) -> BaseModel:
     function_calls = response.function_calls or []
     if len(function_calls) != 1:
         raise ValueError("Gemini returned an ambiguous function-call response")
     function_call = function_calls[0]
+    if task is not None:
+        if function_call.name == task.answer_name:
+            return task.parse(function_call.args or {})
+        if function_call.name in _TERMINAL_FUNCTION_NAMES:
+            raise ValueError("Gemini requested a function of another task")
     if function_call.name in allowed_evidence_tool_names:
         return InvestigatorTurn(
             action=InvestigationTurnAction.CALL_TOOL,
@@ -493,15 +517,27 @@ def _generate_content_turn(
     raise ValueError("Gemini requested a function outside the declared allow-list")
 
 
-def _function_names(config: genai_types.GenerateContentConfig) -> set[str]:
+def _function_names(
+    config: genai_types.GenerateContentConfig, task: InvestigatorTask | None = None
+) -> set[str]:
+    terminal = _TERMINAL_FUNCTION_NAMES | ({task.answer_name} if task else set())
     names: set[str] = set()
     for tool in config.tools or []:
         if not isinstance(tool, genai_types.Tool):
             continue
         for function in tool.function_declarations or []:
-            if function.name and function.name not in _TERMINAL_FUNCTION_NAMES:
+            if function.name and function.name not in terminal:
                 names.add(function.name)
     return names
+
+
+def billed_output_tokens(
+    usage: genai_types.GenerateContentResponseUsageMetadata | None,
+) -> int | None:
+    """Thinking is billed as output, but reported apart from the answer."""
+    if usage is None or usage.candidates_token_count is None:
+        return None
+    return usage.candidates_token_count + (usage.thoughts_token_count or 0)
 
 
 def _normalized_model_name(name: object) -> str | None:
@@ -525,6 +561,8 @@ class GoogleGenAIEvidenceInvestigator:
         thinking_level: str = "minimal",
         forced_tool_name: str | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        task: InvestigatorTask | None = None,
+        max_retries_per_model: int = _MAX_RETRIES_PER_MODEL,
     ) -> None:
         if not api_key.strip():
             raise ValueError("Gemini API key cannot be empty")
@@ -544,6 +582,8 @@ class GoogleGenAIEvidenceInvestigator:
         self._thinking_level = _thinking_level(thinking_level)
         self._forced_tool_name = forced_tool_name
         self._sleep = sleep
+        self._task = task
+        self._max_retries = max_retries_per_model
         self._discovered_model_version: str | None = None
 
     def _client(self) -> genai.Client:
@@ -593,9 +633,10 @@ class GoogleGenAIEvidenceInvestigator:
             max_output_tokens=self._max_output_tokens,
             thinking_level=self._thinking_level,
             forced_tool_name=self._forced_tool_name,
+            task=self._task,
         )
-        allowed_evidence_tool_names = _function_names(config)
-        contents = build_investigator_prompt(request)
+        allowed_evidence_tool_names = _function_names(config, self._task)
+        contents = build_investigator_prompt(request, task=self._task)
         models = (self.model_name,) + (
             (self.fallback_model_name,) if self.fallback_model_name is not None else ()
         )
@@ -604,7 +645,7 @@ class GoogleGenAIEvidenceInvestigator:
         requested_model = self.model_name
         for model in models:
             requested_model = model
-            for attempt in range(_MAX_RETRIES_PER_MODEL + 1):
+            for attempt in range(self._max_retries + 1):
                 client = self._client()
                 async_client = client.aio
                 try:
@@ -620,7 +661,7 @@ class GoogleGenAIEvidenceInvestigator:
                     last_error = classified
                     if classified.status_code not in {429, 503}:
                         raise classified from None
-                    if attempt < _MAX_RETRIES_PER_MODEL:
+                    if attempt < self._max_retries:
                         delay = _retry_after_seconds(error)
                         if delay is None:
                             delay = float(2**attempt)
@@ -644,6 +685,7 @@ class GoogleGenAIEvidenceInvestigator:
                 turn = _generate_content_turn(
                     response,
                     allowed_evidence_tool_names=allowed_evidence_tool_names,
+                    task=self._task,
                 )
             except (TypeError, ValueError):
                 raise EvidenceInvestigatorProviderError(
@@ -664,7 +706,7 @@ class GoogleGenAIEvidenceInvestigator:
                 model_name=served_model,
                 model_version=self._discovered_model_version or returned_model,
                 input_token_count=usage.prompt_token_count if usage else None,
-                output_token_count=usage.candidates_token_count if usage else None,
+                output_token_count=billed_output_tokens(usage),
                 provider=self.provider_name,
             )
         except EvidenceInvestigatorProviderError:

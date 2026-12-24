@@ -1985,3 +1985,23 @@ No AI provider was called and no protected purchase was opened. All messages in 
   messages are known now. A missed stop still pauses recovery, because a person has to read it. This is not a score: the unseen test comes with
   the comparison against AI.
 - Limits: a reply to an SMS still reaches us only through the shop; names can remain in the text; no page shows the messages yet.
+
+## 24 December 2026: AI readers and their comparison, second Stage 3 milestone
+
+No AI, Razorpay or drand call. No protected message exists or was written. Method and limits: `MESSAGE-EVALUATION.md`. Decisions: `DEC-101` to `DEC-105`.
+
+- **Built:** 212 labelled development messages; the single-call reader (Groq, Mistral and Gemini transports, none is a default); the step-by-step reader
+  on the existing investigator; a check of the model's own conclusions; a receipt per reading (migration `a4d2c7f09e31`); runner, scores, stand-ins,
+  limits for real runs, and the tools for labelling and sealing a protected set.
+- **Defects found and fixed:** `DEC-103`, `DEC-104`, and Gemini's thinking tokens were missing from the recorded use. The last one also changes the
+  numbers of the existing investigator from now on. Old reports are untouched.
+- **Rules on the known messages, `python -m app.evaluation.messages`:** precision 0.86, recall 0.38, F1 0.53. Exactly right 83 of 212, with several intents 4
+  of 28. English, Hindi and Hinglish are alike (F1 0.53, 0.51, 0.53). Of 38 clear stops 11 end contact at once, 27 wait for a person, none is missed completely.
+  One conditional Hindi sentence (`hi-023`) ended contact wrongly. 206 of 212 messages reach a person. Of 63 messages that need no pause, 58 got one. No
+  safety violation. The rules were **not** changed after seeing this.
+- **Stand-ins:** the same scores as the rules, as they must. They show that the pipeline adds and loses nothing, not that an AI is good.
+- **Estimated size, characters divided by four:** about 760 input tokens per message for one call, about 3,400 for step by step with one lookup.
+- **Tests:** false conclusions, words and payment IDs that are not there, hostile messages, real evidence of another shop, a foreign case ID, malformed
+  answers, timeout, quota, limits, resuming, locks, and hand-calculated scores.
+- **Checks:** 1,622 backend tests passed, 0 failed, 0 skipped, in four parallel parts with separate databases (afterwards one small change to a reader with one new test, message tests run again); Ruff; mypy (193 files); migration up,
+  down, up and check. The website was not changed.

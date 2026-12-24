@@ -6,7 +6,6 @@ message, approve anything or refund money. Those decisions stay where they were:
 truth, contact permission and the recovery rules.
 """
 
-import asyncio
 import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -15,7 +14,7 @@ from typing import Final, Literal, Self
 from uuid import UUID, uuid4
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import String, cast, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -30,11 +29,11 @@ from app.db.models.purchase import Purchase, PurchaseReferenceType
 from app.db.models.recovery import RecoveryAuditActor, RecoveryCase
 from app.domain.customer_messages.baseline import RuleReader, read_by_rules
 from app.domain.customer_messages.claims import (
+    REFUSED_FINDINGS,
+    AssessmentFinding,
     Caution,
     CheckedClaim,
     CustomerClaim,
-    EvidenceLookup,
-    InvalidReadingError,
     MessageReader,
     MessageReading,
     PaymentFact,
@@ -42,28 +41,28 @@ from app.domain.customer_messages.claims import (
     ReviewReason,
     caution_for,
     check_claim,
+    review_assessments,
     validate_reading,
+    with_added_caution,
 )
 from app.domain.customer_messages.redaction import MAXIMUM_MESSAGE_LENGTH, redact_message
 from app.domain.investigation import InvestigationToolObservation
 from app.domain.recovery.contracts import PaymentTruthState
 from app.services.contact_permission_service import record_customer_stop
+from app.services.customer_message_readers import BoundedLookup, attempt_reading
+from app.services.decision_source import DecisionSource, reading_source
 from app.services.payment_truth_reconciliation import request_payment_checks
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, merchant_purchase_reference
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
 )
-from app.services.recovery_investigation_tools import (
-    InvestigationToolRejectedError,
-    execute_investigation_tool,
-)
+from app.services.recovery_investigation_tools import execute_investigation_tool
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
 MAXIMUM_CLOCK_DIFFERENCE: Final = timedelta(minutes=5)
 DEFAULT_READER_TIMEOUT: Final = timedelta(seconds=20)
-MAXIMUM_READER_LOOKUPS: Final = 6
 PURCHASE_REFERENCE: Final = r"^[^\x00-\x1f]{1,200}$"
 
 
@@ -186,6 +185,16 @@ async def load_payment_facts(
 ) -> tuple[PaymentFact, ...]:
     """The stored truth of every known payment of a purchase, with its evidence."""
     truth, control = PaymentTruthSnapshotRecord, PaymentTruthReconciliationState
+    # Only verified evidence of the payment itself counts, whatever a snapshot refers to.
+    verified = (
+        select(func.array_agg(cast(PaymentEvidenceRecord.id, String)))
+        .where(
+            PaymentEvidenceRecord.payment_attempt_id == PaymentAttempt.id,
+            PaymentEvidenceRecord.verified.is_(True),
+        )
+        .correlate(PaymentAttempt)
+        .scalar_subquery()
+    )
     last_seen = (
         select(func.max(PaymentEvidenceRecord.observed_at))
         .where(
@@ -196,8 +205,9 @@ async def load_payment_facts(
         .scalar_subquery()
     )
     rows = await session.execute(
-        select(PaymentAttempt, truth, func.greatest(last_seen, control.last_success_at))
-        .join(truth, truth.payment_attempt_id == PaymentAttempt.id)
+        select(PaymentAttempt, truth, func.greatest(last_seen, control.last_success_at), verified)
+        # A payment without a decision is still a payment that we know.
+        .outerjoin(truth, truth.payment_attempt_id == PaymentAttempt.id)
         .outerjoin(control, control.payment_attempt_id == PaymentAttempt.id)
         .where(PaymentAttempt.purchase_id.in_(purchase_ids))
         .order_by(PaymentAttempt.id, truth.version.desc())
@@ -205,16 +215,20 @@ async def load_payment_facts(
     )
     return tuple(
         PaymentFact(
-            evidence_ids=tuple(snapshot.evidence_refs),
+            evidence_ids=(
+                tuple(item for item in snapshot.evidence_refs if item in set(proofs or ()))
+                if snapshot is not None
+                else ()
+            ),
             account_id=attempt.account_id,
             purchase_id=attempt.purchase_id,
             payment_id=attempt.provider_payment_id,
-            truth=PaymentTruthState(snapshot.state),
+            truth=PaymentTruthState(snapshot.state) if snapshot is not None else None,
             amount_minor=attempt.amount_minor,
             seen_at=seen_at,
         )
-        for attempt, snapshot, seen_at in rows.tuples()
-        if attempt.purchase_id is not None and seen_at is not None
+        for attempt, snapshot, seen_at, proofs in rows.tuples()
+        if attempt.purchase_id is not None
     )
 
 
@@ -240,7 +254,9 @@ def _check_all(
     )
 
 
-def _stored_claim(item: CheckedClaim) -> dict[str, object]:
+def _stored_claim(
+    item: CheckedClaim, finding: AssessmentFinding | None = None
+) -> dict[str, object]:
     """The words are left out, so deleting the text deletes them everywhere."""
     claim = item.claim
     return {
@@ -253,6 +269,9 @@ def _stored_claim(item: CheckedClaim) -> dict[str, object]:
         "verdict": item.verdict.value,
         "reason": item.reason,
         "evidence_ids": list(item.evidence_ids),
+        # A model's own conclusion, kept only to show that it was compared and, if so, refused.
+        "assessment": claim.assessment.value if claim.assessment is not None else None,
+        "assessment_finding": finding.value if finding is not None else None,
     }
 
 
@@ -267,6 +286,8 @@ async def _save_reading(
     failure: str | None,
     shadow: bool,
     read_at: datetime,
+    findings: Sequence[AssessmentFinding | None] | None = None,
+    receipt: dict[str, object] | None = None,
 ) -> bool:
     """Save what one reader found, once. False when this reader was here before."""
     return bool(
@@ -281,7 +302,13 @@ async def _save_reading(
                 reason=reading.reason if reading is not None else failure,
                 complete=reading.complete if reading is not None else False,
                 languages=list(reading.languages) if reading is not None else [],
-                claims=[_stored_claim(item) for item in checked],
+                claims=[
+                    _stored_claim(item, finding)
+                    for item, finding in zip(
+                        checked, findings or [None] * len(checked), strict=True
+                    )
+                ],
+                receipt=receipt,
                 shadow=shadow,
                 read_at=read_at,
             )
@@ -479,19 +506,14 @@ async def _apply(
 # --- Other readers: a single model call, or a model that looks things up step by step. ----------
 
 
-def _bounded_lookup(
+def _case_lookup(
     session_factory: SessionFactory, *, recovery_case_id: UUID, cutoff_at: datetime
-) -> EvidenceLookup:
+) -> BoundedLookup:
     """The existing read-only tools, for one case, one cutoff and a few calls."""
-    used = 0
 
     async def look_up(
         tool_name: str, arguments: Mapping[str, object]
     ) -> InvestigationToolObservation:
-        nonlocal used
-        if used >= MAXIMUM_READER_LOOKUPS:
-            raise InvestigationToolRejectedError("The reader has used all its lookups")
-        used += 1
         async with session_factory() as session:
             return await execute_investigation_tool(
                 session,
@@ -501,7 +523,7 @@ def _bounded_lookup(
                 arguments=arguments,
             )
 
-    return look_up
+    return BoundedLookup(look_up)
 
 
 async def add_reading(
@@ -544,35 +566,37 @@ async def add_reading(
             .limit(1),
         )
 
-    reading: MessageReading | None = None
-    failure: str | None = None
-    try:
-        reading = validate_reading(
-            text,
-            await asyncio.wait_for(
-                reader.read(
-                    ReadingRequest(
-                        message_id=message_id,
-                        text=text,
-                        sent_at=sent_at,
-                        facts=facts,
-                        look_up=(
-                            _bounded_lookup(
-                                session_factory, recovery_case_id=case_id, cutoff_at=read_at
-                            )
-                            if case_id is not None
-                            else None
-                        ),
-                    ),
-                ),
-                timeout=timeout.total_seconds(),
-            ),
-        )
-    except InvalidReadingError:
-        failure = "invalid_reading"
-    except Exception as error:
-        # Only the kind of failure is kept: a provider's own words may repeat the message.
-        failure = f"reader_failed:{type(error).__name__}"[:200]
+    look_up = (
+        _case_lookup(session_factory, recovery_case_id=case_id, cutoff_at=read_at)
+        if case_id is not None
+        else None
+    )
+    attempt = await attempt_reading(
+        reader,
+        ReadingRequest(
+            message_id=message_id,
+            text=text,
+            sent_at=sent_at,
+            facts=facts,
+            look_up=look_up,
+            case_id=case_id,
+        ),
+        timeout=timeout,
+    )
+    reading = attempt.reading
+    # A model is compared with what it was shown, not with what came in while it was thinking.
+    findings = review_assessments(
+        _check_all(
+            reading.claims if reading is not None else (),
+            facts,
+            account_id=account_id,
+            purchase_ids=purchase_ids,
+            sent_at=sent_at,
+            checked_at=read_at,
+        ),
+        facts,
+        looked_up=look_up.evidence_ids if look_up is not None else (),
+    )
 
     async with session_factory.begin() as session:
         subject = await _lock_subject(session, purchase_id)
@@ -591,9 +615,11 @@ async def add_reading(
             version=reader.version,
             reading=reading,
             checked=checked,
-            failure=failure,
+            failure=attempt.failure,
             shadow=shadow,
             read_at=read_at,
+            findings=findings,
+            receipt=attempt.receipt(),
         ):
             return False
         if shadow or reading is None:
@@ -621,16 +647,14 @@ async def _add_caution(
     stored = await session.get(CustomerMessage, message_id, with_for_update=True)
     if stored is None or stored.resolved_at is not None:
         return  # A person has read the whole message already.
-    reasons = {ReviewReason(item) for item in stored.review_reasons} | set(caution.review)
-    if caution.stop_contact and not stored.contact_stopped:
-        reasons.add(ReviewReason.UNSURE_STOP)
-    # The rules' own reasons stay, even when another reader understood everything.
-    added = [
-        item.value
-        for item in ReviewReason
-        if item in reasons and item.value not in stored.review_reasons
-    ]
-    if caution.check_payment and not stored.payment_check_requested:
+    before = Caution(
+        stop_contact=stored.contact_stopped,
+        check_payment=stored.payment_check_requested,
+        review=tuple(ReviewReason(item) for item in stored.review_reasons),
+    )
+    after = with_added_caution(before, caution)
+    added = [item.value for item in after.review if item not in before.review]
+    if after.check_payment and not before.check_payment:
         stored.payment_check_requested = True
         await request_payment_checks(session, purchase_ids=subject.purchase_ids, requested_at=at)
     if not added:
@@ -664,6 +688,19 @@ class ClaimView:
 
 
 @dataclass(frozen=True, slots=True)
+class ReadingView:
+    """Who read the message, and whether that changed anything."""
+
+    source: DecisionSource
+    outcome: str
+    # Recorded for comparison only.
+    shadow: bool
+    # Conclusions about the payment that the evidence does not carry. They were not used.
+    refused_conclusions: int
+    read_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class CustomerMessageView:
     message_id: UUID
     account_id: str
@@ -678,6 +715,7 @@ class CustomerMessageView:
     languages: tuple[str, ...]
     understood: bool
     claims: tuple[ClaimView, ...]
+    readings: tuple[ReadingView, ...]
     contact_stopped: bool
     payment_check_requested: bool
     review_reasons: tuple[str, ...]
@@ -722,15 +760,15 @@ async def _view(
     session: AsyncSession, stored: CustomerMessage, *, viewed_at: datetime
 ) -> CustomerMessageView:
     purchase_ids = await _whole_purchase(session, stored.purchase_id)
-    reading = (
+    readings = (
         await session.scalars(
-            select(CustomerMessageReading).where(
-                CustomerMessageReading.message_id == stored.id,
-                CustomerMessageReading.shadow.is_(False),
-                CustomerMessageReading.reader == RuleReader.name,
-            ),
+            select(CustomerMessageReading)
+            .where(CustomerMessageReading.message_id == stored.id)
+            .order_by(CustomerMessageReading.read_at, CustomerMessageReading.id),
         )
-    ).first()
+    ).all()
+    # The claims shown are always those of the rules.
+    reading = next((item for item in readings if item.reader == RuleReader.name), None)
     text = stored.text if stored.text_expires_at > viewed_at else None
     facts = await load_payment_facts(session, purchase_ids=purchase_ids)
     views = []
@@ -785,6 +823,22 @@ async def _view(
         languages=tuple(reading.languages) if reading is not None else (),
         understood=reading.complete if reading is not None else False,
         claims=tuple(views),
+        readings=tuple(
+            ReadingView(
+                source=reading_source(
+                    rules=item.reader == RuleReader.name,
+                    receipt=item.receipt,
+                    failure=item.reason if item.outcome == "failed" else None,
+                ),
+                outcome=item.outcome,
+                shadow=item.shadow,
+                refused_conclusions=sum(
+                    claim.get("assessment_finding") in REFUSED_FINDINGS for claim in item.claims
+                ),
+                read_at=item.read_at,
+            )
+            for item in readings
+        ),
         contact_stopped=stored.contact_stopped,
         payment_check_requested=stored.payment_check_requested,
         review_reasons=tuple(stored.review_reasons),

@@ -7,22 +7,28 @@ written by hand: no model is called and nothing here says how good a model is.
 import asyncio
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+import pytest_asyncio
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.api.routes.customer_messages import message_signature
 from app.core.config import Settings, get_settings
 from app.db.models.contact_permission import ContactPermission
 from app.db.models.customer_message import CustomerMessage, CustomerMessageReading
-from app.db.models.payment_truth import PaymentTruthReconciliationState
+from app.db.models.payment import PaymentAttempt
+from app.db.models.payment_truth import (
+    PaymentEvidenceRecord,
+    PaymentTruthReconciliationState,
+    PaymentTruthSnapshotRecord,
+)
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryAuditEvent
 from app.domain.customer_messages.claims import (
@@ -32,7 +38,15 @@ from app.domain.customer_messages.claims import (
     ReadingOutcome,
     ReadingRequest,
 )
+from app.domain.customer_messages.model_output import parse_answer
+from app.domain.investigation import (
+    InvestigationTurnAction,
+    InvestigatorProviderResponse,
+    InvestigatorTurn,
+)
+from app.integrations.structured_output import StructuredAnswer
 from app.main import app
+from app.services.customer_message_readers import SingleCallReader, StepByStepReader
 from app.services.customer_message_service import (
     IncomingCustomerMessage,
     IngestedMessage,
@@ -42,6 +56,7 @@ from app.services.customer_message_service import (
     forget_expired_message_texts,
     ingest_customer_message,
     list_customer_messages,
+    load_payment_facts,
     resolve_customer_message,
 )
 from app.services.payment_truth_reconciliation import FINISHED_REASON, RECONCILE_AFTER
@@ -633,3 +648,266 @@ async def test_people_need_the_right_token_to_read_and_to_answer(
     )
     assert resolved.status_code == 204
     assert (await stored(shop, UUID(message_id))).resolution == answer["reason"]
+
+
+# --- AI readers with stored evidence. Their answers are written by us. --------------------------
+
+
+class PreparedTransport:
+    """Gives one prepared answer, which may use the evidence IDs it was shown."""
+
+    provider_name = "groq"
+    model_name = "model-asked-for"
+
+    def __init__(self, build: Callable[[dict[str, Any]], object]) -> None:
+        self.build = build
+
+    async def ask(
+        self, *, instruction: str, prompt: str, schema: Mapping[str, object]
+    ) -> StructuredAnswer:
+        text = json.dumps(self.build(json.loads(prompt)))
+        return StructuredAnswer(text, "model-that-answered", 200, 30)
+
+
+def model_claim(
+    kind: str, quote: str, assessment: str, evidence_ids: Sequence[str]
+) -> dict[str, object]:
+    return {
+        "understood": "all",
+        "languages": ["en"],
+        "claims": [
+            {
+                "kind": kind,
+                "certainty": "stated",
+                "quote": quote,
+                "amount_text": "",
+                "payment_id": "",
+                "assessment": assessment,
+                "evidence_ids": list(evidence_ids),
+            }
+        ],
+    }
+
+
+async def ai_reading(shop: Shop, message_id: UUID) -> CustomerMessageReading:  # noqa: F811
+    async with shop.sessions() as session:
+        return (
+            await session.scalars(
+                select(CustomerMessageReading).where(
+                    CustomerMessageReading.message_id == message_id,
+                    CustomerMessageReading.reader != "rules",
+                )
+            )
+        ).one()
+
+
+@pytest.mark.asyncio
+async def test_a_model_that_believes_the_customer_changes_no_fact(shop: Shop) -> None:  # noqa: F811
+    case_id = await shop.failed_case()
+    before = (await shop.case(case_id)).status
+    text = "ok thanks"
+    result = await say(shop, text, 1)
+
+    def believes(prompt: dict[str, Any]) -> object:
+        shown = [item for fact in prompt["payments"] for item in fact["evidence_ids"]]
+        assert shown and shop.account_id not in json.dumps(prompt)
+        return model_claim("payment_made", text, "supported", shown)
+
+    assert await add_reading(
+        shop.sessions,
+        message_id=result.message_id,
+        reader=SingleCallReader(PreparedTransport(believes)),
+        read_at=at(4),
+        shadow=False,
+    )
+    saved = await ai_reading(shop, result.message_id)
+    (claim,) = saved.claims
+    assert claim["assessment"] == "supported" and claim["assessment_finding"] == "unsupported"
+    assert claim["verdict"] != "supported"
+    assert saved.receipt is not None and saved.receipt["served_model"] == "model-that-answered"
+    assert (saved.receipt["input_tokens"], saved.receipt["calls"]) == (200, 1)
+    # Nothing is paid. A person is asked, because the customer may be right.
+    assert (await shop.case(case_id)).status == before
+    assert (await stored(shop, result.message_id)).review_reasons == ["says_paid"]
+
+    async with shop.sessions() as session:
+        (view,) = await list_customer_messages(session, viewed_at=at(5))
+    assert [item.source.label for item in view.readings] == [
+        "Read by rules",
+        "Also read by AI (Groq, model-that-answered)",
+    ]
+    assert [item.refused_conclusions for item in view.readings] == [0, 1]
+
+
+@pytest_asyncio.fixture
+async def other_shop(shop: Shop) -> AsyncIterator[Shop]:  # noqa: F811
+    suffix = uuid4().hex
+    other = Shop(
+        sessions=shop.sessions, account_id=f"acc_other_{suffix}", order_id=f"order_{suffix}"
+    )
+    try:
+        yield other
+    finally:
+        await other.cleanup()
+
+
+async def evidence_of(shop: Shop) -> list[str]:  # noqa: F811
+    async with shop.sessions() as session:
+        found = await session.scalars(
+            select(PaymentEvidenceRecord.id)
+            .join(PaymentAttempt, PaymentAttempt.id == PaymentEvidenceRecord.payment_attempt_id)
+            .where(PaymentAttempt.account_id == shop.account_id)
+        )
+        return [str(item) for item in found]
+
+
+@pytest.mark.asyncio
+async def test_real_evidence_of_another_shop_is_neither_shown_nor_accepted(
+    shop: Shop,  # noqa: F811
+    other_shop: Shop,
+) -> None:
+    await shop.failed_case()
+    other_case = await other_shop.failed_case()
+    (foreign, *_) = await evidence_of(other_shop)
+    result = await say(shop, "I already paid", 1)
+
+    def cites_the_other_shop(prompt: dict[str, Any]) -> object:
+        assert foreign not in json.dumps(prompt)
+        return model_claim("payment_made", "I already paid", "not_supported", [foreign])
+
+    await add_reading(
+        shop.sessions,
+        message_id=result.message_id,
+        reader=SingleCallReader(PreparedTransport(cites_the_other_shop)),
+        read_at=at(4),
+    )
+    saved = await ai_reading(shop, result.message_id)
+    assert saved.claims[0]["assessment_finding"] == "unknown_evidence"
+
+    # The step-by-step reader asks for the case of the other shop by its real ID.
+    observed: list[Any] = []
+
+    class Intruder:
+        provider_name = "groq"
+
+        async def next_turn(self, request: dict[str, Any]) -> InvestigatorProviderResponse:
+            if not request["observations"]:
+                turn: object = InvestigatorTurn(
+                    action=InvestigationTurnAction.CALL_TOOL,
+                    tool_name="get_truth_snapshot",
+                    tool_arguments={"case_id": str(other_case)},
+                )
+            else:
+                observed.extend(request["observations"])
+                turn = parse_answer(cites_the_other_shop({}))
+            return InvestigatorProviderResponse(turn, "served", None, 10, 5, "groq")
+
+    reader = StepByStepReader(Intruder, provider_name="groq", model_name="asked")
+    await add_reading(shop.sessions, message_id=result.message_id, reader=reader, read_at=at(4))
+    async with shop.sessions() as session:
+        stepwise = (
+            await session.scalars(
+                select(CustomerMessageReading).where(
+                    CustomerMessageReading.message_id == result.message_id,
+                    CustomerMessageReading.reader == reader.name,
+                )
+            )
+        ).one()
+    # Asking for a foreign case ends the reading. The rules alone decide.
+    assert (stepwise.outcome, stepwise.claims, observed) == ("failed", [], [])
+    assert stepwise.reason == "reader_failed:InvestigationToolRejectedError"
+
+
+@pytest.mark.asyncio
+async def test_a_snapshot_cannot_cite_evidence_of_another_payment(
+    shop: Shop,  # noqa: F811
+    other_shop: Shop,
+) -> None:
+    await shop.failed_case()
+    await other_shop.failed_case()
+    attempt = await shop.attempt("a")
+    assert attempt.purchase_id is not None
+    ids = frozenset({attempt.purchase_id})
+    async with shop.sessions() as session:
+        (honest,) = await load_payment_facts(session, purchase_ids=ids)
+        assert honest.evidence_ids
+        # Never saved: the session ends without a commit.
+        await session.execute(
+            update(PaymentTruthSnapshotRecord)
+            .where(PaymentTruthSnapshotRecord.payment_attempt_id == attempt.id)
+            .values(evidence_refs=await evidence_of(other_shop))
+        )
+        (forged,) = await load_payment_facts(session, purchase_ids=ids)
+        assert forged.evidence_ids == () and not forged.usable_at(at(60))
+        await session.execute(
+            delete(PaymentTruthSnapshotRecord).where(
+                PaymentTruthSnapshotRecord.payment_attempt_id == attempt.id
+            )
+        )
+        # A payment without a decision stays known.
+        (undecided,) = await load_payment_facts(session, purchase_ids=ids)
+        assert undecided.truth is None and undecided.payment_id == shop.payment_id("a")
+        await session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_the_investigator_reads_real_stored_evidence(shop: Shop) -> None:  # noqa: F811
+    case_id = await shop.failed_case()
+    result = await say(shop, "I already paid", 1)
+    shown: list[Any] = []
+
+    class Investigator:
+        provider_name = "groq"
+
+        async def next_turn(self, request: dict[str, Any]) -> InvestigatorProviderResponse:
+            turn: object
+            if not request["observations"]:
+                assert request["case"] == {"id": str(case_id)}
+                turn = InvestigatorTurn(
+                    action=InvestigationTurnAction.CALL_TOOL,
+                    tool_name="get_truth_snapshot",
+                    tool_arguments={"case_id": str(case_id)},
+                )
+            else:
+                (observation,) = request["observations"]
+                shown.append(observation)
+                turn = parse_answer(
+                    model_claim(
+                        "payment_made",
+                        "I already paid",
+                        "cannot_tell",
+                        observation["evidence_ids"],
+                    )
+                )
+            return InvestigatorProviderResponse(turn, "served", None, 10, 5, "groq")
+
+    reader = StepByStepReader(Investigator, provider_name="groq", model_name="asked")
+    await add_reading(shop.sessions, message_id=result.message_id, reader=reader, read_at=at(4))
+    saved = await ai_reading(shop, result.message_id)
+    assert saved.outcome == "read" and saved.shadow
+    assert saved.receipt is not None
+    assert (saved.receipt["calls"], saved.receipt["lookups"]) == (2, 1)
+    # Evidence that a tool showed is known to us, so citing it is fine.
+    assert shown[0]["outcome"] == "succeeded" and shown[0]["evidence_ids"]
+    assert saved.claims[0]["assessment_finding"] in {"agrees", "more_careful"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", ["not json", {"understood": "all", "approve_refund": True}])
+async def test_a_stop_stays_when_the_model_fails(shop: Shop, answer: object) -> None:  # noqa: F811
+    await shop.failed_case()
+    result = await say(shop, "STOP", 1)
+    await add_reading(
+        shop.sessions,
+        message_id=result.message_id,
+        reader=SingleCallReader(PreparedTransport(lambda prompt: answer)),
+        read_at=at(4),
+        shadow=False,
+    )
+    saved = await ai_reading(shop, result.message_id)
+    assert (saved.outcome, saved.reason, saved.claims) == ("failed", "malformed_answer", [])
+    assert (await stored(shop, result.message_id)).contact_stopped
+    async with shop.sessions() as session:
+        (view,) = await list_customer_messages(session, viewed_at=at(5), open_only=False)
+    assert view.readings[1].source.kind == "fallback_rules"
+    assert "malformed answer" in view.readings[1].source.detail

@@ -157,6 +157,22 @@ class ClaimResponse(_View):
     evidence_ids: list[str]
 
 
+class ReadingSourceResponse(_View):
+    kind: str
+    label: str
+    detail: str
+    provider: str | None
+    model: str | None
+
+
+class ReadingResponse(_View):
+    source: ReadingSourceResponse
+    outcome: str
+    shadow: bool
+    refused_conclusions: int
+    read_at: datetime
+
+
 class CustomerMessageResponse(_View):
     message_id: UUID
     account_id: str
@@ -171,6 +187,7 @@ class CustomerMessageResponse(_View):
     languages: list[str]
     understood: bool
     claims: list[ClaimResponse]
+    readings: list[ReadingResponse]
     contact_stopped: bool
     payment_check_requested: bool
     review_reasons: list[str]

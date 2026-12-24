@@ -85,7 +85,8 @@ cover an order the shop has not reported to us: that gap stays open.
 Rule 10 for customer messages, and the stop before a link (rule 27), are proved in `test_customer_message_integration.py`:
 `test_hostile_text_can_only_bring_a_person_in`, `test_the_database_refuses_a_permission_from_a_message`,
 `test_a_reader_can_add_caution_but_not_write_a_stop`, `test_a_reader_cannot_take_caution_away`,
-`test_a_stop_ends_contact_at_once_without_any_ai`.
+`test_a_stop_ends_contact_at_once_without_any_ai`, `test_a_model_that_believes_the_customer_changes_no_fact`,
+`test_real_evidence_of_another_shop_is_neither_shown_nor_accepted`, `test_a_stop_stays_when_the_model_fails`.
 
 Tests that prove these six rules (`apps/api/tests/`; each name was checked against the code on
 23 December 2026):

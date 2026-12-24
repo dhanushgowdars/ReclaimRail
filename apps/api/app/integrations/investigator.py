@@ -1,8 +1,11 @@
 """Provider-neutral contracts for the bounded read-only investigator."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
+
+from pydantic import BaseModel
 
 from app.domain.investigation import InvestigatorProviderResponse
 
@@ -85,6 +88,22 @@ class EvidenceInvestigatorProviderError(RuntimeError):
         self.provider_status = provider_status
         self.reason_code = reason_code
         self.rate_limit_metadata = rate_limit_metadata
+
+
+@dataclass(frozen=True, slots=True)
+class InvestigatorTask:
+    """Another question for the same investigator: same tools, limits and transport.
+
+    Without a task an adapter does what it always did, word for word: it investigates a recovery
+    case. ``parse`` refuses an answer by raising ``ValueError``.
+    """
+
+    instruction: str
+    opening: str
+    answer_name: str
+    answer_description: str
+    answer_schema: dict[str, object]
+    parse: Callable[[dict[str, object]], BaseModel]
 
 
 class EvidenceInvestigatorProvider(Protocol):

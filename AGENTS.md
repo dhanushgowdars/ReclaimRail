@@ -48,6 +48,7 @@ Each document has one job. Do not record the same fact in two of them.
 | `docs/product/WORK-LOG.md` | commands, results and evidence, append-only |
 | `docs/product/FUTURE-FEATURES.md` | deferred and excluded features, with the reason and original requirement ID |
 | `docs/product/MEASUREMENT-PLAN.md` | how the four approaches are compared: definitions, assumptions and scoring |
+| `docs/product/MESSAGE-EVALUATION.md` | how readers of customer messages are compared: messages, labels, scores and the protected set |
 
 Read `AGENTS.md`, `docs/INVARIANTS.md`, `PROGRESS.md`, the active stage in
 `MASTER-ROADMAP.md`, its rows in `ACCEPTANCE-MATRIX.md`, `DECISIONS.md`, then the latest

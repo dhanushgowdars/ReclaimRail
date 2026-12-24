@@ -139,11 +139,14 @@ benchmark again with AI before submission.
 | --- | --- |
 | Refused link requests (429) | done, `DEC-095` |
 | Customer messages: signed entry, storage, deletion, effects | done without AI |
-| Rule reader in English, Hindi and Hinglish (the bar for any AI) | done; tested on known examples, not yet scored |
+| Rule reader in English, Hindi and Hinglish (the bar for any AI) | done; scored on known messages only, see `PROGRESS.md` |
 | Claim check for customer messages | done; not on a page yet |
-| Test messages with answers, split into known and unseen | next |
-| Single-call reader and step-by-step reader behind the same interface, with stand-ins | next |
-| Choosing provider and design by a fresh test | needs the owner's approval of calls and cost |
+| Known test messages with answers | done: 212 invented messages, labelled once, not independently checked. `MESSAGE-EVALUATION.md` |
+| Single-call reader and step-by-step reader behind the same interface, with stand-ins | done; no real model has answered yet |
+| Comparison of rules, single call and step by step | runner and scores done; real models locked until the owner approves |
+| First run with a free provider on the known messages | next; needs approval of model, number of calls and a key |
+| Unseen messages by independent writers and labellers | procedure and tools done; needs people |
+| Choosing provider and design by a fresh test | after the unseen messages exist |
 | Same semantic check for the investigator's claims, action filter (F-18) | open |
 
 Research priorities, set by the owner on 23 December 2026 after 2.5d. They guide Stage 3 and are not started:

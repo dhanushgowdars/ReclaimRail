@@ -968,7 +968,7 @@ shows that the order list contains the notes and new payments quickly enough.
 
 ## 28. Customer Message Contract
 
-Built and tested without any AI provider. No page shows the messages yet.
+Built and tested without calling any AI provider. No page shows the messages yet.
 
 ### What a shop sends
 
@@ -1020,11 +1020,24 @@ Each claim is compared with the stored evidence of the same purchase, again at e
 
 A message can never mark a purchase paid, allow contact, end a hold, approve, create a link, send a message or refund.
 
-### Other readers
+### AI readers
 
-`MessageReader` is the interface for a single AI call and for an AI that looks things up step by step (read-only tools, six lookups).
-Both get the same text and evidence and give the same structure. Invented words, amounts or payment IDs are refused. A reader is recorded only
-("shadow") unless it is switched on, and then it can only add care. **No AI reader exists yet and none is connected.**
+`MessageReader` is one interface for the rules and for two AI readers: `single_call` asks a model once, `step_by_step` is the
+investigator with read-only tools and at most six lookups. Both are built and tested with stand-ins. **No worker uses them, no real
+model has read a message, and no provider or model is chosen.** Comparison: `docs/product/MESSAGE-EVALUATION.md`.
+
+| Step | Rule |
+| --- | --- |
+| Sent | cleaned text, times, payment facts with evidence IDs. No shop, purchase or message ID; `step_by_step` also sends our internal case ID, because its tools need it. A text that still needs cleaning is not sent |
+| Message | passed as data. Instructions inside it have no way to act: the answer has no field for an action |
+| Answer | one fixed structure. An unknown field, or words, an amount or a payment ID that is not in the text, refuses the whole answer |
+| Our check | the verdict always comes from our own claim check. The model's own conclusion is stored beside it and changes nothing |
+| Model's conclusion | must cite evidence IDs it was shown, of the payment in question, and may not say more than our verdict. Otherwise it is marked as refused, with the reason |
+| Failure | timeout, quota, outage, malformed answer or limit reached: the rules alone decide. One retry, only for a short outage |
+| Effect | recorded only ("shadow") unless switched on; then it can only add care. A stop seen only by an AI pauses contact until a person decides |
+| Receipt | provider, model asked for, model that answered, calls, lookups, tokens and time, with the reading. No words of the message |
+
+The API gives each reading with who made it: rules, a named AI, or rules after an AI failed.
 
 ## 29. References
 

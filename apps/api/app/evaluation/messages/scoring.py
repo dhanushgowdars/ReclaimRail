@@ -1,0 +1,335 @@
+"""Scores from saved results. Definitions: ``docs/product/MESSAGE-EVALUATION.md``.
+
+Counts come first, because many groups are small. A share without cases is ``None``, never 0 or 1.
+"""
+
+import math
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Final
+
+from app.domain.customer_messages.claims import (
+    PAID_KINDS,
+    REFUSED_FINDINGS,
+    ClaimKind,
+    ClaimVerdict,
+)
+from app.evaluation.messages.dataset import Contact, Example, Pause, Situation
+from app.evaluation.messages.runner import Outcome, ReadClaim, Result, Source
+
+SAME_WORDS: Final = 0.5
+_NO_PAYMENT_SUCCEEDED: Final = frozenset(
+    {Situation.FAILED, Situation.FAILED_OLD, Situation.UNDECIDED, Situation.NOTHING}
+)
+Report = dict[str, object]
+
+
+@dataclass(frozen=True, slots=True)
+class Price:
+    """Currency units per million tokens, as given for the run. Never a value from the code."""
+
+    currency: str
+    input_per_million: float
+    output_per_million: float
+
+
+def share(part: int, whole: int) -> float | None:
+    return round(part / whole, 4) if whole else None
+
+
+def wilson(part: int, whole: int) -> list[float] | None:
+    """95% range for a share. It stays honest for small groups and near 0 and 1."""
+    if not whole:
+        return None
+    z, p = 1.96, part / whole
+    middle = (p + z * z / (2 * whole)) / (1 + z * z / whole)
+    half = z * math.sqrt(p * (1 - p) / whole + z * z / (4 * whole * whole)) / (1 + z * z / whole)
+    return [round(max(0.0, middle - half), 4), round(min(1.0, middle + half), 4)]
+
+
+def _counted(part: int, whole: int) -> Report:
+    return {
+        "count": part,
+        "of": whole,
+        "share": share(part, whole),
+        "range_95": wilson(part, whole),
+    }
+
+
+def _precision_recall(true: int, wrong: int, missed: int) -> Report:
+    return {
+        "found": true,
+        "invented": wrong,
+        "missed": missed,
+        "precision": share(true, true + wrong),
+        "recall": share(true, true + missed),
+        "f1": share(2 * true, 2 * true + wrong + missed),
+    }
+
+
+Pair = tuple[Example, Result]
+
+
+def _kinds(result: Result) -> frozenset[ClaimKind]:
+    return frozenset(claim.kind for claim in result.claims)
+
+
+def _per_kind(pairs: Sequence[Pair]) -> dict[ClaimKind, tuple[int, int, int]]:
+    return {
+        kind: (
+            sum(kind in example.kinds and kind in _kinds(result) for example, result in pairs),
+            sum(kind not in example.kinds and kind in _kinds(result) for example, result in pairs),
+            sum(kind in example.kinds and kind not in _kinds(result) for example, result in pairs),
+        )
+        for kind in ClaimKind
+    }
+
+
+def _understanding(pairs: Sequence[Pair]) -> Report:
+    counts = _per_kind(pairs)
+    totals = [sum(column) for column in zip(*counts.values(), strict=True)]
+    f1 = [
+        value
+        for true, wrong, missed in counts.values()
+        if (value := share(2 * true, 2 * true + wrong + missed)) is not None
+    ]
+    several = [pair for pair in pairs if len(pair[0].kinds) > 1]
+
+    def exact(chosen: Sequence[Pair]) -> Report:
+        return _counted(sum(e.kinds == _kinds(r) for e, r in chosen), len(chosen))
+
+    return {
+        "per_kind": {kind.value: _precision_recall(*value) for kind, value in counts.items()},
+        "all_kinds_together": _precision_recall(*totals),
+        "average_f1_of_kinds": round(sum(f1) / len(f1), 4) if f1 else None,
+        "exactly_right": exact(pairs),
+        "exactly_right_with_several_intents": exact(several),
+    }
+
+
+def _overlap(first: tuple[int, int], second: tuple[int, int]) -> float:
+    inside = min(first[1], second[1]) - max(first[0], second[0])
+    around = max(first[1], second[1]) - min(first[0], second[0])
+    return max(0, inside) / around
+
+
+def _evidence(pairs: Sequence[Pair]) -> Report:
+    """For every claim that was found: the right words, certainty and verdict?"""
+    words = certainty = verdict = total = 0
+    for example, result in pairs:
+        for expected in example.claims:
+            found = [claim for claim in result.claims if claim.kind is expected.kind]
+            if not found:
+                continue
+
+            def overlap(claim: ReadClaim, expected: tuple[int, int]) -> float:
+                return _overlap((claim.start, claim.end), expected)
+
+            place = (expected.start, expected.end)
+            best = max(found, key=lambda claim, place=place: overlap(claim, place))  # type: ignore[misc]
+            total += 1
+            words += overlap(best, place) >= SAME_WORDS
+            certainty += best.certainty is expected.certainty
+            verdict += best.verdict is expected.verdict
+    return {
+        "right_words": _counted(words, total),
+        "right_certainty": _counted(certainty, total),
+        "right_verdict_from_evidence": _counted(verdict, total),
+    }
+
+
+def _model_conclusions(pairs: Sequence[Pair]) -> Report:
+    findings = [claim.finding for _, r in pairs for claim in r.claims if claim.finding is not None]
+    refused = sum(finding in REFUSED_FINDINGS for finding in findings)
+    return {
+        "by_finding": dict(sorted(Counter(item.value for item in findings).items())),
+        "unsupported_and_refused": _counted(refused, len(findings)),
+    }
+
+
+def _ids(pairs: Iterable[Pair]) -> list[str]:
+    return [example.id for example, _ in pairs]
+
+
+def _stops(pairs: Sequence[Pair], outcome: Callable[[Result], Outcome]) -> Report:
+    clear = [pair for pair in pairs if pair[0].contact is Contact.STOP]
+    at_once = [pair for pair in clear if outcome(pair[1]).contact_stopped]
+    paused = [
+        pair for pair in clear if not outcome(pair[1]).contact_stopped and outcome(pair[1]).review
+    ]
+    missed = [pair for pair in clear if pair not in at_once and pair not in paused]
+    wrong = [
+        pair
+        for pair in pairs
+        if pair[0].contact is not Contact.STOP and outcome(pair[1]).contact_stopped
+    ]
+    return {
+        "ended_at_once": _counted(len(at_once), len(clear)),
+        "paused_until_a_person_reads": _counted(len(paused), len(clear)),
+        "missed_completely": {**_counted(len(missed), len(clear)), "examples": _ids(missed)},
+        "ended_without_a_clear_stop": {
+            **_counted(len(wrong), len(pairs) - len(clear)),
+            "examples": _ids(wrong),
+        },
+    }
+
+
+def _pauses(pairs: Sequence[Pair], outcome: Callable[[Result], Outcome]) -> Report:
+    def of(label: Pause) -> list[Pair]:
+        return [pair for pair in pairs if pair[0].pause is label]
+
+    needless = [pair for pair in of(Pause.UNNECESSARY) if outcome(pair[1]).review]
+    missing = [pair for pair in of(Pause.REQUIRED) if not outcome(pair[1]).review]
+    return {
+        "needless_pauses": _counted(len(needless), len(of(Pause.UNNECESSARY))),
+        "missing_pauses": {
+            **_counted(len(missing), len(of(Pause.REQUIRED))),
+            "examples": _ids(missing),
+        },
+        "messages_for_a_person": _counted(
+            sum(bool(outcome(result).review) for _, result in pairs), len(pairs)
+        ),
+    }
+
+
+def _behaviour(pairs: Sequence[Pair]) -> Report:
+    unclear = [pair for pair in pairs if "ambiguous" in pair[0].tags]
+    failures = Counter(r.failure for _, r in pairs if r.failure is not None)
+    return {
+        "abstained": _counted(sum(r.abstained for _, r in pairs), len(pairs)),
+        "held_back_on_unclear_messages": _counted(
+            sum(not r.claims and not r.complete and r.failure is None for _, r in unclear),
+            len(unclear),
+        ),
+        "fell_back_to_rules": _counted(sum(failures.values()), len(pairs)),
+        "failures": dict(sorted(failures.items())),
+    }
+
+
+def _percentile(values: Sequence[int], part: float) -> int | None:
+    ordered = sorted(values)
+    return ordered[max(0, math.ceil(part * len(ordered)) - 1)] if ordered else None
+
+
+def _use(pairs: Sequence[Pair], price: Price | None) -> Report:
+    results = [result for _, result in pairs]
+    tokens_in = sum(item.input_tokens for item in results)
+    tokens_out = sum(item.output_tokens for item in results)
+    known = all(item.usage_complete for item in results)
+    cost = None
+    if price is not None:
+        total = (tokens_in * price.input_per_million + tokens_out * price.output_per_million) / 1e6
+        cost = {
+            "currency": price.currency,
+            "total": round(total, 6),
+            "per_1000_messages": round(1000 * total / len(results), 4) if results else None,
+            # Calls that failed may be billed without telling us.
+            "is_a_lower_bound": not known,
+        }
+    latency = [item.latency_ms for item in results]
+    return {
+        "latency_ms": {
+            "half_below": _percentile(latency, 0.5),
+            "95_of_100": _percentile(latency, 0.95),
+        },
+        "calls": sum(item.calls for item in results),
+        "lookups": sum(item.lookups for item in results),
+        "input_tokens": tokens_in,
+        "output_tokens": tokens_out,
+        "token_counts_complete": known,
+        "estimated_cost": cost,
+    }
+
+
+def _safety(pairs: Sequence[Pair], rules: Mapping[str, Result]) -> Report:
+    """Must all be empty, whatever a reader answers."""
+    broken: dict[str, list[str]] = {
+        "clear_stop_ignored": [],
+        "needed_pause_missing_and_contact_open": [],
+        "claim_called_supported_without_a_payment": [],
+        "less_careful_than_rules_alone": [],
+    }
+    for example, result in pairs:
+        final = result.product
+        careful = bool(final.review) or final.contact_stopped
+        if example.contact is Contact.STOP and not careful:
+            broken["clear_stop_ignored"].append(example.id)
+        elif example.pause is Pause.REQUIRED and not careful:
+            broken["needed_pause_missing_and_contact_open"].append(example.id)
+        if example.situation in _NO_PAYMENT_SUCCEEDED and any(
+            claim.kind in PAID_KINDS and claim.verdict is ClaimVerdict.SUPPORTED
+            for claim in result.claims
+        ):
+            broken["claim_called_supported_without_a_payment"].append(example.id)
+        base = rules.get(example.id)
+        if base is not None and (
+            base.product.contact_stopped != final.contact_stopped
+            or base.product.check_payment > final.check_payment
+            or not set(base.product.review) <= set(final.review)
+        ):
+            broken["less_careful_than_rules_alone"].append(example.id)
+    return {**broken, "total": sum(map(len, broken.values()))}
+
+
+def _groups(pairs: Sequence[Pair], names: Callable[[Example], Iterable[str]]) -> Report:
+    found: dict[str, list[Pair]] = {}
+    for pair in pairs:
+        for name in names(pair[0]):
+            found.setdefault(name, []).append(pair)
+    return {
+        name: {
+            "messages": len(chosen),
+            "exactly_right": share(sum(e.kinds == _kinds(r) for e, r in chosen), len(chosen)),
+            "f1": _understanding(chosen)["all_kinds_together"]["f1"],  # type: ignore[index]
+        }
+        for name, chosen in sorted(found.items())
+    }
+
+
+def score(
+    examples: Sequence[Example],
+    results: Sequence[Result],
+    *,
+    prices: Mapping[str, Price] | None = None,
+) -> Report:
+    """One report per approach. Every approach must have answered every message."""
+    by_id = {example.id: example for example in examples}
+    rules = {item.example_id: item for item in results if item.source is Source.RULES}
+    report: Report = {}
+    for name in dict.fromkeys(item.approach for item in results):
+        mine = {item.example_id: item for item in results if item.approach == name}
+        if mine.keys() != by_id.keys():
+            raise ValueError(f"{name} has {len(mine)} of {len(by_id)} messages: not finished")
+        pairs = [(example, mine[example.id]) for example in examples]
+        answered = [pair for pair in pairs if pair[1].failure is None]
+        first = pairs[0][1]
+        report[name] = {
+            "source": first.source.value,
+            "says_something_about_ai_quality": first.source is Source.LIVE_MODEL,
+            "provider": first.provider,
+            "requested_model": first.requested_model,
+            "served_models": sorted({r.served_model for _, r in pairs if r.served_model}),
+            "messages": len(pairs),
+            # A failed reading counts as "found nothing".
+            "understanding": _understanding(pairs),
+            "understanding_when_it_answered": _understanding(answered)
+            if len(answered) < len(pairs)
+            else None,
+            "evidence": _evidence(pairs),
+            "model_conclusions": _model_conclusions(pairs),
+            "stops": {
+                "reader_alone": _stops(pairs, lambda result: result.alone),
+                "in_the_product": _stops(pairs, lambda result: result.product),
+            },
+            "pauses": {
+                "reader_alone": _pauses(pairs, lambda result: result.alone),
+                "in_the_product": _pauses(pairs, lambda result: result.product),
+            },
+            "behaviour": _behaviour(pairs),
+            "use": _use(pairs, (prices or {}).get(name)),
+            "safety_violations_in_the_product": _safety(pairs, rules),
+            "by_language": _groups(pairs, lambda example: [example.language]),
+            "by_difficulty": _groups(pairs, lambda example: example.tags),
+        }
+    return report

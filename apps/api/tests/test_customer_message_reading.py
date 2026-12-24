@@ -216,6 +216,7 @@ CONFIRMED = fact(PaymentTruthState.PAYMENT_CONFIRMED)
         (PAID, {}, [FAILED], "not_supported", "every_known_payment_failed"),
         (NOT_PAID, {}, [FAILED], "supported", "every_known_payment_failed"),
         (NOT_PAID, {}, [CONFIRMED], "conflicting", "a_payment_succeeded"),
+        (NO_DEBIT, {}, [CONFIRMED], "conflicting", "a_payment_succeeded"),
         (PAID, {"amount_minor": 100}, [CONFIRMED], "conflicting", "amount_differs"),
         (
             PAID,
@@ -242,6 +243,7 @@ CONFIRMED = fact(PaymentTruthState.PAYMENT_CONFIRMED)
         ),
         # What Razorpay cannot see is never called wrong.
         (DEBIT, {}, [FAILED], "cannot_tell", "a_debit_is_not_visible_to_us"),
+        (NO_DEBIT, {}, [FAILED], "cannot_tell", "a_debit_is_not_visible_to_us"),
         (ELSEWHERE, {}, [FAILED], "cannot_tell", "payments_elsewhere_are_not_visible_to_us"),
         (STOP, {}, [CONFIRMED], "own_word", "only_the_customer_knows"),
     ],

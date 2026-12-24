@@ -116,6 +116,10 @@ class CustomerMessageReading(Base):
     languages: Mapped[list[str]] = mapped_column(ARRAY(String(16)), nullable=False)
     # Each claim with its verdict and the evidence known at ``read_at``.
     claims: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False)
+    # The provider, the models asked for and served, calls, tokens and time. Empty for rules.
+    receipt: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
     # Recorded for comparison only. It changed nothing.
     shadow: Mapped[bool] = mapped_column(Boolean, nullable=False)
     read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Final
 
 import httpx2
+from pydantic import BaseModel
 
 from app.core.config import Settings
 from app.domain.investigation import (
@@ -29,6 +30,7 @@ from app.integrations.investigator import (
     EvidenceInvestigatorProviderReason,
     EvidenceInvestigatorRateLimitCategory,
     EvidenceInvestigatorRateLimitMetadata,
+    InvestigatorTask,
 )
 from app.services.recovery_investigation_tools import CaseToolArguments, public_tool_catalog
 
@@ -49,7 +51,7 @@ _DURATION: Final = re.compile(r"^(?P<value>\d+(?:\.\d+)?)(?P<unit>ms|s|m|h)?$")
 class _GroqToolCall:
     call_id: str
     tool_name: str
-    turn: InvestigatorTurn
+    turn: BaseModel
     assistant_message: dict[str, object]
 
 
@@ -61,7 +63,9 @@ class _Conversation:
     historical_tool_names: list[str] = field(default_factory=list)
 
 
-def _tools(request: dict[str, object]) -> list[dict[str, object]]:
+def _tools(
+    request: dict[str, object], task: InvestigatorTask | None = None
+) -> list[dict[str, object]]:
     catalog = request.get("tools")
     authoritative = {tool["name"]: tool for tool in public_tool_catalog()}
     if not isinstance(catalog, (tuple, list)) or not catalog:
@@ -81,13 +85,25 @@ def _tools(request: dict[str, object]) -> list[dict[str, object]]:
                     "description": item["description"]
                     + (
                         " Use this read-only function when verifying payment authorization state."
-                        if name == "get_verified_webhooks"
+                        if name == "get_verified_webhooks" and task is None
                         else ""
                     ),
                     "parameters": _provider_function_schema(item["input_schema"]),
                 },
             }
         )
+    if task is not None:
+        definitions.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": task.answer_name,
+                    "description": task.answer_description,
+                    "parameters": _provider_function_schema(task.answer_schema),
+                },
+            }
+        )
+        return definitions
     definitions.extend(
         [
             {
@@ -118,7 +134,9 @@ def _definition_name(definition: dict[str, object]) -> str:
     return str(function["name"])
 
 
-def _tool_call_from_response(call: object, allowed: set[str]) -> _GroqToolCall:
+def _tool_call_from_response(
+    call: object, allowed: set[str], task: InvestigatorTask | None = None
+) -> _GroqToolCall:
     if not isinstance(call, dict):
         raise ValueError("Groq function call is not an object")
     call_id = call.get("id")
@@ -160,6 +178,13 @@ def _tool_call_from_response(call: object, allowed: set[str]) -> _GroqToolCall:
             ),
             assistant_message=assistant_message,
         )
+    if task is not None and name == task.answer_name and name in allowed:
+        return _GroqToolCall(
+            call_id=call_id,
+            tool_name=name,
+            turn=task.parse(arguments),
+            assistant_message=assistant_message,
+        )
     if name == _COMPLETE_FUNCTION_NAME and name in allowed:
         return _GroqToolCall(
             call_id=call_id,
@@ -181,7 +206,7 @@ def _tool_call_from_response(call: object, allowed: set[str]) -> _GroqToolCall:
     raise ValueError("Groq requested an unknown investigator function")
 
 
-def _turn_from_tool_call(call: object, allowed: set[str]) -> InvestigatorTurn:
+def _turn_from_tool_call(call: object, allowed: set[str]) -> BaseModel:
     """Compatibility boundary used by the strict response parser and preflight."""
     return _tool_call_from_response(call, allowed).turn
 
@@ -281,6 +306,7 @@ class GroqEvidenceInvestigator:
         max_output_tokens: int = 4096,
         request_timeout_seconds: float = 60.0,
         transport: httpx2.AsyncBaseTransport | None = None,
+        task: InvestigatorTask | None = None,
     ) -> None:
         if not api_key.strip():
             raise EvidenceInvestigatorProviderError(
@@ -306,6 +332,7 @@ class GroqEvidenceInvestigator:
             request_timeout_seconds,
             transport,
         )
+        self._task = task
         self._conversations: dict[str, _Conversation] = {}
         # Evaluation-only diagnostic seam; callers must sanitize before persistence.
         self.last_diagnostic_details: dict[str, object] | None = None
@@ -321,15 +348,29 @@ class GroqEvidenceInvestigator:
             return f"case:{case['id']}"
         raise ValueError("Investigator request lacks a stable conversation identifier")
 
-    @staticmethod
-    def _initial_messages(request: dict[str, object]) -> list[dict[str, object]]:
+    def _initial_messages(self, request: dict[str, object]) -> list[dict[str, object]]:
         initial_request = {**request, "observations": []}
+        task = self._task
         return [
-            {"role": "system", "content": GROQ_EVALUATION_INSTRUCTION},
+            {
+                "role": "system",
+                "content": task.instruction if task else GROQ_EVALUATION_INSTRUCTION,
+            },
             {
                 "role": "user",
-                "content": "Investigate this recovery case without taking action:\n"
-                + json.dumps(initial_request, sort_keys=True, separators=(",", ":"), default=str),
+                "content": (
+                    task.opening
+                    if task
+                    else "Investigate this recovery case without taking action:\n"
+                )
+                + json.dumps(
+                    initial_request,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    default=str,
+                    # Escaped Hindi costs many tokens and cannot be quoted back reliably.
+                    ensure_ascii=task is None,
+                ),
             },
         ]
 
@@ -391,7 +432,7 @@ class GroqEvidenceInvestigator:
         ).hexdigest()
         self.last_diagnostic_details = None
         try:
-            all_tool_definitions = _tools(request)
+            all_tool_definitions = _tools(request, self._task)
             definitions_by_name = {
                 _definition_name(definition): definition for definition in all_tool_definitions
             }
@@ -500,16 +541,18 @@ class GroqEvidenceInvestigator:
             calls = message.get("tool_calls")
             if not isinstance(calls, list) or len(calls) != 1:
                 raise ValueError("Groq must return exactly one local function call")
-            tool_call = _tool_call_from_response(calls[0], allowed)
+            tool_call = _tool_call_from_response(calls[0], allowed, self._task)
+            turn = tool_call.turn if isinstance(tool_call.turn, InvestigatorTurn) else None
             self.last_diagnostic_details = {
                 **(self.last_diagnostic_details or {}),
-                "turn_type": tool_call.turn.action.value,
+                "turn_type": turn.action.value if turn else "task_answer",
                 "call_id": tool_call.call_id,
                 "tool_name": tool_call.tool_name,
-                "arguments": tool_call.turn.tool_arguments,
+                # An answer to another task can quote a customer, so it is not kept here.
+                "arguments": turn.tool_arguments if turn else None,
                 "finish_reason": "tool_calls",
             }
-            if tool_call.turn.action is InvestigationTurnAction.CALL_TOOL:
+            if turn is not None and turn.action is InvestigationTurnAction.CALL_TOOL:
                 conversation.pending_call = tool_call
             else:
                 self._conversations.pop(key, None)

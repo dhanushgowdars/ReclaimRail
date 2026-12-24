@@ -67,6 +67,7 @@ from app.db.models.recovery import (
     RecoveryCase,
     RecoveryPlannerProvider,
 )
+from app.db.models.recovery_decision import RecoveryDecisionRecord
 from app.db.models.recovery_outcome import (
     RecoveryOutcome,
     RecoveryOutcomeAttribution,
@@ -122,6 +123,7 @@ __all__ = [
     "RecoveryAuditActor",
     "RecoveryAuditEvent",
     "RecoveryCase",
+    "RecoveryDecisionRecord",
     "RecoveryInvestigationHypothesis",
     "RecoveryInvestigationProviderAttempt",
     "RecoveryInvestigationAdvice",

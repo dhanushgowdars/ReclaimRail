@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models.contact_permission import ContactPermission, ContactPermissionSource
 from app.db.models.customer_message import CustomerMessage
 from app.db.models.payment import PaymentAttempt
+from app.db.models.payment_truth import PaymentTruthSnapshotRecord
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryAction, RecoveryActionStatus, RecoveryCase
 from app.db.models.webhook import WebhookEvent
@@ -34,6 +35,7 @@ from app.domain.recovery import (
     RecoveryGuardrail,
     RecoveryPolicyDecision,
 )
+from app.domain.recovery.contracts import PaymentTruthState
 from app.services.order_registration_facts import load_registered_orders
 from app.services.recovery_stop_service import load_active_stop_scopes
 
@@ -106,6 +108,7 @@ class PurchaseRecoveryLimits:
     customer_asked_to_stop: bool = False
     order_registration_open: bool = False
     new_order_until: datetime | None = None
+    payment_evidence_conflict: bool = False
 
 
 async def load_purchase_recovery_limits(
@@ -176,11 +179,43 @@ async def load_purchase_recovery_limits(
         dispute_reported=await _dispute_reported(session, purchase_id),
         customer_message_open=await customer_message_is_open(session, purchase_id),
         customer_asked_to_stop=await _customer_asked_to_stop(session, purchase_id),
+        payment_evidence_conflict=await _payment_evidence_conflict(
+            session, purchase_id, account_id
+        ),
         order_registration_open=any(order.open for order in reported),
         new_order_until=max(
             (order.new_order_until for order in reported if order.new_order_until is not None),
             default=None,
         ),
+    )
+
+
+async def _payment_evidence_conflict(
+    session: AsyncSession, purchase_id: UUID, account_id: str | None
+) -> bool:
+    """The latest evidence about one payment contradicts itself or our record of it.
+
+    A confirmed payment normally marks the purchase as paid, and that stops recovery first.
+    Where the mark is missing, the evidence wins.
+    """
+    latest = (
+        select(PaymentTruthSnapshotRecord.state, PaymentAttempt.account_id)
+        .select_from(PaymentAttempt)
+        .outerjoin(
+            PaymentTruthSnapshotRecord,
+            PaymentTruthSnapshotRecord.payment_attempt_id == PaymentAttempt.id,
+        )
+        .where(PaymentAttempt.purchase_id == purchase_id)
+        .order_by(PaymentAttempt.id, PaymentTruthSnapshotRecord.version.desc())
+        .distinct(PaymentAttempt.id)
+    )
+    unclear = {
+        PaymentTruthState.SOURCE_CONFLICT.value,
+        PaymentTruthState.PAYMENT_CONFIRMED.value,
+    }
+    return any(
+        state in unclear or (account_id is not None and owner not in {None, account_id})
+        for state, owner in (await session.execute(latest)).tuples()
     )
 
 
@@ -285,6 +320,7 @@ def build_recovery_case_snapshot(
         customer_asked_to_stop=limits.customer_asked_to_stop,
         order_registration_open=limits.order_registration_open,
         new_order_until=limits.new_order_until,
+        payment_evidence_conflict=limits.payment_evidence_conflict,
     )
 
 

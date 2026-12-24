@@ -84,6 +84,9 @@ cover an order the shop has not reported to us: that gap stays open. A shop can 
 24 December 2026 (`DEC-126`). A report never counts as payment, and a reported order is one
 of the "orders we know" of rule 31, proved in `test_order_registration_integration.py`.
 
+Recovery decisions change no rule here. That a paid or held purchase never gets an active suggestion, and that a model cannot change the decision,
+is proved in `test_recovery_intervention.py` and `test_recovery_decision_integration.py`; outages in `test_incident_lifecycle_integration.py`.
+
 Rule 10 for customer messages, and the stop before a link (rule 27), are proved in `test_customer_message_integration.py`:
 `test_hostile_text_can_only_bring_a_person_in`, `test_the_database_refuses_a_permission_from_a_message`,
 `test_a_reader_can_add_caution_but_not_write_a_stop`, `test_a_reader_cannot_take_caution_away`,

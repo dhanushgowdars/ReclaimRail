@@ -6,15 +6,11 @@ from uuid import UUID
 from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.incident import RevenueIncident, RevenueIncidentStatus
+from app.db.models.incident import RevenueIncident
 from app.services.recovery_dashboard_service import normalize_dashboard_currency
+from app.services.recovery_incident_context import incident_counts_at
 
 MAX_ACTIVE_INCIDENTS: Final = 25
-ACTIVE_INCIDENT_STATUSES: Final = (
-    RevenueIncidentStatus.OPEN.value,
-    RevenueIncidentStatus.INVESTIGATING.value,
-    RevenueIncidentStatus.MITIGATING.value,
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,8 +83,7 @@ async def load_active_recovery_incidents(
         select(RevenueIncident)
         .where(
             RevenueIncident.currency == normalized_currency,
-            RevenueIncident.status.in_(ACTIVE_INCIDENT_STATUSES),
-            RevenueIncident.current_window_end >= datetime.now(UTC),
+            incident_counts_at(datetime.now(UTC)),
         )
         .order_by(
             severity_rank.desc(),

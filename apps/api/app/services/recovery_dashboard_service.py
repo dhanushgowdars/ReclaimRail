@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Final
 from uuid import UUID
@@ -7,12 +7,13 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, Subquery, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.incident import RevenueIncident, RevenueIncidentStatus
+from app.db.models.incident import RevenueIncident
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
 from app.db.models.recovery import RecoveryCase
 from app.db.models.recovery_outcome import RecoveryOutcome, RecoveryOutcomeStatus
 from app.domain.recovery import RecoveryCaseStatus
+from app.services.recovery_incident_context import incident_counts_at
 
 ACTIVE_CASE_STATUSES: Final = (
     RecoveryCaseStatus.OPEN.value,
@@ -22,11 +23,6 @@ ACTIVE_CASE_STATUSES: Final = (
     RecoveryCaseStatus.EXECUTING.value,
     RecoveryCaseStatus.WAITING.value,
     RecoveryCaseStatus.ESCALATED.value,
-)
-ACTIVE_INCIDENT_STATUSES: Final = (
-    RevenueIncidentStatus.OPEN.value,
-    RevenueIncidentStatus.INVESTIGATING.value,
-    RevenueIncidentStatus.MITIGATING.value,
 )
 PENDING_OUTCOME_STATUSES: Final = (
     RecoveryOutcomeStatus.PAYMENT_LINK_PENDING.value,
@@ -267,7 +263,7 @@ async def load_recovery_dashboard_summary(
             func.count(RevenueIncident.id),
         ).where(
             RevenueIncident.currency == normalized_currency,
-            RevenueIncident.status.in_(ACTIVE_INCIDENT_STATUSES),
+            incident_counts_at(datetime.now(UTC)),
         ),
     )
     (

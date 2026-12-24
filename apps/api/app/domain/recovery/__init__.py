@@ -44,6 +44,7 @@ from app.domain.recovery.planner import (
     build_recovery_evidence_codes,
 )
 from app.domain.recovery.policy import (
+    AUTOMATED_INTERVENTION_ACTIONS,
     DEFAULT_RECOVERY_POLICY,
     RecoveryPolicy,
     RecoveryPolicyCheck,
@@ -62,6 +63,7 @@ from app.domain.recovery.reminder import (
 )
 
 __all__ = [
+    "AUTOMATED_INTERVENTION_ACTIONS",
     "AIClaim",
     "ApprovalGrant",
     "CUSTOMER_CONTACT_ACTIONS",

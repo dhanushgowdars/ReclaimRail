@@ -418,6 +418,7 @@ async def _load_current_approval_state(
         source_incident_id=recovery_case.source_incident_id,
         currency=recovery_case.currency,
         payment_method=recovery_case.payment_method,
+        as_of=evaluated_at,
     )
     snapshot = build_recovery_case_snapshot(
         recovery_case,

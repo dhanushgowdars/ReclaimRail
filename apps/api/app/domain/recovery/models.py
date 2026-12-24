@@ -61,6 +61,7 @@ class RecoveryGuardrail(StrEnum):
     CONTACT_LIMIT_REACHED = "contact_limit_reached"
     DISPUTE_REPORTED = "dispute_reported"
     CUSTOMER_MESSAGE_OPEN = "customer_message_open"
+    PAYMENT_EVIDENCE_CONFLICT = "payment_evidence_conflict"
     ORDER_REGISTRATION_OPEN = "order_registration_open"
     NEW_ORDER_STARTED = "new_order_started"
     CUSTOMER_ASKED_TO_STOP = "customer_asked_to_stop"
@@ -81,6 +82,7 @@ TEMPORARY_GUARDRAILS: Final = frozenset(
         RecoveryGuardrail.UNCERTAIN_FAILURE_HOLD,
         RecoveryGuardrail.PURCHASE_JOIN_PENDING,
         RecoveryGuardrail.CUSTOMER_MESSAGE_OPEN,
+        RecoveryGuardrail.PAYMENT_EVIDENCE_CONFLICT,
         RecoveryGuardrail.ORDER_REGISTRATION_OPEN,
         RecoveryGuardrail.NEW_ORDER_STARTED,
     },
@@ -156,6 +158,9 @@ class RecoveryCaseSnapshot:
     customer_message_open: bool = False
     # The shop reported an order of this purchase that is not checked or not settled yet.
     order_registration_open: bool = False
+    # The sources of a payment disagree, or a payment of another shop is attached. Somebody may
+    # have paid, so nobody is asked for money until that is clear.
+    payment_evidence_conflict: bool = False
     # The customer was given a new order a moment ago and may be paying on it.
     new_order_until: datetime | None = None
     # The last answer about contact is a stop. A missing yes alone is not one.

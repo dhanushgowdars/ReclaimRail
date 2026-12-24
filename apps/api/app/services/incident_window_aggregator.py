@@ -26,6 +26,8 @@ class PaymentOutcomeSample:
     occurred_at: datetime
     amount_minor: int
     failed: bool
+    # Which purchase it was for, so that one customer's many tries count once.
+    purchase: str | None = None
 
     def __post_init__(self) -> None:
         if self.occurred_at.tzinfo is None or self.occurred_at.utcoffset() is None:
@@ -136,6 +138,11 @@ def build_payment_window_series(
                 failed_attempts=len(failed_samples),
                 total_amount_minor=sum(sample.amount_minor for sample in bucket),
                 failed_amount_minor=sum(sample.amount_minor for sample in failed_samples),
+                failed_purchases=(
+                    len({sample.purchase for sample in failed_samples})
+                    if all(sample.purchase is not None for sample in failed_samples)
+                    else None
+                ),
             ),
         )
 
@@ -181,6 +188,7 @@ async def load_payment_method_window_series(
             PaymentStateTransition.incoming_state.label(
                 "incoming_state",
             ),
+            func.coalesce(PaymentAttempt.purchase_id, PaymentAttempt.id).label("purchase"),
             PaymentAttempt.amount_minor.label(
                 "amount_minor",
             ),
@@ -221,6 +229,7 @@ async def load_payment_method_window_series(
             ranked_outcomes.c.occurred_at,
             ranked_outcomes.c.amount_minor,
             ranked_outcomes.c.incoming_state,
+            ranked_outcomes.c.purchase,
         )
         .where(
             ranked_outcomes.c.event_rank == 1,
@@ -240,6 +249,7 @@ async def load_payment_method_window_series(
             occurred_at=cast(datetime, row.occurred_at),
             amount_minor=int(row.amount_minor),
             failed=str(row.incoming_state) == "failed",
+            purchase=str(row.purchase),
         )
         for row in result
     ]

@@ -30,6 +30,13 @@ PAYMENT_ID = UUID("81000000-0000-0000-0000-000000000002")
 INCIDENT_ID = UUID("81000000-0000-0000-0000-000000000003")
 
 
+@pytest.fixture(autouse=True)
+def without_decisions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The sessions here answer a fixed list of queries. Decisions have their own tests."""
+    for name in ("make_decision", "record_decision"):
+        monkeypatch.setattr(recovery_plan_service, name, AsyncMock())
+
+
 def query_result(value: object | None) -> MagicMock:
     result = MagicMock()
     result.scalar_one_or_none.return_value = value

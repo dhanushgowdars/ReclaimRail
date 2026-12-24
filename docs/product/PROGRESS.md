@@ -10,19 +10,19 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 
 | Item | State |
 | --- | --- |
-| Branch | `stage3/payment-investigator` (this file), from `main` at `adabcf9`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | this file's own commit: payment investigator. Before it `adabcf9`, the merge of pull request 21 (`642b825`, accepted by `DEC-132`) |
-| Completed task | Priority 2, investigator for the whole purchase (F-11 to F-15, F-17; `DEC-134` to `DEC-140`): seven tools, gaps, claim check, advice, stored record, API. Investigators written by hand only; no model was called |
+| Branch | `stage3/recovery-intelligence` (this file), from `main` at `62bba86`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
+| Latest verified commit | this file's own commit: recovery decisions. Before it `62bba86`, the merge of pull request 22 (`e9b2ad4`, accepted by `DEC-141`) |
+| Completed task | Priority 3, recovery decisions with evidence (F-18; P18-07 to P18-09; `DEC-143` to `DEC-150`), and the part of priority 4 that these decisions need (F-09). A pilot of six cases for the investigator is prepared and frozen. No model was called |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** `draw` needs the start time and address of the GitHub Actions run of the lock commit; it must be before 25 December, 12:00 UTC |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | Priority 3: recovery decisions with evidence (F-18, F-16; P18-07 to P18-09): only allowed actions, each with evidence and the options ruled out. Then priority 4, outages (F-09, F-10). Next to it the owner reviews the pull request to `main` |
-| Not approved | drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, a page redesign, another 2.5 round |
+| Next exact task | The rest of priority 4, outages (F-09, F-10): list "Still open in priority 4" in `MASTER-ROADMAP.md`. Next to it the owner reviews the pull request to `main` and decides about the pilot |
+| Not approved | the pilot of six cases, the full run of 24 cases, a higher token limit, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). Registration closes this **only for orders the shop reports**. Not measured again in the simulation. See "Open points" |
 | Blockers | none |
 | Test results | see "Latest checks" |
 | Uncommitted work | none at this commit |
-| Other branches | `stage3/purchase-intelligence`, `stage3/ai-intelligence` and `stage2/grouping-and-scenarios`: in `main`, kept |
+| Other branches | `stage3/payment-investigator`, `stage3/purchase-intelligence`, `stage3/ai-intelligence` and `stage2/grouping-and-scenarios`: in `main`, kept |
 
 Pending decisions for the owner:
 
@@ -44,9 +44,13 @@ Pending decisions for the owner:
 12. **People for the protected messages**: writers, two who label, one who settles, fluent in Hindi and Hinglish.
 13. **Account of the API key**: `RECLAIMRAIL_RAZORPAY_ACCOUNT_ID` must be set by the owner before a shop registers orders. Without it an order
     waits, and pauses recovery, until Razorpay sends a first signed event for it.
-14. **A real run of the payment investigator**: 24 invented cases, at most 240 requests, $0 on the Free plan. Plan: `INVESTIGATION-EVALUATION.md`. Needs approval of the exact plan hash.
-15. **Token limit of one investigation.** It is 12,000. Two or three lookups fit; a case with five needs about 18,000 to 23,000. Proposal: 30,000. Not changed, because it can
-    raise the use of a paid provider. Above the limit the rules decide, so it is safe but less useful.
+14. **The pilot of the payment investigator**: six invented cases, about 14 requests and never more than 36, $0 on the Free plan. Frozen in
+    `INVESTIGATION-EVALUATION.md`. The full run of 24 cases is **not authorised** and stays planned (`DEC-142`).
+15. **Token limit of one investigation**: stays 12,000. The proposal of 30,000 is withdrawn, because half of the tokens were repetition. Whether the product
+    sends less, as the pilot does, is decided after the pilot.
+16. **An approval that nobody answers in its window ends the case.** Should it be asked again when the facts did not change, or later in the day?
+    Not changed. The report now counts such cases.
+17. **Start values** of `DEC-145` and `DEC-146`: two window lengths, two good windows, 3 purchases. Not measured with real traffic.
 
 ## Stages
 
@@ -55,7 +59,7 @@ Pending decisions for the owner:
 | 0 Reconciliation | done, except a check of files that exist only on the owner's PC |
 | 1 Safe core | done with a simulated Razorpay; provider-backed verification pending |
 | 2 Proof | in progress, see below |
-| 3 AI | in progress on `stage3/purchase-intelligence`, steps in `MASTER-ROADMAP.md`. Order registration is built. AI readers built, tried twice with a real model (10 and 40 messages); the single call is the selected candidate, connected in shadow only |
+| 3 AI | in progress, steps in `MASTER-ROADMAP.md`. Order registration, the payment investigator and recovery decisions are built. AI readers built, tried twice with a real model (10 and 40 messages); the single call is the selected candidate, connected in shadow only |
 | 4 Experience | not started |
 | 5 Real run | not started |
 | 6 Submission | not started |
@@ -136,16 +140,16 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-**`stage3/payment-investigator`**, 24 December 2026. Linux, PostgreSQL 16, Redis.
+**`stage3/recovery-intelligence`**, 24 December 2026. Linux, PostgreSQL 16, Redis.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 1,920 passed, 0 failed, 0 skipped: 1,917 in one full run in four parts, and 3 added after it (tests only, no product code changed since) |
-| Ruff, format, mypy (218 files), migration check | passed. New migration `e049da1dc89e`; six since `8dc10c3` |
-| Broken-rule check | 19 rules of the investigator broken on purpose, in separate copies: 15 noticed at first, all 19 after three more tests |
+| Backend tests | 2,040 passed, 0 failed, 0 skipped: 2,037 in one full run in four parts, and 3 added after it (tests only, no product code changed since) |
+| Ruff, format, mypy (229 files), migration check | passed. New migration `0cfdc6963c81`; seven since `8dc10c3` |
+| Broken-rule check | 15 rules broken on purpose, in separate copies: 14 noticed at first, all 15 after one more test |
 | Website | not changed; its tests run in GitHub Actions |
 | Razorpay | not called |
-| AI provider | not called in this milestone. Before: 73 requests to Groq in two runs, Free plan, invented messages |
+| AI provider | not called. Before: 73 requests to Groq in two runs, Free plan, invented messages |
 
 **Locked benchmark branch**, unchanged:
 
@@ -186,7 +190,9 @@ Run on 23 and 24 December 2026 before the lock was committed. The website did no
 | **Privacy step not measured with a model.** Both runs were made without it | before an AI reader is switched on |
 | **Names are not always found** (small letters, Hindi without a cue), and "customer" means one purchase in the limits. `docs/contracts.md`, section 28 | before an AI reader is switched on |
 | The written rules read "no refund wanted" as a dispute (`hl-048`) and a conditional stop as a stop (`hi-023`, `hl-109`). Too careful, not unsafe. Unchanged, so that the comparison bar stays the same | a later version of the rules |
-| **No real model has investigated a purchase.** Investigators written by hand show that evidence can be found and wrong answers are refused, not that a model is good | the run in `INVESTIGATION-EVALUATION.md` |
+| **No real model has investigated a purchase.** Investigators written by hand show that evidence can be found and wrong answers are refused, not that a model is good | the pilot, then the run, in `INVESTIGATION-EVALUATION.md` |
+| **The effect of the recovery decisions on money is not measured.** Fewer needless plans and calls are proved by tests, more sales are not | the benchmark after Stage 3 |
+| Recovery now waits in real outages. That protects customers and costs time. After an outage all waiting cases start at their next look, not in steps | the rest of priority 4 |
 | The check reads fixed findings, IDs and amounts. A wrong sentence in the model's own words without an ID or an amount is not recognised; such words are stored apart and marked as unchecked | how pages may show them (Stage 4) |
 | The step-by-step reader of customer messages still lists `get_similar_outcomes`, so that its evaluated setup stays the same. It is not in use (`DEC-117`) | nothing now |
 | Order registration never tried with a real shop or Test Mode; how soon Razorpay lists a new payment on an order is unknown | Stage 5 |

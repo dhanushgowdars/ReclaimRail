@@ -236,12 +236,14 @@ async def _load_active_incident_context(
     session: AsyncSession,
     *,
     recovery_case: RecoveryCase,
+    as_of: datetime,
 ) -> ActiveRecoveryIncidentContext | None:
     return await load_active_recovery_incident_context(
         session,
         source_incident_id=recovery_case.source_incident_id,
         currency=recovery_case.currency,
         payment_method=recovery_case.payment_method,
+        as_of=as_of,
     )
 
 
@@ -558,6 +560,7 @@ async def prepare_recovery_payment_link_action(
     incident_context = await _load_active_incident_context(
         session,
         recovery_case=recovery_case,
+        as_of=executed_at,
     )
 
     snapshot = build_recovery_case_snapshot(

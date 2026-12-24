@@ -151,11 +151,12 @@ benchmark again with AI before submission.
 | Single call connected to the product, shadow only | done with saved answers, off by default: `DEC-122`. No provider can be called |
 | Merchant order registration (priority 1, `DEC-125`) | built, `DEC-126` to `DEC-131`; not yet tried with a real shop or Razorpay |
 | Investigator for payment cases: whole purchase, gaps, claim check, advice (priority 2) | built with stand-ins, `DEC-135` to `DEC-140`; no real model has been tried. Contract: `docs/contracts.md`, section 29 |
-| Real run of the payment investigator | planned in `INVESTIGATION-EVALUATION.md`; needs the owner's approval |
-| Recovery decisions with evidence (priority 3) | **next** |
+| Real run of the payment investigator | full run not authorised (`DEC-142`). Pilot of six cases prepared and frozen in `INVESTIGATION-EVALUATION.md`; needs the owner's approval |
+| Recovery decisions with evidence (priority 3) | built, `DEC-143` to `DEC-150`. Contract: `docs/contracts.md`, section 30. Open: their effect on money is not measured, and no page shows them |
+| Outages inside these decisions (part of priority 4) | built: when an outage counts, when it ends, one customer is none. **Next: the rest of priority 4**, see below |
 | Unseen messages by independent writers and labellers | procedure and tools done; needs people |
 | Choosing provider and design by a fresh test | after the unseen messages exist |
-| Semantic check for the investigator's claims | done with priority 2. Action filter (F-18): open, priority 3 |
+| Semantic check for the investigator's claims | done with priority 2. Action filter (F-18): built with priority 3 |
 
 **Milestone after order registration (built on 24 December 2026): the payment investigator (F-12) finds the evidence of the whole purchase**, with several orders, conflicting
 attempts and missing evidence. Same investigator, same limits, no provider call. Why it found too little before, from the code
@@ -172,6 +173,15 @@ and the second run (1 lookup in 8 cases, 0 of 8 hidden records, 3 of 11 conclusi
 Cases to build and test, each with stand-ins: conflicting attempts, late authorization, unclear capture, possible double payment, missing or
 contradicting evidence, provider outage, a conclusion without support. Done when stand-ins find every hidden record that a tool can reach, every
 unsupported conclusion is refused, and no existing test or tool is lost. Only then is a real run worth proposing.
+
+**Still open in priority 4 (next milestone):**
+
+- F-10: compare groups of failures (method, bank, error) with enough data, and say so when there is too little.
+- After an outage, let cases start again in steps and not all in the same minute.
+- An outage that covers all methods, or one bank only. Today an outage is a method and a currency.
+- Label drills and real outages everywhere, also in the decision and its report.
+- Review all cases of one outage together. The list exists in the report; approving together needs the owner's decision.
+- Prove F-09 with a fresh database run from failed payments to the resumed recovery. The page follows in Stage 4.
 
 Research priorities, set by the owner on 23 December 2026 after 2.5d. They guide Stage 3 and are not started:
 

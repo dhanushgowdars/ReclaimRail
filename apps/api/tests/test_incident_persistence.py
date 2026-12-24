@@ -143,7 +143,8 @@ def create_session(
 
 def create_active_incident(
     *,
-    window_index: int = 10,
+    # The window right before the new one. After a long silence it would be another outage.
+    window_index: int = 19,
     severity: str = IncidentSeverity.MEDIUM.value,
     total_amount_minor: int = 5_000_000,
 ) -> RevenueIncident:

@@ -276,11 +276,15 @@ async def _claim_payment_lab_recovery(
                 session,
                 recovery_case=recovery_case,
             )
-            if active_incident is not None and await reschedule_active_incident_wait(
-                session,
-                recovery_case=recovery_case,
-                rechecked_at=started_at,
-                recheck_delay=incident_recheck_delay,
+            if (
+                active_incident is not None
+                and active_incident.stops_recovery
+                and await reschedule_active_incident_wait(
+                    session,
+                    recovery_case=recovery_case,
+                    rechecked_at=started_at,
+                    recheck_delay=incident_recheck_delay,
+                )
             ):
                 payment_lab_run.updated_at = started_at
                 payment_lab_run.version += 1

@@ -210,6 +210,7 @@ async def _apply_message_rules(
         source_incident_id=recovery_case.source_incident_id,
         currency=recovery_case.currency,
         payment_method=recovery_case.payment_method,
+        as_of=evaluated_at,
     )
 
     refusal = await current_contact_refusal(

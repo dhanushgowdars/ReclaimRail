@@ -19,6 +19,11 @@ from app.domain.incidents import (
     PaymentWindowMetrics,
     build_incident_fingerprint,
 )
+from app.domain.incidents.lifecycle import (
+    GOOD_WINDOWS_TO_RESUME,
+    IncidentEnd,
+    counts_until,
+)
 
 DEFAULT_DETECTOR_VERSION: Final = "robust-mad-v1"
 
@@ -48,6 +53,7 @@ class IncidentPersistenceResult:
     created_incident: bool
     updated_incident: bool
     duplicate_observation: bool
+    ended_incident: bool = False
 
 
 def normalize_currency(currency: str) -> str:
@@ -168,6 +174,7 @@ def build_detection_evidence(
             "end": metrics.window_end.isoformat(),
             "total_attempts": metrics.total_attempts,
             "failed_attempts": metrics.failed_attempts,
+            "failed_purchases": metrics.failed_purchases,
             "total_amount_minor": metrics.total_amount_minor,
             "failed_amount_minor": metrics.failed_amount_minor,
         },
@@ -413,6 +420,42 @@ def create_detection_observation(
     )
 
 
+async def end_incident(
+    session: AsyncSession, incident: RevenueIncident, reason: IncidentEnd, ended_at: datetime
+) -> None:
+    incident.status = RevenueIncidentStatus.RESOLVED.value
+    incident.resolved_at = ended_at
+    incident.resolution_reason = reason.value
+    incident.updated_at = ended_at
+    await session.flush()
+
+
+async def _why_over(
+    session: AsyncSession, incident: RevenueIncident, *, seen_until: datetime
+) -> IncidentEnd | None:
+    """Good windows in a row end an outage. Windows with few payments prove nothing."""
+    good = 0
+    for outcome in await session.scalars(
+        select(IncidentDetectionObservation.outcome)
+        .where(
+            IncidentDetectionObservation.incident_id == incident.id,
+            IncidentDetectionObservation.window_start >= incident.current_window_end,
+        )
+        .order_by(IncidentDetectionObservation.window_end.desc()),
+    ):
+        if outcome != IncidentDetectionOutcome.NORMAL.value:
+            break
+        good += 1
+    if good >= GOOD_WINDOWS_TO_RESUME:
+        return IncidentEnd.RECOVERED
+    until = counts_until(
+        window_start=incident.current_window_start,
+        window_end=incident.current_window_end,
+        detected_at=incident.last_detected_at,
+    )
+    return IncidentEnd.EVIDENCE_TOO_OLD if seen_until > until else None
+
+
 async def persist_incident_detection(
     session: AsyncSession,
     *,
@@ -485,6 +528,17 @@ async def persist_incident_detection(
 
     created_incident = False
     updated_incident = False
+    ended_incident = False
+    # Bad windows with a long silence between them are two outages, not one.
+    if active_incident is not None and metrics.window_start > counts_until(
+        window_start=active_incident.current_window_start,
+        window_end=active_incident.current_window_end,
+        detected_at=active_incident.last_detected_at,
+    ):
+        await end_incident(
+            session, active_incident, IncidentEnd.EVIDENCE_TOO_OLD, effective_detected_at
+        )
+        active_incident, ended_incident = None, True
 
     if decision.outcome == IncidentDetectionOutcome.INCIDENT:
         if active_incident is None:
@@ -527,6 +581,12 @@ async def persist_incident_detection(
 
     await session.flush()
 
+    if active_incident is not None and decision.outcome is not IncidentDetectionOutcome.INCIDENT:
+        reason = await _why_over(session, active_incident, seen_until=metrics.window_end)
+        if reason is not None:
+            await end_incident(session, active_incident, reason, effective_detected_at)
+            ended_incident = True
+
     return IncidentPersistenceResult(
         observation_id=observation.id,
         incident_id=observation.incident_id,
@@ -534,4 +594,5 @@ async def persist_incident_detection(
         created_incident=created_incident,
         updated_incident=updated_incident,
         duplicate_observation=False,
+        ended_incident=ended_incident,
     )

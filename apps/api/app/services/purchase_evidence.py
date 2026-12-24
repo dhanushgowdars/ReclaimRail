@@ -5,7 +5,7 @@ returned at all. Nothing is asked of Razorpay here, and nothing is locked or cha
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -30,7 +30,7 @@ from app.db.models.recovery import (
     RecoveryCase,
 )
 from app.domain.customer_messages.claims import ClaimKind
-from app.domain.incidents import IncidentSeverity
+from app.domain.incidents.lifecycle import counts_until
 from app.domain.payments import FailurePolicy, PaymentState
 from app.domain.purchase_investigation.facts import (
     ActionRecord,
@@ -57,7 +57,10 @@ from app.domain.recovery.contracts import PaymentTruthState
 from app.services.order_registration_facts import load_registered_orders
 from app.services.purchase_service import purchase_join_pending
 from app.services.recovery_approval_service import approval_refusal, load_approval_facts
-from app.services.recovery_incident_context import ACTIVE_INCIDENT_STATUSES
+from app.services.recovery_incident_context import (
+    ACTIVE_INCIDENT_STATUSES,
+    load_active_recovery_incident_context,
+)
 from app.services.recovery_limits import (
     build_recovery_case_snapshot,
     load_purchase_recovery_limits,
@@ -78,7 +81,6 @@ _WAITING_ACTIONS = frozenset(
         RecoveryActionStatus.SCHEDULED.value,
     },
 )
-_SEVERITY = {severity: rank for rank, severity in enumerate(IncidentSeverity)}
 
 
 class PurchaseTooLargeError(RuntimeError):
@@ -366,7 +368,13 @@ async def _incidents(
             currency=item.currency,
             severity=item.severity,
             status=item.status,
-            active=item.status in ACTIVE_INCIDENT_STATUSES and item.current_window_end >= as_of,
+            active=item.status in ACTIVE_INCIDENT_STATUSES
+            and as_of
+            <= counts_until(
+                window_start=item.current_window_start,
+                window_end=item.current_window_end,
+                detected_at=item.last_detected_at,
+            ),
             first_seen_at=item.first_detected_at,
             last_seen_at=item.last_detected_at,
         )
@@ -460,18 +468,18 @@ async def _approvals(
     return tuple(records)
 
 
-def _strongest(incidents: Iterable[IncidentRecord]) -> IncidentSeverity | None:
-    return max(
-        (IncidentSeverity(item.severity) for item in incidents if item.active),
-        key=_SEVERITY.__getitem__,
-        default=None,
-    )
-
-
 async def load_purchase_facts(
     session: AsyncSession, *, recovery_case_id: UUID, as_of: datetime
 ) -> PurchaseFacts:
-    """Every known order, payment, action, approval, statement and outage of one purchase."""
+    facts, _ = await load_purchase_state(session, recovery_case_id=recovery_case_id, as_of=as_of)
+    return facts
+
+
+async def load_purchase_state(
+    session: AsyncSession, *, recovery_case_id: UUID, as_of: datetime
+) -> tuple[PurchaseFacts, RecoveryCaseSnapshot]:
+    """Every known order, payment, action, approval, statement and outage of one purchase, and
+    the snapshot that the policy judges."""
     if as_of.tzinfo is None or as_of.utcoffset() is None:
         raise ValueError("The moment of the facts must be timezone-aware")
     recovery_case, attempt = (
@@ -544,10 +552,18 @@ async def load_purchase_facts(
     incidents = await _incidents(
         session, recovery_case=recovery_case, payments=payments, as_of=as_of
     )
+    # The same question that guards a real action, so that advice and action see one outage.
+    outage = await load_active_recovery_incident_context(
+        session,
+        source_incident_id=recovery_case.source_incident_id,
+        currency=recovery_case.currency,
+        payment_method=recovery_case.payment_method,
+        as_of=as_of,
+    )
     snapshot = build_recovery_case_snapshot(
         recovery_case,
         attempt,
-        incident_severity=_strongest(incidents),
+        incident_severity=outage.severity if outage is not None else None,
         purchase_paid=purchase is not None and purchase.status == PurchaseStatus.PAID.value,
         limits=limits,
     )
@@ -561,7 +577,7 @@ async def load_purchase_facts(
             in {purchase.paid_provider_payment_id, purchase.possible_double_payment_id}
         )
     )
-    return PurchaseFacts(
+    facts = PurchaseFacts(
         purchase_id=str(purchase.id) if purchase is not None else None,
         as_of=as_of,
         case_status=recovery_case.status,
@@ -624,3 +640,4 @@ async def load_purchase_facts(
         incidents=incidents,
         policy=_policy(snapshot, as_of=as_of),
     )
+    return facts, snapshot

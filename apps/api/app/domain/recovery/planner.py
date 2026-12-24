@@ -193,6 +193,21 @@ def _bounded_plan(
     )
 
 
+def _escalation(context: RecoveryPlanningContext, policy: RecoveryPlannerPolicy) -> RecoveryPlan:
+    return _bounded_plan(
+        decision=RecoveryPlanDecision.ESCALATE,
+        reasoning_summary="Automation boundary reached; require human review",
+        proposals=(
+            RecoveryActionProposal(
+                action_type=RecoveryActionType.ESCALATE_HUMAN,
+                reason="Escalate because bounded automation limits were reached",
+            ),
+        ),
+        context=context,
+        policy=policy,
+    )
+
+
 def build_deterministic_recovery_plan(
     context: RecoveryPlanningContext,
     *,
@@ -221,20 +236,8 @@ def build_deterministic_recovery_plan(
     if (
         case.status is RecoveryCaseStatus.ESCALATED
         or case.recovery_attempt_count >= policy.maximum_recovery_attempts
-        or case.amount_minor > policy.automatic_amount_limit_minor
     ):
-        return _bounded_plan(
-            decision=RecoveryPlanDecision.ESCALATE,
-            reasoning_summary="Automation boundary reached; require human review",
-            proposals=(
-                RecoveryActionProposal(
-                    action_type=RecoveryActionType.ESCALATE_HUMAN,
-                    reason="Escalate because bounded automation limits were reached",
-                ),
-            ),
-            context=context,
-            policy=policy,
-        )
+        return _escalation(context, policy)
 
     if case.active_incident_severity in CIRCUIT_BREAKER_SEVERITIES:
         return _bounded_plan(
@@ -301,6 +304,11 @@ def build_deterministic_recovery_plan(
             context=context,
             policy=policy,
         )
+
+    # Asked last: while the case waits anyway, a person could not do anything with it yet, and
+    # many payments settle by themselves in that time.
+    if case.amount_minor > policy.automatic_amount_limit_minor:
+        return _escalation(context, policy)
 
     preferred_channel = context.available_channels[0] if context.available_channels else None
 

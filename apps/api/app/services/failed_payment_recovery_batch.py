@@ -51,6 +51,7 @@ from app.services.recovery_case_service import (
     RecoveryCaseCreationDisposition,
     create_or_get_recovery_case,
 )
+from app.services.recovery_decision_service import keep_unchanged_hold
 from app.services.recovery_incident_context import load_active_recovery_incident_context
 from app.services.recovery_limits import link_needs_new_message_plan
 
@@ -274,6 +275,7 @@ async def _claim_case(
     claimed_at: datetime,
     claim_timeout: timedelta,
     incident_recheck_delay: timedelta,
+    approval_threshold_minor: int,
 ) -> bool:
     recovery_case = (
         await session.execute(
@@ -289,17 +291,30 @@ async def _claim_case(
         return False
 
     if recovery_case.status == RecoveryCaseStatus.WAITING.value:
+        if await keep_unchanged_hold(
+            session,
+            recovery_case,
+            now=claimed_at,
+            approval_threshold_minor=approval_threshold_minor,
+        ):
+            return False
         incident = await load_active_recovery_incident_context(
             session,
             source_incident_id=recovery_case.source_incident_id,
             currency=recovery_case.currency,
             payment_method=recovery_case.payment_method,
+            as_of=claimed_at,
         )
-        if incident is not None and await reschedule_active_incident_wait(
-            session,
-            recovery_case=recovery_case,
-            rechecked_at=claimed_at,
-            recheck_delay=incident_recheck_delay,
+        # Only an outage that stops links may keep the case waiting, not every small one.
+        if (
+            incident is not None
+            and incident.stops_recovery
+            and await reschedule_active_incident_wait(
+                session,
+                recovery_case=recovery_case,
+                rechecked_at=claimed_at,
+                recheck_delay=incident_recheck_delay,
+            )
         ):
             return False
 
@@ -361,6 +376,7 @@ async def run_failed_payment_recovery_batch(
                     source_incident_id=None,
                     currency=attempt.currency,
                     payment_method=attempt.method,
+                    as_of=reference_time,
                 )
                 creation = await create_or_get_recovery_case(
                     session,
@@ -394,6 +410,7 @@ async def run_failed_payment_recovery_batch(
                 claimed_at=reference_time,
                 claim_timeout=claim_timeout,
                 incident_recheck_delay=planner_policy.incident_recheck_delay,
+                approval_threshold_minor=approval_threshold_minor,
             ):
                 claimed.append(recovery_case_id)
 

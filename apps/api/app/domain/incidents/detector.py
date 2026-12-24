@@ -46,6 +46,8 @@ class PaymentWindowMetrics:
 
     total_amount_minor: int
     failed_amount_minor: int
+    # Different purchases among the failures. None: not counted.
+    failed_purchases: int | None = None
 
     def __post_init__(self) -> None:
         if not self.dimension_value.strip():
@@ -127,6 +129,8 @@ class IncidentDetectorPolicy:
     minimum_baseline_windows: int = 6
     minimum_attempts: int = 20
     minimum_failed_attempts: int = 5
+    # One customer who tries again and again is not an outage.
+    minimum_failed_purchases: int = 3
 
     minimum_failure_rate: float = 0.15
     minimum_absolute_uplift: float = 0.08
@@ -396,6 +400,10 @@ def detect_payment_degradation(
         baseline.window_count < policy.minimum_baseline_windows
         or metrics.total_attempts < policy.minimum_attempts
         or metrics.failed_attempts < policy.minimum_failed_attempts
+        or (
+            metrics.failed_purchases is not None
+            and metrics.failed_purchases < policy.minimum_failed_purchases
+        )
     )
 
     if insufficient_data:

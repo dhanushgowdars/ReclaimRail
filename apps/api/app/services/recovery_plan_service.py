@@ -54,6 +54,7 @@ from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
 )
+from app.services.recovery_decision_service import make_decision, record_decision
 from app.services.recovery_incident_context import (
     ActiveRecoveryIncidentContext,
     load_active_recovery_incident_context,
@@ -392,12 +393,14 @@ async def _load_active_incident_context(
     session: AsyncSession,
     *,
     recovery_case: RecoveryCase,
+    as_of: datetime,
 ) -> ActiveRecoveryIncidentContext | None:
     return await load_active_recovery_incident_context(
         session,
         source_incident_id=recovery_case.source_incident_id,
         currency=recovery_case.currency,
         payment_method=recovery_case.payment_method,
+        as_of=as_of,
     )
 
 
@@ -449,6 +452,7 @@ async def load_recovery_planning_context(
     incident_context = await _load_active_incident_context(
         session,
         recovery_case=recovery_case,
+        as_of=planned_at,
     )
 
     # No lock is needed here: persistence re-reads this under the purchase lock.
@@ -559,6 +563,7 @@ async def plan_and_persist_recovery_case(
     incident_context = await _load_active_incident_context(
         session,
         recovery_case=recovery_case,
+        as_of=planned_at,
     )
 
     purchase = await lock_purchase_for_attempt(
@@ -586,6 +591,14 @@ async def plan_and_persist_recovery_case(
         planner_result = _deterministic_planner_result(
             context,
         )
+
+    # Decided from the facts before this plan exists, so the plan does not explain itself.
+    draft = await make_decision(
+        session,
+        recovery_case_id=recovery_case_id,
+        as_of=planned_at,
+        approval_threshold_minor=approval_threshold_minor,
+    )
 
     plan = planner_result.plan
 
@@ -832,6 +845,24 @@ async def plan_and_persist_recovery_case(
                 ),
             ),
         )
+
+    await record_decision(
+        session,
+        recovery_case,
+        draft,
+        decided_at=planned_at,
+        noticed_by="planning",
+        agent_run_id=agent_run.id,
+        planner={
+            "source": planner_result.source.value,
+            "model": planner_result.model_name,
+            "fallback_reason": (
+                planner_result.fallback_reason.value
+                if planner_result.fallback_reason is not None
+                else None
+            ),
+        },
+    )
 
     return PersistedRecoveryPlan(
         plan=plan,

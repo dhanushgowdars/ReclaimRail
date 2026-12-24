@@ -1,0 +1,42 @@
+{
+ "label": "simulated Razorpay, real services, development only",
+ "steps": [
+  "0 min: the customer saw a timeout; Razorpay reports an uncertain failure",
+  "2 min: plan: wait; no second payment is asked for",
+  "1445 min: no answer for 24 hours: create_payment_link"
+ ],
+ "end": {
+  "purchase": "unpaid",
+  "paid_source": null,
+  "possible_double_payment": false,
+  "case": "awaiting_approval",
+  "case_reason": null,
+  "links": [],
+  "razorpay_link_calls": [],
+  "ledger": {
+   "at_risk": 349900
+  }
+ },
+ "case_history": [
+  [
+   1,
+   "case.opened"
+  ],
+  [
+   2,
+   "agent.plan.persisted"
+  ],
+  [
+   3,
+   "agent.plan.persisted"
+  ],
+  [
+   4,
+   "approval.requested"
+  ]
+ ],
+ "case_history_hashes_valid": true,
+ "last_history_hash": true,
+ "rule_monitor_problems": 0,
+ "recovery_receipt": "not implemented (F-28, Stage 4)"
+}

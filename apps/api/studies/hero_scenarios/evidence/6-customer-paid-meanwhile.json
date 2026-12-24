@@ -1,0 +1,60 @@
+{
+ "label": "simulated Razorpay, real services, development only",
+ "steps": [
+  "3 min: Razorpay made the link; customer paid meanwhile",
+  "3.5 min: the customer pays with another try",
+  "4 min: guard: cancelled",
+  "40 min: action succeeded"
+ ],
+ "end": {
+  "purchase": "paid",
+  "paid_source": "customer_payment",
+  "possible_double_payment": false,
+  "case": "cancelled",
+  "case_reason": "late_authorization_payment_link_cancelled",
+  "links": [
+   "cancelled"
+  ],
+  "razorpay_link_calls": [
+   "create",
+   "find",
+   "find",
+   "cancel"
+  ],
+  "ledger": {}
+ },
+ "case_history": [
+  [
+   1,
+   "case.opened"
+  ],
+  [
+   2,
+   "agent.plan.persisted"
+  ],
+  [
+   3,
+   "action.payment_link.started"
+  ],
+  [
+   4,
+   "action.payment_link.unconfirmed"
+  ],
+  [
+   5,
+   "action.payment_link.succeeded"
+  ],
+  [
+   6,
+   "recovery.late_authorization.detected"
+  ],
+  [
+   7,
+   "action.payment_link.cancelled"
+  ]
+ ],
+ "case_history_hashes_valid": true,
+ "last_history_hash": true,
+ "rule_monitor_problems": 0,
+ "recovery_receipt": "not implemented (F-28, Stage 4)"
+}

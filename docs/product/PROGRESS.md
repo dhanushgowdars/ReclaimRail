@@ -11,11 +11,11 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | Item | State |
 | --- | --- |
 | Branch | `stage3/ai-intelligence` (this file). Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | this file's own commit: answer format v2. Before it `fa0e138` (pilot 1) and `6173d54` (AI readers) |
-| Completed task | answer format v2, "paid another way", three kinds of pause, shadow measurement, and a prepared second run (`DEC-111` to `DEC-114`). Offline; no model was called, so no better accuracy is claimed |
+| Latest verified commit | this file's own commit: second AI run. Before it `3824647` (answer format v2) and `fa0e138` (pilot 1) |
+| Completed task | second AI run, 40 messages, complete (`DEC-115`). The single call met every fixed criterion and is a candidate. The investigator found 0 of 8 hidden records and is not kept for reading messages. The run is closed |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** `draw` needs the start time and address of the GitHub Actions run of the lock commit; it must be before 25 December, 12:00 UTC |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | Stage 3: after the owner approves the plan hash `6839ec62…`, one run of the prepared 40 messages, then its report by the fixed criteria. Until then: the four open conditions of `DEC-108`, which need no model |
+| Next exact task | Stage 3: the owner decides on the single call as candidate (`DEC-116`). Then the four open conditions of `DEC-108`, which need no model, and then the connection to the product, first without any effect on customers |
 | Not approved | drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). **Not resolved.** See "Open points" |
@@ -37,7 +37,7 @@ Pending decisions for the owner:
 7. **Stage 3**: the way in for customer messages is built, and AI may only add caution (`DEC-097`). Open: a paid plan with a
    limit, and a separate simulator version with messages. Research priorities: `MASTER-ROADMAP.md`, Stage 3.
 8. **30 days** for keeping the text of a customer message is a starting value (`DEC-099`).
-9. **Second AI run**, prepared and locked: 40 new messages, at most 90 requests and 180,000 tokens, $0, one day on the free plan. `MESSAGE-EVALUATION.md`, "Second run".
+9. **Architecture for customer messages**: accept `DEC-116` (single call plus rules plus our checks, no investigator for messages)?
 10. **May a good AI ever lift the pause "not understood"?** 142 of the 212 known messages are paused only for that. Measured in evaluation or
    shadow mode only (`DEC-109`); the product is unchanged.
 11. **Rule for "good enough"**: accepted in principle (`DEC-107`); approve the final text before protected messages are opened.
@@ -50,7 +50,7 @@ Pending decisions for the owner:
 | 0 Reconciliation | done, except a check of files that exist only on the owner's PC |
 | 1 Safe core | done with a simulated Razorpay; provider-backed verification pending |
 | 2 Proof | in progress, see below |
-| 3 AI | in progress on `stage3/ai-intelligence`, steps in `MASTER-ROADMAP.md`. AI readers built, tried once with a real model on ten messages, answer format then corrected offline; not connected |
+| 3 AI | in progress on `stage3/ai-intelligence`, steps in `MASTER-ROADMAP.md`. AI readers built, tried twice with a real model (10 and 40 messages); the single call is a candidate; not connected |
 | 4 Experience | not started |
 | 5 Real run | not started |
 | 6 Submission | not started |
@@ -135,7 +135,7 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 1,690 passed, 0 failed, 0 skipped, in four parts with separate databases (includes 28 random-story tests and 4 full simulation tests) |
+| Backend tests | 1,692 passed, 0 failed, 0 skipped, in four parts with separate databases (includes 28 random-story tests and 4 full simulation tests) |
 | Ruff, mypy (198 files) | passed. No new migration; three since `8dc10c3` |
 | Rules on the 212 known messages | F1 0.53, exactly right 83 of 212, 0 safety violations. A development number, not a result |
 | Website | not changed. Its checks and browser tests run in GitHub Actions |

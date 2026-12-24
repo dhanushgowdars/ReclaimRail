@@ -2044,3 +2044,14 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Limits made strict:** a request that could pass the token limit is now refused before it is sent, a request without an answer counts with the most it could have used, and
   `--most-tokens` can lower the limit for a day that is partly used.
 - **Checks:** Ruff, mypy (198 files), 79 message evaluation tests passed.
+
+## 24 December 2026: second AI run finished
+
+- **Account:** the owner checked Groq in person: Free plan, no payment method. No key was changed, nothing was paid.
+- **Before the run:** a message is now started only if the tokens left are enough, so a limit cannot save a half-read message as failed. Plan, messages, thresholds and prompt untouched.
+- **Command:** `python -m app.evaluation.messages.pilot benchmarks/message-pilots/round-2 --most-tokens 140000`, commit `1d4a8e7`, 11:24 to 11:46 UTC. It finished in one part.
+- **Use:** 51 requests, 91,019 tokens. With pilot 1: 73 requests and 141,318 tokens on this day. List price of the second run about $0.024, not charged on the Free plan.
+- **Result:** `MESSAGE-EVALUATION.md`, "Second run". Single call: all fixed criteria met. Investigator: missed "exactly right" and "hidden record".
+- **After the run:** `APPROVED_PLAN` is `None` again. Partial logs were pushed once during the run (`595bc6c`); CI of that commit fails by design, because the lock was open.
+- **Checks:** 1,692 backend tests passed, Ruff, format and mypy (198 files) clean. A first try had errors because the local database had stopped; after starting it, all four parts passed.
+- **Not done:** no second try, no prompt change, no protected message, nothing connected to the product.

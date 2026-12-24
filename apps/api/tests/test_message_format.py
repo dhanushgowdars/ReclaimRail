@@ -461,19 +461,18 @@ async def test_a_hidden_record_needs_a_lookup(situation: Situation) -> None:
     assert hidden.evidence_id not in other.evidence_ids
 
 
-# --- The prepared second run. It is not approved. -----------------------------------------------
+# --- The second run. It was used once and is closed again. --------------------------------------
 
 
 def second_plan() -> LivePlan:
     return LivePlan.model_validate_json((PILOTS / "round-2" / "plan.json").read_text("utf-8"))
 
 
-def test_the_second_plan_is_ready_and_locked() -> None:
+def test_the_second_plan_is_locked_again() -> None:
     plan = second_plan()
     assert live.APPROVED_PLAN is None
     with pytest.raises(live.LiveCallsLockedError):
         live.check_approval(plan)
-    assert [path.name for path in (PILOTS / "round-2").iterdir()] == ["plan.json"]
     assert set(plan.example_ids) == {e.id for e in load_second().examples}
     assert plan.step_by_step_ids is not None and len(plan.step_by_step_ids) == 8
     assert {EXAMPLES[name].situation for name in plan.step_by_step_ids} == set(HIDDEN)
@@ -482,6 +481,18 @@ def test_the_second_plan_is_ready_and_locked() -> None:
             (PILOTS / "pilot-1" / "plan.json").read_text("utf-8")
         ).example_ids
     )
+
+
+@pytest.mark.asyncio
+async def test_the_second_run_is_complete_and_its_report_can_be_rebuilt() -> None:
+    folder, plan = PILOTS / "round-2", second_plan()
+    saved = json.loads((folder / "report.json").read_text("utf-8"))
+    assert json.loads(json.dumps(await pilot.report(plan, folder))) == saved
+    assert saved["attempted"] == {"single_call": 40, "step_by_step": 8}
+    assert saved["not_attempted"] == []
+    assert saved["over_the_network"]["requests"] <= plan.max_calls
+    assert saved["criteria"]["single_call"]["candidate"] is True
+    assert saved["criteria"]["step_by_step"]["worth_it_for_evidence_cases"] is False
 
 
 def test_a_run_of_unusable_answers_ends_early() -> None:

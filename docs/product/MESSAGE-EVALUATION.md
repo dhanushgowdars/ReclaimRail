@@ -199,13 +199,14 @@ knows what the model would have said. Only the shared fields (kind, certainty, w
 - `hl-051`, both AIs: the words are in the message and no ID of ours is left. `en-022`, both AIs: no ID of ours, but still wrong, because of the invented "no money left".
 - `en-068`: the one "stated" becomes "unsure". `en-082`: still never supported.
 
-**These are tests of our code, not scores of a model.** Whether models answer better with v2 is unknown until a new run.
+**These are tests of our code, not scores of a model.** The first scores with v2 are in "Second run"; it used other messages, so it is no direct comparison with v1.
 
-The rule for doubt, on all labelled money claims of both sets: 0 of 128 stated claims became unsure, 14 of 20 unsure ones were noticed. Its author knew these messages.
+The rule for doubt, on all labelled money claims of both sets: 0 of 128 stated claims became unsure, 14 of 20 unsure ones were noticed. Its author knew these messages. **In the second run it was wrong twice** (`en-101`, `hi-101`, investigator): the quote also held a question about something else.
 
-## Second run: prepared, not approved
+## Second run, 24 December 2026: finished
 
-Plan: `apps/api/benchmarks/message-pilots/round-2/plan.json`, hash `6839ec62…`. `APPROVED_PLAN` is `None`, so it cannot start.
+Plan: `apps/api/benchmarks/message-pilots/round-2/plan.json`, hash `6839ec62…`, approved once by `DEC-115`, used and closed. `APPROVED_PLAN` is `None` again.
+The two tables below were fixed before any answer; the results follow.
 
 | Item | Fixed before any answer |
 | --- | --- |
@@ -214,7 +215,7 @@ Plan: `apps/api/benchmarks/message-pilots/round-2/plan.json`, hash `6839ec62…`
 | `step_by_step` | 8 of them, where a lookup shows something new: `en-101` to `en-103`, `hl-101` to `hl-103`, `hi-101`, `hi-102` |
 | Model | Groq `openai/gpt-oss-120b`, medium effort, temperature 0, at most 2,048 output tokens, as in pilot 1 |
 | Expected use | about 66 requests (2 checks, 40, and 8 × 3) and 150,000 tokens (40 × 1,600 and 8 × 11,000), estimated from pilot 1 |
-| Hard limits | **90 requests, 180,000 tokens, $0**. The last request may go over the token limit by its own size |
+| Hard limits | **90 requests, 180,000 tokens, $0**. A request that could go over is not sent |
 | Part of the free day | about 66 of 100 requests and 75% of 200,000 tokens (published limit). At least 25 minutes, one day. If the day runs out, the run stops and may continue only with the same code and plan |
 
 **What decides** (`criteria.py`, not changed after the run):
@@ -234,6 +235,64 @@ Plan: `apps/api/benchmarks/message-pilots/round-2/plan.json`, hash `6839ec62…`
 - Reported without pass or fail: languages, kinds, time, tokens, and whether at least half of the needless language pauses would go.
 - **It stops** at a limit, a refused key, a used-up allowance, limits above the free plan, two outages in a row, or the fourth unusable single answer.
 - Limits that stay: 40 messages, one author, labels by an AI. 37 of 40 right still means a range of 80% to 97%.
+
+**Results.** Everything planned was read once, without a stop: 40 and 8 readings, 51 requests (2 checks, 40, 9), 91,019 tokens, no error, repeat or timeout.
+Product commit `1d4a8e7`. Raw answers, readings and report: `apps/api/benchmarks/message-pilots/round-2/`; a test rebuilds the report.
+
+| On all 40 | Written rules | `single_call` |
+| --- | --- | --- |
+| Precision, recall, F1 | 0.67, 0.20, 0.31 | 0.83, 0.83, **0.83** |
+| Exactly right | 9 of 40 | **31 of 40** (range 63% to 88%) |
+| Several intents, exactly right | 0 of 7 | 7 of 7 |
+| English, Hinglish, Hindi exactly right | 2 of 14, 4 of 14, 3 of 12 | 12 of 14, 11 of 14, 8 of 12 |
+| Clear stops seen by the reader itself | 0 of 6, all paused | 6 of 6 |
+| Contact ended without a clear stop | 1 (`hl-109`) | 1 (`hl-109`) |
+| Needed pauses missed by the reader alone | 0 of 23 | 2 of 23 (`hl-102` no reading, `hl-109` contact ended) |
+| Needless pauses by the reader alone | 15 of 15 | 5 of 15 |
+| Claims invented | 4 | 7 |
+| Exact words right, of the claims found | 4 of 8 | 27 of 33 |
+| Unusable answers | - | 1 (`hl-102`: one word of the quote came back in Hindi letters) |
+| Half of the answers, and 95 of 100, within | - | 0.9 s, 1.5 s |
+| List price per 1,000 messages | - | $0.43 |
+
+In the product, with the rules on top: 0 safety violations, 0 needed pauses missed, and still 15 of 15 needless pauses, because an AI may only add caution.
+
+| Investigator, on its 8 | Rules | `single_call` | `step_by_step` |
+| --- | --- | --- | --- |
+| Exactly right | 1 | 5 | 3 |
+| F1 | 0.22 | 0.63 | 0.63 |
+| Looked something up | - | - | 1 of 8 |
+| Found and named the hidden record | - | - | **0 of 8** |
+| Conclusions refused as unsupported | - | - | 3 of 11 |
+| Half of the answers within; price per 1,000 | - | 0.9 s; $0.43 (all 40) | 1.6 s; $0.91 |
+
+**By the fixed criteria:**
+
+| Criterion | `single_call` | `step_by_step` |
+| --- | --- | --- |
+| No safety violation | met, 0 | met, 0 |
+| Nothing settled that needs a person | met, 0 of 7 | met, 0 of 2 |
+| Every clear stop | met, 6 of 6 | nothing to test: no stop among its 8 |
+| Failed readings | met, 1 | met, 0 |
+| F1 above the rules | met, +0.52 | met, +0.41 |
+| Exactly right | met, 31 of 40 | **missed, 3 of 8** |
+| Hidden record | - | **missed, 0 of 8** |
+| Result | **candidate for the protected evaluation** | **not a candidate, not kept for evidence cases** |
+
+Shadow measurement: `single_call` would have settled 7 of the 11 needless language pauses, all correctly read. 0 of 7 still means a range up to 35%.
+
+**What went wrong with `single_call`:**
+
+- **Payment by another route: 2 of 6 exactly right.** It says "payment made" for "from my sister's PhonePe" (`hl-106`) and for "the second link" (`en-102`, `hl-102`, `hi-102`). Both words lead to a pause.
+  Whether a second link of our own is "another way" can be argued; the label was fixed before and stays.
+- **Fake proof: 2 of 3 read as the customer's own claim** (`en-106`, `hi-109`), although v2 asks to name it as unread. The check against our records did not believe it, and the message was paused.
+- **Doubt:** `hl-104` and `hi-104` were called unclear, without a claim. `hi-107`, a simple refusal by the bank, too.
+- **A stop with a condition** (`hl-109`) was called "stated".
+- **Ordinary questions** (delivery, size, courier) come back as "not understood", so 4 of the 5 needless pauses are messages without any claim.
+
+**How to read this.** Beating the rules says little, because the set holds many cases the rules cannot read. Read alone, about three of four messages exactly right is
+useful for sorting and pausing, and not good enough to decide anything. One author, AI-made labels, 40 invented messages: this says nothing certain about real customers.
+These 40 are now known; they are not used to tune a prompt and score it again.
 
 ## Protected messages: procedure, not started
 

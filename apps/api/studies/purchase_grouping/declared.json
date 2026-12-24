@@ -1,0 +1,62 @@
+{
+ "name": "purchase-grouping",
+ "label": "Development only. Simulation. Not part of the final evaluation.",
+ "requirement": "roadmap 2.6; F-31, F-37, P23-05; DEC-091",
+ "hypotheses": [
+  "H1, safety: without grouping there are more messages after a payment and more double payments caused by our link, because a payment on a second order does not stop the recovery of the first one.",
+  "H2, contact and work: without grouping some customers get two recovery cases, two links and more than two messages.",
+  "H3, money: open. More contact can sell more. A gain would not make it safer."
+ ],
+ "with": "Option B as locked. Orders with the same shop purchase number (order or payment note purchase_id) are one purchase: one case, one hold, one message limit, one 'paid' state.",
+ "without": "The same product code and settings. The shop's purchase number is removed from the webhooks and from the order answers that ReclaimRail reads, as if the shop never sent it. Every order is then its own purchase.",
+ "still_on": [
+  "several payments on one order are still one purchase",
+  "a payment on our own link still belongs to the case that made the link",
+  "holds, approvals, limits per purchase, permission, the check before each message, link withdrawal, reminder, crash safety, rule monitor"
+ ],
+ "worlds": {
+  "as assumed": "the purchases exactly as they are: 30% of own retries open a new order",
+  "every own retry opens a new order": "the same purchases, but every own retry opens a new order. A stress test, not a forecast. Everything else about the customers is the same"
+ },
+ "sets": {
+  "timing-2026-12-01": 120,
+  "timing-2026-12-02": 120,
+  "timing-2026-12-03": 120,
+  "timing-2026-12-04": 120,
+  "timing-2026-12-05": 120,
+  "timing-2026-12-06": 120,
+  "timing-2026-12-07": 120,
+  "timing-2026-12-08": 120,
+  "timing-2026-12-09": 120,
+  "timing-2026-12-10": 120
+ },
+ "matched": "Same purchases, customers, outage, named luck, clock and person in both arms.",
+ "metrics": [
+  "net gain",
+  "purchases paid",
+  "purchases recovered and lost against doing nothing",
+  "double payments, all and caused by our link",
+  "messages after a payment, all and by group",
+  "messages",
+  "customers with more than two messages",
+  "customers with two recovery cases",
+  "links",
+  "person tasks and minutes",
+  "complaints",
+  "broken product rules"
+ ],
+ "rules": [
+  "Counts for safety and contact decide H1 and H2. For money the paired 95% t range over ten sets and the bootstrap are shown. Both describe, neither proves.",
+  "Only purchases whose customer opens a second order can differ. Their number is shown.",
+  "Every run is kept. Results that speak against grouping are reported first.",
+  "Nothing is tuned from this. Option B, the lock and the final evaluation do not change."
+ ],
+ "limits": [
+  "The share of second orders (30% of own retries) is an assumption, not Razorpay data.",
+  "A purchase has at most two shop orders here. The shop always sends a correct number.",
+  "Without a number the product cannot see a double payment over two orders, so the customer complains instead of a person noticing it. That is an effect of grouping, not an error.",
+  "The rule monitor cannot see a rule that is broken across two orders it cannot connect. So the counts come from the simulated customers, not from the monitor.",
+  "The purchases are known. This explains; it is no fresh test."
+ ],
+ "declaration_sha256": "db3ec0038e6834e3d9f4e501b2dad999a3646d1c5b38b53d5c00f02219af1404"
+}

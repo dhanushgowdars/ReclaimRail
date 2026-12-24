@@ -587,7 +587,7 @@ uninterrupted second run.
   not afterwards; it cannot change option B, the lock or a final result. Changed measuring files are archived first, as before.
 
 **Declared before the first run**, `db3ec0038e68`: hypotheses, arms, sets, metrics, limits, in
-`apps/api/studies/purchase_grouping/declared.json`, on branch `stage2/grouping-and-scenarios`. The harness lies outside `app`, so no locked file changed.
+`apps/api/studies/purchase_grouping/declared.json`. The harness lies outside `app`, so no locked file changed.
 
 - **With grouping:** option B as locked. **Without:** the same code and settings, but the shop's purchase number is taken
   out of the webhooks and order answers ReclaimRail reads, as if the shop never sent it. Payments on one order, and on our

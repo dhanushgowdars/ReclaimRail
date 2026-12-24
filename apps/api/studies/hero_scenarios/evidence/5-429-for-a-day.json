@@ -1,0 +1,61 @@
+{
+ "label": "simulated Razorpay, real services, development only",
+ "steps": [
+  "3 min: Razorpay answers 429: failed",
+  "1560 min: 3 requests, all with one reference; action failed",
+  "1560 min: GAP: no more tries, case still 'ready', no person is told"
+ ],
+ "end": {
+  "purchase": "unpaid",
+  "paid_source": null,
+  "possible_double_payment": false,
+  "case": "ready",
+  "case_reason": null,
+  "links": [],
+  "razorpay_link_calls": [
+   "find",
+   "find"
+  ],
+  "ledger": {
+   "at_risk": 349900
+  }
+ },
+ "case_history": [
+  [
+   1,
+   "case.opened"
+  ],
+  [
+   2,
+   "agent.plan.persisted"
+  ],
+  [
+   3,
+   "action.payment_link.started"
+  ],
+  [
+   4,
+   "action.payment_link.failed"
+  ],
+  [
+   5,
+   "action.payment_link.started"
+  ],
+  [
+   6,
+   "action.payment_link.failed"
+  ],
+  [
+   7,
+   "action.payment_link.started"
+  ],
+  [
+   8,
+   "action.payment_link.failed"
+  ]
+ ],
+ "case_history_hashes_valid": true,
+ "last_history_hash": true,
+ "rule_monitor_problems": 0,
+ "recovery_receipt": "not implemented (F-28, Stage 4)"
+}

@@ -175,7 +175,7 @@ renumber Phases 17B–23 or delete any F-01–F-50 requirement.
 ## P23-06: the six key scenarios (Stage 2.7 preparation)
 
 Wording from `../archive/roadmap-phases-14-23.md`. "At least four mandatory before submission; all six target."
-Prepared on 24 December 2026. **2.7 is not finished:** these are test replays in `apps/api/studies/hero_scenarios/` (on branch `stage2/grouping-and-scenarios`),
+Prepared on 24 December 2026. **2.7 is not finished:** these are test replays in `apps/api/studies/hero_scenarios/`,
 no demo and no page yet, and the recovery receipt (F-28) does not exist. Every replay uses the real services, a
 simulated Razorpay and no AI. "History" is the hash-chained case history, the forerunner of the receipt.
 

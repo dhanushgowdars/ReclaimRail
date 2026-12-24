@@ -1943,7 +1943,7 @@ wants exactly this lock and nothing else in the folder. Neither the random numbe
 
 ## 24 December 2026: grouping stress test and preparation of 2.7
 
-Approved by the owner as separate work while the lock waits for its round. The locked branch, product and evaluation code were not touched. The two folders below exist only on branch `stage2/grouping-and-scenarios`.
+Approved by the owner as separate work while the lock waits for its round. The locked branch, product and evaluation code were not touched.
 
 - `apps/api/studies/purchase_grouping/`: declared as `db3ec0038e68` before the first run, 60 runs on ten known sets. Results, those against
   grouping first: `MEASUREMENT-PLAN.md`.

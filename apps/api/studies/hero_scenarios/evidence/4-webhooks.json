@@ -1,0 +1,24 @@
+{
+ "label": "simulated Razorpay, real services, development only",
+ "steps": [
+  "3 min: 'captured' arrives first: projected",
+  "5 min: the older 'failed' arrives after it: projected",
+  "8 min: 'captured' comes three more times: ['duplicate']",
+  "9 min: no recovery case is opened"
+ ],
+ "end": {
+  "purchase": "paid",
+  "paid_source": "customer_payment",
+  "possible_double_payment": false,
+  "case": null,
+  "case_reason": null,
+  "links": [],
+  "razorpay_link_calls": [],
+  "ledger": {}
+ },
+ "case_history": [],
+ "case_history_hashes_valid": null,
+ "last_history_hash": false,
+ "rule_monitor_problems": 0,
+ "recovery_receipt": "not implemented (F-28, Stage 4)"
+}

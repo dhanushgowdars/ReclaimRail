@@ -110,6 +110,9 @@ class RequestGate(httpx2.AsyncBaseTransport):
             "messages": messages[1:],
         }
 
+    def has_tokens_for(self, needed: int) -> bool:
+        return self.tokens + needed <= self._most_tokens
+
     async def _wait(self, seconds: float) -> None:
         if seconds > 0:
             self.waited += seconds

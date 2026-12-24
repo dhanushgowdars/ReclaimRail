@@ -57,6 +57,9 @@ TOKENS_PER_MINUTE: Final = 7_200
 SPARE_REQUESTS: Final = 20
 # The gate itself may repeat a request after a short wait.
 SPARE_FOR_REPEATS: Final = 2
+# A message is started only with this much left, so that a limit does not cut it off halfway. It
+# then stays unfinished and can be read later. One call, twice; one reading with four lookups.
+TOKENS_TO_START: Final = {"single_call": 7_500, "step_by_step": 35_000}
 # Waiting for the provider's limits is our choice and is not counted as latency. The product
 # allows 30 seconds; the report says how many readings were slower.
 LONGEST_READING: Final = timedelta(minutes=15)
@@ -139,6 +142,8 @@ async def play(
     def before(approach: str) -> None:
         if gate.closed:
             raise StopRunError(gate.closed)
+        if not gate.has_tokens_for(TOKENS_TO_START[approach]):
+            raise StopRunError("The next message could go over the allowed tokens")
         if gate.headers:
             require_room(plan, gate, MOST_CALLS[approach] + SPARE_FOR_REPEATS)
         limits.calls = gate.requests

@@ -36,7 +36,10 @@ from app.services.customer_message_readers import (
 # The hash of the one approved plan, set only by the commit that records the owner's approval in
 # DECISIONS.md, and set back to None when that run is over.
 # DEC-106 (pilot 1) was used and is closed. Its plan cannot run again.
-APPROVED_PLAN: Final[str | None] = None
+# DEC-115: the second run.
+APPROVED_PLAN: Final[str | None] = (
+    "6839ec627fcb61aa3af90daf1f04a988290a2b36d8c587c8da9ff6242cd447e6"
+)
 RETRIES: Final = 1
 # Every turn may be repeated once. Step by step: one turn for each lookup, and the last one.
 MOST_CALLS: Final = {

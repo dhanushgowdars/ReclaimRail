@@ -206,6 +206,13 @@ async def test_a_whole_run_with_an_invented_provider(
     assert half["attempted"] == {"single_call": 5, "step_by_step": 5}
     assert half["not_attempted"] == sorted(plan.example_ids[5:])
 
+    # Too few tokens left: the next message is not started, and nothing is saved as failed.
+    low = pilot.gate_for(
+        plan, tmp_path, most_tokens=2_000, send=send, sleep=time.sleep, clock=lambda: time.now
+    )
+    assert "allowed tokens" in await pilot.play(plan, tmp_path, SETTINGS, low, 10)
+    assert len(read_log(tmp_path / "results.jsonl")[1]) == 10
+
     assert await pilot.play(plan, tmp_path, SETTINGS, here, 10) == "finished"
     assert here.requests == 2 + 20
     _, results = read_log(tmp_path / "results.jsonl")

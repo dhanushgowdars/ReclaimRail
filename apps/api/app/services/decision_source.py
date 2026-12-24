@@ -36,6 +36,7 @@ NAMES: Final = {
     "groq": "Groq",
     "mistral": "Mistral",
     "openai": "OpenAI",
+    "recorded": "Recorded answer",
 }
 # An investigation without a provider is stored with one of these.
 NO_PROVIDER: Final = frozenset({"deterministic_fallback", "unknown", ""})

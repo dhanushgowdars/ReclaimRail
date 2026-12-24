@@ -101,7 +101,7 @@ def test_worker_health_exposes_degraded_fleet(
         status=WorkerFleetStatus.DEGRADED,
         workers=(build_worker_health(),),
         healthy_count=1,
-        expected_count=8,
+        expected_count=9,
         generated_at=now,
     )
     monkeypatch.setattr(health, "utc_now", MagicMock(return_value=now))
@@ -119,7 +119,7 @@ def test_worker_health_exposes_degraded_fleet(
     body = response.json()
     assert body["status"] == "degraded"
     assert body["healthy_count"] == 1
-    assert body["expected_count"] == 8
+    assert body["expected_count"] == 9
     assert body["workers"][0]["name"] == "outbox"
 
 
@@ -137,7 +137,7 @@ def test_worker_health_hides_redis_failure(
 
     assert response.status_code == 503
     assert response.json()["status"] == "unavailable"
-    assert response.json()["expected_count"] == 8
+    assert response.json()["expected_count"] == 9
     assert "secret redis endpoint" not in response.text
 
 

@@ -1,0 +1,605 @@
+"""Let an AI read a stored message next to the rules, and write down how the two differ.
+
+Shadow mode, always: this module can change its own queue, its receipts and its counters, and
+nothing else. No pause ends or begins here, and no contact, payment or approval is touched.
+
+One request goes like this:
+
+1. claim: lease the job, prepare the text, count the request against every limit, write the attempt;
+2. ask, with no transaction open;
+3. finish: only the holder of the lease may; anybody later is counted and not used.
+
+A worker that dies between 1 and 3 leaves an attempt that nobody can judge. It is marked "unknown",
+stays counted in full, and the job is tried again. That is safe because reading has no effect.
+"""
+
+import hashlib
+import json
+import random
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from enum import StrEnum
+from typing import Final
+from uuid import UUID, uuid4
+
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import Settings
+from app.db.models.customer_message import (
+    AIProviderCircuit,
+    CustomerMessage,
+    CustomerMessageAIAttempt,
+    CustomerMessageAIJob,
+)
+from app.db.models.purchase import Purchase
+from app.db.models.recovery import RecoveryAuditActor
+from app.domain.customer_messages.baseline import RuleReader, read_by_rules
+from app.domain.customer_messages.claims import (
+    Caution,
+    CheckedClaim,
+    MessageReader,
+    MessageReading,
+    ReadingRequest,
+    caution_for,
+    pause_kind,
+    with_added_caution,
+)
+from app.domain.customer_messages.model_output import (
+    ANSWER_SCHEMA,
+    INSTRUCTION,
+    prompt_fingerprint,
+)
+from app.domain.customer_messages.privacy import (
+    NotSafeToSendError,
+    PreparedText,
+    PrivateReader,
+    prepare_for_model,
+)
+from app.domain.customer_messages.shadow import ShadowAnswer, shadow_answer
+from app.integrations.recorded_answers import RECORDED_PROVIDER, RecordedTransport
+from app.integrations.structured_output import StructuredTransport
+from app.services.customer_message_limits import (
+    MessageLimits,
+    ai_uses,
+    correct_tokens,
+    limits_from,
+    take,
+)
+from app.services.customer_message_readers import (
+    ReadingAttempt,
+    SingleCallReader,
+    attempt_reading,
+)
+from app.services.customer_message_service import (
+    audit_message,
+    check_all,
+    load_payment_facts,
+    lock_subject,
+    save_reading,
+)
+
+SessionFactory = async_sessionmaker[AsyncSession]
+Clock = Callable[[], datetime]
+
+RECEIPT_VERSION: Final = "customer-message-comparison-v1"
+# Time to store an answer after the reader's own timeout is over.
+LEASE_MARGIN: Final = timedelta(seconds=60)
+
+
+@dataclass(frozen=True, slots=True)
+class AIReadingPolicy:
+    limits: MessageLimits = field(default_factory=MessageLimits)
+    max_attempts: int = 3
+    timeout: timedelta = timedelta(seconds=20)
+    retry_base: timedelta = timedelta(seconds=30)
+    retry_max: timedelta = timedelta(minutes=15)
+    # So many failures in a row, and nobody asks this provider for a while.
+    failures_until_pause: int = 3
+    # The provider says "no quota" and names no time, or refuses the key.
+    long_pause: timedelta = timedelta(hours=1)
+    max_output_tokens: int = 2_048
+
+
+def policy_from(settings: Settings) -> AIReadingPolicy:
+    return AIReadingPolicy(
+        limits=limits_from(settings),
+        max_attempts=settings.customer_message_ai_max_attempts,
+        timeout=timedelta(seconds=settings.customer_message_ai_timeout_seconds),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class OutsideReader:
+    """A reader that sees only prepared text, and the provider and model it stands for."""
+
+    reader: MessageReader
+    provider: str
+    model: str
+
+
+def outside_reader(transport: StructuredTransport) -> OutsideReader:
+    """The only way to build one, so no reader can skip the privacy step or repeat by itself."""
+    return OutsideReader(
+        PrivateReader(SingleCallReader(transport, retries=0)),
+        transport.provider_name,
+        transport.model_name,
+    )
+
+
+def reader_from(settings: Settings) -> OutsideReader | None:
+    """None: switched off. There is no setting that leads to a provider on the network."""
+    if settings.customer_message_ai_mode == "off":
+        return None
+    return outside_reader(RecordedTransport())
+
+
+class JobResult(StrEnum):
+    COMPARED = "compared"
+    FELL_BACK = "fell_back"
+    # Asked and failed for a reason that may pass.
+    RETRY_LATER = "retry_later"
+    # Not asked, because the provider is resting.
+    POSTPONED = "postponed"
+    # Somebody else took the job over. This answer was counted and not used.
+    TOO_LATE = "too_late"
+
+
+# --- What a failure means. ---------------------------------------------------------------------
+
+
+class FailureClass(StrEnum):
+    # It may work a little later.
+    PASSING = "passing"
+    # The provider wants us to wait.
+    QUOTA = "quota"
+    # Waiting does not help; an operator has to do something.
+    OPERATOR = "operator"
+    # The provider works, but this answer cannot be used. Asking again only costs money.
+    ANSWER = "answer"
+
+
+_FAILURES: Final = {
+    "provider_timeout": FailureClass.PASSING,
+    "reader_failed:TimeoutError": FailureClass.PASSING,
+    "provider_transient_provider": FailureClass.PASSING,
+    "provider_quota_exhausted": FailureClass.QUOTA,
+    "provider_access_denied": FailureClass.OPERATOR,
+    "provider_configuration": FailureClass.OPERATOR,
+}
+
+
+def classify_failure(failure: str) -> FailureClass:
+    return _FAILURES.get(failure, FailureClass.ANSWER)
+
+
+def wait_before_retry(policy: AIReadingPolicy, attempt: int, *, jitter: float) -> timedelta:
+    """30 seconds, a minute, two minutes, …, and up to a fifth more so that workers spread out."""
+    wait = min(policy.retry_max, policy.retry_base * 2.0 ** (attempt - 1))
+    return wait * (1 + 0.2 * jitter)
+
+
+# --- 1. Claim. ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class _Claim:
+    job_id: UUID
+    message_id: UUID
+    token: UUID
+    attempt_id: UUID
+    attempt: int
+    account_id: str
+    purchase_id: UUID
+    request: ReadingRequest
+    prepared: PreparedText
+    reserved_tokens: int
+    started_at: datetime
+    give_up_at: datetime
+
+
+def expected_tokens(text: str, policy: AIReadingPolicy) -> int:
+    """On the careful side: the second run used about 1,000 tokens for the fixed part."""
+    fixed = len(INSTRUCTION) + len(json.dumps(ANSWER_SCHEMA))
+    return fixed // 3 + len(text) + 100 + policy.max_output_tokens
+
+
+def _end(job: CustomerMessageAIJob, *, state: str, reason: str | None, at: datetime) -> None:
+    job.state, job.reason, job.finished_at = state, reason, at
+    job.lease_token = job.lease_expires_at = None
+
+
+async def _claim(
+    session_factory: SessionFactory,
+    *,
+    outside: OutsideReader,
+    policy: AIReadingPolicy,
+    now: datetime,
+) -> _Claim | JobResult | None:
+    async with session_factory.begin() as session:
+        job = await session.scalar(
+            select(CustomerMessageAIJob)
+            .where(
+                CustomerMessageAIJob.state.in_(["queued", "running"]),
+                CustomerMessageAIJob.next_attempt_at <= now,
+            )
+            .order_by(CustomerMessageAIJob.next_attempt_at, CustomerMessageAIJob.id)
+            .limit(1)
+            .with_for_update(skip_locked=True),
+        )
+        if job is None:
+            return None
+        if job.state == "running":
+            # Its lease is over: the next attempt of a running job is due when the lease ends.
+            await session.execute(
+                update(CustomerMessageAIAttempt)
+                .where(
+                    CustomerMessageAIAttempt.job_id == job.id,
+                    CustomerMessageAIAttempt.outcome == "started",
+                )
+                .values(outcome="unknown", failure="worker_disappeared", finished_at=now),
+            )
+            job.state, job.reason = "queued", "worker_disappeared"
+            job.lease_token = job.lease_expires_at = None
+        message = await session.get_one(CustomerMessage, job.message_id)
+
+        def fall_back(reason: str) -> JobResult:
+            _end(job, state="fell_back", reason=reason[:200], at=now)
+            return JobResult.FELL_BACK
+
+        if now >= job.give_up_at:
+            return fall_back(f"gave_up_after:{job.reason or 'waiting'}")
+        if job.attempt_count >= policy.max_attempts:
+            return fall_back(job.reason or "no_attempts_left")
+        if message.text is None or message.text_expires_at <= now:
+            return fall_back("text_deleted")
+        circuit = await session.get(AIProviderCircuit, outside.provider)
+        if circuit is not None and circuit.open_until is not None and circuit.open_until > now:
+            job.reason = f"provider_resting:{circuit.reason}"[:200]
+            job.next_attempt_at = min(circuit.open_until, job.give_up_at)
+            return JobResult.POSTPONED
+        try:
+            prepared = prepare_for_model(message.text)
+        except NotSafeToSendError as error:
+            return fall_back(f"not_sent:{error.reason}")
+        root_id = await session.scalar(
+            select(func.coalesce(Purchase.joined_into_id, Purchase.id)).where(
+                Purchase.id == message.purchase_id
+            ),
+        )
+        assert root_id is not None
+        tokens = expected_tokens(prepared.text, policy)
+        over = await take(
+            session,
+            ai_uses(
+                policy.limits,
+                purchase_id=root_id,
+                account_id=message.account_id,
+                provider=outside.provider,
+                tokens=tokens,
+            ),
+            at=now,
+        )
+        if over is not None:
+            return fall_back(f"limit_reached:{over.name}")
+        job.attempt_count += 1
+        job.state, job.reason, job.lease_token = "running", None, uuid4()
+        job.lease_expires_at = job.next_attempt_at = now + policy.timeout + LEASE_MARGIN
+        attempt = CustomerMessageAIAttempt(
+            job_id=job.id,
+            number=job.attempt_count,
+            provider=outside.provider,
+            requested_model=outside.model,
+            outcome="started",
+            reserved_tokens=tokens,
+            started_at=now,
+        )
+        session.add(attempt)
+        await session.flush()
+        return _Claim(
+            job_id=job.id,
+            message_id=message.id,
+            token=job.lease_token,
+            attempt_id=attempt.id,
+            attempt=job.attempt_count,
+            account_id=message.account_id,
+            purchase_id=message.purchase_id,
+            request=ReadingRequest(
+                message_id=message.id, text=message.text, sent_at=message.sent_at
+            ),
+            prepared=prepared,
+            reserved_tokens=tokens,
+            started_at=now,
+            give_up_at=job.give_up_at,
+        )
+
+
+# --- 3. Finish. --------------------------------------------------------------------------------
+
+
+def _side(
+    reading: MessageReading, checked: Sequence[CheckedClaim], caution: Caution
+) -> dict[str, object]:
+    """One reader's half of the receipt. Kinds and verdicts, never words."""
+    return {
+        "understood": reading.complete,
+        "claims": [
+            {
+                "kind": item.claim.kind.value,
+                "certainty": item.claim.certainty.value,
+                "verdict": item.verdict.value,
+                "reason": item.reason,
+                "evidence_ids": list(item.evidence_ids),
+            }
+            for item in checked
+        ],
+        "recommends": {
+            "stop_contact": caution.stop_contact,
+            "check_payment": caution.check_payment,
+            "review_reasons": [item.value for item in caution.review],
+        },
+    }
+
+
+def compare(
+    *,
+    rules: MessageReading,
+    rules_checked: Sequence[CheckedClaim],
+    ai: MessageReading,
+    ai_checked: Sequence[CheckedClaim],
+) -> dict[str, object]:
+    """Rules and AI on the same text and the same evidence."""
+    by_rules, by_ai = caution_for(rules, rules_checked), caution_for(ai, ai_checked)
+    together = with_added_caution(by_rules, by_ai)
+    added = [item.value for item in together.review if item not in by_rules.review]
+    says = {claim.kind: claim.certainty for claim in rules.claims}
+    heard = {claim.kind: claim.certainty for claim in ai.claims}
+    kind = pause_kind(contact_stopped=by_rules.stop_contact, review=by_rules.review)
+    shadow = shadow_answer(rules=by_rules, seen_by_rules=rules, reading=ai, checked=ai_checked)
+    if shadow is ShadowAnswer.COULD_SETTLE:
+        proposal = "could_settle_the_language_pause"
+    elif added or (together.check_payment and not by_rules.check_payment):
+        proposal = "ask_for_more_care"
+    else:
+        proposal = "no_change"
+    return {
+        "rules": _side(rules, rules_checked, by_rules),
+        "ai": _side(ai, ai_checked, by_ai),
+        "differences": {
+            "only_rules": sorted(item.value for item in says.keys() - heard.keys()),
+            "only_ai": sorted(item.value for item in heard.keys() - says.keys()),
+            "other_certainty": sorted(
+                item.value for item in says.keys() & heard.keys() if says[item] is not heard[item]
+            ),
+            "care_only_the_ai_asks_for": added,
+        },
+        "pause_kind": kind.value if kind is not None else None,
+        "language_only": shadow is not None and shadow is not ShadowAnswer.NOT_ALLOWED,
+        "shadow_answer": shadow.value if shadow is not None else None,
+        "proposal": proposal,
+    }
+
+
+async def _provider_answered(session: AsyncSession, provider: str, *, at: datetime) -> None:
+    await session.execute(
+        update(AIProviderCircuit)
+        .where(AIProviderCircuit.provider == provider)
+        .values(failures=0, open_until=None, reason=None, needs_operator=False, updated_at=at),
+    )
+
+
+async def _provider_failed(
+    session: AsyncSession,
+    provider: str,
+    *,
+    failure: str,
+    retry_after: float | None,
+    policy: AIReadingPolicy,
+    at: datetime,
+) -> None:
+    kind = classify_failure(failure)
+    circuit = AIProviderCircuit
+    failures = await session.scalar(
+        insert(circuit)
+        .values(provider=provider, failures=1, needs_operator=False, updated_at=at)
+        .on_conflict_do_update(
+            index_elements=[circuit.provider],
+            set_={"failures": circuit.failures + 1, "updated_at": at},
+        )
+        .returning(circuit.failures),
+    )
+    assert failures is not None
+    rest: timedelta | None = None
+    if kind is FailureClass.OPERATOR:
+        rest = policy.long_pause
+    elif kind is FailureClass.QUOTA:
+        rest = timedelta(seconds=retry_after) if retry_after is not None else policy.long_pause
+    elif failures >= policy.failures_until_pause:
+        # A cap on the exponent as well: after days of failures the number would be huge.
+        doubled = min(failures - policy.failures_until_pause, 10)
+        rest = min(policy.retry_max, policy.retry_base * 2.0**doubled)
+    if rest is not None:
+        await session.execute(
+            update(circuit)
+            .where(circuit.provider == provider)
+            .values(
+                # Never shorter than another worker found out in the meantime.
+                open_until=func.greatest(func.coalesce(circuit.open_until, at), at + rest),
+                reason=failure,
+                needs_operator=kind is FailureClass.OPERATOR,
+            ),
+        )
+
+
+async def _finish(
+    session_factory: SessionFactory,
+    *,
+    claim: _Claim,
+    outside: OutsideReader,
+    attempt: ReadingAttempt,
+    policy: AIReadingPolicy,
+    now: datetime,
+    jitter: float,
+) -> JobResult:
+    meter, reading = attempt.meter, attempt.reading
+    async with session_factory.begin() as session:
+        subject = await lock_subject(session, claim.purchase_id)
+        job = await session.get_one(CustomerMessageAIJob, claim.job_id, with_for_update=True)
+        tried = await session.get_one(CustomerMessageAIAttempt, claim.attempt_id)
+        tried.outcome = "failed" if reading is None else "answered"
+        tried.failure, tried.finished_at = attempt.failure, now
+        tried.latency_ms, tried.served_model = attempt.latency_ms, meter.served_model
+        if meter.calls and meter.usage_complete:
+            tried.input_tokens, tried.output_tokens = meter.input_tokens, meter.output_tokens
+            await correct_tokens(
+                session,
+                account_id=claim.account_id,
+                provider=outside.provider,
+                reserved=claim.reserved_tokens,
+                used=meter.input_tokens + meter.output_tokens,
+                taken_at=claim.started_at,
+            )
+        kind = classify_failure(attempt.failure) if attempt.failure is not None else None
+        if kind in {None, FailureClass.ANSWER}:
+            await _provider_answered(session, outside.provider, at=now)
+        else:
+            assert attempt.failure is not None
+            await _provider_failed(
+                session,
+                outside.provider,
+                failure=attempt.failure,
+                retry_after=attempt.retry_after,
+                policy=policy,
+                at=now,
+            )
+        if job.state != "running" or job.lease_token != claim.token:
+            return JobResult.TOO_LATE
+
+        if kind in {FailureClass.PASSING, FailureClass.QUOTA}:
+            wait = wait_before_retry(policy, claim.attempt, jitter=jitter)
+            if attempt.retry_after is not None:
+                wait = max(wait, timedelta(seconds=attempt.retry_after))
+            if claim.attempt < policy.max_attempts and now + wait < claim.give_up_at:
+                job.state, job.reason = "queued", attempt.failure
+                job.lease_token = job.lease_expires_at = None
+                job.next_attempt_at = now + wait
+                return JobResult.RETRY_LATER
+
+        facts = await load_payment_facts(session, purchase_ids=subject.purchase_ids)
+
+        def checked(claims: MessageReading | None) -> tuple[CheckedClaim, ...]:
+            return check_all(
+                claims.claims if claims is not None else (),
+                facts,
+                account_id=claim.account_id,
+                purchase_ids=subject.purchase_ids,
+                sent_at=claim.request.sent_at,
+                checked_at=now,
+            )
+
+        ai_checked = checked(reading)
+        await save_reading(
+            session,
+            message_id=claim.message_id,
+            reader=outside.reader.name,
+            version=outside.reader.version,
+            reading=reading,
+            checked=ai_checked,
+            failure=attempt.failure,
+            shadow=True,
+            read_at=now,
+            receipt=attempt.receipt(),
+        )
+        if reading is None:
+            _end(job, state="fell_back", reason=attempt.failure, at=now)
+            return JobResult.FELL_BACK
+        rules = read_by_rules(claim.request.text)
+        receipt: dict[str, object] = {
+            "version": RECEIPT_VERSION,
+            "mode": "shadow",
+            "changed": "nothing",
+            "recorded_answer": outside.provider == RECORDED_PROVIDER,
+            "compared_at": now.isoformat(),
+            "readers": {
+                "rules": f"{RuleReader.name}/{RuleReader.version}",
+                "ai": f"{outside.reader.name}/{outside.reader.version}",
+            },
+            "provider": outside.provider,
+            "requested_model": outside.model,
+            "served_model": meter.served_model,
+            "prompt_fingerprint": prompt_fingerprint(),
+            "hidden_before_sending": claim.prepared.removed,
+            "attempts": claim.attempt,
+            "latency_ms": attempt.latency_ms,
+            "input_tokens": tried.input_tokens,
+            "output_tokens": tried.output_tokens,
+            **compare(rules=rules, rules_checked=checked(rules), ai=reading, ai_checked=ai_checked),
+        }
+        job.receipt = receipt
+        _end(job, state="compared", reason=None, at=now)
+        await audit_message(
+            session,
+            cases=subject.cases,
+            event_type="customer.message.ai_compared",
+            actor=RecoveryAuditActor.AGENT,
+            data={
+                "message_id": str(claim.message_id),
+                "mode": "shadow",
+                "changed": "nothing",
+                "proposal": receipt["proposal"],
+                "provider": outside.provider,
+                "served_model": meter.served_model,
+                "receipt_sha256": hashlib.sha256(
+                    json.dumps(receipt, sort_keys=True).encode()
+                ).hexdigest(),
+            },
+            occurred_at=now,
+        )
+        return JobResult.COMPARED
+
+
+async def run_next_reading(
+    session_factory: SessionFactory,
+    *,
+    outside: OutsideReader,
+    policy: AIReadingPolicy,
+    clock: Clock,
+    jitter: Callable[[], float] = random.random,
+) -> JobResult | None:
+    """Work on the job that waits longest. None: nothing is due."""
+    claim = await _claim(session_factory, outside=outside, policy=policy, now=clock())
+    if not isinstance(claim, _Claim):
+        return claim
+    attempt = await attempt_reading(outside.reader, claim.request, timeout=policy.timeout)
+    return await _finish(
+        session_factory,
+        claim=claim,
+        outside=outside,
+        attempt=attempt,
+        policy=policy,
+        now=clock(),
+        jitter=jitter(),
+    )
+
+
+async def close_waiting_jobs(session_factory: SessionFactory, *, now: datetime) -> int:
+    """The comparison was switched off: nothing keeps waiting for an AI that nobody asks."""
+    async with session_factory.begin() as session:
+        closed = await session.scalars(
+            update(CustomerMessageAIJob)
+            .where(
+                CustomerMessageAIJob.state.in_(["queued", "running"]),
+                CustomerMessageAIJob.next_attempt_at <= now,
+            )
+            .values(
+                state="fell_back",
+                reason="switched_off",
+                finished_at=now,
+                lease_token=None,
+                lease_expires_at=None,
+            )
+            .returning(CustomerMessageAIJob.id),
+        )
+        return len(closed.all())

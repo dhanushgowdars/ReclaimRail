@@ -184,6 +184,25 @@ class Settings(BaseSettings):
     merchant_message_keys: dict[str, SecretStr] = Field(default_factory=dict)
     # After this many days the text of a customer message is deleted. What was done stays.
     customer_message_retention_days: int = Field(default=30, ge=1, le=180)
+    # A pause that only language or an AI caused is moved up for a person after this time, and
+    # marked overdue after the same time again. It never ends by itself.
+    customer_message_pause_hours: int = Field(default=24, ge=1, le=168)
+    # Limits for one UTC day. A clear stop always takes effect, whatever the limits say.
+    customer_message_daily_limit_per_purchase: int = Field(default=20, ge=1, le=1_000)
+    customer_message_daily_limit_per_shop: int = Field(default=5_000, ge=1, le=1_000_000)
+    # "recorded" compares the rules with saved answers to invented messages, without a network.
+    # There is deliberately no value that calls a provider: DEC-108 and the protected evaluation
+    # come first.
+    customer_message_ai_mode: Literal["off", "recorded"] = "off"
+    customer_message_ai_daily_calls_per_purchase: int = Field(default=6, ge=1, le=100)
+    customer_message_ai_daily_calls_per_shop: int = Field(default=60, ge=1, le=100_000)
+    customer_message_ai_daily_tokens_per_shop: int = Field(default=120_000, ge=1_000)
+    customer_message_ai_daily_calls_per_provider: int = Field(default=90, ge=1, le=1_000_000)
+    customer_message_ai_daily_tokens_per_provider: int = Field(default=180_000, ge=1_000)
+    customer_message_ai_max_attempts: int = Field(default=3, ge=1, le=5)
+    customer_message_ai_timeout_seconds: float = Field(default=20.0, ge=1.0, le=60.0)
+    customer_message_ai_give_up_minutes: int = Field(default=60, ge=1, le=1_440)
+    customer_message_worker_poll_seconds: float = Field(default=5.0, ge=0.1, le=300.0)
     # At most one reminder per purchase, for the link the customer already has.
     recovery_reminder_enabled: bool = True
     recovery_general_intake_settle_seconds: int = Field(
@@ -361,6 +380,8 @@ class Settings(BaseSettings):
             for account, key in self.merchant_message_keys.items()
         ):
             raise ValueError("Every merchant message key needs an account and 32 characters")
+        if self.customer_message_ai_mode == "recorded" and self.app_env == "production":
+            raise ValueError("Recorded answers are for invented messages, not for production")
         if self.worker_heartbeat_ttl_seconds <= self.worker_heartbeat_interval_seconds * 2:
             raise ValueError(
                 "Worker heartbeat TTL must exceed two heartbeat intervals",

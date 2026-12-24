@@ -8,7 +8,7 @@ truth, contact permission and the recovery rules.
 
 import hashlib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Final, Literal, Self
 from uuid import UUID, uuid4
@@ -18,7 +18,11 @@ from sqlalchemy import String, cast, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.db.models.customer_message import CustomerMessage, CustomerMessageReading
+from app.db.models.customer_message import (
+    CustomerMessage,
+    CustomerMessageAIJob,
+    CustomerMessageReading,
+)
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_truth import (
     PaymentEvidenceRecord,
@@ -36,11 +40,13 @@ from app.domain.customer_messages.claims import (
     CustomerClaim,
     MessageReader,
     MessageReading,
+    PauseState,
     PaymentFact,
     ReadingRequest,
     ReviewReason,
     caution_for,
     check_claim,
+    has_a_deadline,
     pause_kind,
     review_assessments,
     validate_reading,
@@ -50,6 +56,7 @@ from app.domain.customer_messages.redaction import MAXIMUM_MESSAGE_LENGTH, redac
 from app.domain.investigation import InvestigationToolObservation
 from app.domain.recovery.contracts import PaymentTruthState
 from app.services.contact_permission_service import record_customer_stop
+from app.services.customer_message_limits import MessageLimits, message_uses, next_utc_day, take
 from app.services.customer_message_readers import BoundedLookup, attempt_reading
 from app.services.decision_source import DecisionSource, reading_source
 from app.services.payment_truth_reconciliation import request_payment_checks
@@ -59,11 +66,14 @@ from app.services.recovery_audit_store import (
     append_recovery_audit_event,
 )
 from app.services.recovery_investigation_tools import execute_investigation_tool
+from app.services.recovery_limits import customer_message_is_open
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
 MAXIMUM_CLOCK_DIFFERENCE: Final = timedelta(minutes=5)
 DEFAULT_READER_TIMEOUT: Final = timedelta(seconds=20)
+DEFAULT_PAUSE_LIMIT: Final = timedelta(hours=24)
+DEFAULT_AI_JOB_LIFETIME: Final = timedelta(hours=1)
 PURCHASE_REFERENCE: Final = r"^[^\x00-\x1f]{1,200}$"
 
 
@@ -95,6 +105,14 @@ class MessageConflictError(ValueError):
     pass
 
 
+class MessageLimitError(RuntimeError):
+    """Over the daily limit, and recovery of this purchase is paused already. Nothing is stored."""
+
+    def __init__(self, limit: str, *, again_at: datetime) -> None:
+        super().__init__(limit)
+        self.limit, self.again_at = limit, again_at
+
+
 @dataclass(frozen=True, slots=True)
 class IngestedMessage:
     message_id: UUID
@@ -104,12 +122,16 @@ class IngestedMessage:
 
 
 @dataclass(frozen=True, slots=True)
-class _Subject:
+class Subject:
     """The purchase a message is about, locked with its recovery cases."""
 
     named: Purchase
     purchase_ids: frozenset[UUID]
     cases: tuple[RecoveryCase, ...]
+
+    @property
+    def root_id(self) -> UUID:
+        return self.named.joined_into_id or self.named.id
 
 
 def _require_aware(value: datetime) -> None:
@@ -139,7 +161,7 @@ async def _find_purchase_id(
     return purchase_id
 
 
-async def _lock_subject(session: AsyncSession, purchase_id: UUID) -> _Subject:
+async def lock_subject(session: AsyncSession, purchase_id: UUID) -> Subject:
     """Lock in the order every other path uses: cases first, then the purchase."""
     root_id = await session.scalar(
         select(Purchase.joined_into_id).where(Purchase.id == purchase_id),
@@ -160,7 +182,7 @@ async def _lock_subject(session: AsyncSession, purchase_id: UUID) -> _Subject:
         )
         named = named or locked
     assert named is not None
-    return _Subject(
+    return Subject(
         named=named, purchase_ids=await _whole_purchase(session, purchase_id), cases=cases
     )
 
@@ -233,7 +255,7 @@ async def load_payment_facts(
     )
 
 
-def _check_all(
+def check_all(
     claims: Sequence[CustomerClaim],
     facts: Sequence[PaymentFact],
     *,
@@ -276,7 +298,7 @@ def _stored_claim(
     }
 
 
-async def _save_reading(
+async def save_reading(
     session: AsyncSession,
     *,
     message_id: UUID,
@@ -319,7 +341,7 @@ async def _save_reading(
     )
 
 
-async def _audit(
+async def audit_message(
     session: AsyncSession,
     *,
     cases: Sequence[RecoveryCase],
@@ -350,10 +372,14 @@ async def ingest_customer_message(
     message: IncomingCustomerMessage,
     received_at: datetime,
     retention: timedelta,
+    limits: MessageLimits | None = None,
+    pause_limit: timedelta = DEFAULT_PAUSE_LIMIT,
+    compare_with_ai: timedelta | None = None,
 ) -> IngestedMessage:
     """Store a message once and act on it in the same transaction, without any provider.
 
-    ``account_id`` is the shop that signed the request.
+    ``account_id`` is the shop that signed the request. ``compare_with_ai`` also queues the message
+    for the AI reader, for that long at most. The rules have acted before anybody looks at it.
     """
     _require_aware(received_at)
     if message.sent_at > received_at + MAXIMUM_CLOCK_DIFFERENCE:
@@ -361,7 +387,7 @@ async def ingest_customer_message(
     redacted = redact_message(message.text)
     digest = hashlib.sha256(redacted.text.encode()).hexdigest()
     purchase_id = await _find_purchase_id(session, account_id=account_id, message=message)
-    subject = await _lock_subject(session, purchase_id)
+    subject = await lock_subject(session, purchase_id)
 
     message_id = await session.scalar(
         insert(CustomerMessage)
@@ -391,7 +417,7 @@ async def ingest_customer_message(
         )
 
     reading = validate_reading(redacted.text, read_by_rules(redacted.text))
-    checked = _check_all(
+    checked = check_all(
         reading.claims,
         await load_payment_facts(session, purchase_ids=subject.purchase_ids),
         account_id=account_id,
@@ -400,7 +426,25 @@ async def ingest_customer_message(
         checked_at=received_at,
     )
     caution = caution_for(reading, checked)
-    await _save_reading(
+    # Counted after reading, so that a clear stop works however many messages came before it.
+    over = await take(
+        session,
+        message_uses(limits or MessageLimits(), purchase_id=subject.root_id, account_id=account_id),
+        at=received_at,
+    )
+    if over is not None and not caution.stop_contact:
+        if await customer_message_is_open(session, subject.root_id):
+            raise MessageLimitError(over.name, again_at=next_utc_day(received_at))
+        # Nothing else holds recovery back, and this message may matter. It is kept and pauses.
+        caution = replace(
+            caution,
+            review=tuple(
+                item
+                for item in ReviewReason
+                if item in {*caution.review, ReviewReason.TOO_MANY_MESSAGES}
+            ),
+        )
+    await save_reading(
         session,
         message_id=message_id,
         reader=RuleReader.name,
@@ -418,8 +462,19 @@ async def ingest_customer_message(
         subject=subject,
         caution=caution,
         at=received_at,
+        pause_limit=pause_limit,
     )
-    await _audit(
+    if compare_with_ai is not None and over is None:
+        session.add(
+            CustomerMessageAIJob(
+                message_id=message_id,
+                state="queued",
+                next_attempt_at=received_at,
+                give_up_at=received_at + compare_with_ai,
+                created_at=received_at,
+            ),
+        )
+    await audit_message(
         session,
         cases=subject.cases,
         event_type="customer.message.received",
@@ -435,6 +490,7 @@ async def ingest_customer_message(
             "contact_stopped": caution.stop_contact,
             "payment_check_requested": caution.check_payment,
             "review_reasons": [reason.value for reason in caution.review],
+            "over_limit": over.name if over is not None else None,
         },
         occurred_at=received_at,
     )
@@ -478,9 +534,10 @@ async def _apply(
     *,
     message_id: UUID,
     account_id: str,
-    subject: _Subject,
+    subject: Subject,
     caution: Caution,
     at: datetime,
+    pause_limit: timedelta,
 ) -> None:
     if caution.stop_contact:
         await record_customer_stop(
@@ -500,6 +557,8 @@ async def _apply(
             contact_stopped=caution.stop_contact,
             payment_check_requested=caution.check_payment,
             review_reasons=[reason.value for reason in caution.review],
+            pause_state=(PauseState.WAITING if caution.review else PauseState.NONE).value,
+            pause_due_at=at + pause_limit if has_a_deadline(caution.review, ()) else None,
         ),
     )
 
@@ -535,6 +594,7 @@ async def add_reading(
     read_at: datetime,
     shadow: bool = True,
     timeout: timedelta = DEFAULT_READER_TIMEOUT,
+    pause_limit: timedelta = DEFAULT_PAUSE_LIMIT,
 ) -> bool:
     """Let another reader look at a stored message. It can only add caution.
 
@@ -587,7 +647,7 @@ async def add_reading(
     reading = attempt.reading
     # A model is compared with what it was shown, not with what came in while it was thinking.
     findings = review_assessments(
-        _check_all(
+        check_all(
             reading.claims if reading is not None else (),
             facts,
             account_id=account_id,
@@ -600,8 +660,8 @@ async def add_reading(
     )
 
     async with session_factory.begin() as session:
-        subject = await _lock_subject(session, purchase_id)
-        checked = _check_all(
+        subject = await lock_subject(session, purchase_id)
+        checked = check_all(
             reading.claims if reading is not None else (),
             await load_payment_facts(session, purchase_ids=subject.purchase_ids),
             account_id=account_id,
@@ -609,7 +669,7 @@ async def add_reading(
             sent_at=sent_at,
             checked_at=read_at,
         )
-        if not await _save_reading(
+        if not await save_reading(
             session,
             message_id=message_id,
             reader=reader.name,
@@ -632,6 +692,7 @@ async def add_reading(
             subject=subject,
             caution=caution_for(reading, checked),
             at=read_at,
+            pause_limit=pause_limit,
         )
     return True
 
@@ -641,9 +702,10 @@ async def _add_caution(
     *,
     message_id: UUID,
     reader: str,
-    subject: _Subject,
+    subject: Subject,
     caution: Caution,
     at: datetime,
+    pause_limit: timedelta,
 ) -> None:
     stored = await session.get(CustomerMessage, message_id, with_for_update=True)
     if stored is None or stored.resolved_at is not None:
@@ -661,7 +723,11 @@ async def _add_caution(
     if not added:
         return
     stored.review_reasons = [*stored.review_reasons, *added]
-    await _audit(
+    stored.ai_review_reasons = [*stored.ai_review_reasons, *added]
+    if stored.pause_state == PauseState.NONE.value:
+        stored.pause_state = PauseState.WAITING.value
+        stored.pause_due_at = at + pause_limit
+    await audit_message(
         session,
         cases=subject.cases,
         event_type="customer.message.caution_added",
@@ -669,6 +735,105 @@ async def _add_caution(
         data={"message_id": str(message_id), "reader": reader, "review_reasons": added},
         occurred_at=at,
     )
+
+
+# --- When a pause waits too long. ---------------------------------------------------------------
+
+
+async def due_pauses(session: AsyncSession, *, now: datetime, batch_size: int = 50) -> list[UUID]:
+    return list(
+        await session.scalars(
+            select(CustomerMessage.id)
+            .where(
+                CustomerMessage.pause_due_at <= now,
+                CustomerMessage.pause_state.in_(
+                    [PauseState.WAITING.value, PauseState.ESCALATED.value]
+                ),
+            )
+            .order_by(CustomerMessage.pause_due_at, CustomerMessage.id)
+            .limit(batch_size),
+        ),
+    )
+
+
+async def move_pause_up(
+    session_factory: SessionFactory,
+    *,
+    message_id: UUID,
+    now: datetime,
+    pause_limit: timedelta = DEFAULT_PAUSE_LIMIT,
+) -> PauseState | None:
+    """The time of a pause is over: look again by rules and evidence, then move it up.
+
+    It never ends here. Nothing is sent, allowed or planned; the message waits for a person, more
+    visibly than before. None: somebody else was faster, or a person answered.
+    """
+    _require_aware(now)
+    async with session_factory.begin() as session:
+        purchase_id = await session.scalar(
+            select(CustomerMessage.purchase_id).where(CustomerMessage.id == message_id),
+        )
+        if purchase_id is None:
+            return None
+        subject = await lock_subject(session, purchase_id)
+        stored = await session.get_one(CustomerMessage, message_id, with_for_update=True)
+        state = PauseState(stored.pause_state)
+        if (
+            stored.pause_due_at is None
+            or stored.pause_due_at > now
+            or state not in {PauseState.WAITING, PauseState.ESCALATED}
+        ):
+            return None
+        found: list[str] = []
+        if state is PauseState.WAITING:
+            found = await _look_again(session, stored, subject=subject, now=now)
+            stored.pause_state, stored.pause_escalated_at = PauseState.ESCALATED.value, now
+            stored.pause_due_at = now + pause_limit
+        else:
+            stored.pause_state, stored.pause_due_at = PauseState.OVERDUE.value, None
+        await audit_message(
+            session,
+            cases=subject.cases,
+            event_type=f"customer.message.pause_{stored.pause_state}",
+            actor=RecoveryAuditActor.SYSTEM,
+            data={
+                "message_id": str(message_id),
+                "waiting_since": stored.received_at.isoformat(),
+                "review_reasons": list(stored.review_reasons),
+                "ai_review_reasons": list(stored.ai_review_reasons),
+                "found_again_by_rules": found,
+                "contact_allowed_by_this": False,
+            },
+            occurred_at=now,
+        )
+        return PauseState(stored.pause_state)
+
+
+async def _look_again(
+    session: AsyncSession, stored: CustomerMessage, *, subject: Subject, now: datetime
+) -> list[str]:
+    """The rules once more, with the evidence of now. They may find more, never less."""
+    await request_payment_checks(session, purchase_ids=subject.purchase_ids, requested_at=now)
+    stored.payment_check_requested = True
+    if stored.text is None or stored.text_expires_at <= now:
+        return []
+    reading = validate_reading(stored.text, read_by_rules(stored.text))
+    again = caution_for(
+        reading,
+        check_all(
+            reading.claims,
+            await load_payment_facts(session, purchase_ids=subject.purchase_ids),
+            account_id=stored.account_id,
+            purchase_ids=subject.purchase_ids,
+            sent_at=stored.sent_at,
+            checked_at=now,
+        ),
+    )
+    before = Caution(stored.contact_stopped, True, ())
+    found = [item.value for item in with_added_caution(before, again).review]
+    stored.review_reasons = list(dict.fromkeys([*stored.review_reasons, *found]))
+    stored.ai_review_reasons = [item for item in stored.ai_review_reasons if item not in found]
+    return found
 
 
 # --- For people. -------------------------------------------------------------------------------
@@ -702,6 +867,16 @@ class ReadingView:
 
 
 @dataclass(frozen=True, slots=True)
+class AIComparisonView:
+    """How far the comparison with the AI came. It never changed anything."""
+
+    state: str
+    reason: str | None
+    attempts: int
+    receipt: dict[str, object] | None
+
+
+@dataclass(frozen=True, slots=True)
 class CustomerMessageView:
     message_id: UUID
     account_id: str
@@ -722,6 +897,12 @@ class CustomerMessageView:
     review_reasons: tuple[str, ...]
     # Why it waits, or waited: mandatory, contact ended, or only not understood.
     pause_kind: str | None
+    pause_state: str
+    # Only a pause caused by language or an AI has one. It then moves up; it does not end.
+    pause_due_at: datetime | None
+    pause_escalated_at: datetime | None
+    ai_review_reasons: tuple[str, ...]
+    ai_comparison: AIComparisonView | None
     needs_person: bool
     resolved_at: datetime | None
     resolved_by: str | None
@@ -733,12 +914,20 @@ async def list_customer_messages(
     *,
     viewed_at: datetime,
     open_only: bool = True,
+    escalated_only: bool = False,
     recovery_case_id: UUID | None = None,
     limit: int = 50,
 ) -> list[CustomerMessageView]:
-    """Messages for a person, the longest waiting first."""
+    """Messages for a person: those moved up first, then the longest waiting."""
     _require_aware(viewed_at)
-    query = select(CustomerMessage).order_by(CustomerMessage.received_at, CustomerMessage.id)
+    moved_up = CustomerMessage.pause_state.in_(
+        [PauseState.ESCALATED.value, PauseState.OVERDUE.value]
+    )
+    query = select(CustomerMessage).order_by(
+        moved_up.desc(), CustomerMessage.received_at, CustomerMessage.id
+    )
+    if escalated_only:
+        query = query.where(moved_up)
     if open_only:
         query = query.where(
             func.cardinality(CustomerMessage.review_reasons) > 0,
@@ -772,6 +961,9 @@ async def _view(
     ).all()
     # The claims shown are always those of the rules.
     reading = next((item for item in readings if item.reader == RuleReader.name), None)
+    job = await session.scalar(
+        select(CustomerMessageAIJob).where(CustomerMessageAIJob.message_id == stored.id),
+    )
     text = stored.text if stored.text_expires_at > viewed_at else None
     facts = await load_payment_facts(session, purchase_ids=purchase_ids)
     views = []
@@ -787,7 +979,7 @@ async def _view(
                 "payment_reference": item["payment_reference"],
             },
         )
-        (checked,) = _check_all(
+        (checked,) = check_all(
             (claim,),
             facts,
             account_id=stored.account_id,
@@ -849,6 +1041,15 @@ async def _view(
             contact_stopped=stored.contact_stopped,
             review=[ReviewReason(item) for item in stored.review_reasons],
         ),
+        pause_state=stored.pause_state,
+        pause_due_at=stored.pause_due_at,
+        pause_escalated_at=stored.pause_escalated_at,
+        ai_review_reasons=tuple(stored.ai_review_reasons),
+        ai_comparison=(
+            AIComparisonView(job.state, job.reason, job.attempt_count, job.receipt)
+            if job is not None
+            else None
+        ),
         needs_person=bool(stored.review_reasons) and stored.resolved_at is None,
         resolved_at=stored.resolved_at,
         resolved_by=stored.resolved_by,
@@ -874,14 +1075,15 @@ async def resolve_customer_message(
     )
     if purchase_id is None:
         raise LookupError("There is no such customer message")
-    subject = await _lock_subject(session, purchase_id)
+    subject = await lock_subject(session, purchase_id)
     stored = await session.get_one(CustomerMessage, message_id, with_for_update=True)
     if not stored.review_reasons or stored.resolved_at is not None:
         raise MessageConflictError("This message is not waiting for a person")
     stored.resolved_at = resolved_at
     stored.resolved_by = operator
     stored.resolution = explanation
-    await _audit(
+    stored.pause_state, stored.pause_due_at = PauseState.RESOLVED.value, None
+    await audit_message(
         session,
         cases=subject.cases,
         event_type="customer.message.resolved",

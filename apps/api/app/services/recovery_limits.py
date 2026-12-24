@@ -170,7 +170,7 @@ async def load_purchase_recovery_limits(
         join_pending=bool(join_pending),
         customer_message_count=int(messages or 0),
         dispute_reported=await _dispute_reported(session, purchase_id),
-        customer_message_open=await _customer_message_open(session, purchase_id),
+        customer_message_open=await customer_message_is_open(session, purchase_id),
         customer_asked_to_stop=await _customer_asked_to_stop(session, purchase_id),
     )
 
@@ -192,7 +192,8 @@ async def _customer_asked_to_stop(session: AsyncSession, purchase_id: UUID) -> b
     return latest == "withdrawn"
 
 
-async def _customer_message_open(session: AsyncSession, purchase_id: UUID) -> bool:
+async def customer_message_is_open(session: AsyncSession, purchase_id: UUID) -> bool:
+    """A message of this purchase waits for a person, so recovery is paused."""
     orders = select(Purchase.id).where(
         or_(Purchase.id == purchase_id, Purchase.joined_into_id == purchase_id),
     )

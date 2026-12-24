@@ -14,9 +14,11 @@ from app.api.reviewer_access import require_reviewer_access
 from app.api.routes.recovery_approvals import OperatorTokenHeader, require_operator_access
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
+from app.services.customer_message_limits import limits_from
 from app.services.customer_message_service import (
     IncomingCustomerMessage,
     MessageConflictError,
+    MessageLimitError,
     UnknownPurchaseError,
     ingest_customer_message,
     list_customer_messages,
@@ -120,11 +122,25 @@ async def receive_customer_message(
                 message=message,
                 received_at=datetime.now(UTC),
                 retention=timedelta(days=settings.customer_message_retention_days),
+                limits=limits_from(settings),
+                pause_limit=timedelta(hours=settings.customer_message_pause_hours),
+                compare_with_ai=(
+                    timedelta(minutes=settings.customer_message_ai_give_up_minutes)
+                    if settings.customer_message_ai_mode != "off"
+                    else None
+                ),
             )
     except UnknownPurchaseError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Purchase not found. Nothing was stored; send the message again later",
+        ) from error
+    except MessageLimitError as error:
+        wait = max(1, round((error.again_at - datetime.now(UTC)).total_seconds()))
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many messages today. Nothing was stored; this purchase is paused already",
+            headers={"Retry-After": str(wait)},
         ) from error
     except MessageConflictError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
@@ -173,6 +189,15 @@ class ReadingResponse(_View):
     read_at: datetime
 
 
+class AIComparisonResponse(_View):
+    """What the AI would have said. Nothing in it was applied."""
+
+    state: str
+    reason: str | None
+    attempts: int
+    receipt: dict[str, object] | None
+
+
 class CustomerMessageResponse(_View):
     message_id: UUID
     account_id: str
@@ -192,6 +217,11 @@ class CustomerMessageResponse(_View):
     payment_check_requested: bool
     review_reasons: list[str]
     pause_kind: str | None
+    pause_state: str
+    pause_due_at: datetime | None
+    pause_escalated_at: datetime | None
+    ai_review_reasons: list[str]
+    ai_comparison: AIComparisonResponse | None
     needs_person: bool
     resolved_at: datetime | None
     resolved_by: str | None
@@ -211,6 +241,7 @@ class CustomerMessageListResponse(BaseModel):
 async def get_customer_messages(
     session: DatabaseSessionDependency,
     open_only: bool = True,
+    escalated_only: bool = False,
     recovery_case_id: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> CustomerMessageListResponse:
@@ -221,6 +252,7 @@ async def get_customer_messages(
                 session,
                 viewed_at=datetime.now(UTC),
                 open_only=open_only,
+                escalated_only=escalated_only,
                 recovery_case_id=recovery_case_id,
                 limit=limit,
             )

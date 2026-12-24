@@ -406,6 +406,8 @@ class ReviewReason(StrEnum):
     CONTRADICTS_ITSELF = "contradicts_itself"
     EVIDENCE_CONFLICT = "evidence_conflict"
     UNSURE_STOP = "unsure_stop"
+    # So many messages came that this one was over the limit. It is kept, and a person looks.
+    TOO_MANY_MESSAGES = "too_many_messages"
     NOT_UNDERSTOOD = "not_understood"
 
 
@@ -418,6 +420,18 @@ class PauseKind(StrEnum):
     CONTACT_ENDED = "contact_ended"
     # The only reason is that the words were not understood.
     LANGUAGE_ONLY = "language_only"
+
+
+class PauseState(StrEnum):
+    """Where a pause stands. None of these lets anything go out again except ``resolved``."""
+
+    NONE = "none"
+    WAITING = "waiting"
+    # Its time is over. It was looked at again by rules and moved up for a person.
+    ESCALATED = "escalated"
+    # Still nobody answered one more period later.
+    OVERDUE = "overdue"
+    RESOLVED = "resolved"
 
 
 @dataclass(frozen=True, slots=True)
@@ -435,6 +449,16 @@ def pause_kind(*, contact_stopped: bool, review: Iterable[ReviewReason]) -> Paus
     if contact_stopped:
         return PauseKind.CONTACT_ENDED
     return PauseKind.LANGUAGE_ONLY if reasons else None
+
+
+def has_a_deadline(review: Iterable[ReviewReason], added_by_ai: Iterable[ReviewReason]) -> bool:
+    """True when only language or an AI caused the pause.
+
+    A payment claim, a dispute or a possible stop that the written rules saw has no deadline: it
+    waits for a person from the start and no clock changes that.
+    """
+    reasons = set(review)
+    return bool(reasons) and not reasons - set(added_by_ai) - {ReviewReason.NOT_UNDERSTOOD}
 
 
 def caution_for(reading: MessageReading, checked: Sequence[CheckedClaim]) -> Caution:

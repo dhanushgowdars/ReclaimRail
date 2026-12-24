@@ -21,7 +21,7 @@ def test_local_process_manifest_has_unique_names_and_required_ports() -> None:
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     entries = manifest["processes"]
 
-    assert len(entries) == 11
+    assert len(entries) == 12
     assert len({entry["name"] for entry in entries}) == len(entries)
     assert {
         entry["name"]: entry.get("port") for entry in entries if entry["kind"] == "service"

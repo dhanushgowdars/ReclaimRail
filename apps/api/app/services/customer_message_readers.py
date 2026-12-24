@@ -245,6 +245,8 @@ class ReadingAttempt:
     failure: str | None
     latency_ms: int
     meter: ReadingMeter
+    # How long the provider asked us to wait, when it said so.
+    retry_after: float | None = None
 
     def receipt(self) -> dict[str, object] | None:
         """Who answered and what it used. None when no provider was involved."""
@@ -268,6 +270,7 @@ async def attempt_reading(
     began = clock()
     reading: MessageReading | None = None
     failure: str | None = None
+    retry_after: float | None = None
     try:
         reading = validate_reading(
             request.text,
@@ -284,7 +287,11 @@ async def attempt_reading(
     except EvidenceInvestigatorProviderError as error:
         malformed = error.kind is EvidenceInvestigatorFailureKind.MALFORMED_RESPONSE
         failure = "malformed_answer" if malformed else f"provider_{error.kind.value}"
+        limits = error.rate_limit_metadata
+        retry_after = limits.retry_after_seconds if limits is not None else None
     except Exception as error:
         # Only the kind of failure is kept: a provider's own words may repeat the message.
         failure = f"reader_failed:{type(error).__name__}"[:200]
-    return ReadingAttempt(reading, failure, round((clock() - began) * 1000), request.meter)
+    return ReadingAttempt(
+        reading, failure, round((clock() - began) * 1000), request.meter, retry_after
+    )

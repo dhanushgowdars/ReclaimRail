@@ -1,6 +1,13 @@
 from app.db.base import Base
 from app.db.models.contact_permission import ContactPermission, ContactPermissionSource
-from app.db.models.customer_message import CustomerMessage, CustomerMessageReading
+from app.db.models.customer_message import (
+    AIProviderCircuit,
+    CustomerMessage,
+    CustomerMessageAIAttempt,
+    CustomerMessageAIJob,
+    CustomerMessageReading,
+    CustomerMessageUsage,
+)
 from app.db.models.evaluation import EvaluationRun, EvaluationScenario  # noqa: F401
 from app.db.models.event_replay import PaymentEventReplayAudit
 from app.db.models.incident import (
@@ -68,8 +75,12 @@ from app.db.models.webhook import (
 )
 
 __all__ = [
+    "AIProviderCircuit",
     "CustomerMessage",
+    "CustomerMessageAIAttempt",
+    "CustomerMessageAIJob",
     "CustomerMessageReading",
+    "CustomerMessageUsage",
     "ContactPermission",
     "ContactPermissionSource",
     "Base",

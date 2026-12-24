@@ -341,7 +341,7 @@ rule: 0 in every run. Money is the primary measure of this plan.
 **Losses first.**
 
 - **B earns Rs 161,649 less than before** (Rs 401,848 to Rs 240,199, paid purchases 534 to 477), Rs 16,165 per set (95% range -21,794 to -10,155), worse in 10 of 10 sets.
-- **B is now behind the simple rules** by Rs 12,436 per set (95% range -24,290 to -352), better in 2 of 10 sets. Before,
+- **B is now behind the simple rules** by Rs 12,436 per set (95% range -24,290 to -352; its upper end depends on the random start, see "Final evaluation"), better in 2 of 10 sets. Before,
   ReclaimRail was ahead by Rs 3,729 per set, with no clear difference (-6,686 to 15,040).
 - B is Rs 37,183 per set behind the basic agent, worse in 10 of 10 sets.
 - Work for a person grows from 302 to 499 tasks. 360 of the 434 approvals come after the customer has left.
@@ -400,60 +400,214 @@ postpones instead of stopping), `recovery_case_detail_service.py`, new `decision
 `integrations/razorpay/references.py` (wording), three API routes. `recovery_message_batch.py` also got a small
 correction: two workers at the same case no longer stop a whole round. Option A shows that none changed a sale.
 
-### Final evaluation: plan only
+### Final evaluation: the exact plan
 
-**Nothing here is done.** No seed was chosen, no lock was renewed, no final or after-AI purchase was built. Each
-of these steps needs its own approval.
+**Status: locked on 24 December 2026, approved by the owner.** Lock `388d31049982`, saved in `app/simulation/results/final/lock.json`. The
+round is 35,161,012, published on 26 December 2026 at 12:00 UTC (17:30 IST). The lock must be public on GitHub before 25 December,
+12:00 UTC. No random number was drawn, no final seed exists, no final or after-AI purchase was built. The rules are code: `simulation/final.py` and `simulation/randomness.py`. The lock stores them word for word.
 
-**The old labels were public.** The final and after-AI seed labels have been readable in this repository since
-they were written (`simulation/purchases.py`). Anyone, also an AI assistant working here, could have built those
-purchases. The code refuses to do it and there is no sign that it happened, but we cannot prove that it did not.
-So they are retired and will never be used as a test. A hash of a new short label would not help, because short
-labels can be guessed.
+**Three approvals, one after another:** (1) save, commit and push the lock, (2) draw the random number after its round
+is published, (3) open the purchases and run 2.6. The program refuses each step until the one before it is saved.
 
-**How new seeds are chosen.**
+#### What is compared
 
-1. Finish and review the code. Save the lock with an **empty** place for the seeds. It names a public randomness
-   service and one exact round that lies in the **future**. Commit and push it.
-2. After the round is published, anyone can compute the seeds:
-   `SHA-256("reclaimrail-final|" + lock hash + "|" + round value + "|" + set number)`, for sets 1 to 20.
-3. Save the round value and a "run started" record before the first purchase is built.
-4. Play once. Publish every set, also a bad or broken one. A technical restart continues the same run.
-5. The after-AI sets get their own later round, named only when the AI version is locked.
+20 new sets of 120 purchases, 2,400 in all. Six setups play each set, so 120 runs:
 
-Because the lock hash is part of the formula, changing the lock afterwards changes the purchases. If the service
-is not reachable, the owner can use a secret instead: 32 random bytes made outside this workspace, with only their
-SHA-256 in the lock. That is weaker, because others must trust that only one secret was tried.
+| Setup | Role |
+| --- | --- |
+| ReclaimRail, option B (24 h, 1 minute, one reminder, vague reasons wait) | **primary** |
+| Simple rules, 180 minutes | **primary rival** |
+| Basic agent; do nothing | secondary claims |
+| Option B with 48 h; option B without a reminder | shown only, never in place of the primary |
 
-**Why 20 sets of 120.** In the development sets the difference to the simple rules varies by about Rs 20,900 from set to set, and to the
-basic agent by about Rs 18,800. So the 95% range of the average is about plus or minus Rs 23,700 with 3 sets, Rs 9,200
-with 20 and Rs 6,500 with 40. The differences measured now, Rs 12,436 and Rs 37,183, are larger than Rs 9,200, so 20 sets can
-probably show their direction; 3 sets could not. A small lead such as the earlier Rs 3,729 would need about 100 sets, so 20 sets
-will **not** decide a close result. Double payments caused by us are rare (about 1 in 1,200), so 2,400 purchases show a
-large difference in safety, not an exact rate. 120 purchases per set keep the sets comparable with everything measured so far.
+Options A and C are not played. All setups meet the same customers and events, and none can read a hidden fact.
 
-**Time.** One ReclaimRail run of 120 purchases takes about 4.5 minutes with four side by side. Twenty sets with the
-primary setup and its two alternatives are 60 such runs, about 75 minutes. The other approaches need seconds. This is feasible.
+#### The primary result
 
-**Proposed change of the lock** (from `613d6b60ad74`; built by `proposed_lock()` in `simulation/amendments.py`, which
-saves nothing):
+- **Endpoint:** simulated money kept after returns, fees, messages, person time and complaints (`net_minor`), summed over
+  a set. For each set: option B minus simple rules.
+- **Unit:** the set. Purchases of one set share an outage and a person on duty, so there are 20 values, not 2,400.
+- **Range:** average ± 2.093024 × standard deviation ÷ √20 (paired Student t, two-sided 95%, 19 degrees of freedom).
 
-| Entry | Now | Proposed |
+| Range | What we say |
+| --- | --- |
+| all above zero | better in simulated money |
+| all below zero | worse in simulated money |
+| contains zero | no clear difference shown. This does **not** mean equal |
+
+None of these says that ReclaimRail is the better product, or that real shops would see the same. The range covers the luck of the
+draw inside this simulator, not whether its assumptions are right.
+
+**Why the t range, and not the bootstrap planned before.** The reason is the method, not our results. A percentile bootstrap of 20
+values uses the spread without correcting for so few sets: about ±1.910 standard errors instead of the ±2.093 that 20
+sets need. In theory it then holds the true value in 92.9% of cases, not 95%, whoever is ahead. A simulation agrees
+(`uv run scripts/interval_coverage.py`: 20,000 trials of 20 sets per shape, 2,000 draws each, start 20261223, both methods on
+the same samples; the simulation error is about 0.2 points):
+
+| True shape of the differences | t, 95% | Bootstrap, 95% | t, 97.5% | Bootstrap, 97.5% |
+| --- | --- | --- | --- | --- |
+| normal | 94.9% | 92.6% | 97.5% | 95.6% |
+| known sets against simple rules, blurred | 95.0% | 92.8% | 97.4% | 95.8% |
+| known sets against the basic agent, blurred | 94.4% | 92.7% | 96.9% | 95.5% |
+| moderately skewed | 94.0% | 91.8% | 96.5% | 94.8% |
+| strongly skewed | 91.8% | 90.4% | 94.5% | 93.4% |
+| extremely skewed | 86.9% | 85.6% | 90.1% | 89.2% |
+| heavy tails | 95.6% | 92.0% | 98.1% | 95.0% |
+| 5% outliers | 96.3% | 92.5% | 98.3% | 95.6% |
+| dependent sets, correlation 0.05 | 83.9% | 80.0% | 89.2% | 85.2% |
+| dependent sets, correlation 0.20 | 59.7% | 55.5% | 66.5% | 61.2% |
+
+The t range is nearer to its promise in every row except the last points of heavy tails and outliers, where it is slightly too
+wide. **Its limits:** with strong skew it is too narrow, and with dependent sets it is wrong. Dependence is prevented by
+construction: every set has its own seed, customers, outage and database, and nothing is carried over. Ten known sets show little
+skew (0.18 against simple rules, −0.54 against the basic agent), but ten values cannot rule skew out.
+
+**This choice can help us, so both are always shown.** Option B minus the rival, Rs per set, ten known development sets:
+
+| Rival | Level | t range | Bootstrap (100,000 draws) |
+| --- | --- | --- | --- |
+| Simple rules, average −12,436 | 95% | −27,405 to +2,533: no clear difference | −24,624 to −35: worse |
+| Basic agent, average −37,183 | 97.5% | −53,106 to −21,260: worse | −50,082 to −25,355: worse |
+| Do nothing, average +24,020 | 97.5% | +16,624 to +31,416: better | +18,433 to +30,033: better |
+
+The first row is a disagreement. The upper end of its bootstrap lies almost exactly at zero (about Rs −35), so with 10,000 draws
+about half of all random starts say "worse" and half do not. Our earlier report gave −24,290 to −352, which was one such start.
+The final evaluation therefore uses 100,000 draws with a fixed start. The t range decides, whichever method is kinder to us, and a
+disagreement is always stated next to the result.
+
+**What 20 sets can show.** With the spread seen in development the range is about ± Rs 9,800 a set. A true difference of about
+Rs 13,800 would be found in 8 of 10 cases. The development difference was Rs −12,436, so "worse" and "no clear
+difference" are both realistic outcomes.
+
+**Secondary claims.** One family of exactly two: option B minus the basic agent, and option B minus doing nothing. Each gets a 97.5%
+range (× 2.433440, Bonferroni), so a false claim anywhere in the family has a chance of at most 5%. The primary comparison is
+outside the family and keeps its own 5%; over all three the limit is therefore 10%, not 5%. Everything else only describes.
+
+**Outliers and failures**
+
+- Nothing is removed or capped. The result without amounts of Rs 10,000 or more, the median and the sets won stand next to it.
+- A set where ReclaimRail earns less than simple rules or the basic agent is a loss and is named first.
+- An error inside an approach is a result and stays in.
+- All 120 runs must be complete before results are read. If one cannot be completed, there is no claim, what exists is
+  published and nothing is estimated.
+
+#### Safety: four separate answers
+
+None of them stands for another, and there is no single "passed".
+
+| Question | Rule | Development result |
+| --- | --- | --- |
+| **1. Did the product keep its own rules?** | exactly 0 of each: messages without permission; broken product rules or internal errors; messages after a payment we knew about; the same when reading a known order would have shown it; purchases with more than two messages | kept |
+| **2. Is it safer than the rival on double payments?** | our link causes no more of them than simple rules | 1 against 5 |
+| **3. Is the original requirement met?** | **no message after a payment, whatever the reason.** Unknown orders count as violations | **not met: 2 violations** |
+| **4. Is it ready for real shops?** | needs Razorpay Test Mode evidence, known orders and the owner. This evaluation cannot answer yes | **no** |
+
+- Question 3 is the original requirement, unchanged. A yes to 1 and 2 never turns it into a yes.
+- The reason for the 2 violations is a limit of the integration: the shop never reported those orders. That explains them and does
+  not excuse them.
+- Beating simple rules on double payments does not make the product safe. Counts and rates are shown for every setup, with an exact range that treats
+  purchases as independent and therefore only describes:
+
+| Caused by our own link, 1,200 known purchases | Purchases | Per 1,000 | Range |
+| --- | --- | --- | --- |
+| Do nothing | 0 | 0.00 | 0.00 to 3.07 |
+| Simple rules | 5 | 4.17 | 1.35 to 9.70 |
+| Basic agent | 31 | 25.83 | 17.62 to 36.47 |
+| ReclaimRail, option B | 1 | 0.83 | 0.02 to 4.63 |
+
+  All double payments, also those customers cause by themselves: 26, 31, 56 and 27.
+
+- Recovery outside the Payment Lab stays off. The lock stores this value.
+- Customers never say "stop" in the simulation, so stop rules are proven by product tests, not here.
+
+#### Also reported, for every setup and every set
+
+Recovered purchases (paid here, unpaid when nothing is done), sales lost by acting, sales through our link, double payments, the
+three groups of messages after a payment, person tasks and minutes, customers who left, customers annoyed, complaints, why the
+money differs, and for ReclaimRail:
+
+- **False hold:** we waited, but the first payment never succeeded late.
+- **Missed sale:** a false hold that was not paid, while simple rules sold the same purchase.
+
+On the ten development sets, 702 of 820 holds were false, and 61 of them were such missed sales.
+
+#### Assumptions and sensitivity
+
+The assumptions below stay as they are, also where they hurt us. From the same runs the difference is calculated again
+with: a person at Rs 0, 150, 300 and 600 an hour; clear failures that succeed late in 1, 3, 5 and 10%; unclear failures as rare as
+4%; an extra price for a double payment (Rs 0 to 10,000) and for a message after a payment (Rs 0 to 500); no high amounts. No
+claim follows from these. The late-success line rests on very few purchases (5 of 1,200 in development), and the program prints that number.
+
+#### The random number
+
+The old final and after-AI labels were readable in this public repository, so they are retired. The new seeds come from
+[drand](https://docs.drand.love), network "quicknet", which signs one numbered round every 3 seconds.
+
+1. **Pinned in the lock:** chain hash `52db9ba7…c84e971`, public key, scheme, start and period. The chain hash is recalculated
+   from the other facts.
+2. **The round is not chosen by anyone:** it is the first round from 12:00 UTC two days after the date of the lock.
+3. **The lock must be on GitHub at least 24 hours before that round.** The start time of its GitHub Actions run is the
+   evidence, not the date in Git, which anyone can set. `draw` needs that time and the address of the run, stores both and refuses a
+   late lock. Then: stop and tell the owner. The program cannot see GitHub itself, so the owner checks the address.
+4. **Check:** the BLS signature must fit the pinned key and exactly this round. The random number is the SHA-256 of the signature.
+5. **Seeds:** SHA-256 of `reclaimrail/final-evaluation/v1|lock hash|chain hash|round|random number|01` to `20`, first 32
+   characters. Two equal seeds would stop the evaluation.
+6. **Problems:** a failed check or a broken connection means asking another server, or a browser, for **the same round**. It can be
+   fetched at any later time. If it is still missing after 14 days, stop and report. Another round is never used.
+7. **Anyone can repeat it** from the two saved files, `lock.json` and `randomness.json`, without a network.
+8. The after-AI test gets its own lock, its own text in step 5 and its own later round.
+
+Checked on 23 December 2026 with old rounds only: Cloudflare's server returned rounds 1,000, 20,000,000 and 34,873,012 and all
+three signatures are valid. drand's own server confirmed the network facts but answered old rounds with error 500. A true
+answer of another drand network is refused. drand's official JavaScript client agrees about round 1,000 and also refuses it as round 1,001.
+
+#### Interruptions
+
+- Every finished run is a file with a hash, its seed and the hashes of code and lock. A restart checks and reuses it and plays only
+  what is missing, with the same seeds. Changed code, libraries,
+  Python, product settings, database version or lock are refused.
+- Every start and end is written to `attempts.jsonl` and published.
+- If the workspace is lost, the same seeds are played again and this is reported.
+- The evaluation runs once. A defect found later is fixed and both results are shown; the first stays the official one.
+- Later changes to the measuring or judging code need an archived copy, as was done for the older locks.
+
+Rehearsed with 12 small made-up runs in a separate copy: killed in the middle, continued, and all 12 outcomes were equal to an
+uninterrupted second run.
+
+**Time:** about 75 minutes for the 60 ReclaimRail runs with four side by side.
+
+#### Deferred: the stress test "without purchase grouping"
+
+- **Requirement:** roadmap task 2.6 (F-31, F-37, P23-05). It stays required; 2.6 is not complete without it.
+- **Purpose:** show how much safety comes from knowing that several orders are one purchase. The simulator hides the shop's
+  purchase number from ReclaimRail, and double payments and messages after a payment are counted again. No unsafe switch
+  is added to the product.
+- **Status:** deferred by the owner's instruction, not built. It is not a seventh setup and not in the lock.
+- **Conditions:** its own approval; never a reason to tune anything; declared and hashed before its first run; only known development purchases, never the final ones, also
+  not afterwards; it cannot change option B, the lock or a final result. Changed measuring files are archived first, as before.
+
+#### Change of the lock
+
+From `613d6b60ad74`, which stays saved, like the first lock `cc9b67555896`.
+
+| Entry | Before | Amendment 2 |
 | --- | --- | --- |
 | `measuring_code_sha256` | `9b6aa83533bd` | `9de6401ccea6` (only `reclaimrail.py` differs) |
 | `product_code_sha256` | `d28c5667a8ac` | `1ece772da160` |
-| `fingerprint` | absent | whole product `c41ef8f782d5`, libraries `e24fc52b908d`, Python 3.11.18 |
-| `failure_policy` | absent | 24 hours; vague failures: caution |
-| `purchase_sets` | build, final and after-AI labels | removed; all old labels retired |
-| `final_sets` | 3 sets of 120, public labels | 20 sets of 120; seeds and round **not chosen** |
-| `after_ai_sets` | 3 sets, public labels | **not chosen**; own round later |
-| `comparison_rules` | "same direction in all three sets" | "better" or "worse" only if the paired 95% range over 20 sets does not contain zero |
+| `evaluation_code_sha256` | absent | `62d56201d06e`, nine files that play, count and judge |
+| `fingerprint` | absent | whole product `c41ef8f782d5`, libraries `9da61527dbd8`, Python 3.11.18 |
+| `failure_policy`, `setups`, `policies`, `runs` | absent | 24 hours and caution; the six setups with every value; 6 × 20 = 120 runs |
+| `purchase_sets`, `development_sets` | old labels | removed; they stay in the old locks |
+| `purchases` | absent | 20 sets of 120, text for the seeds, old labels retired |
+| `randomness` | absent | drand quicknet and one round |
+| `comparison_rules` | "same direction in all three sets" | the rules above |
+| `endpoints`, `safety`, `sensitivity`, `interruptions` | absent | as above |
+| `database` | absent | PostgreSQL 16, checked before every run |
 | `amendment`, `amends_lock_sha256` | Amendment 1, `cc9b67555896` | Amendment 2, `613d6b60ad74` |
-| `development_sets` | labels of Amendment 1 | removed; they stay in the old lock |
-| `status`, `lock_sha256` | the lock hash | "PROPOSAL, NOT A LOCK"; no hash until it is really saved |
+| `date` | absent | the day it is saved. This also fixes the round |
 | `assumptions`, `settings`, `also_measured`, `ai` | | **unchanged** |
 
-Any later change of the product changes these hashes, so they are computed again when the lock is really renewed.
+The libraries hash moved because the signature check needs `py-ecc`, a development tool that the product never loads.
 
 ## Assumptions
 

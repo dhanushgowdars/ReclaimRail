@@ -1909,3 +1909,34 @@ The owner reviewed the report and approved the commit. In the last review before
 - Stage 3 research priorities were added to the roadmap. Nothing of Stage 3 was started.
 
 No Razorpay or AI provider was called, no protected purchase was built, no lock was renewed. Checks: see `PROGRESS.md`.
+
+## 23 December 2026: Preparation of the Amendment 2 lock
+
+The owner accepted 2.5d and approved in principle: 20 sets of 120, option B, drand, a fixed 95% method.
+
+- `simulation/randomness.py`: checks drand's signature with the pinned key, finds the round from the date, derives the seeds.
+- `simulation/final.py`: rules, lock, judgement and safety limits. It replaces `proposed_lock()`. Nothing can be
+  played without a saved lock, a checked random number and a noted start; none of them can be replaced.
+- `resumable.py`: plays the final evaluation like every experiment, and writes down every attempt.
+- `breakdown.py`: explains losses with the failure rule that was really played. The default is unchanged, so old results are too.
+- 26 new tests, 1 replaced. They use an old drand round and known development purchases.
+- The bootstrap planned before was replaced by a t range. This can favour us; see `MEASUREMENT-PLAN.md`.
+- The first rehearsal of an interruption failed because the separate copy lacked `alembic.ini`. The second one passed.
+
+All old results were rebuilt. No lock saved, no final seed or purchase made, no Razorpay or AI call. Only old drand rounds were read.
+
+**Final review before approval, same day.** The owner asked for a check of the method, the lock and the safety wording. Corrected:
+
+- The bootstrap next to the two 97.5% claims was calculated at 95%. Both now use the same level.
+- The bootstrap's "worse" on known purchases depended on its random start. The final evaluation uses 100,000 draws.
+- Coverage of 93 to 94% came from a small run. The full run gives about 92.6 to 92.8% (`scripts/interval_coverage.py`).
+- Environment variables could have changed three product settings unnoticed. The lock now stores them and refuses a change.
+- The lock did not name the endpoints, the values of the rivals, the restart rules or the database version. It does now.
+- "Accepted" was removed. Safety is four separate answers, and the original message requirement is reported as not met.
+- `draw` refuses a lock that was public less than 24 hours before its round.
+
+## 24 December 2026: Amendment 2 locked
+
+The owner approved the lock, and nothing after it. Before saving, it was compared with the reviewed file: only the date, the
+round and its two times differ, because the UTC date had changed. Lock `388d31049982`, round 35,161,012. The test that wanted no lock now
+wants exactly this lock and nothing else in the folder. Neither the random number nor a final seed or purchase exists.

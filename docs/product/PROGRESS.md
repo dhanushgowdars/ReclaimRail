@@ -2,18 +2,20 @@
 
 Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.md).
 
-- Current stage: **2, Proof**. Tasks 2.0 to 2.5d are done. **Paused before 2.6**, which is not approved
-- Last updated: 23 December 2026
+- Current stage: **2, Proof**. Tasks 2.0 to 2.5d are done. The benchmark for 2.6 is **locked**. 2.6 itself is not approved
+- Last updated: 24 December 2026
 
 ## Current session handoff
 
 | Item | State |
 | --- | --- |
 | Branch | `stage2/recovery-benchmark` |
-| Latest verified commit | this file's own commit (2.5d), approved by the owner on 23 December 2026; before it `a386bb7` (2.5d proposal) |
-| Completed task | 2.5d: failure classes, one check before every message, Amendment 2 with a declared comparison, isolated simulation settings, extra reports, honest labels |
-| Next exact task | **wait for the owner.** Needed before 2.6: see the first two decisions below |
-| Not approved | another 2.5 improvement round, renewing the lock, new seeds, opening final or after-AI purchases, 2.6, Stage 3, any provider call or paid use, a page redesign |
+| Latest verified commit | this file's own commit (Amendment 2 lock), approved by the owner on 24 December 2026; before it `44fd62a` (2.5d) |
+| Completed task | Amendment 2 lock `388d31049982`: statistics, safety answers, drand protocol, final evaluation code and its tests |
+| Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** `draw` needs the start time and address of the GitHub Actions run of the lock commit; it must be before 25 December, 12:00 UTC |
+| Frozen until 2.6 is finished | product, policies, assumptions, scoring, statistics, libraries, Python 3.11.18, PostgreSQL 16. A change makes the program refuse to play |
+| Next exact task | **wait for the owner.** See the first two decisions below |
+| Not approved | another 2.5 improvement round, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, Stage 3, any provider call or paid use, a page redesign |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). **Not resolved.** See "Open points" |
 | Blockers | none |
@@ -22,14 +24,14 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 
 Pending decisions for the owner:
 
-1. **Renew the lock** as proposed in `MEASUREMENT-PLAN.md`: 20 sets, seeds from a future public random number, the new
-   comparison rule, option B as the measured product, and the name of the random service and round.
-2. **Open the final purchases and run 2.6**, a separate approval after the lock is saved and pushed.
-3. **Approvals after the hold.** 360 of 434 approvals now come after the customer has left. Reviewing all cases of
+1. **Draw the random number** after its round is published, and derive the 20 seeds.
+2. **Open the final purchases and run 2.6.**
+3. **The stress test "without purchase grouping"**, needed to finish 2.6. Separate approval, known purchases only (`DEC-091`).
+4. **Approvals after the hold.** 360 of 434 approvals now come after the customer has left. Reviewing all cases of
    one outage together would save time without dropping a check. Not built; a Stage 3 research priority.
-4. **Trying again after a link request that never arrived.** Needs Test Mode proof.
-5. **Permission for real shops**: `docs/contracts.md`, section 26. **Order registration**: section 27.
-6. **Stage 3, four questions**: a way in for customer messages, AI may only add caution, a paid plan with a
+5. **Trying again after a link request that never arrived.** Needs Test Mode proof.
+6. **Permission for real shops**: `docs/contracts.md`, section 26. **Order registration**: section 27.
+7. **Stage 3, four questions**: a way in for customer messages, AI may only add caution, a paid plan with a
    limit, a separate simulator version with messages. Research priorities: `MASTER-ROADMAP.md`, Stage 3.
 
 ## Stages
@@ -59,7 +61,7 @@ Pending decisions for the owner:
 | 2.5b Improvements before the final test | done, `e1d95f9` | DEC-064 to DEC-072 |
 | 2.5c Recovery investigation | done, one finding open | DEC-073 to DEC-079; messages after a payment are not solved |
 | 2.5d Safety corrections after the review | done, one finding open | DEC-080 to DEC-087; costs sales, see below; messages after a payment are not solved |
-| 2.6 Final test and stress test | not started | needs approval |
+| 2.6 Final test and stress test | locked, not started | DEC-088 to DEC-092; needs approval. The stress test "without purchase grouping" is deferred and still required |
 | 2.7 Six key scenarios | not started | |
 | 2.8 One command and results page | not started | the page still shows the old scripted totals |
 | 2.9 Exit gate | not started | |
@@ -120,17 +122,17 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-Run on 23 December 2026 on the finished 2.5d work before it was committed. Linux, PostgreSQL 16, Redis.
+Run on 23 and 24 December 2026 before the lock was committed. The website did not change, so its row is from 2.5d. Linux, PostgreSQL 16, Redis.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 1,373 passed, 0 failed, 0 skipped (includes 28 random-story tests and 4 full simulation tests) |
+| Backend tests | 1,399 passed, 0 failed, 0 skipped (includes 28 random-story tests and 4 full simulation tests) |
 | Saved results rebuilt from their logs | 28 original runs, lock `cc9b67555896`; the version comparison, lock `613d6b60ad74`; 80 timing runs, `7c4095e9efa6`; 18 diagnosis runs, `13dee371460d`; 30 classification runs, `6022572e6530` |
 | Same run again | set 02, option B: same outcome `e5d4782e9c6e`. Only the order of entries at the same minute differs in the raw log |
-| Ruff format and lint, mypy (172 files), migration check | passed; no new migration |
+| Ruff format and lint, mypy (174 files), migration check | passed; no new migration |
 | Browser tests, frontend types, lint and build | 16 passed; passed; passed; passed |
 | Broken-rule check for the new rules | 28 of 28 noticed, in a separate copy that was checked to be clean first; 14 of the 16 new tests also notice the old rule (it already covered the other two) |
-| GitHub Actions | runs on every push; passed on `a386bb7` |
+| GitHub Actions | runs on every push; passed on `44fd62a` |
 | Razorpay and AI providers | not called |
 
 ## The two items that kept Stage 1 open

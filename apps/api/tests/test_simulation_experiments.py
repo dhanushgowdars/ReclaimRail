@@ -417,20 +417,6 @@ def test_the_archived_code_is_what_played_the_saved_runs() -> None:
     assert changed == set(amendments.SECOND_AMENDMENT["changed"]) == {"reclaimrail.py"}
 
 
-def test_the_renewal_is_a_proposal_without_seeds() -> None:
-    saved = json.loads((RESULTS / "v2" / "locked-settings.json").read_text(encoding="utf-8"))
-    proposal = amendments.proposed_lock(saved["lock_sha256"])
-    text = json.dumps(proposal)
-    assert "lock_sha256" not in proposal
-    assert proposal["final_sets"]["seeds"] == "NOT CHOSEN"
-    assert not any("three sets" in rule for rule in proposal["comparison_rules"])
-    closed = (*SPLIT_SEEDS[Split.FINAL], *SPLIT_SEEDS[Split.AFTER_AI])
-    assert not any(label in text for label in closed), "a retired label may not be repeated"
-    # What the money is measured with did not move.
-    for part in ("assumptions", "settings", "also_measured", "ai"):
-        assert json.loads(json.dumps(proposal[part])) == saved[part]
-
-
 # --- The secondary tables. ------------------------------------------------------------------
 
 

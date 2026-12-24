@@ -94,11 +94,14 @@ def _late_messages(
         )
 
 
-def bootstrap(values: Sequence[float]) -> tuple[int, int]:
-    """Where 95% of the averages lie when whole sets are drawn again and again."""
+def bootstrap(
+    values: Sequence[float], *, tail: float = 0.025, draws: int = RESAMPLES
+) -> tuple[int, int]:
+    """Where the averages lie when whole sets are drawn again and again, without both tails."""
     luck = Random("secondary-report")  # noqa: S311 - a report, not a secret
-    averages = sorted(mean(luck.choices(values, k=len(values))) for _ in range(RESAMPLES))
-    return round(averages[int(RESAMPLES * 0.025)]), round(averages[int(RESAMPLES * 0.975) - 1])
+    averages = sorted(mean(luck.choices(values, k=len(values))) for _ in range(draws))
+    cut = int(draws * tail)
+    return round(averages[cut]), round(averages[draws - cut - 1])
 
 
 def _versus(

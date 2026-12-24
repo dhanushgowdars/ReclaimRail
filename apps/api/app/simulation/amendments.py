@@ -11,8 +11,6 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any, Final
 
-from app.domain.payments import DEFAULT_FAILURE_POLICY
-from app.simulation.fingerprints import fingerprint
 from app.simulation.runner import digest
 from app.simulation.tuning import MEASURING_FILES, SIMULATION_FOLDER, frozen_content
 
@@ -176,55 +174,3 @@ def check_amended_lock(saved: Mapping[str, Any], original_lock_sha256: str) -> b
         "measuring_code_sha256": amended_measuring_hash()
     }
     return _compare(current, saved)
-
-
-# ---- the renewal, proposed only ----------------------------------------------------------------
-
-FINAL_SETS: Final = 20
-FINAL_SET_SIZE: Final = 120
-# The rules of Amendment 1 speak of three sets. These would replace them, if the owner agrees.
-PROPOSED_RULES: Final = (
-    RULES[0],
-    "Every setup runs on all 20 final sets with the same customers and the same luck.",
-    RULES[2],
-    "The primary measure is unchanged: better than doing nothing, per set, minus each rival.",
-    "'Better' or 'worse' is claimed only when the paired 95% bootstrap range over the 20 sets "
-    "does not contain zero. Otherwise the result is called 'no clear difference in money'.",
-    "The number of sets won, the median and the result without high amounts are shown next to it "
-    "and never replace it.",
-    RULES[5],
-    "Messages after a payment are counted as before. The three groups are shown next to the "
-    "count and never lower it.",
-    RULES[6],
-    "No set is added after the results are seen. " + RULES[7],
-)
-
-
-def proposed_lock(amended_lock_sha256: str) -> dict[str, Any]:
-    """What a renewed lock would hold. Nothing saves it, and nothing can be played from it.
-
-    The seeds are missing on purpose. They come from a public random number that does not
-    exist yet, in a separate step that the owner has not approved.
-    """
-    content = frozen_content({"reclaimrail": PRIMARY, "simple_rules": SIMPLE_RULES}) | {
-        "also_measured": {name: dict(values) for name, values in CANDIDATES.items()},
-        "failure_policy": {
-            "hold_hours": DEFAULT_FAILURE_POLICY.hold.total_seconds() / 3600,
-            "vague_failures": DEFAULT_FAILURE_POLICY.vague.value,
-        },
-        "fingerprint": fingerprint(),
-        "amendment": SECOND_AMENDMENT,
-        "amends_lock_sha256": amended_lock_sha256,
-        "final_sets": {
-            "sets": FINAL_SETS,
-            "purchases_per_set": FINAL_SET_SIZE,
-            "seeds": "NOT CHOSEN",
-            "public_random_round": "NOT CHOSEN",
-        },
-        "after_ai_sets": "NOT CHOSEN. They get a random round of their own when the AI is locked",
-        "comparison_rules": list(PROPOSED_RULES),
-        "retired": "every final and after-AI label that was ever written in this repository",
-    }
-    # The old labels are not repeated. ``final_sets`` and ``retired`` replace them.
-    del content["purchase_sets"]
-    return content | {"status": "PROPOSAL, NOT A LOCK"}

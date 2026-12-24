@@ -86,7 +86,11 @@ def by_purchase(log: Log) -> dict[int, list[Mapping[str, Any]]]:
 
 
 def why_lost(
-    purchase: SimulatedPurchase, entries: Sequence[Mapping[str, Any]], *, hold_minutes: float | None
+    purchase: SimulatedPurchase,
+    entries: Sequence[Mapping[str, Any]],
+    *,
+    hold_minutes: float | None,
+    vague: VagueFailures = VagueFailures.AS_BEFORE,
 ) -> LostBecause:
     """Why this approach did not sell. ``hold_minutes`` is None for the two rivals."""
     checkout = purchase.checkout
@@ -99,7 +103,7 @@ def why_lost(
         return LostBecause.ANNOYED if annoyed else LostBecause.NOT_ANSWERED
     if hold_minutes is None:
         return LostBecause.OWN_WAIT
-    if failure_is_uncertain(purchase) and left_at < checkout.failed_at + hold_minutes:
+    if failure_is_uncertain(purchase, vague) and left_at < checkout.failed_at + hold_minutes:
         return LostBecause.WAITED_FOR_BANK
     if any(entry.get("task") == "approval" for entry in entries):
         return LostBecause.WAITED_FOR_PERSON
@@ -107,7 +111,12 @@ def why_lost(
 
 
 def gap_lines(
-    purchases: PurchaseSet, ours: Log, theirs: Log, *, hold_minutes: float
+    purchases: PurchaseSet,
+    ours: Log,
+    theirs: Log,
+    *,
+    hold_minutes: float,
+    vague: VagueFailures = VagueFailures.AS_BEFORE,
 ) -> tuple[GapLine, ...]:
     our_log, their_log = by_purchase(ours), by_purchase(theirs)
     lines = []
@@ -125,7 +134,7 @@ def gap_lines(
             because = why_lost(purchase, their_log[number], hold_minutes=None)
         elif them.paid and not us.paid:
             sold_by = "them"
-            because = why_lost(purchase, our_log[number], hold_minutes=hold_minutes)
+            because = why_lost(purchase, our_log[number], hold_minutes=hold_minutes, vague=vague)
         lines.append(_line(purchases.seed, us, them, sold_by, because))
     return tuple(lines)
 

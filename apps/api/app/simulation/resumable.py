@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from app.core.config import get_settings
+from app.simulation import final
 from app.simulation.amendments import known_measuring_hashes
 from app.simulation.breakdown import count_tasks, person_tasks
 from app.simulation.database import SimulationDatabases
@@ -114,7 +115,16 @@ def declaration_file(experiment: Experiment) -> Path:
     return RESULTS / experiment.name / "declared.json"
 
 
+def experiment_named(name: str) -> Experiment:
+    """The final evaluation exists only when its lock, its random number and its start do."""
+    if name == final.NAME:
+        return final.evaluation(RESULTS / final.NAME)[0]
+    return EXPERIMENTS[name]
+
+
 def declare(experiment: Experiment) -> None:
+    if experiment.name == final.NAME:
+        raise SystemExit("The final evaluation is declared by its lock")
     path = declaration_file(experiment)
     if path.exists():
         raise SystemExit("This experiment is declared. A change needs a new experiment name.")
@@ -123,7 +133,12 @@ def declare(experiment: Experiment) -> None:
     print(f"Declared: {path} {content['declaration_sha256'][:12]}")
 
 
-def declared_hash(experiment: Experiment) -> str:
+def declared_hash(experiment: Experiment, *, to_play: bool = False) -> str:
+    if experiment.name == final.NAME:
+        locked, lock_sha256 = final.evaluation(RESULTS / final.NAME, to_play=to_play)
+        if experiment != locked:
+            raise SavedRunError("This is not the locked evaluation")
+        return lock_sha256
     path = declaration_file(experiment)
     if not path.exists():
         raise SavedRunError(f"Declare '{experiment.name}' before playing it")
@@ -176,7 +191,7 @@ def load_run(path: Path, task: Task, wanted: Mapping[str, str]) -> dict[str, Any
 
 
 def wanted_version(experiment: Experiment) -> dict[str, str]:
-    return code_version() | {"declaration_sha256": declared_hash(experiment)}
+    return code_version() | {"declaration_sha256": declared_hash(experiment, to_play=True)}
 
 
 async def play_one(experiment: Experiment, task: Task, folder: Path) -> None:
@@ -185,6 +200,9 @@ async def play_one(experiment: Experiment, task: Task, folder: Path) -> None:
         raise SystemExit("Set RECLAIMRAIL_DATABASE_URL")
     version, started = wanted_version(experiment), time.time()
     async with SimulationDatabases(database_url.get_secret_value()).ready() as databases:
+        server = await databases.version()
+        if experiment.name == final.NAME and server != final.DATABASE:
+            raise SavedRunError(f"The lock names {final.DATABASE}, this is {server}")
         result = await play(experiment.candidate(task.candidate), task.seed, task.size, databases)
     if code_version() != {key: version[key] for key in code_version()}:
         raise SavedRunError("The code changed during the run")
@@ -196,6 +214,7 @@ async def play_one(experiment: Experiment, task: Task, folder: Path) -> None:
                 "seed": task.seed,
                 "size": task.size,
                 "version": version,
+                "database": server,
                 "seconds": round(time.time() - started, 1),
                 "log": list(result.log),
                 "log_sha256": result.log_sha256,
@@ -273,6 +292,13 @@ async def run_task(experiment: Experiment, task: Task, folder: Path) -> str | No
     return errors.decode()[-400:].strip() or "failed" if process.returncode else None
 
 
+def note_attempt(folder: Path, task: Task, what: str) -> None:
+    """Every start and end is kept, so a run that was played twice can be seen."""
+    line = {"at": round(time.time()), "seed": task.seed, "candidate": task.candidate, "what": what}
+    with (folder / "attempts.jsonl").open("a", encoding="utf-8") as file:
+        file.write(json.dumps(line) + "\n")
+
+
 async def run(experiment: Experiment, folder: Path, processes: int) -> Progress:
     with only_one(folder):
         return await _run_all(experiment, folder, processes)
@@ -294,7 +320,9 @@ async def _run_all(experiment: Experiment, folder: Path, processes: int) -> Prog
             progress.running[name] = time.time()
             problem: str | None = "not started"
             for _ in range(ATTEMPTS):
+                note_attempt(folder, task, "started")
                 problem = await run_task(experiment, task, folder)
+                note_attempt(folder, task, problem or "complete")
                 if problem is None:
                     break
             if problem is None and load_run(folder / task.file, task, wanted) is None:
@@ -399,6 +427,8 @@ def results_of(experiment: Experiment, logs: Mapping[str, Any]) -> dict[str, Any
         names = [BEFORE, *(candidate.name for candidate in experiment.candidates)]
         result["secondary"] = report(with_timing_runs(logs["runs"]), ours=names)
         result["verdicts"] = judge_classification(result["secondary"], problems, before=BEFORE)
+    elif experiment.name == final.NAME:
+        result |= final.results(logs["runs"], problems)
     else:
         result["totals"] = {
             candidate.name: {
@@ -437,6 +467,8 @@ def collect(experiment: Experiment, folder: Path) -> dict[str, Any]:
     target = RESULTS / experiment.name
     if (target / "results.json").exists():
         raise SavedRunError("Results exist. They are never overwritten.")
+    if (attempts := folder / "attempts.jsonl").exists():
+        write_whole(target / "attempts.jsonl", attempts.read_bytes())
     write_whole(target / "logs.json.gz", pack(logs))
     write_whole(
         target / "results.json", (json.dumps(result, indent=1, sort_keys=True) + "\n").encode()
@@ -462,13 +494,13 @@ def check(experiment: Experiment) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.simulation.resumable")
     parser.add_argument("command", choices=("declare", "run", "one", "status", "collect", "check"))
-    parser.add_argument("experiment", choices=sorted(EXPERIMENTS))
+    parser.add_argument("experiment", choices=sorted([*EXPERIMENTS, final.NAME]))
     parser.add_argument("--folder", type=Path)
     parser.add_argument("--processes", type=int, default=4)
     parser.add_argument("--candidate")
     parser.add_argument("--seed")
     arguments = parser.parse_args()
-    experiment: Experiment = EXPERIMENTS[arguments.experiment]
+    experiment: Experiment = experiment_named(arguments.experiment)
     if arguments.command == "declare":
         declare(experiment)
         return

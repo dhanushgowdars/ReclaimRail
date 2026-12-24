@@ -69,6 +69,15 @@ class SimulationDatabases:
             self._template = url.database
             yield self
 
+    async def version(self) -> str:
+        engine = create_async_engine(self._server)
+        try:
+            async with engine.connect() as connection:
+                number = await connection.scalar(text("SHOW server_version_num"))
+                return f"PostgreSQL {int(str(number)) // 10_000}"
+        finally:
+            await engine.dispose()
+
     @asynccontextmanager
     async def engine(self) -> AsyncIterator[AsyncEngine]:
         if self._template is None:

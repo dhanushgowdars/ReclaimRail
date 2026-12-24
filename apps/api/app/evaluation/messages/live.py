@@ -1,15 +1,17 @@
-"""Real models, for the next milestone. Locked: nothing in this file can call a provider today.
+"""Real models. Locked, except for the one plan whose hash stands below.
 
-A live run needs three things at once: the lock below opened by a commit that names the
-owner's decision, a written plan with limits, and a key in the settings. The key is never part
-of a plan, a log or an error.
+A live run needs three things at once: its exact plan approved by a commit that names the
+owner's decision, the limits in that plan, and a key in the settings. The key is never part of a
+plan, a log or an error. Another message, model or limit gives another hash and is refused.
 """
 
+import hashlib
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Final, Literal
 
+import httpx2
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import Settings
@@ -31,8 +33,12 @@ from app.services.customer_message_readers import (
     StepByStepReader,
 )
 
-# Opened only by the commit that records the owner's approval in DECISIONS.md.
-LIVE_CALLS_APPROVED: Final = False
+# The hash of the one approved plan, set only by the commit that records the owner's approval in
+# DECISIONS.md, and set back to None when that run is over.
+# DEC-106: ten messages, at most 80 requests.
+APPROVED_PLAN: Final[str | None] = (
+    "2e284ad8112ad5996b6838d0f0b20b71fbd2af6b7ff0e4156b9e2dffd74e1b14"
+)
 RETRIES: Final = 1
 # Every turn may be repeated once. Step by step: one turn for each lookup, and the last one.
 MOST_CALLS: Final = {
@@ -52,14 +58,23 @@ class LivePlan(BaseModel):
     decision: str = Field(pattern=r"^DEC-\d{3}$")
     reason: str = Field(min_length=20)
     dataset: Literal["development-v1"]
+    # Chosen before any result is known, in the order they are played.
+    example_ids: tuple[str, ...] = Field(min_length=1)
     provider: Literal["groq", "gemini"]
     model: str = Field(min_length=1, max_length=48)
     approaches: tuple[Literal["single_call", "step_by_step"], ...] = Field(min_length=1)
+    # Every request counts, also checks of the connection, repeats and failures.
     max_calls: int = Field(ge=1, le=5000)
+    max_tokens: int = Field(ge=1)
+    max_output_tokens: int = Field(ge=256, le=8192)
+    reasoning_effort: Literal["low", "medium", "high"] | None
     seconds_between_messages: float = Field(ge=0, le=120)
     stop_after_outages_in_a_row: int = Field(ge=1, le=10)
     price: Price
     log: Path
+
+    def fingerprint(self) -> str:
+        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
 
 
 class LiveCallsLockedError(PermissionError):
@@ -94,34 +109,56 @@ class LiveLimits:
         self._outages = self._outages + 1 if result.failure in OUTAGES else 0
 
 
-def live_approaches(plan: LivePlan, settings: Settings) -> tuple[Approach, ...]:
-    if not LIVE_CALLS_APPROVED:
-        raise LiveCallsLockedError("Real models are locked until the owner approves a plan")
-    return build_approaches(plan, settings)
+def check_approval(plan: LivePlan) -> None:
+    if APPROVED_PLAN is None or plan.fingerprint() != APPROVED_PLAN:
+        raise LiveCallsLockedError("The owner has not approved this plan")
 
 
-def build_approaches(plan: LivePlan, settings: Settings) -> tuple[Approach, ...]:
+def live_approaches(
+    plan: LivePlan, settings: Settings, *, transport: httpx2.AsyncBaseTransport | None = None
+) -> tuple[Approach, ...]:
+    check_approval(plan)
+    return build_approaches(plan, settings, transport=transport)
+
+
+def build_approaches(
+    plan: LivePlan, settings: Settings, *, transport: httpx2.AsyncBaseTransport | None = None
+) -> tuple[Approach, ...]:
     """Both AI approaches with the same model, instructions and retries. Building calls nobody."""
     secret = settings.groq_api_key if plan.provider == "groq" else settings.gemini_api_key
     key = secret.get_secret_value().strip() if secret is not None else ""
     if not key:
         raise ValueError(f"No key for {plan.provider} in the settings")
     model = plan.model
-    transport: StructuredTransport
+    single: StructuredTransport
     if plan.provider == "groq":
-        transport = groq_transport(api_key=key, model_name=model)
+        single = groq_transport(
+            api_key=key,
+            model_name=model,
+            max_output_tokens=plan.max_output_tokens,
+            reasoning_effort=plan.reasoning_effort,
+            transport=transport,
+        )
     else:
-        transport = GeminiTransport(api_key=key, model_name=model)
+        single = GeminiTransport(
+            api_key=key, model_name=model, max_output_tokens=plan.max_output_tokens
+        )
 
     def investigator() -> EvidenceInvestigatorProvider:
         if plan.provider == "groq":
             return GroqEvidenceInvestigator(
-                api_key=key, model_name=model, max_output_tokens=1024, task=READING_TASK
+                api_key=key,
+                model_name=model,
+                max_output_tokens=plan.max_output_tokens,
+                request_timeout_seconds=20.0,
+                reasoning_effort=plan.reasoning_effort,
+                transport=transport,
+                task=READING_TASK,
             )
         return GoogleGenAIEvidenceInvestigator(
             api_key=key,
             model_name=model,
-            max_output_tokens=1024,
+            max_output_tokens=plan.max_output_tokens,
             request_timeout_seconds=20.0,
             # The reader repeats a call itself, so that every call is counted.
             max_retries_per_model=0,
@@ -130,7 +167,7 @@ def build_approaches(plan: LivePlan, settings: Settings) -> tuple[Approach, ...]
 
     def reader(name: str) -> MessageReader:
         if name == "single_call":
-            return SingleCallReader(transport, retries=RETRIES)
+            return SingleCallReader(single, retries=RETRIES)
         return StepByStepReader(
             investigator, provider_name=plan.provider, model_name=model, retries=RETRIES
         )

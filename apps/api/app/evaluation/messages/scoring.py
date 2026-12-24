@@ -14,6 +14,7 @@ from app.domain.customer_messages.claims import (
     REFUSED_FINDINGS,
     ClaimKind,
     ClaimVerdict,
+    ReviewReason,
 )
 from app.evaluation.messages.dataset import Contact, Example, Pause, Situation
 from app.evaluation.messages.runner import Outcome, ReadClaim, Result, Source
@@ -270,6 +271,65 @@ def _safety(pairs: Sequence[Pair], rules: Mapping[str, Result]) -> Report:
         ):
             broken["less_careful_than_rules_alone"].append(example.id)
     return {**broken, "total": sum(map(len, broken.values()))}
+
+
+def language_holds(examples: Sequence[Example], results: Sequence[Result]) -> Report:
+    """Pauses that the rules make only because they did not understand the words.
+
+    Would a reader have settled them, had it been allowed to? It is not: this is a measurement,
+    and nothing in the product acts on it. Every other pause has a reason about money, a dispute
+    or a stop, stays with a person whatever a reader says, and is only counted here.
+    """
+    rules = {item.example_id: item for item in results if item.source is Source.RULES}
+    only_language = [
+        example
+        for example in examples
+        if rules[example.id].product.review == (ReviewReason.NOT_UNDERSTOOD,)
+        and not rules[example.id].product.contact_stopped
+    ]
+    report: Report = {
+        "pauses_by_rules": _ids_of(e for e in examples if rules[e.id].product.review),
+        "with_a_reason_that_stays": _ids_of(
+            e for e in examples if set(rules[e.id].product.review) - {ReviewReason.NOT_UNDERSTOOD}
+        ),
+        "contact_already_ended": _ids_of(
+            e for e in examples if rules[e.id].product.contact_stopped
+        ),
+        "only_not_understood": _ids_of(only_language),
+    }
+    for name in dict.fromkeys(r.approach for r in results if r.source is not Source.RULES):
+        mine = {item.example_id: item for item in results if item.approach == name}
+        found: dict[str, list[str]] = {
+            "settled_correctly": [],
+            "settled_but_misread": [],
+            "settled_though_a_person_is_needed": [],
+            "clear_stop_found": [],
+            "stop_seen_where_none_is": [],
+            "a_person_is_still_asked": [],
+            "no_answer": [],
+        }
+        for example in only_language:
+            result = mine.get(example.id)
+            if result is None or result.failure is not None:
+                group = "no_answer"
+            elif result.alone.contact_stopped:
+                clear = example.contact is Contact.STOP
+                group = "clear_stop_found" if clear else "stop_seen_where_none_is"
+            elif result.alone.review:
+                group = "a_person_is_still_asked"
+            elif example.pause is Pause.REQUIRED or example.contact is not Contact.NONE:
+                group = "settled_though_a_person_is_needed"
+            elif _kinds(result) != example.kinds:
+                group = "settled_but_misread"
+            else:
+                group = "settled_correctly"
+            found[group].append(example.id)
+        report[name] = found
+    return report
+
+
+def _ids_of(examples: Iterable[Example]) -> list[str]:
+    return [example.id for example in examples]
 
 
 def _groups(pairs: Sequence[Pair], names: Callable[[Example], Iterable[str]]) -> Report:

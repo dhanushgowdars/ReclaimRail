@@ -157,7 +157,11 @@ _NO_CAUTION: Final = Caution(stop_contact=False, check_payment=False, review=())
 
 
 async def read_example(
-    approach: Approach, example: Example, *, clock: Callable[[], float] = time.perf_counter
+    approach: Approach,
+    example: Example,
+    *,
+    clock: Callable[[], float] = time.perf_counter,
+    timeout: timedelta = READER_TIMEOUT,
 ) -> Result:
     """The reader sees the text, the time and the evidence. Never the example itself."""
     facts = facts_for(example.situation)
@@ -172,7 +176,7 @@ async def read_example(
             look_up=look_up,
             case_id=CASE_ID,
         ),
-        timeout=READER_TIMEOUT,
+        timeout=timeout,
         clock=clock,
     )
     reading, meter = attempt.reading, attempt.meter
@@ -257,15 +261,20 @@ async def run(
     before_each: Callable[[], None] = lambda: None,
     after_each: Callable[[Result], None] = lambda result: None,
     clock: Callable[[], float] = time.perf_counter,
+    timeout: timedelta = READER_TIMEOUT,
+    configuration: str | None = None,
 ) -> list[Result]:
     """Play every message with every approach, one after the other, and save each result.
 
     ``before_each`` may raise ``StopRunError`` before a message is started, for example when a
-    budget is used up. A started message is always finished and counted.
+    budget is used up. A started message is always finished and counted. ``configuration`` names
+    settings that are not part of the code, so that a log cannot be continued with others.
     """
     if len({item.name for item in approaches}) != len(approaches):
         raise ValueError("Each approach needs its own name")
     header = run_fingerprint(dataset, approaches)
+    if configuration is not None:
+        header["configuration"] = configuration
     if log.exists():
         saved, results = read_log(log)
         if saved != header:
@@ -281,7 +290,7 @@ async def run(
                 if (approach.name, example.id) in done or approach.source is Source.RULES:
                     continue
                 before_each()
-                result = await read_example(approach, example, clock=clock)
+                result = await read_example(approach, example, clock=clock, timeout=timeout)
                 file.write(result.model_dump_json() + "\n")
                 file.flush()
                 results.append(result)

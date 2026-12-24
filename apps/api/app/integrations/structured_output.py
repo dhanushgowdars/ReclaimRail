@@ -69,13 +69,17 @@ class ChatCompletionsTransport:
         timeout_seconds: float = 20.0,
         # The two providers use another name for the same limit.
         output_limit_field: str = "max_completion_tokens",
+        # None leaves it to the provider's default.
+        reasoning_effort: str | None = None,
         transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         if not api_key.strip() or not model_name.strip():
             raise ValueError("A provider key and a model name are needed")
         self.provider_name, self.model_name = provider_name, model_name.strip()
         self._base_url, self._api_key = base_url, api_key.strip()
-        self._limit = {output_limit_field: max_output_tokens}
+        self._settings: dict[str, object] = {output_limit_field: max_output_tokens}
+        if reasoning_effort is not None:
+            self._settings["reasoning_effort"] = reasoning_effort
         self._timeout, self._transport = timeout_seconds, transport
 
     async def ask(
@@ -92,7 +96,7 @@ class ChatCompletionsTransport:
                 "json_schema": {"name": "answer", "strict": True, "schema": dict(schema)},
             },
             "temperature": 0,
-            **self._limit,
+            **self._settings,
         }
         try:
             async with httpx2.AsyncClient(
@@ -123,9 +127,22 @@ class ChatCompletionsTransport:
         )
 
 
-def groq_transport(*, api_key: str, model_name: str) -> ChatCompletionsTransport:
+def groq_transport(
+    *,
+    api_key: str,
+    model_name: str,
+    max_output_tokens: int = 1024,
+    reasoning_effort: str | None = None,
+    transport: httpx2.AsyncBaseTransport | None = None,
+) -> ChatCompletionsTransport:
     return ChatCompletionsTransport(
-        provider_name="groq", base_url=GROQ_BASE_URL, api_key=api_key, model_name=model_name
+        provider_name="groq",
+        base_url=GROQ_BASE_URL,
+        api_key=api_key,
+        model_name=model_name,
+        max_output_tokens=max_output_tokens,
+        reasoning_effort=reasoning_effort,
+        transport=transport,
     )
 
 

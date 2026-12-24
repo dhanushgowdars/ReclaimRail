@@ -307,6 +307,8 @@ class GroqEvidenceInvestigator:
         request_timeout_seconds: float = 60.0,
         transport: httpx2.AsyncBaseTransport | None = None,
         task: InvestigatorTask | None = None,
+        # None leaves it to the provider's default.
+        reasoning_effort: str | None = None,
     ) -> None:
         if not api_key.strip():
             raise EvidenceInvestigatorProviderError(
@@ -333,6 +335,7 @@ class GroqEvidenceInvestigator:
             transport,
         )
         self._task = task
+        self._reasoning = {"reasoning_effort": reasoning_effort} if reasoning_effort else {}
         self._conversations: dict[str, _Conversation] = {}
         # Evaluation-only diagnostic seam; callers must sanitize before persistence.
         self.last_diagnostic_details: dict[str, object] | None = None
@@ -480,6 +483,7 @@ class GroqEvidenceInvestigator:
                 "parallel_tool_calls": False,
                 "max_completion_tokens": self._max_output_tokens,
                 "temperature": 0,
+                **self._reasoning,
             }
             self.last_diagnostic_details = {
                 "tool_declarations_sha256": hashlib.sha256(

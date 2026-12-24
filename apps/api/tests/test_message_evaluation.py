@@ -18,8 +18,7 @@ from app.domain.customer_messages.claims import (
     check_claim,
 )
 from app.domain.customer_messages.model_output import INSTRUCTION, prompt_for
-from app.evaluation.messages import live, protected
-from app.evaluation.messages.__main__ import main
+from app.evaluation.messages import live, pilot, protected
 from app.evaluation.messages.dataset import (
     DEVELOPMENT,
     Contact,
@@ -54,6 +53,8 @@ from app.integrations.investigator import (
 )
 from app.integrations.structured_output import StructuredAnswer
 from app.services.customer_message_readers import SingleCallReader
+
+PILOT = Path(__file__).parents[1] / "benchmarks" / "message-pilots" / "pilot-1"
 
 
 @pytest.fixture(scope="module")
@@ -385,6 +386,10 @@ def plan(**changes: object) -> LivePlan:
             "model": "openai/gpt-oss-120b",
             "approaches": ["single_call", "step_by_step"],
             "max_calls": 30,
+            "example_ids": ["en-001"],
+            "max_tokens": 1000,
+            "max_output_tokens": 1024,
+            "reasoning_effort": "medium",
             "seconds_between_messages": 3,
             "stop_after_outages_in_a_row": 2,
             "price": {"currency": "USD", "input_per_million": 0, "output_per_million": 0},
@@ -394,16 +399,33 @@ def plan(**changes: object) -> LivePlan:
     )
 
 
-def test_real_models_are_locked_in_code(tmp_path: Path) -> None:
+def test_only_the_exact_approved_plan_may_call_a_real_model(tmp_path: Path) -> None:
     settings = Settings(groq_api_key=SecretStr("k"), gemini_api_key=SecretStr("k"))
-    assert live.LIVE_CALLS_APPROVED is False
+    saved = LivePlan.model_validate_json((PILOT / "plan.json").read_text("utf-8"))
+    others = (
+        plan(),
+        saved.model_copy(update={"max_calls": saved.max_calls + 1}),
+        saved.model_copy(update={"example_ids": ("en-001",)}),
+        saved.model_copy(update={"model": "another"}),
+    )
+    for other in others:
+        with pytest.raises(LiveCallsLockedError):
+            live.live_approaches(other, settings)
+    (tmp_path / "plan.json").write_text(others[1].model_dump_json(), "utf-8")
     with pytest.raises(LiveCallsLockedError):
-        live.live_approaches(plan(), settings)
-    file = tmp_path / "plan.json"
-    file.write_text(plan(log=str(tmp_path / "log.jsonl")).model_dump_json(), "utf-8")
-    with pytest.raises(LiveCallsLockedError):
-        main(["--plan", str(file)])
-    assert not (tmp_path / "log.jsonl").exists()
+        pilot.main([str(tmp_path), "--check"])
+    assert [path.name for path in tmp_path.iterdir()] == ["plan.json"]
+
+
+def test_the_pilot_messages_cover_what_was_asked(dataset: Dataset) -> None:
+    saved = LivePlan.model_validate_json((PILOT / "plan.json").read_text("utf-8"))
+    examples = pilot.chosen(saved).examples
+    assert tuple(e.id for e in examples) == saved.example_ids and len(examples) == 10
+    for part_ in (examples[:5], examples):
+        tags = {tag for e in part_ for tag in e.tags}
+        assert {e.language for e in part_} == {"english", "hindi", "hinglish"}
+        assert {"multi_intent", "negation", "debit", "paid_claim", "opt_out"} <= tags
+        assert {"ambiguous", "injection"} <= tags
 
 
 @pytest.mark.parametrize("provider", ["groq", "gemini"])

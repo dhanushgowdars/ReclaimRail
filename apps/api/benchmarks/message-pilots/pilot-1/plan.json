@@ -1,0 +1,17 @@
+{
+  "decision": "DEC-106",
+  "reason": "First contact with a real model: does the pipeline work, and what do both readers get right and wrong?",
+  "dataset": "development-v1",
+  "example_ids": ["en-060", "hl-065", "hi-007", "hl-048", "en-068", "hi-024", "hl-051", "en-082", "hi-022", "en-022"],
+  "provider": "groq",
+  "model": "openai/gpt-oss-120b",
+  "approaches": ["single_call", "step_by_step"],
+  "max_calls": 80,
+  "max_tokens": 150000,
+  "max_output_tokens": 2048,
+  "reasoning_effort": "medium",
+  "seconds_between_messages": 0,
+  "stop_after_outages_in_a_row": 2,
+  "price": {"currency": "USD", "input_per_million": 0.15, "output_per_million": 0.6},
+  "log": "results.jsonl"
+}

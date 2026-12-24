@@ -2005,3 +2005,17 @@ No AI, Razorpay or drand call. No protected message exists or was written. Metho
   answers, timeout, quota, limits, resuming, locks, and hand-calculated scores.
 - **Checks:** 1,622 backend tests passed, 0 failed, 0 skipped, in four parallel parts with separate databases (afterwards one small change to a reader with one new test, message tests run again); Ruff; mypy (193 files); migration up,
   down, up and check. The website was not changed.
+
+## 24 December 2026: pilot 1, first real model
+
+Approved as `DEC-106`. Results and examples: `MESSAGE-EVALUATION.md`, "Pilot 1". Only invented messages and invented payment evidence were sent.
+
+- **Before the first request:** request gate, approval by hash, pilot command, and the ten messages, committed as `1fd84ff`. The key was entered by the owner in
+  the environment's secure form; the code never saw it.
+- **Connection:** `pilot FOLDER --check`: model available; the account reported 100 requests a day and 8,000 tokens a minute, like the published free plan. The daily token
+  limit and the billing page cannot be read through the API.
+- **Run:** `--messages 5`, then the rest, nothing changed in between. 22 requests in all (2 checks, 10 and 10), all answered with status 200, no retry, no 429, 50,299 tokens.
+  79 of 100 daily requests were left.
+- **Failures:** 4 of 20 readings (`hl-051`, `en-022`, both AIs) were refused by our check: a payment ID from our records was given as the customer's words.
+- **Not done on purpose:** no prompt was changed and no message repeated after seeing answers.
+- **After the run:** approval removed, evidence saved, a test rebuilds the report from the saved answers.

@@ -11,11 +11,11 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | Item | State |
 | --- | --- |
 | Branch | `stage3/ai-intelligence` (this file). Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | this file's own commit: second Stage 3 milestone. Before it `8576756` (customer messages) and `172b1c0` (429 defect) |
-| Completed task | development messages, single-call and step-by-step reader, check of model conclusions, comparison runner (`DEC-101` to `DEC-105`). Stand-ins only; no real model has answered |
+| Latest verified commit | this file's own commit: pilot 1. Before it `1fd84ff` (its plan) and `6173d54` (AI readers) |
+| Completed task | pilot 1: ten known messages read by a real model with both AI readers (`DEC-106`, closed by `DEC-110`). 8 of 10 usable answers each, 0 safety violations. Exploratory only |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** `draw` needs the start time and address of the GitHub Actions run of the lock commit; it must be before 25 December, 12:00 UTC |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | Stage 3: after the owner's approval, run both AI readers with one free model on the known messages: first 10 messages, then all 212. `MESSAGE-EVALUATION.md`, "Real models" |
+| Next exact task | Stage 3: answer format v2. The model no longer reports amounts and payment IDs; our code takes them from the quoted words. Clearer rule for fake evidence and for "not understood". Tests with the saved pilot answers first, then a new approved run on about 40 **other** known messages |
 | Not approved | drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). **Not resolved.** See "Open points" |
@@ -37,11 +37,10 @@ Pending decisions for the owner:
 7. **Stage 3**: the way in for customer messages is built, and AI may only add caution (`DEC-097`). Open: a paid plan with a
    limit, and a separate simulator version with messages. Research priorities: `MASTER-ROADMAP.md`, Stage 3.
 8. **30 days** for keeping the text of a customer message is a starting value (`DEC-099`).
-9. **First real AI run** on the known messages: provider, model, number of calls at most, and a key in the environment. Free plans may use the
-   texts for training; these texts are invented.
-10. **May a good AI ever lift the pause "not understood"?** The rules send 206 of 212 known messages to a person. AI may only add care
-   (`DEC-097`), so under today's rule it cannot lower that number, however good it is; it can only show the person what was said. Nothing was changed.
-11. **Rule for "good enough"** (`MESSAGE-EVALUATION.md`, last section): approve or change it before protected messages are opened.
+9. **Second AI run** after answer format v2: about 40 other known messages, over two days on the free plan (100 requests and probably 200,000 tokens a day).
+10. **May a good AI ever lift the pause "not understood"?** 143 of the 206 paused known messages are paused only for that. Measured in evaluation or
+   shadow mode only (`DEC-109`); the product is unchanged.
+11. **Rule for "good enough"**: accepted in principle (`DEC-107`); approve the final text before protected messages are opened.
 12. **People for the protected messages**: writers, two who label, one who settles, fluent in Hindi and Hinglish.
 
 ## Stages
@@ -51,7 +50,7 @@ Pending decisions for the owner:
 | 0 Reconciliation | done, except a check of files that exist only on the owner's PC |
 | 1 Safe core | done with a simulated Razorpay; provider-backed verification pending |
 | 2 Proof | in progress, see below |
-| 3 AI | in progress on `stage3/ai-intelligence`, steps in `MASTER-ROADMAP.md`. AI readers built, not connected and not measured with a real model |
+| 3 AI | in progress on `stage3/ai-intelligence`, steps in `MASTER-ROADMAP.md`. AI readers built and tried once with a real model on ten messages; not connected |
 | 4 Experience | not started |
 | 5 Real run | not started |
 | 6 Submission | not started |
@@ -140,7 +139,8 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 | Ruff, mypy (193 files), migration up, down and check | passed; three new migrations since `8dc10c3` |
 | Rules on the 212 known messages | F1 0.53, exactly right 83 of 212, 0 safety violations. A development number, not a result |
 | Website | not changed. Its checks and browser tests run in GitHub Actions |
-| Razorpay and AI providers | not called |
+| Razorpay | not called |
+| AI provider | pilot 1 only: 22 requests to Groq, free plan limits, invented messages |
 
 **Locked benchmark branch**, unchanged:
 
@@ -178,9 +178,8 @@ Run on 23 and 24 December 2026 before the lock was committed. The website did no
 | How Razorpay fills `error_source`, and how often vague failures succeed late | option C and the price of caution |
 | Test Mode keys, then the original-order versus recovery-link order experiment | turning on 1.4, the double-payment pitch |
 | How Razorpay words "this reference is already used", and whether search shows a new link at once | confirming 1.7 against the real service |
-| **Holds caused only by an AI have no time limit, and there is no limit of messages per customer or shop** | before an AI reader is switched on |
+| **The five conditions of `DEC-108`** (time limit for AI-only holds, limits per customer and shop, personal data, "paid another way", provider failure) | before an AI reader is switched on |
 | "Paid another way" counts as supported when any payment for the purchase succeeded. A second payment elsewhere stays unseen | wording for the person who reads it |
 | No page shows messages or readings | Stage 4 |
 | Files that may exist only on the owner's PC | before Stage 3 |
-| AI provider key | Stage 3 |
 | Hosting account | Stage 5 |

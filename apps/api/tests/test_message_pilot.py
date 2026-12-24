@@ -208,3 +208,34 @@ async def test_language_pauses_are_counted_apart_from_real_ones(tmp_path: Path) 
     assert only <= set(report["pauses_by_rules"]) and len(report["pauses_by_rules"]) == 206
     # The stand-in repeats the rules, so it settles nothing.
     assert set(report["single_call"]["a_person_is_still_asked"]) == only
+
+
+@pytest.mark.asyncio
+async def test_the_saved_pilot_rebuilds_and_kept_its_limits() -> None:
+    folder = Path(__file__).parents[1] / "benchmarks/message-pilots/pilot-1"
+    plan = LivePlan.model_validate_json((folder / "plan.json").read_text("utf-8"))
+    header, results = read_log(folder / "results.jsonl")
+    assert header["configuration"] == plan.fingerprint()
+    assert header["dataset_sha256"] == pilot.load_development().sha256
+    rebuilt = json.loads(json.dumps(await pilot.report(plan, folder)))
+    assert rebuilt == json.loads((folder / "report.json").read_text("utf-8"))
+    assert rebuilt["over_the_network"]["requests"] == 22 <= plan.max_calls
+    assert rebuilt["attempted"] == {"single_call": 10, "step_by_step": 10}
+    text = (folder / "responses.jsonl").read_text("utf-8")
+    assert not any(secret in text for secret in ("gsk_", "Bearer", "org_0"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["hl-051", "en-022"])
+async def test_the_two_refused_answers_took_an_id_from_our_records(name: str) -> None:
+    """Why both readers failed twice: the customer never wrote this ID."""
+    folder = Path(__file__).parents[1] / "benchmarks/message-pilots/pilot-1"
+    lines = (folder / "responses.jsonl").read_text("utf-8").splitlines()
+    entries = [json.loads(line) for line in lines]
+    numbers = {e["number"] for e in entries if e.get("example_id") == name}
+    example = next(e for e in pilot.load_development().examples if e.id == name)
+    answers = [e["body"] for e in entries if e["event"] == "answer" and e["number"] in numbers]
+    assert len(answers) == 2
+    for body in answers:
+        assert "pay_Known" in json.dumps(body["choices"][0]["message"])
+    assert "pay_Known" not in example.text

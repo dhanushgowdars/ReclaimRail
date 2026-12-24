@@ -1,4 +1,4 @@
-"""Real models. Locked, except for the one plan whose hash stands below.
+"""Real models. Locked, except for a plan whose hash stands below. Today there is none.
 
 A live run needs three things at once: its exact plan approved by a commit that names the
 owner's decision, the limits in that plan, and a key in the settings. The key is never part of a
@@ -35,10 +35,8 @@ from app.services.customer_message_readers import (
 
 # The hash of the one approved plan, set only by the commit that records the owner's approval in
 # DECISIONS.md, and set back to None when that run is over.
-# DEC-106: ten messages, at most 80 requests.
-APPROVED_PLAN: Final[str | None] = (
-    "2e284ad8112ad5996b6838d0f0b20b71fbd2af6b7ff0e4156b9e2dffd74e1b14"
-)
+# DEC-106 (pilot 1) was used and is closed. Its plan cannot run again.
+APPROVED_PLAN: Final[str | None] = None
 RETRIES: Final = 1
 # Every turn may be repeated once. Step by step: one turn for each lookup, and the last one.
 MOST_CALLS: Final = {

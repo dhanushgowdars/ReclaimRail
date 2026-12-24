@@ -399,10 +399,13 @@ def plan(**changes: object) -> LivePlan:
     )
 
 
-def test_only_the_exact_approved_plan_may_call_a_real_model(tmp_path: Path) -> None:
+def test_no_plan_may_call_a_real_model_today(tmp_path: Path) -> None:
     settings = Settings(groq_api_key=SecretStr("k"), gemini_api_key=SecretStr("k"))
+    assert live.APPROVED_PLAN is None
     saved = LivePlan.model_validate_json((PILOT / "plan.json").read_text("utf-8"))
+    # Pilot 1 is over, so its own plan is refused too.
     others = (
+        saved,
         plan(),
         saved.model_copy(update={"max_calls": saved.max_calls + 1}),
         saved.model_copy(update={"example_ids": ("en-001",)}),
@@ -411,7 +414,7 @@ def test_only_the_exact_approved_plan_may_call_a_real_model(tmp_path: Path) -> N
     for other in others:
         with pytest.raises(LiveCallsLockedError):
             live.live_approaches(other, settings)
-    (tmp_path / "plan.json").write_text(others[1].model_dump_json(), "utf-8")
+    (tmp_path / "plan.json").write_text(saved.model_dump_json(), "utf-8")
     with pytest.raises(LiveCallsLockedError):
         pilot.main([str(tmp_path), "--check"])
     assert [path.name for path in tmp_path.iterdir()] == ["plan.json"]

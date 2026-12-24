@@ -1023,8 +1023,8 @@ A message can never mark a purchase paid, allow contact, end a hold, approve, cr
 ### AI readers
 
 `MessageReader` is one interface for the rules and for two AI readers: `single_call` asks a model once, `step_by_step` is the
-investigator with read-only tools and at most six lookups. Both are built and tested with stand-ins. **No worker uses them, no real
-model has read a message, and no provider or model is chosen.** Comparison: `docs/product/MESSAGE-EVALUATION.md`.
+investigator with read-only tools and at most six lookups. Both are built and were tried with a real model on ten invented messages. **No worker uses them,
+and no provider or model is chosen.** Comparison: `docs/product/MESSAGE-EVALUATION.md`.
 
 | Step | Rule |
 | --- | --- |

@@ -176,6 +176,21 @@ class ContactAnswerRecorded(BaseModel):
     decision: str
 
 
+class RegisteredOrderResponse(_View):
+    registration_id: UUID
+    provider_order_id: str
+    status: str
+    open: bool
+    needs_person: bool
+    review_reason: str | None
+    check_problem: str | None
+    registered_at: datetime
+    verified_at: datetime | None
+    payments_checked_at: datetime | None
+    next_check_at: datetime | None
+    payment_known: bool
+
+
 class RecoveryPurchaseResponse(_View):
     purchase_id: UUID
     purchase_reference: str
@@ -184,6 +199,10 @@ class RecoveryPurchaseResponse(_View):
     amount_minor: int
     currency: str
     order_count: int
+    unregistered_order_count: int
+    order_visibility: str
+    registered_orders: list[RegisteredOrderResponse]
+    new_order_until: datetime | None
     join_pending: bool
     paid_payment_id: str | None
     paid_source: str | None

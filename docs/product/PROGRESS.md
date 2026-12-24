@@ -2,7 +2,7 @@
 
 Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.md).
 
-- Current stage: **2, Proof** and **3, AI**, in parallel on separate branches (`DEC-094`). The benchmark for 2.6 is
+- Current stage: **2, Proof** and **3, AI**, in parallel on separate branches (`DEC-094`). Order of the work: "Remaining priorities" in the roadmap. The benchmark for 2.6 is
   **locked** and waits. 2.6 itself is not approved
 - Last updated: 24 December 2026
 
@@ -10,19 +10,19 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 
 | Item | State |
 | --- | --- |
-| Branch | `stage3/ai-intelligence` (this file). Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | this file's own commit: the four conditions of `DEC-108` and the shadow comparison. Before it `aa68469` (second AI run) |
-| Completed task | `DEC-116` accepted (`DEC-117`). Deadlines, limits, privacy step, provider failures, and the single call connected in shadow with saved answers, off by default (`DEC-118` to `DEC-122`). The grouping study is merged in (`DEC-123`) |
+| Branch | `stage3/purchase-intelligence` (this file), from `main` at `19651fb`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
+| Latest verified commit | this file's own commit: order registration. Before it `19651fb`, the merge of pull request 20 (`886eb32`, accepted by `DEC-124`) |
+| Completed task | Priority 1, merchant order registration (REG-01 to REG-12, `DEC-124` to `DEC-131`): signed entry, read back at Razorpay, joined to the purchase, waits, approvals, history, case page. Simulated Razorpay only |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** `draw` needs the start time and address of the GitHub Actions run of the lock commit; it must be before 25 December, 12:00 UTC |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | Stage 3: the payment investigator finds the evidence of the whole purchase (F-12). Plan: `MASTER-ROADMAP.md`, Stage 3. No provider call. Next to it the owner reviews the pull request to `main` |
+| Next exact task | Priority 2: the payment investigator reads the whole purchase (F-12): several orders, conflicting attempts, missing evidence. Plan: `MASTER-ROADMAP.md`, Stage 3. No provider call. Next to it the owner reviews the pull request to `main` |
 | Not approved | drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
-| Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). **Not resolved.** See "Open points" |
+| Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). Registration closes this **only for orders the shop reports**. Not measured again in the simulation. See "Open points" |
 | Blockers | none |
 | Test results | see "Latest checks" |
 | Uncommitted work | none at this commit |
-| Other branches | `stage2/grouping-and-scenarios`: merged into this branch, kept. `stage3/ai-intelligence`: product work (`DEC-094`) |
+| Other branches | `stage3/ai-intelligence` and `stage2/grouping-and-scenarios`: in `main`, kept |
 
 Pending decisions for the owner:
 
@@ -33,15 +33,17 @@ Pending decisions for the owner:
 4. **Approvals after the hold.** 360 of 434 approvals now come after the customer has left. Reviewing all cases of
    one outage together would save time without dropping a check. Not built; a Stage 3 research priority.
 5. **Trying again after a link request that never arrived.** Needs Test Mode proof.
-6. **Permission for real shops**: `docs/contracts.md`, section 26. **Order registration**: section 27.
+6. **Permission for real shops**: `docs/contracts.md`, section 26.
 7. **Stage 3**: the way in for customer messages is built, and AI may only add caution (`DEC-097`). Open: a paid plan with a
    limit, and a separate simulator version with messages. Research priorities: `MASTER-ROADMAP.md`, Stage 3.
 8. **30 days** for keeping the text of a customer message is a starting value (`DEC-099`).
-9. **Start values** of `DEC-118` and `DEC-119`: 24 hours for a pause; 20 messages a day per purchase, 5,000 per shop; the AI limits. And: **merge to `main`** before or after 2.6?
+9. **Start values** of `DEC-118` and `DEC-119`: 24 hours for a pause; 20 messages a day per purchase, 5,000 per shop; the AI limits. And of `DEC-129`: 30 minutes of waiting after a new order.
 10. **May a good AI ever lift the pause "not understood"?** 142 of the 212 known messages are paused only for that. Measured in evaluation or
    shadow mode only (`DEC-109`); the product is unchanged.
 11. **Rule for "good enough"**: accepted in principle (`DEC-107`); approve the final text before protected messages are opened.
 12. **People for the protected messages**: writers, two who label, one who settles, fluent in Hindi and Hinglish.
+13. **Account of the API key**: `RECLAIMRAIL_RAZORPAY_ACCOUNT_ID` must be set by the owner before a shop registers orders. Without it an order
+    waits, and pauses recovery, until Razorpay sends a first signed event for it.
 
 ## Stages
 
@@ -50,7 +52,7 @@ Pending decisions for the owner:
 | 0 Reconciliation | done, except a check of files that exist only on the owner's PC |
 | 1 Safe core | done with a simulated Razorpay; provider-backed verification pending |
 | 2 Proof | in progress, see below |
-| 3 AI | in progress on `stage3/ai-intelligence`, steps in `MASTER-ROADMAP.md`. AI readers built, tried twice with a real model (10 and 40 messages); the single call is the selected candidate, connected in shadow only |
+| 3 AI | in progress on `stage3/purchase-intelligence`, steps in `MASTER-ROADMAP.md`. Order registration is built. AI readers built, tried twice with a real model (10 and 40 messages); the single call is the selected candidate, connected in shadow only |
 | 4 Experience | not started |
 | 5 Real run | not started |
 | 6 Submission | not started |
@@ -131,15 +133,15 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-**Stage 3 branch**, 24 December 2026, with the conditions of `DEC-108` and the shadow comparison. Linux, PostgreSQL 16, Redis.
+**`stage3/purchase-intelligence`**, 24 December 2026, with order registration. Linux, PostgreSQL 16, Redis.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 1,771 passed, 0 failed, 0 skipped, in four parts with separate databases (includes 28 random-story tests and 4 full simulation tests) |
-| Ruff, mypy (203 files), migration check | passed. New migration `d58b3e6f1a24`; four since `8dc10c3` |
-| Rules on the 212 known messages | F1 0.53, exactly right 83 of 212, 0 safety violations. A development number, not a result |
+| Backend tests | 1,835 passed, 0 failed, 0 skipped, in four parts with separate databases (includes 28 random-story tests and 4 full simulation tests). 64 are new |
+| Ruff, mypy (207 files), migration check | passed. New migration `06267259ad60`; five since `8dc10c3` |
+| Broken-rule check | 15 rules of order registration broken on purpose, in separate copies: 13 noticed at first, all 15 after two more tests |
 | Scenario replays (`studies/hero_scenarios`) | 15 passed; not part of GitHub Actions |
-| Website | not changed. Its checks and browser tests run in GitHub Actions |
+| Website | lint, types and build passed; 19 of 19 browser steps (3 new tests); screenshots inspected, one clipped list on phones found and fixed |
 | Razorpay | not called |
 | AI provider | not called in this milestone. Before: 73 requests to Groq in two runs, Free plan, invented messages |
 
@@ -174,7 +176,7 @@ Run on 23 and 24 December 2026 before the lock was committed. The website did no
 | **429 dead end: fixed on the Stage 3 branch only** (`DEC-095`). The benchmark branch keeps it, as a stated limitation | measured in the evaluation after AI, with a simulator that sends 429 |
 | **The simulated check queue can be full**, so a few links come late. A limit of the simulator (one pass after each webhook, else every 15 to 60 minutes; the real worker every second) | listed with the final result of 2.6 |
 | **Shops without a purchase number** get no protection across orders: 126 instead of 2 late messages in the simulation, and the rule monitor cannot see it | onboarding rule for Stage 5; what the pitch may claim |
-| **Unresolved: messages after a payment.** 2 of 1,171 messages went out after the customer had paid on a new order that had not been reported to us (3 of 1,208 before). No check of known orders can see it. The rule "no message after a payment" is **not fully met** | a full claim that customers are never asked after paying; needs order registration by the shop |
+| **Partly solved: messages after a payment.** 2 of 1,171 messages went out after the customer had paid on a new order that had not been reported to us (3 of 1,208 before). A shop that registers its orders closes this gap for them (REG-08). An order nobody reports, a report that comes too late, and a payment in the seconds between our last check and the message stay possible. The rule "no message after a payment" is **not fully met** | what the pitch may claim; a new simulation with shops that report all, some or no orders |
 | **ReclaimRail earns less than the simple rules** on the known purchases since vague failures wait. Reported, not tuned away | what the pitch may claim |
 | How Razorpay fills `error_source`, and how often vague failures succeed late | option C and the price of caution |
 | Test Mode keys, then the original-order versus recovery-link order experiment | turning on 1.4, the double-payment pitch |
@@ -182,6 +184,7 @@ Run on 23 and 24 December 2026 before the lock was committed. The website did no
 | **Privacy step not measured with a model.** Both runs were made without it | before an AI reader is switched on |
 | **Names are not always found** (small letters, Hindi without a cue), and "customer" means one purchase in the limits. `docs/contracts.md`, section 28 | before an AI reader is switched on |
 | The written rules read "no refund wanted" as a dispute (`hl-048`) and a conditional stop as a stop (`hi-023`, `hl-109`). Too careful, not unsafe. Unchanged, so that the comparison bar stays the same | a later version of the rules |
+| Order registration never tried with a real shop or Test Mode; how soon Razorpay lists a new payment on an order is unknown | Stage 5 |
 | No page shows messages or readings | Stage 4 |
 | Files that may exist only on the owner's PC | before Stage 3 |
 | Hosting account | Stage 5 |

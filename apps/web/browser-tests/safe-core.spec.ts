@@ -102,28 +102,81 @@ test("a double payment claims nothing until a person has checked it", async ({ p
   await expect(page.getByRole("tabpanel")).toContainText("Possible double payment. Nothing is claimed yet");
 });
 
+test("a payment on a second order that the shop registered stops recovery", async ({ page }) => {
+  const { purchase, payment } = await openCase(page, "second_order_registered");
+  const second = `order_second_${scenario("second_order_registered").tail}`;
+
+  await expect(purchase.getByRole("heading", { level: 2 })).toHaveText(
+    "Paid by the customer without the recovery link",
+  );
+  const orders = purchase.getByRole("group", { name: "Orders we know" });
+  await expect(orders).toContainText("The shop registered 2 orders of this purchase.");
+  await expect(orders).toContainText("we cannot see a payment on it");
+  const row = orders.getByRole("listitem").filter({ hasText: second });
+  await expect(row).toContainText("Confirmed by Razorpay");
+  await expect(row).toContainText("Its payment tries are in the list below");
+  const paid = purchase
+    .getByRole("list", { name: "Every payment try" })
+    .getByRole("listitem")
+    .filter({ hasText: payment("b") });
+  await expect(paid).toContainText("Captured");
+});
+
+test("a purchase without registered orders says so", async ({ page }) => {
+  const { purchase } = await openCase(page, "two_orders_and_an_uncertain_failure");
+  const orders = purchase.getByRole("group", { name: "Orders we know" });
+  await expect(orders).toContainText("The shop has not registered an order of this purchase with us.");
+  await expect(orders).toContainText("2 orders are known only from a payment try.");
+});
+
+test("a person decides about a registered order that does not fit", async ({ page }) => {
+  const { purchase } = await openCase(page, "registered_order_needs_person");
+  const orders = purchase.getByRole("group", { name: "Orders we know" });
+  const reasons = purchase.getByRole("list", { name: "Why no new link is sent now" });
+
+  await expect(orders).toContainText("The order at Razorpay names another purchase.");
+  await expect(reasons).toContainText("The shop told us about an order that is not settled yet.");
+  await orders.getByText(/^Decide about order_second_/).click();
+  await expect(orders).toContainText("No decision here marks anything as paid.");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const item of await orders.getByRole("listitem").all()) {
+    const card = await item.boundingBox();
+    const block = await orders.boundingBox();
+    expect(card && block && card.x >= block.x && card.x + card.width <= block.x + block.width + 1).toBe(true);
+  }
+  await orders.getByLabel("Reason").fill("The shop typed the wrong number");
+  await orders.getByRole("button", { name: "Ignore this report" }).click();
+
+  await expect(orders).toContainText("The shop registered 1 order of this purchase.");
+  await expect(purchase).not.toContainText("The shop told us about an order that is not settled yet.");
+  await expect(purchase.getByRole("heading", { level: 2 })).toHaveText("Not paid yet");
+});
+
 test("every total opens to exactly the purchases behind it", async ({ page }) => {
   await page.goto("/outcomes");
   const expected = [
-    ["Recovered", "recovered"],
-    ["Link withdrawn", "link_withdrawn"],
-    ["Possible double payment", "double_payment"],
+    ["Recovered", "₹3,499", ["recovered"]],
+    ["Link withdrawn", "₹6,998", ["link_withdrawn", "second_order_registered"]],
+    ["Possible double payment", "₹3,499", ["double_payment"]],
   ] as const;
-  for (const [label, name] of expected) {
+  for (const [label, amount, names] of expected) {
     const total = totals(page).getByRole("link", { name: new RegExp(`^${label}`) });
-    await expect(total).toContainText("₹3,499");
-    await expect(total).toContainText("1 purchase.");
+    await expect(total).toContainText(amount);
+    await expect(total).toContainText(names.length === 1 ? "1 purchase." : `${names.length} purchases.`);
     await total.click();
     const rows = page.getByRole("list", { name: `${label} purchases` }).getByRole("listitem");
-    await expect(rows).toHaveCount(1);
-    await expect(rows.getByRole("link")).toHaveAttribute("href", `/cases/${scenario(name).case_id}`);
+    await expect(rows).toHaveCount(names.length);
+    for (const name of names) {
+      await expect(rows.locator(`a[href="/cases/${scenario(name).case_id}"]`)).toHaveCount(1);
+    }
   }
   await totals(page).getByRole("link", { name: /^Still unpaid/ }).click();
   const list = page.getByRole("region", { name: "Outcome evidence" });
   await expect(list.getByRole("button", { name: "Recovered (1)" })).toBeVisible();
   await expect(list.getByRole("button", { name: "Possible double payment (1)" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Still unpaid: 7 purchases" })).toBeVisible();
-  await expect(totals(page).getByRole("link", { name: /^Still unpaid/ })).toContainText("₹24,493");
+  await expect(page.getByRole("heading", { name: "Still unpaid: 8 purchases" })).toBeVisible();
+  await expect(totals(page).getByRole("link", { name: /^Still unpaid/ })).toContainText("₹27,992");
 });
 
 test("the case page works on a phone without sideways scrolling", async ({ page }) => {

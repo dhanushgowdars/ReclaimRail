@@ -258,6 +258,10 @@ def evaluate_recovery_proposal(
             block_guardrails.append(RecoveryGuardrail.PURCHASE_JOIN_PENDING)
         if case.customer_message_open:
             block_guardrails.append(RecoveryGuardrail.CUSTOMER_MESSAGE_OPEN)
+        if case.order_registration_open:
+            block_guardrails.append(RecoveryGuardrail.ORDER_REGISTRATION_OPEN)
+        if case.new_order_until is not None and evaluated_at < case.new_order_until:
+            block_guardrails.append(RecoveryGuardrail.NEW_ORDER_STARTED)
         if case.uncertain_failure_until is not None and (
             evaluated_at < case.uncertain_failure_until
         ):
@@ -469,6 +473,29 @@ def build_recovery_policy_checks(
             "A customer who says something important is read before being asked to pay again",
             not case.customer_message_open,
         )
+        append(
+            "reported_orders_checked",
+            "Every order the shop reported is checked",
+            "One is still open" if case.order_registration_open else "None open",
+            "A reported order may already be paid, so Razorpay is asked about it first",
+            not case.order_registration_open,
+        )
+        new_order = case.new_order_until
+        append(
+            "no_new_order_started",
+            "No new order started a moment ago",
+            (
+                "None"
+                if new_order is None
+                else (
+                    f"Active until {new_order.isoformat()}"
+                    if evaluated_at < new_order
+                    else f"Ended {new_order.isoformat()}"
+                )
+            ),
+            "A customer who has just been given a new order is left to pay in peace",
+            new_order is None or evaluated_at >= new_order,
+        )
     else:
         for code, label in (
             ("emergency_stop_clear", "Emergency stop"),
@@ -476,6 +503,8 @@ def build_recovery_policy_checks(
             ("uncertain_failure_hold", "Hold after an uncertain failure"),
             ("no_dispute_reported", "No dispute on the purchase"),
             ("no_open_customer_message", "No customer message waiting for a person"),
+            ("reported_orders_checked", "Every order the shop reported is checked"),
+            ("no_new_order_started", "No new order started a moment ago"),
         ):
             not_applicable(
                 code,

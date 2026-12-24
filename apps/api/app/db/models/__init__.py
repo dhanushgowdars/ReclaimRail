@@ -22,6 +22,11 @@ from app.db.models.investigation import (
     RecoveryInvestigationSession,
     RecoveryInvestigationStep,
 )
+from app.db.models.order_registration import (
+    OrderRegistration,
+    OrderRegistrationEvent,
+    OrderRegistrationStatus,
+)
 from app.db.models.outbox import (
     OutboxMessage,
     OutboxMessageStatus,
@@ -86,6 +91,9 @@ __all__ = [
     "Base",
     "IncidentDetectionObservation",
     "IncidentObservationOutcome",
+    "OrderRegistration",
+    "OrderRegistrationEvent",
+    "OrderRegistrationStatus",
     "OutboxMessage",
     "OutboxMessageStatus",
     "PaymentAttempt",

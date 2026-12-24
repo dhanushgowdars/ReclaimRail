@@ -23,6 +23,7 @@ from app.db.models.investigation import RecoveryInvestigationSession
 from app.db.models.payment_truth import PaymentTruthSnapshotRecord
 from app.db.models.recovery import RecoveryCase
 from tests import test_purchase_recovery_integration as purchases
+from tests.test_order_registration_integration import Orders, first_order_registered, register
 from tests.test_purchase_recovery_integration import Shop
 from tests.test_recovery_reminder_integration import Razorpay
 from tests.test_safe_core_integration import (
@@ -151,6 +152,31 @@ async def no_permission(shop: Shop) -> UUID:
     return case_id
 
 
+async def second_order_registered(shop: Shop) -> UUID:
+    """The shop registers a second order. Its payment is found, and the link is withdrawn."""
+    orders = Orders(shop)
+    await first_order_registered(orders)
+    case_id, action_id = await shop.case_with_link()
+    second = orders.create(second_order(shop))
+    orders.pay(second, "b", "captured", 6)
+    await register(shop, second, 5)
+    await orders.check(7)
+    await shop.guard(case_id, 8)
+    await shop.reconcile(case_id, action_id, 9)
+    return case_id
+
+
+async def registered_order_needs_person(shop: Shop) -> UUID:
+    """Razorpay's order names another purchase than the shop did."""
+    orders = Orders(shop)
+    await first_order_registered(orders)
+    case_id = await shop.failed_case()
+    second = orders.create(second_order(shop), notes={"purchase_id": "another purchase"})
+    await register(shop, second, 2)
+    await orders.check(3)
+    return case_id
+
+
 SCENARIOS: tuple[tuple[Callable[[Shop], Awaitable[UUID]], int], ...] = (
     # Each story starts this many minutes ago, so its waiting times are still running.
     # The next three run whole workers, so they come before the other cases exist.
@@ -164,6 +190,8 @@ SCENARIOS: tuple[tuple[Callable[[Shop], Awaitable[UUID]], int], ...] = (
     (recovered, 10),
     (link_withdrawn, 10),
     (double_payment, 10),
+    (second_order_registered, 15),
+    (registered_order_needs_person, 5),
 )
 
 

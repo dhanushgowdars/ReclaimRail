@@ -37,6 +37,7 @@ from app.integrations.razorpay.references import (
     recovery_action_id,
 )
 from app.services.contact_permission_service import record_shop_permission
+from app.services.order_registration_facts import check_registered_orders_soon
 from app.services.payment_truth_service import (
     PaymentEvidenceWrite,
     canonical_sha256,
@@ -110,7 +111,7 @@ class ProviderEvidencePersistenceError(RuntimeError):
     """Provider responded, but the local evidence transaction did not commit."""
 
 
-def _retry_delay(
+def retry_delay(
     *,
     failure_count: int,
     base_delay: timedelta,
@@ -276,6 +277,8 @@ async def request_payment_checks(
         if waiting and (state.next_retry_at is None or state.next_retry_at > soon):
             state.next_retry_at = soon
         count += 1
+    for purchase_id in purchase_ids:
+        await check_registered_orders_soon(session, purchase_id=purchase_id, now=requested_at)
     return count
 
 
@@ -441,7 +444,7 @@ async def _record_unavailable(
     retry_attempt = state.attempt_count + 1
     observation_sequence = state.observation_sequence + 1
     failure_fingerprint = _failure_fingerprint(error)
-    retry_delay = _retry_delay(
+    pause = retry_delay(
         failure_count=retry_attempt,
         base_delay=retry_base_delay,
         maximum_delay=retry_maximum_delay,
@@ -466,7 +469,7 @@ async def _record_unavailable(
             failures_after_budget=max(retry_attempt - max_attempts, 0),
         )
         if exhausted
-        else observed_at + retry_delay
+        else observed_at + pause
     )
     state.circuit_open_until = (
         observed_at + circuit_open_duration if circuit_opened and not exhausted else None
@@ -474,7 +477,7 @@ async def _record_unavailable(
 
     freshness = max(
         RECONCILE_AFTER,
-        retry_delay,
+        pause,
         circuit_open_duration if circuit_opened else timedelta(0),
     )
     payload: dict[str, object] = {
@@ -595,6 +598,26 @@ async def project_provider_payment(
     )
 
 
+async def payment_is_stored(session: AsyncSession, payment: RazorpayOrderPayment) -> bool:
+    """Whether we already know everything that Razorpay says about this payment."""
+    known = (
+        await session.execute(
+            select(
+                PaymentAttempt.current_state,
+                PaymentAttempt.amount_refunded_minor,
+            ).where(
+                PaymentAttempt.provider == "razorpay",
+                PaymentAttempt.provider_payment_id == payment.payment_id,
+            ),
+        )
+    ).first()
+    return (
+        known is not None
+        and known.current_state == payment.status.value
+        and known.amount_refunded_minor >= (payment.amount_refunded or 0)
+    )
+
+
 async def _project_sibling_payments(
     session: AsyncSession,
     *,
@@ -618,22 +641,7 @@ async def _project_sibling_payments(
             or payment.currency != attempt.currency
         ):
             continue
-        known = (
-            await session.execute(
-                select(
-                    PaymentAttempt.current_state,
-                    PaymentAttempt.amount_refunded_minor,
-                ).where(
-                    PaymentAttempt.provider == "razorpay",
-                    PaymentAttempt.provider_payment_id == payment.payment_id,
-                ),
-            )
-        ).first()
-        if (
-            known is not None
-            and known.current_state == payment.status.value
-            and known.amount_refunded_minor >= (payment.amount_refunded or 0)
-        ):
+        if await payment_is_stored(session, payment):
             continue
         result = await project_provider_payment(session, payment=payment, observed_at=observed_at)
         if result is None:
@@ -897,7 +905,7 @@ async def reconcile_payment_truth_batch(
         raise ValueError("Circuit failure threshold must fit the retry budget")
     if circuit_open_duration <= timedelta(0):
         raise ValueError("Circuit open duration must be positive")
-    _retry_delay(
+    retry_delay(
         failure_count=1,
         base_delay=retry_base_delay,
         maximum_delay=retry_maximum_delay,

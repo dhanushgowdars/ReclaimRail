@@ -34,6 +34,7 @@ from app.domain.recovery import (
     RecoveryGuardrail,
     RecoveryPolicyDecision,
 )
+from app.services.order_registration_facts import load_registered_orders
 from app.services.recovery_stop_service import load_active_stop_scopes
 
 # A simulated run may put its own policy into the ``info`` of its own sessions. The product
@@ -103,6 +104,8 @@ class PurchaseRecoveryLimits:
     dispute_reported: bool = False
     customer_message_open: bool = False
     customer_asked_to_stop: bool = False
+    order_registration_open: bool = False
+    new_order_until: datetime | None = None
 
 
 async def load_purchase_recovery_limits(
@@ -159,6 +162,7 @@ async def load_purchase_recovery_limits(
         ),
     )
     policy = failure_policy_of(session)
+    reported = await load_registered_orders(session, purchase_id=purchase_id)
     return PurchaseRecoveryLimits(
         recovery_attempt_count=int(attempts),
         last_customer_contact_at=last_contact,
@@ -172,6 +176,11 @@ async def load_purchase_recovery_limits(
         dispute_reported=await _dispute_reported(session, purchase_id),
         customer_message_open=await customer_message_is_open(session, purchase_id),
         customer_asked_to_stop=await _customer_asked_to_stop(session, purchase_id),
+        order_registration_open=any(order.open for order in reported),
+        new_order_until=max(
+            (order.new_order_until for order in reported if order.new_order_until is not None),
+            default=None,
+        ),
     )
 
 
@@ -274,6 +283,8 @@ def build_recovery_case_snapshot(
         dispute_reported=limits.dispute_reported,
         customer_message_open=limits.customer_message_open,
         customer_asked_to_stop=limits.customer_asked_to_stop,
+        order_registration_open=limits.order_registration_open,
+        new_order_until=limits.new_order_until,
     )
 
 
@@ -303,4 +314,6 @@ def temporary_refusal_recheck_at(
         moments.append(
             snapshot.last_customer_contact_at + DEFAULT_RECOVERY_POLICY.customer_quiet_period,
         )
+    if RecoveryGuardrail.NEW_ORDER_STARTED in guardrails and snapshot.new_order_until is not None:
+        moments.append(snapshot.new_order_until)
     return max(moments)

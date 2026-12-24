@@ -54,14 +54,14 @@ async def signed_shop_body(
     if not settings.merchant_message_keys:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Customer messages are not configured",
+            detail="Signed requests from shops are not configured",
         )
     body = bytearray()
     async for chunk in request.stream():
         body.extend(chunk)
         if len(body) > MAXIMUM_BODY_BYTES:
             raise HTTPException(
-                status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="The message is too large"
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="The request is too large"
             )
     key = settings.merchant_message_keys.get(account_id)
     expected = message_signature(

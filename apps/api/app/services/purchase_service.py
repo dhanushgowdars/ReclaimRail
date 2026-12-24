@@ -16,6 +16,7 @@ purchase, and among purchases always from an order to the purchase it points at.
 
 from collections.abc import Collection
 from datetime import datetime
+from enum import StrEnum
 from uuid import UUID, uuid4
 
 from sqlalchemy import exists, func, or_, select
@@ -345,6 +346,9 @@ async def lock_purchase_for_attempt(
         raise PurchaseConflictError("Payment currency does not match its purchase")
     if order.account_id is None and payment_attempt.account_id is not None:
         order.account_id = payment_attempt.account_id
+    if payment_attempt.account_id is None:
+        # Razorpay's API does not name the account. A stop for the shop must still find it.
+        payment_attempt.account_id = order.account_id
 
     if (
         order.joined_into_id is None
@@ -491,6 +495,86 @@ async def attach_recovery_link_order(
             joined_at=observed_at,
             except_attempt_id=None,
         )
+
+
+class RegisteredOrderProblem(StrEnum):
+    ANOTHER_ACCOUNT = "another_account"
+    ANOTHER_PURCHASE = "belongs_to_another_purchase"
+    AMOUNT_DIFFERS = "purchase_amount_differs"
+    CURRENCY_DIFFERS = "purchase_currency_differs"
+
+
+async def attach_registered_order(
+    session: AsyncSession,
+    *,
+    provider: str,
+    order_id: str,
+    account_id: str,
+    merchant_reference: str,
+    amount_minor: int,
+    currency: str,
+    observed_at: datetime,
+    other_amount_accepted: bool = False,
+) -> tuple[Purchase, RegisteredOrderProblem | None]:
+    """Tie an order that a shop reported, and Razorpay confirmed, to the shop's purchase.
+
+    Nothing about payment changes here. An order that already belongs to a purchase is never
+    moved to another one. The caller holds the locks of the cases, if any.
+    """
+    _require_timezone_aware(observed_at)
+    order = await _lock_or_create(
+        session,
+        provider=provider,
+        reference_type=PurchaseReferenceType.ORDER,
+        reference=order_id,
+        account_id=account_id,
+        amount_minor=amount_minor,
+        currency=currency,
+        observed_at=observed_at,
+    )
+    if order.account_id not in (None, account_id):
+        return order, RegisteredOrderProblem.ANOTHER_ACCOUNT
+    if order.currency != currency:
+        return order, RegisteredOrderProblem.CURRENCY_DIFFERS
+    if await session.scalar(
+        select(exists().where(RecoveryAction.provider_order_id == order_id)),
+    ):
+        # The order behind one of our own links.
+        return order, RegisteredOrderProblem.ANOTHER_PURCHASE
+    if order.joined_into_id is not None:
+        root = await _lock_root(session, order, through_pending=True)
+        same = root.reference_type == PurchaseReferenceType.MERCHANT.value and (
+            root.provider_reference.partition(":")[2] == merchant_reference
+            and root.account_id in (None, account_id)
+        )
+        if not same:
+            return order, RegisteredOrderProblem.ANOTHER_PURCHASE
+        order.account_id = account_id
+        if root.account_id is None:
+            root.account_id = account_id
+            root.provider_reference = merchant_purchase_reference(account_id, merchant_reference)
+        await session.flush()
+        return order, None
+
+    order.account_id = account_id
+    root = await _lock_merchant_purchase(
+        session,
+        order=order,
+        merchant_reference=merchant_reference,
+        observed_at=observed_at,
+    )
+    if root.currency != currency:
+        return order, RegisteredOrderProblem.CURRENCY_DIFFERS
+    if root.amount_minor != amount_minor and not other_amount_accepted:
+        return order, RegisteredOrderProblem.AMOUNT_DIFFERS
+    await _join_order(
+        session,
+        order=order,
+        target_id=root.id,
+        joined_at=observed_at,
+        except_attempt_id=None,
+    )
+    return order, None
 
 
 async def discover_pending_purchase_joins(

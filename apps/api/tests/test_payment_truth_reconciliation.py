@@ -46,17 +46,17 @@ def stub_control_counts(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_retry_delay_is_exponential_and_bounded() -> None:
-    assert payment_truth_reconciliation._retry_delay(  # noqa: SLF001
+    assert payment_truth_reconciliation.retry_delay(
         failure_count=1,
         base_delay=timedelta(seconds=15),
         maximum_delay=timedelta(minutes=5),
     ) == timedelta(seconds=15)
-    assert payment_truth_reconciliation._retry_delay(  # noqa: SLF001
+    assert payment_truth_reconciliation.retry_delay(
         failure_count=4,
         base_delay=timedelta(seconds=15),
         maximum_delay=timedelta(minutes=5),
     ) == timedelta(seconds=120)
-    assert payment_truth_reconciliation._retry_delay(  # noqa: SLF001
+    assert payment_truth_reconciliation.retry_delay(
         failure_count=20,
         base_delay=timedelta(seconds=15),
         maximum_delay=timedelta(minutes=5),

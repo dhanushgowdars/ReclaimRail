@@ -131,7 +131,7 @@ tests show it is reliable. The unmet Phase 17B quality thresholds move here. Exi
 are scored against simple keyword rules, a false claim is rejected on screen, and the product
 still works with AI switched off.
 
-**Built in parallel** (`DEC-094`): Stage 3 lives on `stage3/ai-intelligence` while 2.6 waits for its public random number.
+**Built in parallel** (`DEC-094`): Stage 3 lives on its own branches while 2.6 waits for its public random number.
 Nothing of Stage 2 is dropped by this. Still to do there: drawing the seeds, 2.6 from the locked branch, 2.7 to 2.9, and the
 benchmark again with AI before submission.
 
@@ -149,12 +149,14 @@ benchmark again with AI before submission.
 | Second run: 40 other known messages | done, `DEC-115`: the single call met all fixed criteria; the investigator did not. Architecture accepted as candidate: `DEC-117` |
 | Conditions before an AI reads real customer messages (`DEC-108`) | all five built and tested without a model: `DEC-112`, `DEC-118` to `DEC-121`. The privacy step is not yet measured with a model |
 | Single call connected to the product, shadow only | done with saved answers, off by default: `DEC-122`. No provider can be called |
-| Investigator for payment cases: find the evidence | **next**, plan below |
+| Merchant order registration (priority 1, `DEC-125`) | built, `DEC-126` to `DEC-131`; not yet tried with a real shop or Razorpay |
+| Investigator for payment cases: find the evidence | **next** (priority 2), plan below |
 | Unseen messages by independent writers and labellers | procedure and tools done; needs people |
 | Choosing provider and design by a fresh test | after the unseen messages exist |
 | Same semantic check for the investigator's claims, action filter (F-18) | open |
 
-**Next milestone: the payment investigator (F-12) finds the evidence.** Same investigator, same limits, no provider call. Why it finds too little today, from the code
+**Milestone after order registration: the payment investigator (F-12) finds the evidence of the whole purchase**, with several orders, conflicting
+attempts and missing evidence. Same investigator, same limits, no provider call. Why it finds too little today, from the code
 and the second run (1 lookup in 8 cases, 0 of 8 hidden records, 3 of 11 conclusions refused):
 
 | Cause in the code | Work |
@@ -206,6 +208,37 @@ feature (`DEC-085`).
 README, architecture diagram, results, five-minute video and answers to likely questions.
 Exit: a stranger can run the project from a fresh copy using only the README.
 
+## Remaining priorities
+
+Approved by the owner on 24 December 2026 (`DEC-125`). This is the order of the open work. It changes the order only: the 17
+features, every requirement ID, the historical Phases 1-23 and Stages 0-6 stay as they are. Status: `PROGRESS.md`.
+
+| Order | Priority | Features | Requirements | Stage | Accepted when |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Merchant purchase and order registration | 1, 2, 7, 9 | F-05, F-06, F-22; REG-01 to REG-12 | 3 | a shop reports a second order, the existing worker finds its payment at Razorpay, and recovery stops; a report alone never counts as payment |
+| 2 | Advanced payment investigator for the whole purchase | 4, 5 | F-11 to F-15, F-17; P17, P18-01 to P18-06 | 3 | it reads every known order and attempt, names what is missing, and an unsupported conclusion is refused (plan above) |
+| 3 | Evidence-driven recovery decisions | 5, 8 | F-18, F-16; P18-07 to P18-09 | 3 | only allowed actions are proposed, each with its evidence and the options that were ruled out. Ranking by expected money (F-19) stays deferred |
+| 4 | Incident and outage intelligence | 6 | F-09, F-10 | 3 | an outage changes a decision, with its source shown; drills are labelled |
+| 5 | AI in daily operation, and what it earns | 5, 11, 13 | F-08, F-16, F-23, F-31 | 3, 4 | staff work, messages and money with and without AI are measured on the same purchases |
+| 6 | Independent AI evaluation and the benchmark after AI | 13 | F-31, F-36, P17B-07 to P17B-11, DEMO-09 to DEMO-11 | 3 | unseen messages written and labelled by other people; a second test set for recovery that nobody opened before |
+| 7 | Feasibility of taking the new payment on the original order | 11 | F-25 (`DEC-085`) | 5 | a Test Mode answer: works or does not. Not a promised feature |
+| 8 | Everything else that is still required | 3, 12, 14, 15, 16, 17 | open rows of Stages 2, 4, 5 and 6: 2.6 to 2.9, F-28, F-32, F-33, F-37 to F-50, P20 to P23 | 2, 4, 5, 6 | the exit rules of those stages |
+
+Priority 8 is not "least important": the frozen benchmark (2.6), the receipts, Test Mode, deployment and submission remain required.
+2.6 keeps its own approval and its own branch.
+
+### How the priorities cover the Track 03 loop
+
+| Step | Built today | Added by priority |
+| --- | --- | --- |
+| Detect | signed Razorpay events, stored once; outage detector | 1: orders the shop reports before any event. 4: outages that change decisions |
+| Understand | attempts and orders joined to one purchase; customer messages read by rules | 1: a new order is known at once. 2: the investigator reads the whole purchase. 5: messages in daily use |
+| Verify | versioned payment truth, bounded checks at Razorpay, claim check for messages | 1: every reported order is read back from Razorpay. 2: claim check for conclusions about payments |
+| Decide | fixed rules, hard stops, approvals tied to facts | 1: a reported order cancels an older approval. 3: allowed actions with reasons. A person or a rule decides, never the AI |
+| Execute | saved intent, one link per purchase, one reminder, links withdrawn after a late success | 1: no message while a new order is open. 7: the original-order question |
+| Measure | ledger that counts a purchase once; benchmark on simulated purchases | 5 and 6: with and without AI. 8: the final test 2.6 |
+| Explain | hash-chained case history, case page with every attempt and stop reason | 1: what we know and cannot know about orders. 2, 3: reasons with evidence. 8: receipt, demo, video |
+
 ## Requirement IDs by stage
 
 Stages 0-6 replace the Gate and Phase 17B-23 order. No requirement is removed.
@@ -215,7 +248,7 @@ Stages 0-6 replace the Gate and Phase 17B-23 order. No requirement is removed.
 | Kept as verified | F-01 to F-05, F-20, Phases 14-16, Gate 1A, Gate 2 |
 | 1 | F-06, F-07, F-21, F-22, F-24 to F-27, F-29, F-34; P19-01 to P19-08, P19-10; P20-01 to P20-10; P21-10 |
 | 2 | F-30, F-31, F-37; P23-01 to P23-06; DEMO-08 |
-| 3 | F-09 to F-18, F-36; P17-01 to P17-16; P17B-01 to P17B-24; P18-01 to P18-09; P21-01 to P21-03, P21-05, P21-06, P21-09; DEMO-09 to DEMO-11 |
+| 3 | F-09 to F-18, F-36; REG-01 to REG-12 (part of F-05); P17-01 to P17-16; P17B-01 to P17B-24; P18-01 to P18-09; P21-01 to P21-03, P21-05, P21-06, P21-09; DEMO-09 to DEMO-11 |
 | 4 | F-08, F-23, F-28, F-32, F-33, F-39 to F-44; P21-07, P21-08; P22-01 to P22-10; DEMO-12 |
 | 5 | F-38, F-45 to F-49; P21-04, P21-11; P23-07, P23-08; DEMO-01 to DEMO-07; open G1 and BASE provider rows |
 | 6 | F-50; P23-09 to P23-12 |

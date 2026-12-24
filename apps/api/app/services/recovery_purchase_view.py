@@ -33,6 +33,8 @@ from app.services.contact_permission_service import (
     belongs_to_payment_lab,
     permission_history,
 )
+from app.services.order_registration_facts import RegisteredOrder, load_registered_orders
+from app.services.pre_contact_check import VISIBILITY
 from app.services.purchase_service import purchase_join_pending
 from app.services.recovery_approval_service import approval_refusal, load_approval_facts
 from app.services.recovery_incident_context import load_active_recovery_incident_context
@@ -170,6 +172,12 @@ class RecoveryPurchaseView:
     amount_minor: int
     currency: str
     order_count: int
+    # Orders with a payment try that the shop did not register. Only the shop can tell about more.
+    unregistered_order_count: int
+    # Always "known_orders_only": nobody can prove that every order was reported.
+    order_visibility: str
+    registered_orders: tuple[RegisteredOrder, ...]
+    new_order_until: datetime | None
     join_pending: bool
     paid_payment_id: str | None
     paid_source: str | None
@@ -325,6 +333,13 @@ async def load_recovery_purchase_view(
             Purchase.reference_type == "order",
         ),
     )
+    registered = await load_registered_orders(session, purchase_id=purchase.id)
+    unregistered = {
+        attempt.provider_order_id for attempt in attempts if attempt.provider_order_id is not None
+    } - {
+        *link_orders,
+        *(item.provider_order_id for item in registered),
+    }
     case_actions = {
         action.id: action for action in actions if action.recovery_case_id == recovery_case.id
     }
@@ -391,6 +406,10 @@ async def load_recovery_purchase_view(
         amount_minor=purchase.amount_minor,
         currency=purchase.currency,
         order_count=(order_count or 0) - len(link_orders),
+        unregistered_order_count=len(unregistered),
+        order_visibility=VISIBILITY,
+        registered_orders=registered,
+        new_order_until=limits.new_order_until,
         join_pending=limits.join_pending or purchase_join_pending(purchase),
         paid_payment_id=purchase.paid_provider_payment_id,
         paid_source=purchase.paid_source,

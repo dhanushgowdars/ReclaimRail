@@ -173,6 +173,8 @@ def _input_snapshot(context: RecoveryPlanningContext) -> dict[str, object]:
         "emergency_stops": list(case.emergency_stops),
         "uncertain_failure_until": _serialize_timestamp(case.uncertain_failure_until),
         "purchase_join_pending": case.purchase_join_pending,
+        "order_registration_open": case.order_registration_open,
+        "new_order_until": _serialize_timestamp(case.new_order_until),
     }
 
 

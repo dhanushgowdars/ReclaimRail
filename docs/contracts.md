@@ -931,37 +931,68 @@ This is a list of requirements, not legal advice. The product does not check the
 
 ## 27. Purchase and Order Contract
 
-Status: the note and the stored mapping are built. **Order registration is a design only** (`DEC-084`).
+Status: built, and tested with a simulated Razorpay. Not yet used by a real shop.
 
-### Built today
+### How orders become one purchase
 
 - **Purchase number.** The shop writes its own number into the note `purchase_id` of **every** Razorpay
   order (the name is configurable). Orders of one Razorpay account with the same number are one purchase.
   Name, phone, amount and time never join two orders.
 - **Mapping.** `purchases` holds the purchase, `payment_attempts.provider_order_id` its orders. The fresh check
-  before a message asks Razorpay about all of them.
+  before a message asks Razorpay about all of them, and about every registered order that Razorpay confirmed.
 - **Receipts do not join orders.** Razorpay says that a receipt [must be unique](https://razorpay.com/docs/api/orders/create/).
   The old setting `merchant_purchase_from_receipt` stays off; it can only name a purchase with one order.
 
 ### The gap
 
-We learn of an order when a first event for it arrives. Between payment and notice, a new order is
+Without a report we learn of an order when a first event for it arrives. Between payment and notice, a new order is
 invisible to us, and a message can still leave. All three known incidents are of this kind.
 
-### Order registration (future requirement, not built)
+### Order registration
 
-Before opening checkout, the shop's **server** tells ReclaimRail about the new order.
+Before opening checkout, the shop's **server** tells ReclaimRail about the new order: `POST /merchant/orders`. It is signed exactly like a
+customer message (section 28: same three headers, same key, same 5 minutes). The signature covers account, time and body.
 
-| Point | Requirement |
+```json
+{"order_id": "order_Abc123", "purchase_number": "A-1042", "amount_minor": 349900, "currency": "INR"}
+```
+
+There is no account in the body, and no name, phone or e-mail. Unknown fields are refused.
+
+| Answer | Meaning |
 | --- | --- |
-| Call | `POST /merchant/orders`, server to server, signed, with a time stamp and a protection against replays |
-| Body | account, order ID, purchase number, amount, currency. No name, phone or e-mail |
-| Trust | the order is read back from Razorpay before it is used; account, amount and the note must match |
-| Repeats | the same order again changes nothing. The same order for another purchase is refused and shown to a person |
-| New attempt | a registered new order is itself a sign that the customer is trying again: planned messages wait |
-| Failure | if the call fails, checkout goes on. The purchase is then marked "known orders only" |
-| Proof | the shop can state "all orders registered since …". Only then may the record say "registered" |
-| Limits | it cannot show a payment on another Razorpay account or outside Razorpay |
+| 202 `accepted` | new; Razorpay will be asked |
+| 200 `already_registered` | the same report again; nothing changed |
+| 409 `conflict` | this order was reported with other content. The first report stays, the new one is kept beside it and a person decides |
+| 401, 413, 422, 503 | wrong signature or old time; too large; not a valid order; no key configured |
+
+If the call fails, checkout goes on. The shop may send it again at any time.
+
+**What happens next.** The recovery worker, not the request, does the rest:
+
+1. **Is the account proven?** It must be the account of our API key (`RECLAIMRAIL_RAZORPAY_ACCOUNT_ID`), or a signed Razorpay event must have
+   named it for this order. If not, Razorpay is not asked, and the report waits for a person (`account_not_proven`).
+2. **Does the order match?** It is read from Razorpay. ID, amount, currency and, if present, the note must fit the report and the purchase.
+3. **Was it paid?** Its payments are read and stored like any other payment. Only they can mark the purchase as paid.
+4. After that it is asked about less and less, for at most 7 days. Once a payment try is known, the ordinary payment checks take over.
+
+**What it changes for recovery**
+
+| Situation | Effect |
+| --- | --- |
+| Report not settled, or waiting for a person | `order_registration_open`: no link, message or reminder |
+| Confirmed, nobody tried to pay yet | `new_order_started`: wait until 30 minutes after the report |
+| Successful payment found | the purchase is paid; an open link is withdrawn |
+| Failed payment found | recovery goes on as usual |
+| Approval given before the report | no longer valid |
+
+**Staff.** `GET /recovery/order-registrations` lists what waits for a person. `POST /recovery/order-registrations/{id}/decision` takes `check_again`,
+`same_purchase` (only for another amount) or `dismiss`, with a name and a reason. No decision can say that something was paid. Every step is
+stored in a chained history of the order and in the history of the case.
+
+**Limits.** Registration does not show a payment on an order that was not reported, was reported too late, belongs to another Razorpay account or was made
+outside Razorpay. A payment in the moment between our last check and the message can also be missed. That is why the record always says
+`known_orders_only`: we cannot check a shop's claim that it reported everything.
 
 A search through recent orders by their notes may be added as a second source. It stays disabled until Test Mode
 shows that the order list contains the notes and new payments quickly enough.

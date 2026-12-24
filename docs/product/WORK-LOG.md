@@ -2071,3 +2071,20 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
   the fixed behaviour of `DEC-095` (nine tries, then a person). The study of grouping was not played again.
 - **Investigator:** only read, not changed. Causes and the next milestone: `MASTER-ROADMAP.md`, Stage 3.
 - **Not done:** no page shows the comparison (Stage 4); no model was measured with the privacy step.
+
+## 24 December 2026: priorities updated and merchant order registration
+
+`DEC-124` to `DEC-131`. Stage 3, priority 1; REG-01 to REG-12, F-05, F-06, F-22. Branch `stage3/purchase-intelligence` from `main`.
+
+- **Checkpoint:** pull request 20 is merged at `19651fb`, its head is `886eb32`, CI on both is green. `stage2/recovery-benchmark` is still `8dc10c3`.
+- **Documents first:** eight priorities, mapped to features, requirement IDs, stages and the Track 03 loop. Nothing removed.
+- **Built:** `POST /merchant/orders` (also on the webhook-only app), `order_registration_service.py`, `order_registration_facts.py`, tables `merchant_order_registrations`
+  and `merchant_order_registration_events` (migration `06267259ad60`), two guardrails (`order_registration_open`, `new_order_started`), new approval facts, reported
+  orders in the fresh check, a step in the recovery worker before the payment checks, `GET /recovery/order-registrations` and a decision for operators, a block "Orders we know" on the case page.
+- **Defects found on the way:** a payment that we learned of only through Razorpay's order list had no account, so an emergency stop for that shop missed it (fixed, tested).
+  An order with made-up drill payments could have been sent to the real adapter (fixed, tested). On a phone the new list ran out of its card; seen in a screenshot, not by a test (fixed, tested).
+- **Tests:** 64 new backend tests, 3 new browser tests. 1,835 backend tests passed in four parallel parts, 0 failed, 0 skipped; Ruff, format, mypy (207 files); web lint, types, build;
+  browser tests 19 of 19. A first full run had 2 failures: a worker test without the new setting, and a missing import in a new test. Both were fixed and everything ran again.
+- **Broken-rule check:** 15 rules, each broken in a separate copy, never in the working tree. 13 were noticed. "A late worker may not write" and "the order of our own link is refused" were not; both have a test now.
+- **Seen, not changed:** at 1,280 pixels the top menu cuts "Command center" and "End reviewer session". It is older than this work and belongs to Stage 4.
+- **Not done:** no real shop, no Test Mode, no Razorpay or AI call, no new benchmark run, no measurement of how many late messages registration prevents.

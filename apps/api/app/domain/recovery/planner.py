@@ -271,7 +271,15 @@ def build_deterministic_recovery_plan(
             policy=policy,
         )
 
-    if case.emergency_stops or case.purchase_join_pending:
+    new_order_active = (
+        case.new_order_until is not None and context.planned_at < case.new_order_until
+    )
+    if (
+        case.emergency_stops
+        or case.purchase_join_pending
+        or case.order_registration_open
+        or new_order_active
+    ):
         return _bounded_plan(
             decision=RecoveryPlanDecision.WAIT,
             reasoning_summary="Recovery is paused; check again later",
@@ -282,6 +290,10 @@ def build_deterministic_recovery_plan(
                         "Wait because an operator stopped recovery"
                         if case.emergency_stops
                         else "Wait for another order of this purchase to be joined"
+                        if case.purchase_join_pending
+                        else "Wait until an order that the shop reported is checked"
+                        if case.order_registration_open
+                        else "Wait because the customer has just been given a new order"
                     ),
                     execute_after=context.planned_at + policy.incident_recheck_delay,
                 ),

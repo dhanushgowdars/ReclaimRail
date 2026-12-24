@@ -11,7 +11,7 @@ RECOVERY_ACTION_NOTE_KEY = "recovery_action_id"
 MAXIMUM_REFERENCE_LENGTH = 128
 
 
-def _reference(value: object) -> str | None:
+def normalize_reference(value: object) -> str | None:
     if isinstance(value, bool) or not isinstance(value, (str, int)):
         return None
     text = " ".join(str(value).split())
@@ -27,7 +27,7 @@ def keep_reference_notes(notes: object) -> dict[str, str]:
         return {}
     kept: dict[str, str] = {}
     for key in (get_settings().merchant_purchase_note_key, RECOVERY_ACTION_NOTE_KEY):
-        reference = _reference(notes.get(key))
+        reference = normalize_reference(notes.get(key))
         if reference is not None:
             kept[key] = reference
     channels = _channels(notes.get(get_settings().contact_permission_note_key))
@@ -37,7 +37,7 @@ def keep_reference_notes(notes: object) -> dict[str, str]:
 
 
 def _channels(value: object) -> tuple[RecoveryChannel, ...]:
-    named = {part.strip().casefold() for part in (_reference(value) or "").split(",")}
+    named = {part.strip().casefold() for part in (normalize_reference(value) or "").split(",")}
     return tuple(channel for channel in SUPPORTED_CHANNELS if channel.value in named)
 
 
@@ -56,9 +56,9 @@ def merchant_reference(notes: Mapping[str, str], *, receipt: str | None = None) 
     A receipt is unique for every Razorpay order, so it never joins two orders.
     """
     settings = get_settings()
-    reference = _reference(notes.get(settings.merchant_purchase_note_key))
+    reference = normalize_reference(notes.get(settings.merchant_purchase_note_key))
     if reference is None and settings.merchant_purchase_from_receipt:
-        reference = _reference(receipt)
+        reference = normalize_reference(receipt)
     return reference
 
 

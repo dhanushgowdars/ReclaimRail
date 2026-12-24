@@ -1,4 +1,5 @@
 import { OperatorDecisionForm } from "@/components/operator-decision-form";
+import { PurchaseOrders } from "@/components/purchase-orders";
 import { type RecoveryPurchase } from "@/lib/recovery-api";
 import {
   approvalReason,
@@ -323,11 +324,15 @@ export function PurchaseSafety({
                 {code === "uncertain_failure_hold" && purchase.uncertain_failure_until
                   ? ` We keep checking until ${formatTimestamp(purchase.uncertain_failure_until)}, then a person decides.`
                   : ""}
+                {code === "new_order_started" && purchase.new_order_until
+                  ? ` We wait until ${formatTimestamp(purchase.new_order_until)}.`
+                  : ""}
               </li>
             ))}
           </ul>
         </div>
       ) : null}
+      <PurchaseOrders purchase={purchase} />
       <Contact purchase={purchase} recoveryCaseId={recoveryCaseId} />
       <Attempts purchase={purchase} />
       <Approvals purchase={purchase} />

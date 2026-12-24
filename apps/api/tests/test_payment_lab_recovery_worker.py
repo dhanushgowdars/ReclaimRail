@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.domain.recovery import RecoveryPlannerPolicy
+from app.services.order_registration_service import OrderRegistrationCheckResult
 from app.services.payment_lab_provider_verification import ProviderVerificationResult
 from app.services.payment_lab_recovery_batch import PaymentLabRecoveryBatchResult
 from app.services.payment_truth_reconciliation import PaymentTruthReconciliationResult
@@ -21,6 +22,7 @@ NOW = datetime(2026, 8, 26, 18, 30, tzinfo=UTC)
 
 def create_settings() -> SimpleNamespace:
     return SimpleNamespace(
+        razorpay_account_id=" acc_ours ",
         payment_lab_recovery_batch_size=25,
         payment_lab_recovery_poll_interval_seconds=1.0,
         payment_lab_recovery_claim_timeout_seconds=60,
@@ -206,6 +208,15 @@ async def test_reconciliation_settings_and_persisted_control_counts_reach_heartb
         "reconcile_payment_truth_batch",
         reconciliation,
     )
+    calls = MagicMock()
+    registrations = AsyncMock(
+        return_value=OrderRegistrationCheckResult(
+            checked=3, provider_calls=4, unavailable=1, waiting_for_person=2
+        ),
+    )
+    calls.attach_mock(registrations, "registrations")
+    calls.attach_mock(reconciliation, "reconciliation")
+    monkeypatch.setattr(payment_lab_recovery_worker, "check_registered_orders", registrations)
     monkeypatch.setattr(
         payment_lab_recovery_worker,
         "verify_payment_lab_provider_evidence_batch",
@@ -240,7 +251,23 @@ async def test_reconciliation_settings_and_persisted_control_counts_reach_heartb
         circuit_failure_threshold=3,
         circuit_open_duration=timedelta(seconds=300),
     )
+    assert [call[0] for call in calls.mock_calls] == ["registrations", "reconciliation"]
+    registrations.assert_awaited_once_with(
+        session_factory,
+        provider=order_provider,
+        reference_time=NOW,
+        own_account_id="acc_ours",
+        batch_size=25,
+        retry_base_delay=timedelta(seconds=15),
+        retry_maximum_delay=timedelta(seconds=300),
+        max_attempts=5,
+        failure_threshold=3,
+    )
     metrics = heartbeat.record_success.await_args.args[0]
+    assert metrics["registered_orders_checked"] == 3
+    assert metrics["registered_orders_provider_calls"] == 4
+    assert metrics["registered_orders_unavailable"] == 1
+    assert metrics["registered_orders_waiting_for_person"] == 2
     assert metrics["truth_reconciliation_provider_calls"] == 1
     assert metrics["truth_reconciliation_cooling_controls"] == 1
     assert metrics["truth_reconciliation_open_circuit_controls"] == 1

@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     razorpay_key_id: SecretStr | None = None
     razorpay_key_secret: SecretStr | None = None
     razorpay_webhook_secret: SecretStr | None = None
+    # The Razorpay account ("acc_...") that our API key belongs to. Razorpay's orders do not say
+    # whose they are, so without it a registered order waits until a signed event names its shop.
+    razorpay_account_id: str | None = Field(default=None, max_length=128)
     gemini_api_key: SecretStr | None = None
     gemini_model_name: str = Field(
         default="gemini-3.6-flash",
@@ -181,6 +184,7 @@ class Settings(BaseSettings):
     contact_fingerprint_key: SecretStr | None = Field(default=None, min_length=32)
     # One signing secret per Razorpay account that may send us its customers' messages, as JSON:
     # {"acc_...": "a long random secret"}. Empty means that the entry is closed.
+    # The same secrets sign the orders that a shop registers.
     merchant_message_keys: dict[str, SecretStr] = Field(default_factory=dict)
     # After this many days the text of a customer message is deleted. What was done stays.
     customer_message_retention_days: int = Field(default=30, ge=1, le=180)

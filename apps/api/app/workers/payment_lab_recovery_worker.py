@@ -16,6 +16,10 @@ from app.integrations.groq import create_groq_evidence_investigator
 from app.integrations.razorpay.orders import create_razorpay_order_provider
 from app.services.contact_permission_service import contact_key
 from app.services.failed_payment_recovery_batch import run_failed_payment_recovery_batch
+from app.services.order_registration_service import (
+    OrderRegistrationCheckResult,
+    check_registered_orders,
+)
 from app.services.payment_lab_provider_verification import (
     verify_payment_lab_provider_evidence_batch,
 )
@@ -111,8 +115,38 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
     try:
         while True:
             reconciliation = None
+            registrations = OrderRegistrationCheckResult()
             try:
                 if order_provider is not None:
+                    # First, so that a payment on a new order is known before anything is planned.
+                    registrations = await check_registered_orders(
+                        session_factory,
+                        provider=order_provider,
+                        reference_time=utc_now(),
+                        own_account_id=(settings.razorpay_account_id or "").strip() or None,
+                        batch_size=settings.payment_lab_recovery_batch_size,
+                        retry_base_delay=timedelta(
+                            seconds=settings.payment_truth_reconciliation_retry_base_seconds,
+                        ),
+                        retry_maximum_delay=timedelta(
+                            seconds=settings.payment_truth_reconciliation_retry_max_seconds,
+                        ),
+                        max_attempts=settings.payment_truth_reconciliation_max_attempts,
+                        failure_threshold=(
+                            settings.payment_truth_reconciliation_circuit_failure_threshold
+                        ),
+                    )
+                    if registrations.checked > 0:
+                        LOGGER.info(
+                            "Registered orders checked=%d provider_calls=%d verified=%d "
+                            "refused=%d payments_stored=%d unavailable=%d",
+                            registrations.checked,
+                            registrations.provider_calls,
+                            registrations.verified,
+                            registrations.refused,
+                            registrations.payments_stored,
+                            registrations.unavailable,
+                        )
                     reconciliation = await reconcile_payment_truth_batch(
                         session_factory,
                         provider=order_provider,
@@ -227,6 +261,10 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                     "discovered": result.discovered,
                     "started": result.started,
                     "retryable_failures": result.retryable_failures,
+                    "registered_orders_checked": registrations.checked,
+                    "registered_orders_provider_calls": registrations.provider_calls,
+                    "registered_orders_unavailable": registrations.unavailable,
+                    "registered_orders_waiting_for_person": registrations.waiting_for_person,
                     "truth_reconciliation_enabled": order_provider is not None,
                     "truth_reconciliation_checked": (
                         reconciliation.checked if reconciliation is not None else 0

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_truth import PaymentTruthReconciliationState
+from app.services.order_registration_facts import check_registered_orders_soon
 
 
 async def check_purchase_payments_now(
@@ -33,3 +34,4 @@ async def check_purchase_payments_now(
         .values(next_retry_at=now, exhausted_at=None, blocked_reason=None)
         .execution_options(synchronize_session=False),
     )
+    await check_registered_orders_soon(session, purchase_id=purchase_id, now=now)

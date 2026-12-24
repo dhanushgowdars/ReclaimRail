@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.routes.customer_messages import merchant_router
+from app.api.routes.order_registrations import merchant_orders_router
 from app.api.routes.webhooks import router as webhook_router
 from app.core.cache import close_redis
 from app.core.config import get_settings
@@ -35,6 +36,7 @@ def create_webhook_app() -> FastAPI:
     )
     application.include_router(webhook_router)
     application.include_router(merchant_router)
+    application.include_router(merchant_orders_router)
     return application
 
 

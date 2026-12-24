@@ -138,6 +138,25 @@ export type RecoveryPurchase = {
   amount_minor: number;
   currency: string;
   order_count: number;
+  /** Orders with a payment try that the shop did not register. */
+  unregistered_order_count: number;
+  /** Always "known_orders_only". Nobody can prove that every order was reported. */
+  order_visibility: string;
+  registered_orders: Array<{
+    registration_id: string;
+    provider_order_id: string;
+    status: "pending" | "verified" | "refused";
+    open: boolean;
+    needs_person: boolean;
+    review_reason: string | null;
+    check_problem: string | null;
+    registered_at: string;
+    verified_at: string | null;
+    payments_checked_at: string | null;
+    next_check_at: string | null;
+    payment_known: boolean;
+  }>;
+  new_order_until: string | null;
   join_pending: boolean;
   paid_payment_id: string | null;
   paid_source: string | null;

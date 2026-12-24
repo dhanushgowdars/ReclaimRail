@@ -80,7 +80,9 @@ them. A phase cannot be marked complete while its tests violate an invariant.
     checked, never that the customer has not paid.
 
 Rules 30 and 31 were approved by the owner on 23 December 2026 (`DEC-080`, `DEC-081`). They do not
-cover an order the shop has not reported to us: that gap stays open.
+cover an order the shop has not reported to us: that gap stays open. A shop can report its orders since
+24 December 2026 (`DEC-126`). A report never counts as payment, and a reported order is one
+of the "orders we know" of rule 31, proved in `test_order_registration_integration.py`.
 
 Rule 10 for customer messages, and the stop before a link (rule 27), are proved in `test_customer_message_integration.py`:
 `test_hostile_text_can_only_bring_a_person_in`, `test_the_database_refuses_a_permission_from_a_message`,

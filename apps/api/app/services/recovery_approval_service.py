@@ -29,6 +29,7 @@ from app.domain.recovery import (
     RecoveryPolicyOutcome,
     evaluate_recovery_proposal,
 )
+from app.services.order_registration_facts import load_registered_orders
 from app.services.payment_truth_service import canonical_sha256
 from app.services.purchase_service import lock_purchase_for_attempt
 from app.services.recovery_audit_store import (
@@ -375,6 +376,9 @@ async def load_approval_facts(
         facts[f"{prefix}.truth"] = truth_state
         facts[f"{prefix}.truth_version"] = version
         facts[f"{prefix}.evidence_sha256"] = digest
+    # An order that appears after the person decided is a reason to ask again.
+    for order in await load_registered_orders(session, purchase_id=purchase.id):
+        facts[f"order.{order.provider_order_id}.registration"] = order.status
     return facts
 
 

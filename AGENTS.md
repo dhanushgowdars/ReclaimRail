@@ -43,7 +43,7 @@ Each document has one job. Do not record the same fact in two of them.
 | `docs/INVARIANTS.md` | the 31 financial, AI and customer-contact safety rules |
 | `docs/product/MASTER-ROADMAP.md` | vision, architecture summary, the 17 features, Stages 0-6 and their acceptance criteria |
 | `docs/product/PROGRESS.md` | current stage and task status, blockers, latest test results and commits |
-| `docs/product/ACCEPTANCE-MATRIX.md` | status and evidence of every requirement ID (F, P, G, DEMO and BASE) |
+| `docs/product/ACCEPTANCE-MATRIX.md` | status and evidence of every requirement ID (F, P, G, DEMO, REG and BASE) |
 | `docs/product/DECISIONS.md` | owner decisions, append-only |
 | `docs/product/WORK-LOG.md` | commands, results and evidence, append-only |
 | `docs/product/FUTURE-FEATURES.md` | deferred and excluded features, with the reason and original requirement ID |
@@ -56,13 +56,17 @@ Read `AGENTS.md`, `docs/INVARIANTS.md`, `PROGRESS.md`, the active stage in
 evidence wins on status, and the newest owner decision wins on scope and order.
 
 Stages 0-6 replace the Gate and Phase 17B-23 execution order. They do not delete any
-requirement: every F, P, G, DEMO and BASE identifier keeps its row and is mapped to a
+requirement: every F, P, G, DEMO, REG and BASE identifier keeps its row and is mapped to a
 stage or to `FUTURE-FEATURES.md`. Files in `docs/archive/` are history. They explain past
 work and never authorize new work.
 
 Gate 1A and Gate 2 stay `VERIFIED` and closed; do not rerun their evidence unless new
 repository evidence invalidates it. `DEC-029` still governs the dev-only dependency risk.
 Phase 17B stays `PARTIAL`, and its unmet model-quality thresholds move to Stage 3.
+
+The order of the open work is the list "Remaining priorities" in `MASTER-ROADMAP.md` (`DEC-125`). It maps
+each priority to its features, requirement IDs and stage. It removes nothing. The branch
+`stage2/recovery-benchmark` is frozen at `8dc10c3`: never commit to it, merge into it or move it.
 
 ## Session continuity
 

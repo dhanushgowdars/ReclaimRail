@@ -5,8 +5,9 @@ order we know of, while no database lock is held. The caller then locks the purc
 its own facts again and compares: a message leaves only when nothing moved and the answer is
 still fresh. Silence, a missing payment or an unknown state never count as "not paid".
 
-It can only see orders we know. A customer who pays on an order the shop has not reported yet
-stays invisible, so the result says how much was visible and never "the customer has not paid".
+It can only see orders we know: those with a payment try and those the shop registered. A
+customer who pays on an order nobody told us about stays invisible, so the result says how much
+was visible and never "the customer has not paid".
 """
 
 import asyncio
@@ -20,6 +21,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models.order_registration import OrderRegistrationStatus
 from app.db.models.payment import PaymentAttempt
 from app.db.models.recovery import RecoveryAction
 from app.domain.recovery import RecoveryActionType
@@ -33,6 +35,7 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProviderError,
     RazorpayPaymentLinkStatus,
 )
+from app.services.order_registration_facts import load_registered_orders
 
 Clock = Callable[[], datetime]
 
@@ -40,7 +43,8 @@ Clock = Callable[[], datetime]
 EVIDENCE_MAX_AGE: Final = timedelta(seconds=10)
 # Waits before the first message is tried again. The last one repeats until the link ends.
 POSTPONEMENTS: Final = tuple(timedelta(minutes=minutes) for minutes in (5, 10, 20, 40, 60))
-# All we can see today. "Registered" and "searched" would need work on the shop's side.
+# Registering an order makes it known. It never proves that a shop registered all of them, so
+# the claim stays the same.
 VISIBILITY: Final = "known_orders_only"
 
 
@@ -103,6 +107,10 @@ async def load_known_facts(
     without_order: list[str] = []
     if link is not None and link.provider_order_id is not None:
         orders[link.provider_order_id] = []
+    # Orders the shop reported are asked about too, even before anybody tried to pay on them.
+    for reported in await load_registered_orders(session, purchase_id=purchase_id):
+        if reported.status == OrderRegistrationStatus.VERIFIED.value:
+            orders[reported.provider_order_id] = []
     for order_id, payment_id, state in rows.tuples():
         if order_id is None:
             without_order.append(payment_id)

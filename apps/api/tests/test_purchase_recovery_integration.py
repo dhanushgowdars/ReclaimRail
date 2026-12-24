@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import get_settings
 from app.db.models.contact_permission import ContactPermission
+from app.db.models.order_registration import OrderRegistration
 from app.db.models.payment import PaymentAttempt, PaymentStateTransition
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.purchase import Purchase
@@ -449,6 +450,7 @@ class Shop:
                         RecoveryStop.reason.contains(self.account_id),
                     )
                 ),
+                delete(OrderRegistration).where(OrderRegistration.account_id == self.account_id),
                 update(Purchase).where(purchases).values(joined_into_id=None, joined_at=None),
                 delete(Purchase).where(purchases),
             ):

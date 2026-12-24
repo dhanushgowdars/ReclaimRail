@@ -20,6 +20,9 @@ const STOP_REASONS: Record<string, string> = {
   contact_limit_reached: "This customer already got the two messages we allow for a purchase.",
   dispute_reported: "The customer's bank reported a dispute. A person has to look at it.",
   customer_asked_to_stop: "The customer asked us to stop.",
+  order_registration_open:
+    "The shop told us about an order that is not settled yet. It may already be paid, so we wait.",
+  new_order_started: "The customer has just been given a new order and may be paying on it.",
   customer_message_open: "The customer wrote to the shop. A person has to read it first.",
   amount_mismatch: "The amount does not match the purchase.",
   currency_mismatch: "The currency does not match the purchase.",
@@ -58,11 +61,35 @@ const REMINDER_REASONS: Record<string, string> = {
   delivery_unknown: "It may have arrived, so we do not send it again.",
 };
 
+/** Why a person has to look at an order that the shop registered. */
+const REGISTRATION_REASONS: Record<string, string> = {
+  account_not_proven: "We cannot confirm yet that this order belongs to this shop.",
+  reported_differently: "The shop reported this order twice, with different details. We kept the first report.",
+  order_not_found: "Razorpay does not know this order.",
+  order_amount_differs: "Razorpay has another amount or currency for this order.",
+  purchase_number_differs: "The order at Razorpay names another purchase.",
+  purchase_amount_differs: "This order has another amount than the purchase.",
+  purchase_currency_differs: "This order has another currency than the purchase.",
+  belongs_to_another_purchase: "This order already belongs to another purchase.",
+  made_up_order: "The payments on this order are made up for a drill, so we do not ask Razorpay about it.",
+  checks_ended: "We asked Razorpay for a week and got no clear answer.",
+};
+
+const CHECK_PROBLEMS: Record<string, string> = {
+  razorpay_unavailable: "Razorpay did not answer the last time",
+  order_not_found: "Razorpay did not find it the last time",
+  answer_invalid: "Razorpay's last answer could not be used",
+  paid_without_payment: "Razorpay calls the order paid, but shows no payment. We do not count it as paid",
+  payment_not_stored: "A payment on it does not fit what we have stored",
+};
+
 const WITHDRAWAL_REASONS: Record<string, string> = {
   purchase_joined_another: "Another order of the same purchase already has a recovery.",
 };
 
 export const stopReason = (code: string) => STOP_REASONS[code] ?? titleCase(code);
+export const registrationReason = (code: string) => REGISTRATION_REASONS[code] ?? titleCase(code);
+export const checkProblem = (code: string) => CHECK_PROBLEMS[code] ?? titleCase(code);
 export const reminderReason = (code: string) => REMINDER_REASONS[code] ?? titleCase(code);
 export const approvalReason = (code: string) => APPROVAL_REASONS[code] ?? titleCase(code);
 export const withdrawalReason = (code: string) => WITHDRAWAL_REASONS[code] ?? titleCase(code);
@@ -100,7 +127,10 @@ export function describeChange(
   currency: string,
 ): { label: string; before: string; after: string } {
   const payment = /^payment\.(.+)\.([a-z0-9_]+)$/u.exec(fact);
-  const label = payment
+  const order = /^order\.(.+)\.registration$/u.exec(fact);
+  const label = order
+    ? `Order ${order[1]} registered by the shop`
+    : payment
     ? `Payment ${payment[1]}: ${PAYMENT_FACT_LABELS[payment[2]] ?? titleCase(payment[2])}`
     : (FACT_LABELS[fact] ?? titleCase(fact.replaceAll(".", " ")));
   return {

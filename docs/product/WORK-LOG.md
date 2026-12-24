@@ -2019,3 +2019,5 @@ Approved as `DEC-106`. Results and examples: `MESSAGE-EVALUATION.md`, "Pilot 1".
 - **Failures:** 4 of 20 readings (`hl-051`, `en-022`, both AIs) were refused by our check: a payment ID from our records was given as the customer's words.
 - **Not done on purpose:** no prompt was changed and no message repeated after seeing answers.
 - **After the run:** approval removed, evidence saved, a test rebuilds the report from the saved answers.
+- **Checks:** Ruff, mypy (195 files) and the message tests pass locally. The first CI run failed on one new test (1,633 passed): the report timed the written rules anew, 0 or 1
+  millisecond. That time is now fixed at 0, so the report is the same every time. No AI number changed.

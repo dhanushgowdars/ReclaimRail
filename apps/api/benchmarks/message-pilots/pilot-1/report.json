@@ -2312,7 +2312,7 @@
       "use": {
         "latency_ms": {
           "half_below": 0,
-          "95_of_100": 1
+          "95_of_100": 0
         },
         "calls": 0,
         "lookups": 0,

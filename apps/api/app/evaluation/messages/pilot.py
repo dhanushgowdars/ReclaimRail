@@ -172,7 +172,10 @@ async def report(plan: LivePlan, folder: Path) -> dict[str, object]:
     dataset = chosen(plan)
     names = [str(name) for name in plan.approaches]
     by_reader = {n: {r.example_id: r for r in results if r.approach == n} for n in names}
-    rules = {e.id: await read_example(rules_approach(), e) for e in dataset.examples}
+    # The rules answer in under a millisecond. Timing them here would make the report unrepeatable.
+    rules = {
+        e.id: await read_example(rules_approach(), e, clock=lambda: 0.0) for e in dataset.examples
+    }
     prices = {name: plan.price for name in names}
 
     def scores(ids: set[str], readers: Sequence[str]) -> dict[str, object] | None:

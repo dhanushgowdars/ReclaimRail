@@ -327,7 +327,7 @@ async def test_5_razorpay_is_busy_or_broken(replay: Replay, problem: str) -> Non
     action, case = await shop.action(action_id), await shop.case(case_id)
     replay.step(last, f"{len(asked)} requests, all with one reference; action {action.status}")
     if problem == "429 for a day":
-        replay.step(last, f"GAP: no more tries, case still '{case.status}', no person is told")
+        replay.step(last, f"no more tries, case '{case.status}': a person decides")
     assert len(set(asked)) == 1
     end = await replay.close(f"5-{problem.replace(' ', '-')}", case_id, last)
     if problem == "429 twice":
@@ -335,10 +335,9 @@ async def test_5_razorpay_is_busy_or_broken(replay: Replay, problem: str) -> Non
     elif code == 503:
         assert (len(asked), end["links"], case.status) == (1, [], "escalated")
     else:
-        # A gap in the product, not a wish: three tries, then the case says "ready" for ever and
-        # no person is told. recovery_action_executor.py refuses a fourth try, although the
-        # retry code says that a 429 must not use up the tries.
-        assert (len(asked), action.status, case.status) == (3, "failed", "ready")
+        # Three tries and a silent end in the frozen product (branch stage2/recovery-benchmark,
+        # and this file at da739bf). Since DEC-095: nine tries in six hours, then a person.
+        assert (len(asked), action.status, case.status) == (9, "failed", "escalated")
         assert end["links"] == []
 
 

@@ -979,7 +979,7 @@ Built and tested without calling any AI provider. No page shows the messages yet
 | Headers | `X-ReclaimRail-Account`, `X-ReclaimRail-Timestamp` (seconds), `X-ReclaimRail-Signature` |
 | Signature | HMAC-SHA256 in hex over `account.timestamp.` followed by the exact body, with the secret of that account (`RECLAIMRAIL_MERCHANT_MESSAGE_KEYS`). At most 5 minutes old. Without configured secrets the entry is closed |
 | Body | `message_id`, either `order_id` or `purchase_number`, `channel`, `text` (up to 2,000 characters), `sent_at`. Any other field is refused, also names and numbers |
-| Answers | 202 stored, 200 the same message again, 401 not signed correctly, 404 no such purchase at this shop, 409 the ID was used for another text, 422 not valid |
+| Answers | 202 stored, 200 the same message again, 401 not signed correctly, 404 no such purchase at this shop, 409 the ID was used for another text, 422 not valid, 429 over the daily limit (with `Retry-After`; nothing stored) |
 
 - The shop is known from the signature only. Another shop's purchase gives the same 404 as one that does not exist.
 - After a 404 nothing is stored. The shop sends the message again later, for example when the first payment
@@ -1023,11 +1023,69 @@ Why a message waits has one of three kinds, and the API names it (`pause_kind`):
 
 A message can never mark a purchase paid, allow contact, end a hold, approve, create a link, send a message or refund.
 
+### A pause that waits too long
+
+| Pause | Clock |
+| --- | --- |
+| Money, dispute, contradiction, possible stop, too many messages | none. It waits for a person from the start |
+| Only "not understood", or only an AI asked for it | 24 hours (`RECLAIMRAIL_CUSTOMER_MESSAGE_PAUSE_HOURS`), then `escalated`; after the same time again `overdue` |
+
+When the time is over, the worker `customer_message` asks for the payment again and reads the text again with the rules of that day. That may add a
+reason and never removes one. The step is in the case history. **It never allows contact and never ends the pause**: `resolved` needs a person, and the
+database refuses anything else. `GET /recovery/customer-messages?escalated_only=true` lists these messages; they also come first in the normal list. The worker's health shows how many there are.
+
+### Limits
+
+Per UTC day, counted by one database statement, so parallel workers cannot pass a limit together. A copy of a known message does not count.
+
+| Limit | Start value |
+| --- | --- |
+| Messages per purchase, per shop | 20, 5,000 |
+| AI calls per purchase, shop, provider | 6, 60, 90 |
+| AI tokens per shop, provider | 120,000, 180,000 |
+
+- A **clear stop always takes effect**, whatever was counted before.
+- Over the message limit: if the purchase is paused already, the message is refused with 429. Otherwise it is stored and pauses recovery (`too_many_messages`).
+- Tokens are reserved before a call and corrected after it. A call without an answer keeps its whole reservation.
+- An empty AI budget means "the rules alone". Payment checks do not use these limits.
+- **Gap:** "customer" means one purchase. We store no customer identity, so one person with many purchases is covered only by the shop's limit.
+
+### Privacy step before an outside model (`privacy.py`, `p1`)
+
+The stored text was cleaned once. Before it leaves, a second step hides names, postal addresses, account endings, order and payment IDs, and the
+exact time (only the day goes). Found words are put back by our code, so claims still point at the stored text. **Nothing is sent** when the text is longer than 1,000
+characters, has letters other than Latin or Devanagari, spells out a long number, speaks of a password or an identity document, or has nothing left. Then the rules decide alone.
+
+Logs, history, receipts and error answers hold kinds and counts, never words. An error of a provider is stored as its kind, not as its message.
+
+**This is not anonymisation.** Not found reliably: names in small Latin letters or Hindi without a cue such as "my name is"; streets without a typical word;
+a person described without a name; a health or family detail in the story. Letters in other scripts are never sent for that reason.
+
+### Comparison with an AI, in shadow
+
+Off by default (`RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE=off`). `recorded` uses the saved answers of the second run, for exactly those invented messages, without a
+network; every other text gets "no recorded answer". It is refused in production. **No setting calls a provider.**
+
+1. The message, the effect of the rules and one row in `customer_message_ai_jobs` are stored together.
+2. The worker leases the job, prepares the text, counts the call and writes the attempt. Only then it asks.
+3. Reading, use and comparison are stored together. The receipt has both readings with verdicts, what each would do, the differences, whether only language caused the pause, a
+   proposal (`no_change`, `ask_for_more_care`, `could_settle_the_language_pause`), provider, model asked for, model that answered, time, tokens and attempts. It always says `changed: nothing`.
+
+| Failure | What happens |
+| --- | --- |
+| Timeout, short outage | again after 30 s, 60 s, …, at most 3 attempts and 1 hour |
+| Quota (429) | nobody asks this provider until the time it named, or for 1 hour |
+| Refused key or wrong setting | no repeat; the provider rests 1 hour and the worker's health calls for an operator |
+| Malformed or refused answer | no repeat |
+| Three failures in a row | the provider rests, longer each time |
+| Worker disappeared after sending | attempt `unknown`, still counted; asked again. A late answer is counted and not used |
+| Anything at the end | `fell_back`, with the reason. The rules decided long before |
+
 ### AI readers
 
 `MessageReader` is one interface for the rules and for two AI readers: `single_call` asks a model once, with the message alone; `step_by_step` is the
-investigator, which also gets our records and read-only tools with at most six lookups. Answer format: v2. Both are built and were tried with a real model on ten invented messages. **No worker uses them,
-and no provider or model is chosen.** Comparison: `docs/product/MESSAGE-EVALUATION.md`.
+investigator, which also gets our records and read-only tools with at most six lookups. Answer format: v2. Both are built and were tried with a real model on 50 invented messages. The single call with
+GPT-OSS 120B is the selected candidate (`DEC-117`), connected in shadow only. Comparison: `docs/product/MESSAGE-EVALUATION.md`.
 
 | Step | Rule |
 | --- | --- |

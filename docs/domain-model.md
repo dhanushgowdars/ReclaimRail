@@ -198,7 +198,8 @@ and the reason. It uses the link the customer already has.
 
 What a customer wrote to the shop about one purchase, in `customer_messages`, once per account and message ID. The text goes after
 its retention time. `customer_message_readings` holds what each reader understood, one row per reader and version, with positions
-instead of words. For an AI reader its `receipt` names provider, model and use. A message with a review reason and no `resolved_at` pauses new links and messages. Rules: `docs/contracts.md`, section 28.
+instead of words. For an AI reader its `receipt` names provider, model and use. A message with a review reason and no `resolved_at` pauses new links and messages. `pause_state` is `none`, `waiting`, `escalated`, `overdue` or `resolved`;
+only a person reaches `resolved`. `customer_message_ai_jobs` and `customer_message_ai_attempts` hold the shadow comparison and every request, `customer_message_usage` the daily counts, and `ai_provider_circuits` which provider rests. Rules: `docs/contracts.md`, section 28.
 
 ### 4.9 End of payment checks
 

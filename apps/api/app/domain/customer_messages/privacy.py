@@ -206,7 +206,7 @@ class PreparedText:
     """What may be sent, and how to find each of its places in the stored text again."""
 
     text: str
-    # How many details of each kind were hidden. Never the details.
+    # How many details of each kind were replaced. Never the details.
     removed: dict[str, int]
     original: str
     # (start in ``text``, end in ``text``, start in ``original``, end in ``original``) per piece.
@@ -215,8 +215,8 @@ class PreparedText:
     def _place(self, position: int, *, end: bool) -> int:
         starts = [piece[0] for piece in self._pieces]
         index = max(0, bisect_right(starts, position - (1 if end else 0)) - 1)
-        begin, _, original, original_end, hidden = self._pieces[index]
-        if hidden:  # A place inside "[name]" means the whole name.
+        begin, _, original, original_end, replaced = self._pieces[index]
+        if replaced:  # A place inside "[name]" means the whole name.
             return original_end if end else original
         return original + position - begin
 
@@ -306,13 +306,13 @@ def prepare_for_model(text: str) -> PreparedText:
     removed: Counter[str] = Counter()
     written = position = 0
     for start, end, kind in _merged(spans):
-        for part, begin, stop, hidden in (
+        for part, begin, stop, replaced in (
             (text[position:start], position, start, False),
             (f"[{kind}]", start, end, True),
         ):
             if part:
                 parts.append(part)
-                pieces.append((written, written + len(part), begin, stop, hidden))
+                pieces.append((written, written + len(part), begin, stop, replaced))
                 written += len(part)
         removed[kind] += 1
         position = end

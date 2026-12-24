@@ -11,18 +11,18 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | Item | State |
 | --- | --- |
 | Branch | `stage3/ai-intelligence` (this file). Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | this file's own commit: second AI run. Before it `3824647` (answer format v2) and `fa0e138` (pilot 1) |
-| Completed task | second AI run, 40 messages, complete (`DEC-115`). The single call met every fixed criterion and is a candidate. The investigator found 0 of 8 hidden records and is not kept for reading messages. The run is closed |
+| Latest verified commit | this file's own commit: the four conditions of `DEC-108` and the shadow comparison. Before it `aa68469` (second AI run) |
+| Completed task | `DEC-116` accepted (`DEC-117`). Deadlines, limits, privacy step, provider failures, and the single call connected in shadow with saved answers, off by default (`DEC-118` to `DEC-122`). The grouping study is merged in (`DEC-123`) |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** `draw` needs the start time and address of the GitHub Actions run of the lock commit; it must be before 25 December, 12:00 UTC |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | Stage 3: the owner decides on the single call as candidate (`DEC-116`). Then the four open conditions of `DEC-108`, which need no model, and then the connection to the product, first without any effect on customers |
+| Next exact task | Stage 3: the payment investigator finds the evidence of the whole purchase (F-12). Plan: `MASTER-ROADMAP.md`, Stage 3. No provider call. Next to it the owner reviews the pull request to `main` |
 | Not approved | drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). **Not resolved.** See "Open points" |
 | Blockers | none |
 | Test results | see "Latest checks" |
 | Uncommitted work | none at this commit |
-| Other branches | `stage2/grouping-and-scenarios`: grouping study and scenario replays, development evidence only. `stage3/ai-intelligence`: product work (`DEC-094`) |
+| Other branches | `stage2/grouping-and-scenarios`: merged into this branch, kept. `stage3/ai-intelligence`: product work (`DEC-094`) |
 
 Pending decisions for the owner:
 
@@ -37,7 +37,7 @@ Pending decisions for the owner:
 7. **Stage 3**: the way in for customer messages is built, and AI may only add caution (`DEC-097`). Open: a paid plan with a
    limit, and a separate simulator version with messages. Research priorities: `MASTER-ROADMAP.md`, Stage 3.
 8. **30 days** for keeping the text of a customer message is a starting value (`DEC-099`).
-9. **Architecture for customer messages**: accept `DEC-116` (single call plus rules plus our checks, no investigator for messages)?
+9. **Start values** of `DEC-118` and `DEC-119`: 24 hours for a pause; 20 messages a day per purchase, 5,000 per shop; the AI limits. And: **merge to `main`** before or after 2.6?
 10. **May a good AI ever lift the pause "not understood"?** 142 of the 212 known messages are paused only for that. Measured in evaluation or
    shadow mode only (`DEC-109`); the product is unchanged.
 11. **Rule for "good enough"**: accepted in principle (`DEC-107`); approve the final text before protected messages are opened.
@@ -50,7 +50,7 @@ Pending decisions for the owner:
 | 0 Reconciliation | done, except a check of files that exist only on the owner's PC |
 | 1 Safe core | done with a simulated Razorpay; provider-backed verification pending |
 | 2 Proof | in progress, see below |
-| 3 AI | in progress on `stage3/ai-intelligence`, steps in `MASTER-ROADMAP.md`. AI readers built, tried twice with a real model (10 and 40 messages); the single call is a candidate; not connected |
+| 3 AI | in progress on `stage3/ai-intelligence`, steps in `MASTER-ROADMAP.md`. AI readers built, tried twice with a real model (10 and 40 messages); the single call is the selected candidate, connected in shadow only |
 | 4 Experience | not started |
 | 5 Real run | not started |
 | 6 Submission | not started |
@@ -131,16 +131,17 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-**Stage 3 branch**, 24 December 2026, before the commit of answer format v2. Linux, PostgreSQL 16, Redis.
+**Stage 3 branch**, 24 December 2026, with the conditions of `DEC-108` and the shadow comparison. Linux, PostgreSQL 16, Redis.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 1,692 passed, 0 failed, 0 skipped, in four parts with separate databases (includes 28 random-story tests and 4 full simulation tests) |
-| Ruff, mypy (198 files) | passed. No new migration; three since `8dc10c3` |
+| Backend tests | 1,771 passed, 0 failed, 0 skipped, in four parts with separate databases (includes 28 random-story tests and 4 full simulation tests) |
+| Ruff, mypy (203 files), migration check | passed. New migration `d58b3e6f1a24`; four since `8dc10c3` |
 | Rules on the 212 known messages | F1 0.53, exactly right 83 of 212, 0 safety violations. A development number, not a result |
+| Scenario replays (`studies/hero_scenarios`) | 15 passed; not part of GitHub Actions |
 | Website | not changed. Its checks and browser tests run in GitHub Actions |
 | Razorpay | not called |
-| AI provider | not called in this milestone. Pilot 1: 22 requests to Groq, free plan limits, invented messages |
+| AI provider | not called in this milestone. Before: 73 requests to Groq in two runs, Free plan, invented messages |
 
 **Locked benchmark branch**, unchanged:
 
@@ -178,7 +179,8 @@ Run on 23 and 24 December 2026 before the lock was committed. The website did no
 | How Razorpay fills `error_source`, and how often vague failures succeed late | option C and the price of caution |
 | Test Mode keys, then the original-order versus recovery-link order experiment | turning on 1.4, the double-payment pitch |
 | How Razorpay words "this reference is already used", and whether search shows a new link at once | confirming 1.7 against the real service |
-| **Four conditions of `DEC-108`** (time limit for AI-only holds, limits per customer and shop, personal data, provider failure). "Paid another way" is done (`DEC-112`) | before an AI reader is switched on |
+| **Privacy step not measured with a model.** Both runs were made without it | before an AI reader is switched on |
+| **Names are not always found** (small letters, Hindi without a cue), and "customer" means one purchase in the limits. `docs/contracts.md`, section 28 | before an AI reader is switched on |
 | The written rules read "no refund wanted" as a dispute (`hl-048`) and a conditional stop as a stop (`hi-023`, `hl-109`). Too careful, not unsafe. Unchanged, so that the comparison bar stays the same | a later version of the rules |
 | No page shows messages or readings | Stage 4 |
 | Files that may exist only on the owner's PC | before Stage 3 |

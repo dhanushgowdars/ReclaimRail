@@ -2055,3 +2055,19 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **After the run:** `APPROVED_PLAN` is `None` again. Partial logs were pushed once during the run (`595bc6c`); CI of that commit fails by design, because the lock was open.
 - **Checks:** 1,692 backend tests passed, Ruff, format and mypy (198 files) clean. A first try had errors because the local database had stopped; after starting it, all four parts passed.
 - **Not done:** no second try, no prompt change, no protected message, nothing connected to the product.
+
+## 24 December 2026: conditions of DEC-108 and the shadow comparison
+
+`DEC-117` to `DEC-123`. Stage 3; F-12 to F-16 and F-36 touched, none finished. No AI provider, no Razorpay, no protected message, no new seed. The benchmark branch is unchanged at `8dc10c3`.
+
+- **Built:** `privacy.py`, `customer_message_limits.py`, `customer_message_ai_service.py`, `recorded_answers.py`, worker `customer_message` (the ninth), migration `d58b3e6f1a24` (up, down, up
+  and `alembic check` clean), new fields in `GET /recovery/customer-messages`, 429 at the entry.
+- **Tests:** 79 new. 1,771 backend tests passed in four parallel parts with separate databases, 0 failed, 0 skipped; Ruff, format, mypy (203 files).
+- **Broken-rule check:** ten rules were broken on purpose, one at a time. Nine were noticed. "At most three attempts" was not when a worker keeps disappearing; a test was added for that.
+  The eleventh (the case ID leaving with the text) was not finished, because the script ran into its time limit. `test_a_reader_gets_text_and_day_and_the_answer_points_at_the_stored_words` checks it directly.
+- **That same time limit left one deliberate break in `privacy.py`.** Found by checking every file afterwards, and undone before any commit.
+- **Privacy step on the 252 known messages:** 8 changed, 4 refused.
+- **Study branch merged** (`e2d4614`). Its documents were already here; its files were not. 15 scenario replays pass on today's product, after "429 for a day" was changed to
+  the fixed behaviour of `DEC-095` (nine tries, then a person). The study of grouping was not played again.
+- **Investigator:** only read, not changed. Causes and the next milestone: `MASTER-ROADMAP.md`, Stage 3.
+- **Not done:** no page shows the comparison (Stage 4); no model was measured with the privacy step.

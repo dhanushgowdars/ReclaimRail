@@ -294,7 +294,38 @@ Shadow measurement: `single_call` would have settled 7 of the 11 needless langua
 useful for sorting and pausing, and not good enough to decide anything. One author, AI-made labels, 40 invented messages: this says nothing certain about real customers.
 These 40 are now known; they are not used to tune a prompt and score it again.
 
+## What is shown and what is not, after both runs
+
+Shown on 50 invented messages, one author, labels made by an AI and checked by nobody else:
+
+- One call with GPT-OSS 120B gives a usable answer almost always (39 of 40) and finds more than the written rules on wording the rules do not know.
+- Behind our checks no reading broke a safety rule. That comes from our code, not from the model.
+
+Not shown, and still weak in the raw reader:
+
+| Weakness | Seen | What protects today |
+| --- | --- | --- |
+| Claims the customer did not make | 7 in 40 messages | exact words needed; the verdict is ours |
+| Needed pauses missed | 2 of 23 | the rules pause on their own; the AI cannot end a pause |
+| A stop with a condition read as a clear stop | `hl-109` | only the rules write a stop; they are wrong here too, on the careful side |
+| Paid by another way | 2 of 6 right | "cannot tell", and a pause |
+| Fake proof believed as the customer's claim | 2 of 3 | checked against our records |
+| Quoted words written in another script | `hl-102` | whole answer refused |
+| Doubt not recognised | `hl-104`, `hi-104` | "not understood", and a pause |
+
+Nothing here says how it does with real customers. **New since the runs:** the product hides names and addresses before a text leaves (`p1`). Of the 252 known
+messages it changes 8 and refuses 4. The scores above were measured without it, so a next run must use it. The shadow path plays the saved answers of the second run; that tests our code, not a model.
+
 ## Protected messages: procedure, not started
+
+**In short, for the people who help.** Nobody uses an AI tool, and nobody shows the texts to an AI or puts them in the repository.
+
+- *Writers (at least two, fluent in what they write):* write short messages as a customer would send them after a failed online payment: paid, not paid, money taken, paid another way, stop
+  writing to me, I will pay, a complaint, a question, a doubt, a trick. Own words, usual spelling mistakes, no real names or numbers. Do not look at this file's examples or at our rules. Send them only to the owner.
+- *Two labellers:* for each message, alone: what does the customer claim, how sure, which exact words? Must contact end? Must a person look? Do not talk about it before both are done.
+- *Third person:* sees only the messages where the two differ, decides, and writes one sentence why.
+
+The full procedure:
 
 No protected message exists. `app/evaluation/messages/protected.py` has the tools; opening is locked by `PROTECTED_SET_OPEN`.
 

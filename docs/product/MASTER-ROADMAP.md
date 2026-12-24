@@ -146,11 +146,28 @@ benchmark again with AI before submission.
 | Comparison of rules, single call and step by step | runner and scores done; every real run needs its own approval |
 | First run with a free provider on ten known messages | done, exploratory: `MESSAGE-EVALUATION.md`, "Pilot 1" |
 | Answer format v2, three kinds of pause, shadow measurement | done offline, no model called: `DEC-111` to `DEC-113` |
-| Second run: 40 other known messages | done, `DEC-115`: the single call met all fixed criteria; the investigator did not. Architecture: proposal `DEC-116` |
-| Conditions before an AI reads real customer messages (`DEC-108`) | "paid another way" done; the other four open |
+| Second run: 40 other known messages | done, `DEC-115`: the single call met all fixed criteria; the investigator did not. Architecture accepted as candidate: `DEC-117` |
+| Conditions before an AI reads real customer messages (`DEC-108`) | all five built and tested without a model: `DEC-112`, `DEC-118` to `DEC-121`. The privacy step is not yet measured with a model |
+| Single call connected to the product, shadow only | done with saved answers, off by default: `DEC-122`. No provider can be called |
+| Investigator for payment cases: find the evidence | **next**, plan below |
 | Unseen messages by independent writers and labellers | procedure and tools done; needs people |
 | Choosing provider and design by a fresh test | after the unseen messages exist |
 | Same semantic check for the investigator's claims, action filter (F-18) | open |
+
+**Next milestone: the payment investigator (F-12) finds the evidence.** Same investigator, same limits, no provider call. Why it finds too little today, from the code
+and the second run (1 lookup in 8 cases, 0 of 8 hidden records, 3 of 11 conclusions refused):
+
+| Cause in the code | Work |
+| --- | --- |
+| Every tool reads only the payment attempt that opened the case (`recovery_case.payment_attempt_id`) | the tools read the whole purchase: all known orders and attempts, each named in the result |
+| The model is not told what is missing | a list of gaps, made by our code: undecided attempt, old evidence, sources that disagree, provider not reachable |
+| Facts in the prompt look complete, and the instruction says many messages need no lookup | for a payment case each open gap must be looked up or named as open. Without that, the answer is refused and the rules decide |
+| "Unavailable" is a dead end; `get_similar_outcomes` never has data | every failed lookup says why and what else can be tried; a tool without data is not offered |
+| Citations are checked for existence, not for meaning | the claim check of customer messages is used for conclusions about payments too |
+
+Cases to build and test, each with stand-ins: conflicting attempts, late authorization, unclear capture, possible double payment, missing or
+contradicting evidence, provider outage, a conclusion without support. Done when stand-ins find every hidden record that a tool can reach, every
+unsupported conclusion is refused, and no existing test or tool is lost. Only then is a real run worth proposing.
 
 Research priorities, set by the owner on 23 December 2026 after 2.5d. They guide Stage 3 and are not started:
 

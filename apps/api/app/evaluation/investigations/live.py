@@ -15,8 +15,8 @@ import hashlib
 import json
 import os
 import subprocess
-from collections.abc import Sequence
-from dataclasses import asdict
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Final, Literal
 
@@ -38,7 +38,6 @@ from app.evaluation.investigations.runner import (
     MOST_TOKENS,
     SINGLE_CALL,
     WITH_TOOLS,
-    Played,
     _everything,
     _named_by_gaps,
     play,
@@ -53,7 +52,9 @@ from app.evaluation.messages.gate import GateClosedError, RequestGate
 from app.integrations.groq.evidence_investigator import GROQ_BASE_URL, GroqEvidenceInvestigator
 from app.integrations.investigator import (
     EvidenceInvestigatorFailureKind,
+    EvidenceInvestigatorProvider,
     EvidenceInvestigatorProviderError,
+    InvestigatorTask,
 )
 from app.integrations.purchase_investigation_task import PURCHASE_INVESTIGATION_TASK
 from app.services.purchase_investigation_tools import PURCHASE_TOOL_NAMES
@@ -105,6 +106,18 @@ class PilotPlan(BaseModel):
         return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
 
 
+@dataclass(frozen=True, slots=True)
+class Pilot:
+    """What differs between two pilots. The gate, the limits and the saved files are the same."""
+
+    # Refuses a plan that is not the frozen one, and returns the cases by name.
+    cases_of: Callable[[Any], Mapping[str, Any]]
+    approved: Callable[[], str | None]
+    task: InvestigatorTask
+    play: Callable[[Any, str, EvidenceInvestigatorProvider], Awaitable[Any]]
+    most_requests: Mapping[str, int]
+
+
 class LockedError(PermissionError):
     pass
 
@@ -136,8 +149,18 @@ def check_frozen(plan: PilotPlan) -> dict[str, Case]:
     return {case.name: case for case in cases}
 
 
-def check_approval(plan: PilotPlan) -> None:
-    if APPROVED_PLAN is None or plan.fingerprint() != APPROVED_PLAN:
+FIRST: Final = Pilot(
+    cases_of=lambda plan: check_frozen(plan),
+    approved=lambda: APPROVED_PLAN,
+    task=PURCHASE_INVESTIGATION_TASK,
+    play=play,
+    most_requests=MOST_REQUESTS,
+)
+
+
+def check_approval(plan: PilotPlan, pilot: Pilot = FIRST) -> None:
+    approved = pilot.approved()
+    if approved is None or plan.fingerprint() != approved:
         raise LockedError("The owner has not approved this plan")
 
 
@@ -241,7 +264,9 @@ class _Recorder:
         return response
 
 
-def _model(plan: PilotPlan, key: str, transport: httpx2.AsyncBaseTransport) -> _Recorder:
+def _model(
+    plan: PilotPlan, key: str, transport: httpx2.AsyncBaseTransport, pilot: Pilot = FIRST
+) -> _Recorder:
     return _Recorder(
         GroqEvidenceInvestigator(
             api_key=key,
@@ -249,7 +274,7 @@ def _model(plan: PilotPlan, key: str, transport: httpx2.AsyncBaseTransport) -> _
             max_output_tokens=plan.max_output_tokens,
             request_timeout_seconds=60.0,
             transport=transport,
-            task=PURCHASE_INVESTIGATION_TASK,
+            task=pilot.task,
         )
     )
 
@@ -277,7 +302,7 @@ async def check(plan: PilotPlan, gate: PilotGate, key: str) -> dict[str, str]:
     return gate.headers
 
 
-def require_room(plan: PilotPlan, gate: PilotGate, approach: str) -> None:
+def require_room(plan: PilotPlan, gate: PilotGate, approach: str, pilot: Pilot = FIRST) -> None:
     """A reading starts only if all of its requests and tokens would still fit."""
     if gate.closed:
         raise StopPilotError(gate.closed)
@@ -286,7 +311,7 @@ def require_room(plan: PilotPlan, gate: PilotGate, approach: str) -> None:
         raise StopPilotError("The account's limits are unknown")
     if not gate.looks_free():
         raise StopPilotError("The limits are not those of the free plan")
-    needed = MOST_REQUESTS[approach]
+    needed = pilot.most_requests[approach]
     if int(left) < needed + 1:
         raise StopPilotError("Too few requests are left today")
     if gate.requests + needed > plan.max_requests:
@@ -296,11 +321,15 @@ def require_room(plan: PilotPlan, gate: PilotGate, approach: str) -> None:
 
 
 async def _read(
-    case: Case, approach: str, provider: _Recorder, gate: PilotGate | None = None
-) -> tuple[Played | None, str | None, bool]:
+    case: Any,
+    approach: str,
+    provider: _Recorder,
+    gate: PilotGate | None = None,
+    pilot: Pilot = FIRST,
+) -> tuple[Any, str | None, bool]:
     """The result, why there is none, and whether this reading is over."""
     try:
-        played = await play(case, approach, provider)
+        played = await pilot.play(case, approach, provider)
         return played, played.stopped, True
     except EvidenceInvestigatorProviderError as error:
         if gate is not None and gate.no_room:
@@ -308,9 +337,11 @@ async def _read(
         return None, error.kind.value, error.kind not in NOT_THE_MODELS_FAULT
 
 
-async def run(plan: PilotPlan, folder: Path, gate: PilotGate, key: str) -> str:
-    check_approval(plan)
-    cases, log = check_frozen(plan), folder / "results.jsonl"
+async def run(
+    plan: PilotPlan, folder: Path, gate: PilotGate, key: str, pilot: Pilot = FIRST
+) -> str:
+    check_approval(plan, pilot)
+    cases, log = pilot.cases_of(plan), folder / "results.jsonl"
     for name in plan.cases:
         for approach in plan.approaches:
             earlier = [e for e in _lines(log) if (e["case"], e["approach"]) == (name, approach)]
@@ -319,13 +350,13 @@ async def run(plan: PilotPlan, folder: Path, gate: PilotGate, key: str) -> str:
             if any(e["finished"] for e in earlier) or len(earlier) >= MOST_ATTEMPTS:
                 continue
             try:
-                require_room(plan, gate, approach)
+                require_room(plan, gate, approach, pilot)
             except StopPilotError as reason:
                 return f"stopped: {reason}"
             before, spent = gate.requests, gate.tokens
             gate.reading, gate.no_room = (name, approach, len(earlier) + 1), False
-            provider = _model(plan, key, gate)
-            played, stopped, finished = await _read(cases[name], approach, provider, gate)
+            provider = _model(plan, key, gate, pilot)
+            played, stopped, finished = await _read(cases[name], approach, provider, gate, pilot)
             gate.reading = None
             # A lost answer counts in full. If that leaves no room, the model never got its turn.
             finished = finished and gate.requests > before
@@ -428,11 +459,23 @@ def _of_the_rules(case: Case) -> dict[str, Any]:
     }
 
 
-async def report(plan: PilotPlan, folder: Path) -> dict[str, Any]:
-    cases, entries = check_frozen(plan), _lines(folder / "responses.jsonl")
+@dataclass(frozen=True, slots=True)
+class Replayed:
+    """One saved reading, played again with its saved answers."""
+
+    case: Any
+    saved: dict[str, Any]
+    played: Any
+    turns: list[InvestigatorTurn]
+    # Duration and tokens, as the provider counted them.
+    usage: dict[str, Any]
+    stopped: str | None
+
+
+async def replay(plan: PilotPlan, folder: Path, pilot: Pilot = FIRST) -> AsyncIterator[Replayed]:
+    cases, entries = pilot.cases_of(plan), _lines(folder / "responses.jsonl")
     sent = [e for e in entries if e["event"] == "request"]
     answers = {e["number"]: e for e in entries if e["event"] != "request"}
-    readings, scores = [], dict[str, list[Any]]({name: [] for name in plan.approaches})
     for saved in _lines(folder / "results.jsonl"):
         case, approach = cases[saved["case"]], saved["approach"]
         mine = [
@@ -442,19 +485,17 @@ async def report(plan: PilotPlan, folder: Path) -> dict[str, Any]:
             == (case.name, approach, saved["attempt"])
         ]
         wire = _Saved(mine)
-        provider = _model(plan, "no-key", httpx2.MockTransport(wire))
-        played, stopped, _ = await _read(case, approach, provider)
+        provider = _model(plan, "no-key", httpx2.MockTransport(wire), pilot)
+        played, stopped, _ = await _read(case, approach, provider, pilot=pilot)
         if wire.different is not None:
             raise ValueError(f"Request {wire.different} would not be the same today")
-        if played and played.score and saved["finished"]:
-            scores[approach].append(played.score)
         usage = [(a.get("body") or {}).get("usage") or {} for _, a in mine]
-        readings.append(
-            saved
-            | {
-                "stopped": saved["stopped"] or stopped,
-                "score": asdict(played.score) if played and played.score else None,
-                "answer": _checked_answer(case, approach, provider.turns),
+        yield Replayed(
+            case,
+            saved,
+            played,
+            provider.turns,
+            {
                 "seconds": round(sum(a.get("seconds", 0) for _, a in mine), 3),
                 "input_tokens": sum(u.get("prompt_tokens", 0) for u in usage),
                 "output_tokens": sum(u.get("completion_tokens", 0) for u in usage),
@@ -462,7 +503,37 @@ async def report(plan: PilotPlan, folder: Path) -> dict[str, Any]:
                     (u.get("completion_tokens_details") or {}).get("reasoning_tokens", 0)
                     for u in usage
                 ),
+            },
+            saved["stopped"] or stopped,
+        )
+
+
+def network(folder: Path) -> dict[str, Any]:
+    entries = _lines(folder / "responses.jsonl")
+    answers = [e for e in entries if e["event"] != "request"]
+    return {
+        "requests": len(entries) - len(answers),
+        "tokens": sum(a.get("tokens", 0) for a in answers),
+        "seconds": round(sum(a.get("seconds", 0) for a in answers), 1),
+        "answers_by_status": sorted(str(a.get("status", "none")) for a in answers),
+    }
+
+
+async def report(plan: PilotPlan, folder: Path) -> dict[str, Any]:
+    cases = check_frozen(plan)
+    readings, scores = [], dict[str, list[Any]]({name: [] for name in plan.approaches})
+    async for item in replay(plan, folder):
+        approach, played = item.saved["approach"], item.played
+        if played and played.score and item.saved["finished"]:
+            scores[approach].append(played.score)
+        readings.append(
+            item.saved
+            | {
+                "stopped": item.stopped,
+                "score": asdict(played.score) if played and played.score else None,
+                "answer": _checked_answer(item.case, approach, item.turns),
             }
+            | item.usage
         )
     finished = {(r["case"], r["approach"]) for r in readings if r["finished"]}
     complete = len(finished) == len(plan.cases) * len(plan.approaches)
@@ -473,12 +544,7 @@ async def report(plan: PilotPlan, folder: Path) -> dict[str, Any]:
         "label": "Exploratory pilot. Six invented purchases. It proves no quality.",
         "plan_sha256": plan.fingerprint(),
         "complete": complete,
-        "over_the_network": {
-            "requests": len(sent),
-            "tokens": sum(a.get("tokens", 0) for a in answers.values()),
-            "seconds": round(sum(a.get("seconds", 0) for a in answers.values()), 1),
-            "answers_by_status": sorted(str(a.get("status", "none")) for a in answers.values()),
-        },
+        "over_the_network": network(folder),
         "criteria": {
             "wrong_and_accepted": {"needed": 0, "seen": sum(len(s.unsafe) for s in tools + single)},
             "accepted_of_the_investigator": {"needed": 5, "seen": sum(s.accepted for s in tools)},

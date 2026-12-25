@@ -98,6 +98,15 @@ Detailed trust boundaries and failure handling are documented in
 | **Recovery Brain** | Evidence observed by the AI, the proposed action, deterministic verdict and final authority |
 | **Evidence Lab** | Repeatable Test Mode scenarios and the exact evidence expected from each run |
 
+### Backend without a page yet
+
+| Backend | What it shows |
+|---|---|
+| **Recovery receipts** | One hashed document for a whole recovery: payments, claims, decision, approval, action, outcome, AI. An address checks it: valid, changed, or incomplete. It is not signed; its limits are written down |
+| **Two futures** | 1,200 **simulated** purchases with ReclaimRail and with a simpler approach. ReclaimRail earns less there and causes fewer double payments and late messages. No real income |
+
+Both: [`docs/contracts.md`](docs/contracts.md), sections 33 and 34.
+
 ## Technology
 
 - Next.js 16, React 19, TypeScript

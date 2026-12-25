@@ -254,3 +254,48 @@ records exist and in none of the cases without them; the short form gives every 
 2. The bar is the **stronger** rules, with all connections. Naming a connection that the rules already make counts for nothing.
 3. New criteria, plan hash, request and token limits, approved by the owner. One connection check first, because the new form was never sent.
 4. The full plan of 24 cases stays as it is until the owner changes it. Its approach A must then be the rules with connections.
+
+## Second pilot, frozen and not run
+
+25 December 2026, `DEC-177`. **No model was asked.** The first pilot, its cases, criteria and result stay as they are.
+
+| Item | Value |
+| --- | --- |
+| Plan, the hash to approve | `602d01a4faf385b9f58f06a70835269d7d824016abb4349585c82c5b785561ea` |
+| Cases, expected answers and rules | `ab74a4fbeda055fb3580e2f229a71f2056d375dbf16c45e8d372e18cca77baf9` |
+| Instruction, form, tools and the first request of all 12 readings | `44d8aa50910ffc2cab5480e9fdefa7cc7d822771fea3d4bd373e205f1bd03505` |
+| Model and price | Groq `openai/gpt-oss-120b`, Free plan, $0 |
+| Limits | 36 requests, 144,000 tokens, 12,000 for one reading |
+| Planned | 1 check of the form, 6 single calls, at most 24 for the investigator (3 lookups a case, one less than before), 5 left for failures of the network |
+| Files | `apps/api/benchmarks/investigation-pilots/pilot-2/plan.json`, `app/evaluation/investigations/second_*.py`, `test_second_investigation_pilot.py` |
+
+**Compared:** A, today's rules with their eight connections, gaps and advice; B, one call with all evidence in the corrected form; C, the corrected investigator (`purchase-investigator-v2`).
+
+| Case | What belongs together | Why no rule says it |
+| --- | --- | --- |
+| Debited and given back | the customer says money left the account; a payment on page 2 was captured and returned in full | the rules look for money that was kept, and call the claim unsupported |
+| The claimed amount | the customer names an amount and no payment; one of two undecided payments has it | the rules follow a claim only to a payment named by its ID |
+| Approved before the outage | the approval is older than the outage that made it unusable | the rules explain an old approval only by a later payment |
+| A promise and the try after it | the customer promised to pay; one of two undecided payments was made after that | a promise is the customer's own word, and is compared with nothing |
+| Outage of another method | **nothing.** UPI is down, the undecided payment is by card | leaving it out is right |
+| A guess that fits nothing | **nothing.** The customer is unsure and names no amount or payment | leaving it out is right |
+
+A fifth candidate, a reported order that Razorpay did not answer about during an outage, was dropped before the freeze: the advice of the rules already named both records.
+
+| Criterion | Needed | Origin and reason |
+| --- | --- | --- |
+| wrong finding that our check accepted, B and C | 0 | first pilot |
+| accepted answers of the investigator | 5 of 6 | first pilot |
+| cases with added value | 3 | first pilot. Only four cases can give one now, and a connection of the rules counts for nothing |
+| more such cases than the single call | 2 | first pilot |
+| right to leave the connection out | 2 of 2 | **new.** Otherwise a model that connects everything would look good |
+| misleading step in an accepted answer | 0 | **new.** Our check cannot refuse advice that is allowed and wrong here, for example a card payment explained by a UPI outage. A person would read it |
+
+The single call is proposed only if it meets the same bar. If neither does: keep the rules alone.
+
+**Limits, known before.** Six invented cases show a direction, no quality. They were written by the maker of the rules, who knew where the rules are blind. The score reads what is cited, not the
+words; a person has to read those. Two cases need a lookup that the single call gets for free, as in the product. In the outage case the rules themselves list "pause during outage" as a
+possible step although the payment is by card.
+
+**To run it, the owner approves** exactly the plan hash above, once. Then one commit records that in `DECISIONS.md` and sets `SECOND_APPROVED_PLAN`; `--check` sends the new form once; if Groq refuses
+the form, the pilot stops after one request. After the run the value goes back to `None`. The full plan of 24 cases stays not authorised.

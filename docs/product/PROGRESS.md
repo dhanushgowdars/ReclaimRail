@@ -10,13 +10,13 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 
 | Item | State |
 | --- | --- |
-| Branch | `stage3/connected-intelligence` (this file), from `main` at `8a9a6bf`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | this file's own commit. Before it `8a9a6bf`, the merge of pull request 25 (`34c0061`, accepted by the owner) |
-| Completed task | Connected evidence (`DEC-169`), the corrected investigator on request (`DEC-170`), hours for messages (`DEC-171`), what AI added in every decision (`DEC-174`), the evidence index (`DEC-173`). No AI and no Razorpay was called |
+| Branch | `stage3/recovery-evidence` (this file), from `main` at `52d67b8`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
+| Latest verified commit | this file's own commit. Before it `52d67b8`, the merge of pull request 26 (`cf05a6b`, accepted by the owner) |
+| Completed task | Receipts of whole recoveries with their check (`DEC-176`), the two-futures comparison (`DEC-178`), both backend only; a second pilot of the investigator, frozen and **not run** (`DEC-177`). No AI and no Razorpay was called |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** `draw` needs the start time and address of the GitHub Actions run of the lock commit; it must be before 25 December, 12:00 UTC |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | The owner reviews the pull request to `main` and decides about "Next milestone, proposed" in `MASTER-ROADMAP.md`: one verifiable receipt for a whole recovery. Its first task: the document that binds all parts by their hashes |
-| Not approved | switching on an outside AI, an evaluation of the corrected investigator, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the 24-hour wait or of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, messages to real customers, a page redesign, another 2.5 round |
+| Next exact task | The owner reviews the pull request to `main` and decides about the second pilot, plan `602d01a4…` (`INVESTIGATION-EVALUATION.md`, "Second pilot"). If approved: one commit with the approval, `--check`, the run, the result. If not: write the declaration for the comparison of the hours for messages, before any run |
+| Not approved | switching on an outside AI, running the second pilot, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the 24-hour wait or of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, messages to real customers, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). Registration closes this **only for orders the shop reports**. Not measured again in the simulation. See "Open points" |
 | Blockers | none |
@@ -43,7 +43,7 @@ Pending decisions for the owner:
 12. **People for the protected messages**: writers, two who label, one who settles, fluent in Hindi and Hinglish.
 13. **Account of the API key**: `RECLAIMRAIL_RAZORPAY_ACCOUNT_ID` must be set by the owner before a shop registers orders. Without it an order
     waits, and pauses recovery, until Razorpay sends a first signed event for it.
-14. **A next evaluation of the investigator.** The corrected form is built and was never sent to a model. It needs new cases, the stronger rules as bar, and a new approval (`INVESTIGATION-EVALUATION.md`, "Before a next evaluation").
+14. **Run the second pilot?** Six new cases, at most 36 requests, 144,000 tokens, $0. Frozen, not approved (`DEC-177`). `INVESTIGATION-EVALUATION.md`, "Second pilot".
     The full run of 24 cases stays not authorised (`DEC-142`).
 15. **Token limit of one investigation**: stays 12,000, decided. The short form is used when an operator asks. Start value to confirm: 20 requested investigations in 24 hours.
 16. **Hours for messages**: 9 to 21 h are provisional (`DEC-171`). What they cost in sales is not measured. Is 2 hours of remaining link time after the opening the right limit?
@@ -51,6 +51,7 @@ Pending decisions for the owner:
 17. **Start values** of `DEC-145`, `DEC-146` and `DEC-152`: two good windows and 3 purchases are accepted as provisional. Two window lengths, the steps after an outage and
     the 60 seconds before a window is judged are ours. None is measured with real traffic.
 18. **Check your own `apps/api/.env`:** if it was copied from the old example, `RECLAIMRAIL_RECOVERY_APPROVAL_TTL_SECONDS` is 900 and approvals end after 15 minutes. The rule is 86400.
+19. **Receipts:** should a shop get the hash of each receipt sent, so that it is kept outside our database? Today it can ask for it. Cases older than 7 days get no receipt.
 
 ## Stages
 
@@ -59,7 +60,7 @@ Pending decisions for the owner:
 | 0 Reconciliation | done, except a check of files that exist only on the owner's PC |
 | 1 Safe core | done with a simulated Razorpay; provider-backed verification pending |
 | 2 Proof | in progress, see below |
-| 3 AI | in progress, steps in `MASTER-ROADMAP.md`. Order registration, the payment investigator, recovery decisions and outages are built in the backend. AI readers built, tried twice with a real model (10 and 40 messages); the single call is the selected candidate, connected in shadow only. The payment investigator did not pass its pilot; corrected since, not evaluated again |
+| 3 AI | in progress, steps in `MASTER-ROADMAP.md`. Order registration, the payment investigator, recovery decisions and outages are built in the backend. AI readers built, tried twice with a real model (10 and 40 messages); the single call is the selected candidate, connected in shadow only. The payment investigator did not pass its pilot; corrected since, a second pilot is frozen and not run. Receipts and the two-futures comparison are built in the backend |
 | 4 Experience | not started |
 | 5 Real run | not started |
 | 6 Submission | not started |
@@ -80,7 +81,7 @@ Pending decisions for the owner:
 | 2.5c Recovery investigation | done, one finding open | DEC-073 to DEC-079; messages after a payment are not solved |
 | 2.5d Safety corrections after the review | done, one finding open | DEC-080 to DEC-087; costs sales, see below; messages after a payment are not solved |
 | 2.6 Final test and stress test | locked, not started | DEC-088 to DEC-092; the final test needs approval. The stress test "without purchase grouping" is run (development purchases), see `MEASUREMENT-PLAN.md` |
-| 2.7 Six key scenarios | prepared, **not finished** | 15 replays with bad endings, matrix in `ACCEPTANCE-MATRIX.md` (P23-06). Open: demo and page, receipt, one defect in scenario 5, Test Mode payment (1), AI half (5) |
+| 2.7 Six key scenarios | prepared, **not finished** | 15 replays with bad endings, matrix in `ACCEPTANCE-MATRIX.md` (P23-06). Open: demo and page, the receipt in the replays, one defect in scenario 5, Test Mode payment (1), AI half (5) |
 | 2.8 One command and results page | not started | the page still shows the old scripted totals |
 | 2.9 Exit gate | not started | |
 
@@ -140,18 +141,18 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-**`stage3/connected-intelligence`**, 25 December 2026. Linux, PostgreSQL 16, Redis.
+**`stage3/recovery-evidence`**, 25 December 2026. Linux, PostgreSQL 16, Redis.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | full run in four parallel parts with separate databases: 2,293 passed, 0 skipped, 1 failed. The failed one was a new migration test with wrong test data; corrected, it passed |
-| Replays and study tests | 39 passed |
-| Ruff, format, mypy (242 files), migration check | passed. New migration `8f3b6a1d4c72`: up, down, up, also with stored investigations |
-| Saved pilot, message runs and studies | rebuilt from their raw logs, unchanged |
-| Setup | settings, example, `README.md` and `docs/operations/` corrected; `tzdata` in manifest and lockfile. No new worker, start script, image or CI job |
-| GitHub Actions | runs on the push of this commit; see the pull request |
+| Backend tests | chosen parts, as the owner asked: 531 passed in three parts. One failed first (the product imported the simulation) and passed after the correction; pilot, migration and simulation tests passed again at the end. **Full run in GitHub Actions** on `5d34265`: 2,363 passed, 43 in `studies`, 19 browser tests |
+| New tests | 23 receipts, 1 migration, 14 two futures, 4 that build its file again, and those of the second pilot |
+| Replays and study tests | 43 passed |
+| Ruff, format, mypy (254 files), migration check | passed. New migration `7bdc34f4c31c`: up, down, up, also with stored cases |
+| Saved pilots and studies | rebuilt from their raw logs, unchanged |
+| Setup | no new setting, worker, start script, dependency, image or CI job |
 | Website, Docker, PowerShell start script | not changed; not run here |
-| AI provider, Razorpay | not called |
+| AI provider, Razorpay, drand | not called |
 
 **Locked benchmark branch**, unchanged:
 

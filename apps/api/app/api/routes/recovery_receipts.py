@@ -1,0 +1,220 @@
+"""Receipts of whole recoveries: read them and check them. Nothing here writes."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.reviewer_access import require_reviewer_access
+from app.api.routes.customer_messages import signed_shop_body
+from app.core.database import get_database_session
+from app.db.models.recovery_receipt import RecoveryReceipt
+from app.services.recovery_receipt_document import (
+    CheckResult,
+    ReceiptKind,
+    ReceiptStage,
+    ReceiptStatus,
+)
+from app.services.recovery_receipt_service import (
+    ReceiptVerification,
+    list_receipts,
+    load_receipt,
+    verify_receipt,
+)
+
+DatabaseSessionDependency = Annotated[AsyncSession, Depends(get_database_session)]
+SHA256 = "^[0-9a-fA-F]{64}$"
+TRUST_BOUNDARY = (
+    "The check finds a change of this receipt, of the records it binds and of the audit chain. "
+    "It cannot find a change by someone who can rewrite the whole database, hashes included. "
+    "Only a hash that was kept outside of it can: send it as expected_sha256."
+)
+
+router = APIRouter(
+    prefix="/recovery/dashboard/receipts",
+    tags=["recovery-receipts"],
+    dependencies=[Depends(require_reviewer_access)],
+)
+merchant_receipts_router = APIRouter(prefix="/merchant", tags=["recovery-receipts"])
+
+
+class ResponseModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ReceiptSummary(ResponseModel):
+    id: UUID
+    receipt_number: int
+    purchase_id: UUID | None
+    recovery_case_id: UUID | None
+    kind: ReceiptKind
+    # "closed" is not the last word: a late payment or a refund leads to a new receipt.
+    stage: ReceiptStage
+    missing: list[str]
+    schema_version: str
+    document_sha256: str
+    previous_receipt_sha256: str | None
+    issued_at: datetime
+    # None: this is the newest version.
+    superseded_at: datetime | None
+
+
+class ReceiptListResponse(BaseModel):
+    # Without a receipt nothing can be checked. It does not mean that something was changed.
+    status: ReceiptStatus | None
+    reason: str | None
+    receipts: list[ReceiptSummary]
+
+
+class ReceiptResponse(ReceiptSummary):
+    document: dict[str, object]
+
+
+class CheckResponse(ResponseModel):
+    name: str
+    result: CheckResult
+    details: list[str]
+
+
+class VerificationResponse(BaseModel):
+    receipt_id: UUID
+    document_sha256: str
+    status: ReceiptStatus
+    integrity: ReceiptStatus
+    stage: ReceiptStage
+    newest_version: bool
+    checks: list[CheckResponse]
+    missing: list[str]
+    compared_with_outside_hash: bool
+    trust_boundary: str = TRUST_BOUNDARY
+
+
+def _listed(receipts: tuple[RecoveryReceipt, ...]) -> ReceiptListResponse:
+    return ReceiptListResponse(
+        status=None if receipts else ReceiptStatus.INCOMPLETE,
+        reason=None if receipts else "no_receipt_was_issued",
+        receipts=[ReceiptSummary.model_validate(item) for item in receipts],
+    )
+
+
+def _verified(receipt: RecoveryReceipt, result: ReceiptVerification) -> VerificationResponse:
+    return VerificationResponse(
+        receipt_id=receipt.id,
+        document_sha256=receipt.document_sha256,
+        status=result.status,
+        integrity=result.integrity,
+        stage=ReceiptStage(receipt.stage),
+        newest_version=receipt.superseded_at is None,
+        checks=[CheckResponse.model_validate(check) for check in result.checks],
+        missing=list(result.missing),
+        compared_with_outside_hash=result.compared_with_outside_hash,
+    )
+
+
+def _not_found() -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, "Receipt not found")
+
+
+@router.get(
+    "",
+    response_model=ReceiptListResponse,
+    summary="List every version of the receipt of one case or purchase",
+)
+async def get_receipts(
+    session: DatabaseSessionDependency,
+    recovery_case_id: Annotated[UUID | None, Query()] = None,
+    purchase_id: Annotated[UUID | None, Query()] = None,
+) -> ReceiptListResponse:
+    if (recovery_case_id is None) == (purchase_id is None):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Name either a case or a purchase"
+        )
+    return _listed(
+        await list_receipts(session, recovery_case_id=recovery_case_id, purchase_id=purchase_id)
+    )
+
+
+@router.get("/{receipt_id}", response_model=ReceiptResponse, summary="Read one receipt")
+async def get_receipt(receipt_id: UUID, session: DatabaseSessionDependency) -> ReceiptResponse:
+    receipt = await load_receipt(session, receipt_id=receipt_id)
+    if receipt is None:
+        raise _not_found()
+    return ReceiptResponse.model_validate(receipt)
+
+
+@router.get(
+    "/{receipt_id}/verification",
+    response_model=VerificationResponse,
+    summary="Check a receipt against its hashes, the audit chain and the stored evidence",
+)
+async def get_verification(
+    receipt_id: UUID,
+    session: DatabaseSessionDependency,
+    expected_sha256: Annotated[str | None, Query(pattern=SHA256)] = None,
+) -> VerificationResponse:
+    receipt = await load_receipt(session, receipt_id=receipt_id)
+    if receipt is None:
+        raise _not_found()
+    return _verified(
+        receipt, await verify_receipt(session, receipt, expected_sha256=expected_sha256)
+    )
+
+
+class ShopReceiptQuestion(BaseModel):
+    """What a shop asks about: the receipts of one of its orders, or one receipt."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(pattern="^recovery_receipts$")
+    order_id: str | None = Field(default=None, min_length=1, max_length=128)
+    receipt_id: UUID | None = None
+    expected_sha256: str | None = Field(default=None, pattern=SHA256)
+
+    @model_validator(mode="after")
+    def one_subject(self) -> ShopReceiptQuestion:
+        if (self.order_id is None) == (self.receipt_id is None):
+            raise ValueError("Name either an order or a receipt")
+        if self.expected_sha256 is not None and self.receipt_id is None:
+            raise ValueError("A hash belongs to one receipt")
+        return self
+
+
+class ShopReceiptResponse(BaseModel):
+    receipt: ReceiptResponse
+    verification: VerificationResponse
+
+
+@merchant_receipts_router.post(
+    "/recovery-receipts/query",
+    response_model=ReceiptListResponse | ShopReceiptResponse,
+    summary="A shop reads and checks the receipts of its own purchases. Nothing is changed",
+)
+async def ask_for_receipts(
+    signed: Annotated[tuple[str, bytes], Depends(signed_shop_body)],
+    session: DatabaseSessionDependency,
+) -> ReceiptListResponse | ShopReceiptResponse:
+    """The signature covers the body, so the question is in the body and not in the address."""
+    account_id, body = signed
+    try:
+        asked = ShopReceiptQuestion.model_validate_json(body)
+    except ValidationError as error:
+        # Pydantic repeats the input in its errors. Only the field names are given back.
+        fields = sorted({".".join(map(str, item["loc"])) or "body" for item in error.errors()})
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"Not a valid question: {', '.join(fields)}"[:300],
+        ) from None
+    if asked.receipt_id is None:
+        return _listed(await list_receipts(session, order_id=asked.order_id, account_id=account_id))
+    receipt = await load_receipt(session, receipt_id=asked.receipt_id, account_id=account_id)
+    if receipt is None:
+        raise _not_found()
+    result = await verify_receipt(session, receipt, expected_sha256=asked.expected_sha256)
+    return ShopReceiptResponse(
+        receipt=ReceiptResponse.model_validate(receipt), verification=_verified(receipt, result)
+    )

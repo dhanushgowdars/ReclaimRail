@@ -20,7 +20,10 @@ from app.api.routes.recovery_investigations import request_router as investigati
 from app.api.routes.recovery_investigations import router as recovery_investigations_router
 from app.api.routes.recovery_outages import router as recovery_outages_router
 from app.api.routes.recovery_outcomes import router as recovery_outcomes_router
+from app.api.routes.recovery_receipts import merchant_receipts_router
+from app.api.routes.recovery_receipts import router as recovery_receipts_router
 from app.api.routes.recovery_safety import router as recovery_safety_router
+from app.api.routes.two_futures import router as two_futures_router
 from app.api.routes.webhooks import router as webhook_router
 from app.core.cache import close_redis
 from app.core.config import get_settings
@@ -68,6 +71,7 @@ def create_app() -> FastAPI:
     application.include_router(recovery_investigations_router)
     application.include_router(investigation_request_router)
     application.include_router(recovery_decisions_router)
+    application.include_router(recovery_receipts_router)
     application.include_router(recovery_approvals_router)
     application.include_router(recovery_incidents_router)
     application.include_router(recovery_outages_router)
@@ -75,9 +79,11 @@ def create_app() -> FastAPI:
     application.include_router(recovery_safety_router)
     application.include_router(merchant_router)
     application.include_router(merchant_orders_router)
+    application.include_router(merchant_receipts_router)
     application.include_router(operator_router)
     application.include_router(order_operator_router)
     application.include_router(evaluations_router)
+    application.include_router(two_futures_router)
     application.include_router(webhook_router)
 
     return application

@@ -28,7 +28,9 @@ Written on 25 December 2026 from the repository, its pull requests and GitHub Ac
 | Can one AI call read customer messages? | 31 of 40 exactly right, rules 9 of 40; F1 0.83 against 0.31. All criteria met | REAL MODEL | [`MESSAGE-EVALUATION.md`](MESSAGE-EVALUATION.md), second run |
 | Does the step-by-step reader do better? | **No.** 3 of 8; found 0 of 8 hidden records | REAL MODEL | same |
 | Does the purchase investigator add something to the rules? | **No, not passed.** 1 of 6 answers accepted, 0 with added value | REAL MODEL | [`INVESTIGATION-EVALUATION.md`](INVESTIGATION-EVALUATION.md) |
-| Does the corrected investigator do better? | **Not known.** Never asked a real model | TEST only | [`INVESTIGATION-EVALUATION.md`](INVESTIGATION-EVALUATION.md), "Corrected" |
+| Does the corrected investigator do better? | **Not known.** Never asked a real model. A second pilot is frozen, not run | TEST only | [`INVESTIGATION-EVALUATION.md`](INVESTIGATION-EVALUATION.md), "Corrected" |
+| Is a change of a stored receipt noticed? | Yes for the document, each bound record, an older receipt and the audit chain. **Not** if someone rewrites the whole database, unless a hash was kept outside | TEST | `test_recovery_receipt_integration.py` |
+| In how many single purchases is ReclaimRail better than the simple rules? | better in 153, **worse in 481**, equal in 566 of 1,200. In 337 it waited for nothing and lost the customer | SIMULATION, old runs read again | [`two_futures.json.gz`](../../apps/api/app/evaluation/two_futures.json.gz) |
 | Do fewer approvals earn more? | One of four changes passes its rule; not adopted, for two reasons given below | SIMULATION | `MEASUREMENT-PLAN.md`, "Four proposals" |
 | Has a payment been recovered at Razorpay? | Yes, once with ₹10,001 on 2 September 2026, with an older version | TEST MODE, NOT KEPT | pull request 14 |
 
@@ -69,7 +71,8 @@ Phases 1 to 13 were built before the documents of today existed. Their evidence 
 | Stage 3, decisions | stored decision with all alternatives | [23](https://github.com/dhanushgowdars/ReclaimRail/pull/23), `d87d646` | [51622440468](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51622440468) | 2,040 |
 | Stage 3, outages | groups of failures, restart in steps | [24](https://github.com/dhanushgowdars/ReclaimRail/pull/24), `2930fc7` | [51727177338](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51727177338) | 2,130 |
 | Stage 3, pilot and approvals | investigator not passed, no approval change | [25](https://github.com/dhanushgowdars/ReclaimRail/pull/25), `8a9a6bf` | [51754157168](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51754157168); merge: [51757857335](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51757857335) | 2,148 |
-| Stage 3, connected evidence | connections, corrected investigator, contact hours | branch `stage3/connected-intelligence` | see its pull request | see [`PROGRESS.md`](PROGRESS.md) |
+| Stage 3, connected evidence | connections, corrected investigator, contact hours. `cf05a6b` | [26](https://github.com/dhanushgowdars/ReclaimRail/pull/26), `52d67b8` | push [51766091568](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51766091568), pull request [51766116322](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51766116322) | 2,294, and 39 in `studies` |
+| Stage 3, receipts | receipts of whole recoveries, two futures, second pilot frozen and not run. `5d34265` | [27](https://github.com/dhanushgowdars/ReclaimRail/pull/27), open when this was written | push [51775446910](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51775446910), pull request [51775450715](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51775450715) | 2,363, and 43 in `studies` |
 
 Every listed run ended with success. Test numbers were counted locally by the author of the change. They count test functions with all their cases, and say how much is
 checked, not how good it is. Phases 18 to 23 were not built as phases: Stages 1 to 6 took over their requirements.
@@ -111,6 +114,8 @@ The most important ones. All are in the work log at the date given.
 | 25 December | the failures of one shop paused other shops | during the work |
 | 25 December | the limit of the pilot guessed too high and stopped one reading that had room left. Reported, not repeated | reading the raw log |
 | 25 December | first messages had no hours at all | simulation, after the results were known |
+| 25 December | a receipt forgot why the rules had planned alone, once a later decision existed | integration test, before release |
+| 25 December | one of six new pilot cases was already explained by the rules and could not have shown anything | the offline check, before the freeze |
 
 ## AI evaluations
 
@@ -201,6 +206,8 @@ uv run python -m app.simulation.resumable check classification
 uv run python -m studies.purchase_grouping.study check
 uv run python -m studies.approval_timing.study check
 uv run python -m studies.approval_options.study check
+uv run python -m studies.two_futures.build check
+uv run python -m app.evaluation.investigations.second_live --show
 uv run python -m app.evaluation.messages.pilot benchmarks/message-pilots/pilot-1 --report
 uv run python -m app.evaluation.messages.pilot benchmarks/message-pilots/round-2 --report
 uv run pytest tests/test_investigation_pilot_result.py studies
@@ -216,6 +223,7 @@ They rebuild results from saved logs. They do not play the runs again. `studies`
 - An evaluation of the corrected investigator, and any measurement of what AI adds to recovered money.
 - The final evaluation 2.6, and the benchmark after AI.
 - What contact hours cost or bring.
+- A receipt of a payment that Razorpay really recovered. All receipts so far come from tests.
 
 ## Keeping it true
 

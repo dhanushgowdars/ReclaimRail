@@ -184,3 +184,19 @@ async def test_old_investigations_survive_and_belong_to_planning(copy: Copy) -> 
     assert left == {old: "fallback"}
     copy.alembic("upgrade", "head")
     assert await copy.read(started) == {old: "planning"}
+
+
+@pytest.mark.asyncio
+async def test_receipts_start_empty_and_leave_the_cases_alone(copy: Copy) -> None:
+    before_receipts = "8f3b6a1d4c72"
+    copy.alembic("upgrade", before_receipts)
+    event = await copy.add("webhook_events", processing_status="received")
+    attempt = await copy.add("payment_attempts", state_webhook_event_id=event, currency="INR")
+    case = await copy.add("recovery_cases", payment_attempt_id=attempt, currency="INR")
+
+    copy.alembic("upgrade", "head")
+    # Nothing is written afterwards for a case from before.
+    assert await copy.read("SELECT id, kind FROM recovery_receipts") == {}
+    copy.alembic("downgrade", before_receipts)
+    copy.alembic("upgrade", "head")
+    assert set(await copy.read("SELECT id, currency FROM recovery_cases")) == {case}

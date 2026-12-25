@@ -1428,10 +1428,96 @@ No page is built here (`DEC-133`). This is what Stage 4 can use and what is stil
 | --- | --- | --- |
 | Investigation Room (F-40) | `/recovery/dashboard/cases/{id}`, `.../purchase`, `.../investigations`, `.../decisions` | nothing in the backend is known to be missing |
 | Outage dashboard (F-41) | section 31 | nothing in the backend is known to be missing |
-| Recovery receipt (F-28, F-44) | the parts: hash-chained history in `audit_chain`, payment truth, decision, approval, outcome, ledger | one signed or hashed document over all parts, and an address that checks it. **Not built** |
-| Two futures (feature 3) | the replays with a simulated Razorpay in `apps/api/studies/hero_scenarios`, for tests | an address that serves a saved pair "with and without ReclaimRail", labelled simulation. **Not built** |
+| Recovery receipt (F-28, F-44) | section 33 | nothing in the backend is known to be missing |
+| Two futures (feature 3) | section 34 | stored decision records inside the old runs; decisions are derived and marked so |
 
-## 33. References
+## 33. Receipts of whole recoveries
+
+Since 25 December 2026 (`DEC-175`, `DEC-176`). Schema `reclaimrail.recovery.receipt.v1`. Code: `recovery_receipt_document.py` (form and hashes), `recovery_receipt_builder.py` (what it
+says), `recovery_receipt_sources.py` (what it binds), `recovery_receipt_service.py` (issue, read, check), table `recovery_receipts`.
+
+A receipt says what is known about one recovery and names every record behind it with a hash. It is a copy for reading. No decision, approval or action reads it.
+
+| Section | Holds |
+| --- | --- |
+| `subject` | shop account, purchase, case, known orders, `known_orders_only` |
+| `money` | every known attempt with its versioned payment truth and the observations it rests on |
+| `customer_claims` | kind of claim, verdict, and what an AI read differently. Never the words |
+| `connections` | the connected evidence of section 29 |
+| `decision`, `safety_checks` | the chosen step, the others with the reason against each, every policy result |
+| `approvals` | request, answer, version and hash of the facts the person saw, and what changed since |
+| `execution` | each attempt, its state, the provider's answer as a kind, whether the result is unclear |
+| `outcome` | the ledger and its observations. **Only the ledger can make a receipt say "recovered"** |
+| `ai` | who planned, model, fallback and its reason, accepted and refused findings, what was new |
+| `uncertainty`, `missing` | what nobody knows yet, and which parts were not recorded |
+| `sources` | every bound record: kind, ID, version, hash |
+
+**Kinds:** `recovered`, `recovery_reversed`, `already_paid`, `no_action_needed`, `action_rejected`, `escalated`, `contact_stopped`, `waiting`, `recovery_in_progress`,
+`closed_without_payment`, `undecided`. **Stage:** `in_progress` or `closed`. Closed is not the last word: a late payment leads to a new receipt.
+
+**When:** at the end of each pass of the recovery worker, only if the content changed. The older receipt stays as it is; the new one names its hash. A purchase that was paid
+after a failed attempt and never needed a case gets one too (`no_action_needed`). Cases that ended more than 7 days before get none, and nothing is filled in afterwards: what was not recorded
+stands in `missing`.
+
+### Checking one
+
+Text is written the same way each time (sorted keys, no spaces, UTC, the rules of the audit chain) and hashed with SHA-256: each section, the content, and the whole document.
+
+| Answer | Means |
+| --- | --- |
+| `valid` | every check passed and no part is missing |
+| `modified_or_inconsistent` | the document, a bound record, the previous receipt or the audit chain is not what it was |
+| `incomplete_or_unavailable` | nothing contradicts, but a part is missing, a record is gone, or the schema is unknown. `integrity` says whether the document itself is right |
+
+A change weighs more than something missing. Only fields that never change are bound, so later events do not break an older receipt.
+
+**What this proves, and what not.** A hash alone proves nothing against someone who can rewrite the document and the hash.
+
+| Someone changes | Found? | By |
+| --- | --- | --- |
+| the document or a bound record | yes | its hash |
+| the document and all its hashes, of a case | yes | the hash in the audit chain of the case |
+| an older receipt | yes | the hash in the next one |
+| the newest receipt of a purchase **without a case**, with all hashes | **no** | only a hash kept outside |
+| the whole database, audit chain included | **no** | only a hash kept outside |
+
+A shop or auditor who kept the hash sends it as `expected_sha256`. There is no signature, so a receipt does not prove **who** wrote it, and none is claimed. It also does not
+prove that Razorpay was right, that every order was reported, or that a model reasoned well.
+
+### Addresses
+
+All read only.
+
+| Address | Who |
+| --- | --- |
+| `GET /recovery/dashboard/receipts?recovery_case_id=…` or `?purchase_id=…` | reviewer token |
+| `GET /recovery/dashboard/receipts/{id}` | reviewer token |
+| `GET /recovery/dashboard/receipts/{id}/verification?expected_sha256=…` | reviewer token |
+| `POST /merchant/recovery-receipts/query` with `{"question": "recovery_receipts", "order_id" or "receipt_id", "expected_sha256"}` | a shop, signed as in section 28. Only its own account |
+
+- The reviewer token opens all shops, as on every operator address. A shop gets the same 404 for a foreign and for an unknown receipt.
+- If a record in reach belongs to another shop, the receipt shows none of the records and names no account.
+- **Left out:** names, contacts, words of customers and models, addresses of links, free-text reasons of people, error texts.
+
+## 34. Two futures: one purchase with and without ReclaimRail
+
+Since 25 December 2026 (`DEC-178`). **SIMULATION.** Not Razorpay Test Mode, not observed, not income. Every answer carries the label and the list `not_claimed`.
+
+`python -m studies.two_futures.build` made one file, `app/evaluation/two_futures.json.gz`, from the saved runs `timing` and `classification`: 1,200 invented purchases, each with the same customer,
+bank and luck for every approach. Nothing was played again. The API reads only this file and answers 503 if its hash is not the known one. The product never imports the simulation.
+
+| Address (reviewer token) | Shows |
+| --- | --- |
+| `GET /recovery/two-futures` | totals of all four approaches, better, worse and equal counts, why only one side sold, assumptions, sources with hashes |
+| `GET /recovery/two-futures/scenarios?against=&result=&unclear_failure=&waited_without_need=&order=&offset=&limit=` | the purchases. The counts of the whole comparison stay in every answer, whatever the filter |
+| `GET /recovery/two-futures/scenarios/{id}?against=` | circumstances, what only the simulation knew, both timelines, decisions, messages, outcome, risk of a double payment, a person's work, costs, net gain, reasons for the difference |
+
+- `against`: `simple_rules` (the relevant baseline and the default), `basic_agent`, `do_nothing`. The default order is as drawn, not by result.
+- **ReclaimRail earns less than the simple rules:** worse in 481 purchases, better in 153, equal in 566. It waited in 337 purchases for a late payment that never came and lost the customer.
+- `decisions` are derived, because the runs stored no decision records. `basis` says whether from the rule of the approach or from the log.
+- The runs are from before hours for messages, registered orders and connected evidence. Today's product was not played.
+
+## 35. References
 
 - [Razorpay — Validate and Test Webhooks](https://razorpay.com/docs/webhooks/validate-test/)
 - [Razorpay — Payments Webhook Events](https://razorpay.com/docs/webhooks/payments/)

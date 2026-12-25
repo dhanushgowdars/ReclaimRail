@@ -174,7 +174,7 @@ Added on 25 December 2026 (`DEC-180`), from `main` at `f018e98`. **Part 1 above 
 | Which requirement covers it, and what is still open | "The 18 improvements" below |
 | Known weaknesses and failed experiments | "Tracker" below |
 | When an improvement counts as reached | `ACCEPTANCE-MATRIX.md`, "Effectiveness gates" |
-| In which order it is worked on | `MASTER-ROADMAP.md`, "Execution sequence" |
+| In which order it is worked on | `MASTER-ROADMAP.md`, "Execution plan M0 to M14" |
 | Where the money is lost | `MEASUREMENT-PLAN.md`, "Where the money is lost" |
 
 ## The 18 improvements
@@ -335,5 +335,36 @@ payment solves it. A model, a ranking or a faster reviewer does not.
 | T-17 | **No proof with Razorpay for today's version.** Two old Test Mode results, raw files not kept | Test Mode check now, full run in Stage 5 (RR-05, RR-17) | open | - | - | pull requests 13 and 14 | 13, 14 | error fields, order lists and link orders are read from documents only |
 | T-18 | **A shop cannot say that a purchase is cancelled, sold out or has a new price.** Only an operator's stop exists | EFF-09, after approval | open | - | - | code read on 25 December 2026 | - | a link could go out for goods that no longer exist |
 | T-19 | **No cause for a single failure** (DEMO-09). Only definite, uncertain or unknown | EFF-01 | open | - | `test_payment_failures.py` | `domain/payments/failures.py` | - | needs the error fields of T-17 |
+| T-20 | **Recovery makes a second order.** A payment link has its own order, so a late first payment and the link can both be paid. Much of the 24-hour wait exists for this. Root cause: the choice of links in the first design | original order (AR-01) | open | 1 double payment caused; 337 customers lost while waiting → not measured | `test_same_order_payment_integration.py` (our side only) | review, sections 1 and 6; T-01, T-05 | none | Razorpay's behaviour not proven; rivals become safer too |
+| T-21 | **AI changes no decision.** The worker asks no model; the message reader has no live setting; `judge_ai` may only add caution. A design choice after the failed pilots | strategist inside the allowed list (AR-03) | open | 0 decisions changed | `test_recovery_decision_integration.py` | `payment_lab_recovery_worker.py`, `intervention.py` | none | needs T-22 first |
+| T-22 | **The simulation cannot reward a better step.** A link payment fails 10% of the time whatever the cause; hour, method and amount change nothing; late success is probably too common | AR-05 | open | - | - | `app/simulation/assumptions.py`, `world.py`; extends T-11 | none | any new assumption can also favour us, so it needs a source or a range |
+| T-23 | **No case for an abandoned checkout.** Only failed attempts open one, though Part 1 calls abandonment our scope | AR-08 | open | 0 cases | - | `failed_payment_recovery_batch.py` | none | consent rule open |
+| T-24 | **Most interventions are not interventions.** Eight of ten are a form of wait, stop or ask a person; "offer another method" is stored and nothing carries it out | AR-01, AR-03, AR-14 | open | 1 real step: link with message | - | `planner.py`, `recovery_action_executor.py` | none | - |
+| T-25 | **Razorpay's downtime events are not used.** Our detector needs at least 20 attempts of its own first | AR-09 | open | - | - | `domain/incidents/detector.py` | none | a small shop sees no outage today |
+| T-26 | **Caution after vague reasons cost Rs 161,649** and avoided no double payment in that study | real evidence on the reasons (AR-02), original order (AR-01) | open | Rs 401,848 → Rs 240,199; paid 534 → 477; tasks 302 → 499 | `test_payment_failures.py` keeps today's rule | `app/simulation/results/classification`; `DEC-080`, `DEC-087`; part of T-01 | `44fd62a`, 20 | simulation; the caution stays until it is replaced |
+| T-27 | **The shop never hears the result.** No signed message from us exists. The other half, a shop that cannot cancel, is T-18 | AR-10 | open | - | - | review, section 8 | none | - |
+| T-28 | **Our ledger credits nothing for a resumed order.** It knows a recovery only by its link; a second attempt on the original order counts as the customer's own payment | store that the customer came through our address, then credit once (AR-01, M3) | open | recovered Rs 0 of Rs 3,499 in the test | `test_a_second_attempt_on_the_same_order_counts_once` pins today's behaviour | same | none | coming through our address is still no proof that we caused the sale; that needs AR-11 |
+| T-29 | **README claims more than is kept:** both paths "exercised end to end in Razorpay Test Mode". It was an older version, raw files not kept. The evaluation page still shows 48 scripted cases | correct both (M0) | open | - | - | `README.md`; T-17; W11 in `STAGE-2.5D-PROPOSAL.md` | none | - |
 
 Rows are never removed. An improvement of a number is written into "after", next to the old one.
+
+# Part 3. Findings of the independent review, traced
+
+Added on 25 December 2026 (`DEC-185`, `DEC-190`). Requirement, priority, dependencies, status, acceptance and evidence of every `AR` and `OP` stand once, in `ACCEPTANCE-MATRIX.md`, "Accepted direction". This table only links them.
+
+| Finding of the review | Tracker | Correction | Improvements | Milestone |
+| --- | --- | --- | --- | --- |
+| Separate recovery orders create avoidable risk | T-20, T-28 | AR-01 | RR-05, RR-11 | M1, M3 |
+| AI does not influence decisions at run time | T-21, T-12 | AR-02, AR-03, AR-04 | RR-01, RR-02, RR-03, RR-08 | M4, M5 |
+| The simulator cannot reward better steps | T-22, T-11 | AR-05 | RR-09, RR-12 | M2 |
+| Abandonment has no way in | T-23 | AR-08 | none, new | M8 |
+| Most interventions are wait, stop or ask | T-24 | AR-01, AR-03, AR-14 | RR-03 | M3, M5, M6 |
+| Official downtime events are unused | T-25 | AR-09 | RR-07 | M11 |
+| Caution cost Rs 161,649 | T-26, T-01 | AR-02, AR-07 | RR-05 | M3, M4 |
+| No cancellation, no result to the shop | T-18, T-27 | AR-10 | RR-13 | M10 |
+| Provider evidence for today's version is incomplete | T-17, T-29 | AR-12 | RR-17 | M0, M1, M14 |
+| Too many reviews | T-02 | AR-06 | RR-04, RR-09 | M7 |
+| Money is not measured against customers left alone in the product | none, new | AR-11 | RR-12 | M9 |
+| Agents outside cannot ask us | none, new | AR-13 | RR-13 | M12 |
+
+**Kept as they are:** RR-06 (AR-14, M6), RR-10 (OP-02), RR-14 (AR-12), RR-15 and RR-16 (M13), RR-18 (every milestone). No RR, T, F, P or EFF row was removed or changed in status.

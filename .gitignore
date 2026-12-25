@@ -39,3 +39,6 @@ Thumbs.db
 
 # Unfinished simulation runs
 .simulation-runs/
+
+# Full Test Mode order IDs of the same-order proof
+apps/api/studies/same_order_proof/.local/

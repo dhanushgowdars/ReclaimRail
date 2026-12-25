@@ -19,13 +19,29 @@ Nothing here is authorized. Moving an item back needs an owner decision in
 | No wait after a declined card when Razorpay names who refused | F-05 | option C of 2.5d. Built and measured, off. Needs real Test Mode payloads that show how the field is filled |
 | Retry a link request that never arrived; use another allowed channel after a refused message | F-24, F-16 | the first needs Test Mode proof; both save staff time |
 
+## Deferred by the independent review
+
+`DEC-188`. Acceptance is written when one of them comes back.
+
+| Opportunity | ID | Why it waits |
+| --- | --- | --- |
+| Do-not-contact list: customers who pay without being asked | OP-08 | needs real results |
+| B2B receivables chaser | OP-09 | named by Track 03, but other data and people. Promise-to-pay (AR-14) is the bridge |
+| Subscription retries | OP-10 | mandate rules; Razorpay has its own agent |
+| Hinglish voice | OP-11 | consent, cost and outside accounts |
+| Second payment provider | OP-12 | only the interface is prepared. Until one works, say "designed for", never "works with" |
+
 ## Moved back into active work
 
 | Feature | Original ID | Moved |
 | --- | --- | --- |
+| Rank by expected money recovered | F-19, P18-10 to P18-12 | 25 December 2026, `DEC-188`; AR-04, still behind the check EFF-04 |
+| Let other AI agents ask "is it safe to charge?" | AR-13 | 25 December 2026, `DEC-188`; M12 |
+| Take the new payment on the original order | F-25, AR-01 | 25 December 2026, `DEC-185`; built only if M1 works |
+| Result to the shop; cancelled, sold out, new price | RR-13, AR-10 | 25 December 2026, `DEC-188`; M10 |
 | Shops register every new order with us before checkout | F-05 | 24 December 2026, `DEC-125`; priority 1 in [`MASTER-ROADMAP.md`](MASTER-ROADMAP.md). It was deferred by `DEC-084` |
 
-"Resume this order" stays deferred as a feature. Its feasibility check is priority 7.
+The rows about these features in the other tables of this file are kept as history.
 
 ## Proposed in the owner's register, not authorised
 

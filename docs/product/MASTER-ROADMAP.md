@@ -289,7 +289,38 @@ Rules: `AGENTS.md`, "Backend first".
 Priority 8 is not "least important": the frozen benchmark (2.6), the receipts, Test Mode, deployment and submission remain required.
 2.6 keeps its own approval and its own branch.
 
+## Execution plan M0 to M14
+
+**Direction approved in principle on 25 December 2026 (`DEC-185`, `DEC-186`).** The current order of work. It sits inside the priorities above; requirements and acceptance: `ACCEPTANCE-MATRIX.md`, "Accepted direction".
+Each milestone still starts only with the owner's approval. The days are a target, 25 December 2026 to 8 January 2027, and move when an approval, a key or a proof is late.
+
+| Milestone | Work | Requirements | Needs first | Target day |
+| --- | --- | --- | --- | --- |
+| **M0** | Ask whether submissions are open; correct README and evaluation page | T-29 | owner | 1 |
+| **M1** | Same-order proof in Test Mode, small. [`SAME-ORDER-PROOF.md`](SAME-ORDER-PROOF.md) | AR-01 | Test Mode keys | 1 to 2 |
+| **M2** | Simulation that reacts to cause, method, hour; abandonment; refusals. Declared first | AR-05 | approval of the declaration. Independent of M1 except for its original-order arm | 3 to 4 |
+| **M3** | Same-order recovery, link as fallback, credited once | AR-01, AR-07 | **M1 works**, rule for unclear failures approved | 4 to 6 |
+| **M4** | Diagnosis: table first, model for repeated and vague cases | AR-02 | error fields from M1 | 5 to 6 |
+| **M5** | Strategist and expected value inside the allowed list | AR-03, AR-04 | M2, M3, M4, AI budget | 7 to 8 |
+| **M6** | Message reader live, promise-to-pay | AR-14 | AI budget, labelled messages | 11 |
+| **M7** | A person only for exceptions | AR-06 | M2, M3, rule approved | 8 |
+| **M8** | Abandoned checkout | AR-08 | M3, consent rule | 9 |
+| **M9** | Control group and extra money | AR-11 | M2 | 9 |
+| **M10** | Cancellation, results to the shop, sample shop | AR-10, AR-12 | contract | 10 |
+| **M11** | Official downtime events | AR-09 | none | 10 |
+| **M12** | "May I collect?" for other agents | AR-13 | M3 | 12 |
+| **M13** | Four clear pages (Stage 4) | RR-15, RR-16 | M5, M9 | 13 |
+| **M14** | Full Test Mode run, fresh purchases, hosting, video, submission (Stages 5 and 6) | AR-12, RR-17 | all above, approvals | 14 to 15 |
+
+**If M1 fails:** no M3. The 24 hours and links stay, and the owner decides about the capture window (architecture A of the review).
+**If time runs out:** drop M12 first, then M6. Never evidence, safety tests or honest labels.
+**Optional:** OP-06, OP-07, the second pilot (own approval). **Beside it:** Stage 2.6 from its locked branch, with its own approval.
+
+**Where the older proposed steps went (`DEC-184`):** 1 to M2 and M7; 2 to optional; 3 to M1; 4 to M4 and M5; 5 to M3 and M7; 6 to M10; 7 to M6 and M14; 8 to M13; 9 to M14.
+
 ## Execution sequence
+
+**Replaced as the order of work by "Execution plan M0 to M14" (`DEC-186`). Kept as history; its gates and conditions stay valid.**
 
 **Proposed on 25 December 2026 (`DEC-184`), waits for the owner.** It orders the open work by what costs the most today and what blocks other work. It stays inside the priorities above and removes none of them.
 Each step needs its own approval; nothing starts by itself. Gates: `ACCEPTANCE-MATRIX.md`, "Effectiveness gates".
@@ -350,7 +381,8 @@ Stages 0-6 replace the Gate and Phase 17B-23 order. No requirement is removed.
 | 5 | F-38, F-45 to F-49; P21-04, P21-11; P23-07, P23-08; DEMO-01 to DEMO-07; open G1 and BASE provider rows |
 | 6 | F-50; P23-09 to P23-12 |
 | 3, 5 (effect) | EFF-01 to EFF-10, on top of the rows above |
-| [Future](FUTURE-FEATURES.md) | F-19, F-35; P18-10 to P18-12; P19-09 |
+| 3, 4, 5 (accepted direction) | AR-01 to AR-14, OP-01 to OP-07 |
+| [Future](FUTURE-FEATURES.md) | F-35; P19-09; OP-08 to OP-12. F-19 and P18-10 to P18-12 are active again behind EFF-04 (`DEC-188`) |
 
 The original wording of the P-numbered requirements is kept in
 [`../archive/MASTER-EXECUTION-PLAN.md`](../archive/MASTER-EXECUTION-PLAN.md).

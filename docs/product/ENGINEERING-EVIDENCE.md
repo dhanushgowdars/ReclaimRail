@@ -31,6 +31,7 @@ Written on 25 December 2026 from the repository, its pull requests and GitHub Ac
 | Does the corrected investigator do better? | **Not known.** Never asked a real model. A second pilot is frozen, not run | TEST only | [`INVESTIGATION-EVALUATION.md`](INVESTIGATION-EVALUATION.md), "Corrected" |
 | Is a change of a stored receipt noticed? | Yes for the document, each bound record, an older receipt and the audit chain. **Not** if someone rewrites the whole database, unless a hash was kept outside | TEST | `test_recovery_receipt_integration.py` |
 | In how many single purchases is ReclaimRail better than the simple rules? | better in 153, **worse in 481**, equal in 566 of 1,200. In 337 it waited for nothing and lost the customer | SIMULATION, old runs read again | [`two_futures.json.gz`](../../apps/api/app/evaluation/two_futures.json.gz) |
+| Where does the money go? | Unclear failures, where we wait: Rs 182,116 **behind** simple rules. Clear ones, where we act at once: Rs 57,756 ahead. Of the 337 customers lost during a needless wait, simple rules sold to 55 | SIMULATION, old runs read again | `MEASUREMENT-PLAN.md`, "Where the money is lost" |
 | Do fewer approvals earn more? | One of four changes passes its rule; not adopted, for two reasons given below | SIMULATION | `MEASUREMENT-PLAN.md`, "Four proposals" |
 | Has a payment been recovered at Razorpay? | Yes, once with ₹10,001 on 2 September 2026, with an older version | TEST MODE, NOT KEPT | pull request 14 |
 
@@ -64,7 +65,7 @@ Phases 1 to 13 were built before the documents of today existed. Their evidence 
 | Stage 0 | read-only audit, found a double-payment gap | `0f5533a` audited | - | 958, 1 skipped |
 | Stage 1 | purchase, one recovery, crash safety, approvals tied to facts | `9e5c2d0`, `86a8807` | in pull request 20 | 1,103 |
 | Stage 2, 2.0 to 2.5d | simulation, consent, one reminder, more caution | `93d5136`, `e1d95f9`, `cfaa0ef`, `44fd62a` | in pull request 20 | 1,399 |
-| Stage 2, lock | final evaluation locked, **not run** | `8dc10c3`, branch `stage2/recovery-benchmark` | - | same |
+| Stage 2, lock | final evaluation locked, **not run** | `8dc10c3`, branch `stage2/recovery-benchmark` | [51501060635](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51501060635), started 24 December, 03:31:05 UTC: the proof of its time | same |
 | Stage 3, messages | rule reader, AI readers, shadow | [20](https://github.com/dhanushgowdars/ReclaimRail/pull/20), `19651fb` | [51597767545](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51597767545) | 1,771 |
 | Stage 3, orders | shops register their orders | [21](https://github.com/dhanushgowdars/ReclaimRail/pull/21), `adabcf9` | [51606920942](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51606920942) | 1,835 |
 | Stage 3, investigator | whole purchase, gaps, claim check | [22](https://github.com/dhanushgowdars/ReclaimRail/pull/22), `62bba86` | [51614227474](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51614227474) | 1,920 |
@@ -72,7 +73,8 @@ Phases 1 to 13 were built before the documents of today existed. Their evidence 
 | Stage 3, outages | groups of failures, restart in steps | [24](https://github.com/dhanushgowdars/ReclaimRail/pull/24), `2930fc7` | [51727177338](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51727177338) | 2,130 |
 | Stage 3, pilot and approvals | investigator not passed, no approval change | [25](https://github.com/dhanushgowdars/ReclaimRail/pull/25), `8a9a6bf` | [51754157168](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51754157168); merge: [51757857335](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51757857335) | 2,148 |
 | Stage 3, connected evidence | connections, corrected investigator, contact hours. `cf05a6b` | [26](https://github.com/dhanushgowdars/ReclaimRail/pull/26), `52d67b8` | push [51766091568](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51766091568), pull request [51766116322](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51766116322) | 2,294, and 39 in `studies` |
-| Stage 3, receipts | receipts of whole recoveries, two futures, second pilot frozen and not run. `5d34265` | [27](https://github.com/dhanushgowdars/ReclaimRail/pull/27), open when this was written | push [51775446910](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51775446910), pull request [51775450715](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51775450715) | 2,363, and 43 in `studies` |
+| Stage 3, receipts | receipts of whole recoveries, two futures, second pilot frozen and not run. `5d34265` | [27](https://github.com/dhanushgowdars/ReclaimRail/pull/27), `f018e98` | push [51775446910](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51775446910), pull request [51775450715](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51775450715); last commit `d9248e1`: [51776956032](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51776956032) | 2,363, and 43 in `studies` |
+| Improvement register | documents only: 18 improvements mapped, root causes, tracker, proposed gates and order | pull request open when this was written | see the pull request | no new test |
 
 Every listed run ended with success. Test numbers were counted locally by the author of the change. They count test functions with all their cases, and say how much is
 checked, not how good it is. Phases 18 to 23 were not built as phases: Stages 1 to 6 took over their requirements.
@@ -95,6 +97,8 @@ checked, not how good it is. Phases 18 to 23 were not built as phases: Stages 1 
 Longer texts: [`architecture.md`](../architecture.md), [`decisions/`](../decisions/), [`contracts.md`](../contracts.md).
 
 ## Defects found and corrected
+
+Open weaknesses and failed experiments, with root cause and next correction: [`PRODUCT-IMPROVEMENT-REGISTER.md`](PRODUCT-IMPROVEMENT-REGISTER.md), "Tracker".
 
 The most important ones. All are in the work log at the date given.
 

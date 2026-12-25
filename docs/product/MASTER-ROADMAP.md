@@ -222,7 +222,7 @@ product (`DEC-168`). The 24-hour rule and the expiry of approvals stay until the
 | All pages of Stage 4 with the Investigation Room | Stage 4 |
 | Razorpay Test Mode, deployment and submission | Stages 5 and 6 |
 
-**Next, proposed:** run the frozen second pilot once, if the owner approves it. If not, or when it is over: the comparison of the hours for messages, declared before it runs.
+**Next, proposed:** the steps of "Execution sequence" below. They keep both earlier proposals: the frozen second pilot is step 2, the comparison with hours for messages is step 1.
 
 **Where AI can still earn its place:** in words that rules cannot read. 142 of 212 known messages are paused only because the rules do not understand them. The selected
 single-call reader stays in shadow until people outside the project have written and labelled the protected messages (priority 6), and what it changes in recovered money
@@ -274,7 +274,7 @@ features, every requirement ID, the historical Phases 1-23 and Stages 0-6 stay a
 | --- | --- | --- | --- | --- | --- |
 | 1 | Merchant purchase and order registration | 1, 2, 7, 9 | F-05, F-06, F-22; REG-01 to REG-12 | 3 | a shop reports a second order, the existing worker finds its payment at Razorpay, and recovery stops; a report alone never counts as payment |
 | 2 | Advanced payment investigator for the whole purchase | 4, 5 | F-11 to F-15, F-17; P17, P18-01 to P18-06 | 3 | it reads every known order and attempt, names what is missing, and an unsupported conclusion is refused (plan above) |
-| 3 | Evidence-driven recovery decisions | 5, 8 | F-18, F-16; P18-07 to P18-09 | 3 | only allowed actions are proposed, each with its evidence and the options that were ruled out. Ranking by expected money (F-19) stays deferred |
+| 3 | Evidence-driven recovery decisions | 5, 8 | F-18, F-16; P18-07 to P18-09 | 3 | only allowed actions are proposed, each with its evidence and the options that were ruled out. Ranking by expected money (F-19) stays deferred; only its feasibility is checked (`DEC-182`) |
 | 4 | Incident and outage intelligence | 6 | F-09, F-10 | 3 | an outage changes a decision, with its source shown; drills are labelled |
 | 5 | AI in daily operation, and what it earns | 5, 11, 13 | F-08, F-16, F-23, F-31 | 3, 4 | staff work, messages and money with and without AI are measured on the same purchases |
 | 6 | Independent AI evaluation and the benchmark after AI | 13 | F-31, F-36, P17B-07 to P17B-11, DEMO-09 to DEMO-11 | 3 | unseen messages written and labelled by other people; a second test set for recovery that nobody opened before |
@@ -288,6 +288,31 @@ Rules: `AGENTS.md`, "Backend first".
 
 Priority 8 is not "least important": the frozen benchmark (2.6), the receipts, Test Mode, deployment and submission remain required.
 2.6 keeps its own approval and its own branch.
+
+## Execution sequence
+
+**Proposed on 25 December 2026 (`DEC-184`), waits for the owner.** It orders the open work by what costs the most today and what blocks other work. It stays inside the priorities above and removes none of them.
+Each step needs its own approval; nothing starts by itself. Gates: `ACCEPTANCE-MATRIX.md`, "Effectiveness gates".
+
+**Why this order.** The whole gap to simple rules comes from waiting after unclear failures (`MEASUREMENT-PLAN.md`, "Where the money is lost"). Only evidence about the payment can shorten that wait, so the
+Test Mode check moves forward. Reviews, ranking and AI cannot close this gap alone; they come next, each with its own proof. Pages come after that.
+
+| Step | Work | Improvements; priority | Gate | Needs from the owner |
+| --- | --- | --- | --- | --- |
+| **1** | **Bring the simulation up to today's product and compare option B again.** Hours for messages, shops that report all, some or no orders, today's rules, a person who refuses. Declared before the first run; three arms at most. Also from saved logs, without a run: the check of F-19 | RR-04, RR-09, RR-12, RR-03; 5 | EFF-05, EFF-04, base for EFF-03 and EFF-08 | approval of the declaration, then of the runs |
+| **2** | **Second pilot of the investigator**, once, as frozen. Independent of step 1 | RR-01; 2 | EFF-02 | approval of plan `602d01a4…` |
+| **3** | **Test Mode evidence, brought forward from Stage 5:** what Razorpay says about failed payments (first `payment_declined` and `payment_failed`), whether a state is ever final, link and order identity, paying the original order again. Ten steps and a letter to Razorpay: `STAGE-2.5D-PROPOSAL.md`, section 9 | RR-05, RR-11; 7 | EFF-06, step 1 | Test Mode keys, approval of the calls |
+| 4 | **Diagnosis and strategy:** a cause or an honest "cannot be known" for each failure, choice and timing of the step, one test over all outcomes | RR-02, RR-03, RR-07, RR-08; 2, 3, 4 | EFF-01, EFF-03, EFF-10 | approval of the design |
+| 5 | **One policy proposal** from steps 1 to 4: early end of the wait with proof, option B, a message during the wait. Only what passed its gate; each can be refused alone | RR-04, RR-05, RR-10; 5 | EFF-05, EFF-06 | decision on every rule |
+| 6 | **Sample shop from end to end**, with a simulated Razorpay: orders reported, message from the shop, result back to the shop, purchase no longer valid | RR-13, RR-14, RR-08; 5, 8 | EFF-09, EFF-10 | approval of the new scope |
+| 7 | **AI in daily work and income after all changes**, on purchases nobody has seen; independent messages by other people | RR-06, RR-12; 5, 6 | EFF-07, EFF-08 | people for the messages, budget, a fresh set |
+| 8 | Stage 4: pages, receipts and two futures on screen | RR-15, RR-16; 8 | rows of Stage 4 | step 6 done |
+| 9 | Stages 5 and 6: Test Mode run with today's version, hosting, video, submission | RR-17; 8 | EFF-09 in Test Mode, rows of Stages 5 and 6 | hosting, approvals |
+
+**Beside all steps:** Stage 2.6 from its locked branch (own approval; the round appears on 26 December 2026, 12:00 UTC), then 2.7 to 2.9. It measures the product of 2.5d and is never used to tune
+the steps above. RR-18, keeping evidence, belongs to every step.
+
+**If a gate is missed:** the result is written into the tracker of the register, the safe behaviour of today stays, and the owner decides. A missed gate is no reason to lower it.
 
 ### Kept active, not built
 
@@ -324,6 +349,7 @@ Stages 0-6 replace the Gate and Phase 17B-23 order. No requirement is removed.
 | 4 | F-08, F-23, F-28, F-32, F-33, F-39 to F-44; P21-07, P21-08; P22-01 to P22-10; DEMO-12 |
 | 5 | F-38, F-45 to F-49; P21-04, P21-11; P23-07, P23-08; DEMO-01 to DEMO-07; open G1 and BASE provider rows |
 | 6 | F-50; P23-09 to P23-12 |
+| 3, 5 (effect) | EFF-01 to EFF-10, on top of the rows above |
 | [Future](FUTURE-FEATURES.md) | F-19, F-35; P18-10 to P18-12; P19-09 |
 
 The original wording of the P-numbered requirements is kept in

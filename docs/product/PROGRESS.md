@@ -10,13 +10,13 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 
 | Item | State |
 | --- | --- |
-| Branch | `stage3/recovery-evidence` (this file), from `main` at `52d67b8`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | this file's own commit. Before it `52d67b8`, the merge of pull request 26 (`cf05a6b`, accepted by the owner) |
-| Completed task | Receipts of whole recoveries with their check (`DEC-176`), the two-futures comparison (`DEC-178`), both backend only; a second pilot of the investigator, frozen and **not run** (`DEC-177`). No AI and no Razorpay was called |
-| Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** `draw` needs the start time and address of the GitHub Actions run of the lock commit; it must be before 25 December, 12:00 UTC |
+| Branch | `claude/peaceful-goldberg-ariqla` (this file), from `main` at `f018e98`. Documents only. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
+| Latest verified commit | `f018e98`, the merge of pull request 27 (`5d34265`, `d9248e1`) |
+| Completed task | The owner's improvement register is saved and compared with the repository (`DEC-179` to `DEC-184`): 18 improvements mapped, root causes of the six negative results, tracker, ten proposed gates, proposed order. No code changed, no AI, Razorpay or drand was called, no simulation was run |
+| Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** The time of the lock is on record: GitHub Actions run [51501060635](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51501060635) of `8dc10c3` started on 24 December 2026, 03:31:05 UTC, before the limit of 25 December, 12:00 UTC. `draw` needs exactly this time and address, and the owner's approval |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | The owner reviews the pull request to `main` and decides about the second pilot, plan `602d01a4…` (`INVESTIGATION-EVALUATION.md`, "Second pilot"). If approved: one commit with the approval, `--check`, the run, the result. If not: write the declaration for the comparison of the hours for messages, before any run |
-| Not approved | switching on an outside AI, running the second pilot, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the 24-hour wait or of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, messages to real customers, a page redesign, another 2.5 round |
+| Next exact task | **Step 1 of "Execution sequence", first half: write the declaration, no run.** In a new study `apps/api/studies/`: today's product with hours for messages, shops that report all, some or no orders, and a person who refuses 5, 10 and 20%; arms, sets, rule and stop fixed before the first run; at most three arms. Then stop for the owner. Starts only after the owner has reviewed this pull request and the gates EFF-05 and EFF-08 |
+| Not approved | the gates EFF-01 to EFF-10 and the new order of work (proposals), the new scope of RR-13, switching on an outside AI, running the second pilot, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the 24-hour wait or of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, messages to real customers, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). Registration closes this **only for orders the shop reports**. Not measured again in the simulation. See "Open points" |
 | Blockers | none |
@@ -52,6 +52,9 @@ Pending decisions for the owner:
     the 60 seconds before a window is judged are ours. None is measured with real traffic.
 18. **Check your own `apps/api/.env`:** if it was copied from the old example, `RECLAIMRAIL_RECOVERY_APPROVAL_TTL_SECONDS` is 900 and approvals end after 15 minutes. The rule is 86400.
 19. **Receipts:** should a shop get the hash of each receipt sent, so that it is kept outside our database? Today it can ask for it. Cases older than 7 days get no receipt.
+20. **Gates EFF-01 to EFF-10** (`DEC-183`): approve, or change the numbers, before the first run that uses them.
+21. **Order of work** (`DEC-184`): approve "Execution sequence". Its step 3 needs Razorpay Test Mode keys and approval of the calls. It is the only step that can reach the customers who leave during the wait.
+22. **New scope for a sample shop** (RR-13): result back to the shop, purchase no longer valid, setup by somebody else.
 
 ## Stages
 
@@ -141,7 +144,19 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-**`stage3/recovery-evidence`**, 25 December 2026. Linux, PostgreSQL 16, Redis.
+**`claude/peaceful-goldberg-ariqla`**, 25 December 2026. Documents only.
+
+| Check | Result |
+| --- | --- |
+| Changed files | Markdown only. No code, test, setting, migration or frozen file |
+| Tests that read documents | `test_simulation.py`: passed; with the tests of the second pilot 69 passed |
+| Second pilot | `python -m app.evaluation.investigations.second_live --show`: cases, rules and instruction as frozen, no approved plan. Its files are unchanged |
+| Numbers of the new analysis | worked out from the saved file with the program printed in `MEASUREMENT-PLAN.md` |
+| Links between documents | checked, none broken |
+| Full suite | not run here, as the owner asked; GitHub Actions runs it on the pull request |
+| AI provider, Razorpay, drand, simulation | not called, not run |
+
+**Pull request 27** (`stage3/recovery-evidence`), 25 December 2026. Linux, PostgreSQL 16, Redis.
 
 | Check | Result |
 | --- | --- |
@@ -186,7 +201,7 @@ Run on 23 and 24 December 2026 before the lock was committed. The website did no
 | **The simulated check queue can be full**, so a few links come late. A limit of the simulator (one pass after each webhook, else every 15 to 60 minutes; the real worker every second) | listed with the final result of 2.6 |
 | **Shops without a purchase number** get no protection across orders: 126 instead of 2 late messages in the simulation, and the rule monitor cannot see it | onboarding rule for Stage 5; what the pitch may claim |
 | **Partly solved: messages after a payment.** 2 of 1,171 messages went out after the customer had paid on a new order that had not been reported to us (3 of 1,208 before). A shop that registers its orders closes this gap for them (REG-08). An order nobody reports, a report that comes too late, and a payment in the seconds between our last check and the message stay possible. The rule "no message after a payment" is **not fully met** | what the pitch may claim; a new simulation with shops that report all, some or no orders |
-| **ReclaimRail earns less than the simple rules** on the known purchases since vague failures wait. Reported, not tuned away | what the pitch may claim |
+| **ReclaimRail earns less than the simple rules** on the known purchases since vague failures wait. Reported, not tuned away. Root causes: `MEASUREMENT-PLAN.md`, "Where the money is lost"; tracker T-01 to T-05 | what the pitch may claim |
 | How Razorpay fills `error_source`, and how often vague failures succeed late | option C and the price of caution |
 | Test Mode keys, then the original-order versus recovery-link order experiment | turning on 1.4, the double-payment pitch |
 | How Razorpay words "this reference is already used", and whether search shows a new link at once | confirming 1.7 against the real service |

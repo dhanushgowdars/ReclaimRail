@@ -235,7 +235,7 @@ Every number, its raw file and how to rebuild it: [`ENGINEERING-EVIDENCE.md`](do
 | --- | --- |
 | A crash, a lost answer or two workers never led to a second recovery link | automated tests, simulated Razorpay |
 | 2 messages after a payment, against 136 for simple rules, on 1,200 invented purchases | simulation |
-| **It earns less than simple rules there:** Rs 240,199 against Rs 364,559. The price is mostly the 24-hour wait after unclear failures | simulation |
+| **It earns less than simple rules there:** Rs 240,199 against Rs 364,559. The price is the 24-hour wait after unclear failures (Rs 182,116 behind); after clear failures it is Rs 57,756 ahead | simulation |
 | One AI call read 31 of 40 invented customer messages exactly right, the written rules 9 | real model, invented messages |
 | **The AI investigator did not pass its pilot:** 1 of 6 answers accepted, nothing added to the rules. Since corrected, not evaluated again | real model, invented purchases |
 | One ₹10,001 recovery with approval, on 2 September 2026 with an older version | Razorpay Test Mode, described in pull request 14 |

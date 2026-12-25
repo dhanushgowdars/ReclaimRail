@@ -11,7 +11,7 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | Item | State |
 | --- | --- |
 | Branch | `m1/same-order-evidence`, from `main` at `c02611f`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | `c02611f`, `main`, the merge of pull request 29. This branch adds documents and evidence only: the pull request of `m1/same-order-evidence` |
+| Latest verified commit | `c02611f`, `main`, the merge of pull request 29. This branch adds documents and evidence only: [30](https://github.com/dhanushgowdars/ReclaimRail/pull/30), `f9bc6f2` |
 | Completed task | **M1, initial run** on the owner's computer (`DEC-191`). In Razorpay Test Mode a failed order was paid later on the same order, from another browser and with another method; a paid order took no more; an authorised payment stayed uncaptured. **M1 is not fully accepted:** delayed test pending, Payment Link inconclusive |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** The time of the lock is on record: GitHub Actions run [51501060635](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51501060635) of `8dc10c3` started on 24 December 2026, 03:31:05 UTC, before the limit of 25 December, 12:00 UTC. `draw` needs exactly this time and address, and the owner's approval |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |

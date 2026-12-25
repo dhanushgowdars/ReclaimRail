@@ -2191,3 +2191,20 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
   tests run in the existing jobs. Docker and the PowerShell script could not run here.
 - **Evidence index** (`DEC-173`): written from the repository, pull requests and GitHub Actions. Nothing old was run again to fill it; what is missing is named there.
 - **Not done:** no AI or Razorpay call, no evaluation, no simulation run, no page, no message to a real customer, no protected data.
+
+## 25 December 2026: receipts, two futures, second pilot frozen
+
+`DEC-175` to `DEC-178`. Stage 3 and the backend of Stage 4; F-12, F-28, F-31, F-44, feature 3; P21-07, P21-08, P22-10 without its page, DEMO-12. Branch `stage3/recovery-evidence` from `main` at `52d67b8`.
+
+- **Checkpoint:** `52d67b8` has the same content as `cf05a6b`. `stage2/recovery-benchmark` is still `8dc10c3`.
+- **Receipts:** `recovery_receipt_document.py`, `_builder.py`, `_sources.py`, `_service.py`, table `recovery_receipts` (migration `7bdc34f4c31c`), issued by the existing recovery worker, four read-only addresses. Contract and
+  trust boundary: `docs/contracts.md`, section 33. The audit chain, ledger, truth, decisions and connections are read, not copied into a second system.
+- **Two futures:** `studies/two_futures/build.py` made `app/evaluation/two_futures.json.gz` (`cbf0a721…`) from the saved runs `timing` and `classification`; three read-only addresses, section 34. Nothing was played again.
+  ReclaimRail against the simple rules: better 153, worse 481, equal 566, Rs 124,360 less.
+- **Second pilot:** `second_cases.py`, `second_scoring.py`, `second_runner.py`, `second_live.py`, `pilot-2/plan.json`. Frozen before any answer; the command refuses to run. `INVESTIGATION-EVALUATION.md`.
+- **Found on the way:** a receipt lost the reason for planning without AI once a newer decision existed. One pilot case was already explained by the rules and was replaced before the freeze. The first form of the
+  comparison imported the simulation into the product; a test forbids that and failed, so the product now reads a finished file.
+- **Tests:** chosen parts with separate databases, 531 passed in three parts. One failed first (the product imported the simulation) and passed after the correction; pilot, migration and simulation tests passed again at the end; 43 in `studies` passed. Ruff, format, mypy (254 files), `alembic check`, `check timing`, `check classification`, `app.simulation check`.
+  The full suite runs in GitHub Actions.
+- **Setup** (`DEC-160`): settings, examples, workers, start scripts, dependencies, images and CI compared with the change: none is affected. The migration was checked up, down, up and with data. New tests lie in folders that CI runs.
+- **Not done:** no AI, Razorpay or drand call, no simulation run, no page, no protected data, no receipt of a real Test Mode payment.

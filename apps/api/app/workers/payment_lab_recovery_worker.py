@@ -28,6 +28,7 @@ from app.services.payment_lab_recovery_batch import (
 )
 from app.services.payment_truth_reconciliation import reconcile_payment_truth_batch
 from app.services.recovery_decision_service import record_changed_cases
+from app.services.recovery_receipt_service import ReceiptBatchResult, issue_due_receipts
 from app.services.requested_investigation_service import investigation_budgets
 from app.services.worker_supervision_service import (
     WorkerName,
@@ -109,6 +110,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
         while True:
             reconciliation = None
             registrations = OrderRegistrationCheckResult()
+            receipts = ReceiptBatchResult()
             try:
                 if order_provider is not None:
                     # First, so that a payment on a new order is known before anything is planned.
@@ -242,6 +244,19 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                             len(intake.planned_case_ids),
                             len(intake.failed_ids),
                         )
+                # Last, so that a receipt shows what this pass decided.
+                receipts = await issue_due_receipts(
+                    session_factory,
+                    reference_time=utc_now(),
+                    batch_size=settings.payment_lab_recovery_batch_size,
+                )
+                if receipts.issued or receipts.failed:
+                    LOGGER.info(
+                        "Recovery receipts issued=%d unchanged=%d failed=%d",
+                        receipts.issued,
+                        receipts.unchanged,
+                        receipts.failed,
+                    )
             except asyncio.CancelledError:
                 raise
             except Exception as error:
@@ -261,6 +276,8 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                     "discovered": result.discovered,
                     "started": result.started,
                     "retryable_failures": result.retryable_failures,
+                    "receipts_issued": receipts.issued,
+                    "receipts_failed": receipts.failed,
                     "registered_orders_checked": registrations.checked,
                     "registered_orders_provider_calls": registrations.provider_calls,
                     "registered_orders_unavailable": registrations.unavailable,

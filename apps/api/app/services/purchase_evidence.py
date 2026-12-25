@@ -105,7 +105,7 @@ async def _payments(
     session: AsyncSession,
     *,
     purchase_ids: Sequence[UUID],
-    case_attempt: PaymentAttempt,
+    case_attempt: PaymentAttempt | None,
     account_id: str | None,
     link_orders: set[str],
     policy: FailurePolicy,
@@ -117,7 +117,7 @@ async def _payments(
             .where(
                 or_(
                     PaymentAttempt.purchase_id.in_(purchase_ids),
-                    PaymentAttempt.id == case_attempt.id,
+                    *([PaymentAttempt.id == case_attempt.id] if case_attempt is not None else []),
                 ),
             )
             .order_by(PaymentAttempt.payment_created_at, PaymentAttempt.provider_payment_id)
@@ -219,7 +219,7 @@ async def _payments(
                 created_at=attempt.payment_created_at,
                 last_verified_at=max(answered, default=None),
                 checks=_checks(control),
-                opened_case=attempt.id == case_attempt.id,
+                opened_case=case_attempt is not None and attempt.id == case_attempt.id,
                 made_on_recovery_link=(
                     attempt.recovery_action_id is not None
                     or attempt.provider_order_id in link_orders
@@ -500,6 +500,83 @@ async def _approvals(
     return tuple(records)
 
 
+async def load_purchase_group(session: AsyncSession, purchase_id: UUID) -> tuple[Purchase, ...]:
+    """The purchase, and every order that was joined into it."""
+    root = (
+        select(func.coalesce(Purchase.joined_into_id, Purchase.id))
+        .where(Purchase.id == purchase_id)
+        .scalar_subquery()
+    )
+    return tuple(
+        await session.scalars(
+            select(Purchase)
+            .where(or_(Purchase.id == root, Purchase.joined_into_id == root))
+            .order_by(Purchase.id)
+            .execution_options(populate_existing=True),
+        ),
+    )
+
+
+async def load_facts_without_case(
+    session: AsyncSession, *, purchase_id: UUID, as_of: datetime
+) -> PurchaseFacts:
+    """Payments, orders and statements of a purchase for which no case was opened.
+
+    Without a case there is nothing to plan, so no rule is asked about an action.
+    """
+    purchases = await load_purchase_group(session, purchase_id)
+    purchase = next(item for item in purchases if item.joined_into_id is None)
+    if any(item.account_id not in {None, purchase.account_id} for item in purchases):
+        raise ForeignEvidenceError("Orders of two shops are joined in this purchase")
+    purchase_ids = [item.id for item in purchases]
+    limits = await load_purchase_recovery_limits(
+        session, purchase_id=purchase.id, account_id=purchase.account_id
+    )
+    payments = await _payments(
+        session,
+        purchase_ids=purchase_ids,
+        case_attempt=None,
+        account_id=purchase.account_id,
+        link_orders=set(),
+        policy=limits.failure_policy,
+        as_of=as_of,
+    )
+    return PurchaseFacts(
+        purchase_id=str(purchase.id),
+        as_of=as_of,
+        case_status="not_opened",
+        amount_minor=purchase.amount_minor,
+        currency=purchase.currency,
+        marked_paid=purchase.status == PurchaseStatus.PAID.value,
+        double_payment_open=_double_payment_open(purchase, payments),
+        join_pending=any(purchase_join_pending(item) for item in purchases),
+        payments=payments,
+        orders=await _orders(
+            session,
+            purchase_id=purchase.id,
+            purchases=purchases,
+            payments=payments,
+            link_orders=set(),
+        ),
+        statements=await _statements(
+            session, purchase_ids=purchase_ids, account_id=purchase.account_id, as_of=as_of
+        ),
+    )
+
+
+def _double_payment_open(purchase: Purchase | None, payments: Sequence[PaymentRecord]) -> bool:
+    return (
+        purchase is not None
+        and purchase.possible_double_payment_at is not None
+        and not any(
+            payment.refunded_minor >= payment.amount_minor
+            for payment in payments
+            if payment.payment_id
+            in {purchase.paid_provider_payment_id, purchase.possible_double_payment_id}
+        )
+    )
+
+
 async def load_purchase_facts(
     session: AsyncSession, *, recovery_case_id: UUID, as_of: datetime
 ) -> PurchaseFacts:
@@ -526,19 +603,7 @@ async def load_purchase_state(
     purchase: Purchase | None = None
     purchases: tuple[Purchase, ...] = ()
     if recovery_case.purchase_id is not None:
-        root = (
-            select(func.coalesce(Purchase.joined_into_id, Purchase.id))
-            .where(Purchase.id == recovery_case.purchase_id)
-            .scalar_subquery()
-        )
-        purchases = tuple(
-            await session.scalars(
-                select(Purchase)
-                .where(or_(Purchase.id == root, Purchase.joined_into_id == root))
-                .order_by(Purchase.id)
-                .execution_options(populate_existing=True),
-            ),
-        )
+        purchases = await load_purchase_group(session, recovery_case.purchase_id)
         purchase = next(item for item in purchases if item.joined_into_id is None)
     account_id = (purchase.account_id if purchase is not None else None) or attempt.account_id
     if any(item.account_id not in {None, account_id} for item in (*purchases, attempt)):
@@ -600,16 +665,6 @@ async def load_purchase_state(
         purchase_paid=purchase is not None and purchase.status == PurchaseStatus.PAID.value,
         limits=limits,
     )
-    open_double = (
-        purchase is not None
-        and purchase.possible_double_payment_at is not None
-        and not any(
-            payment.refunded_minor >= payment.amount_minor
-            for payment in payments
-            if payment.payment_id
-            in {purchase.paid_provider_payment_id, purchase.possible_double_payment_id}
-        )
-    )
     facts = PurchaseFacts(
         purchase_id=str(purchase.id) if purchase is not None else None,
         as_of=as_of,
@@ -617,7 +672,7 @@ async def load_purchase_state(
         amount_minor=recovery_case.amount_minor,
         currency=recovery_case.currency,
         marked_paid=snapshot.purchase_paid,
-        double_payment_open=open_double,
+        double_payment_open=_double_payment_open(purchase, payments),
         join_pending=any(purchase_join_pending(item) for item in purchases),
         opened_by_incident=recovery_case.source_incident_id is not None,
         payments=payments,

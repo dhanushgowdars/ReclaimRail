@@ -1,0 +1,24 @@
+{
+  "pilot": "pilot-2",
+  "decision": "DEC-177",
+  "frozen_sha256": "ab74a4fbeda055fb3580e2f229a71f2056d375dbf16c45e8d372e18cca77baf9",
+  "prompt_sha256": "44d8aa50910ffc2cab5480e9fdefa7cc7d822771fea3d4bd373e205f1bd03505",
+  "provider": "groq",
+  "model": "openai/gpt-oss-120b",
+  "cases": [
+    "debited_and_given_back",
+    "the_claimed_amount_names_the_payment",
+    "approved_before_the_outage",
+    "a_promise_and_the_try_after_it",
+    "outage_of_another_method",
+    "a_guess_that_fits_nothing"
+  ],
+  "approaches": [
+    "single_call",
+    "with_tools"
+  ],
+  "max_requests": 36,
+  "max_tokens": 144000,
+  "max_tokens_per_reading": 12000,
+  "max_output_tokens": 4096
+}

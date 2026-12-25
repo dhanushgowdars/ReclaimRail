@@ -197,15 +197,32 @@ product (`DEC-168`). The 24-hour rule and the expiry of approvals stay until the
 | 3. Hours | built, for each shop. The comparison is **not** made |
 | Way from a customer message to a stored decision, with what AI added | built with a saved answer of the selected model, in shadow |
 
-**Next milestone, proposed: one verifiable receipt for a whole recovery, and the saved pair "with and without ReclaimRail"** (F-28, F-44 without its page, feature 3; P21-07, P21-08, and P22-10 without its page). Not
-started, needs the owner. It is the largest backend part still missing, needs no outside party, and Stage 4 cannot show it without it.
+**Milestone: receipts and two futures, backend** (F-28, F-44 without its page, feature 3 without its page, F-12, F-31; P21-07, P21-08, and P22-10 without its page). Approved and built on
+25 December 2026 (`DEC-175` to `DEC-178`):
 
-1. One document that binds truth, connections, decision, approval, action, outcome and what AI contributed by their hashes. Read-only, without personal data.
-2. An address that says valid, broken or not available, tested by changing every part once.
-3. An address that serves a saved simulated pair, labelled simulation.
+| Part | State |
+| --- | --- |
+| One document for a whole recovery, with its hashes | built, issued by the recovery worker. `docs/contracts.md`, section 33 |
+| An address that says valid, changed or incomplete | built, for reviewers and for the shop itself. The page belongs to Stage 4 |
+| Saved pairs "with and without ReclaimRail" | built, all 1,200 purchases, labelled simulation. Section 34. The page belongs to Stage 4 |
+| New cases for the corrected investigator | frozen, **not run**. Needs its own approval (`INVESTIGATION-EVALUATION.md`, "Second pilot") |
 
-Beside it, each with its own approval: new cases for the corrected investigator; "no question for small amounts" again with hours and a person who refuses; the Test Mode checks
-of "Kept active, not built".
+**Still required after it.** None of these is done, deferred or dropped (owner instruction of 25 December 2026):
+
+| Requirement | Where it belongs |
+| --- | --- |
+| Independent evaluation of the AI for customer messages in several languages | priority 6 |
+| What AI adds in daily use, and to recovered money | priorities 5 and 6 |
+| Fewer pauses that only language caused, released safely | priority 5; waits for priority 6 (`DEC-109`) |
+| What the hours for messages cost or bring, with a person who also refuses requests | priority 5 (`DEC-172`) |
+| Ending an unclear failure early, with proof from Razorpay | "Kept active, not built" below |
+| A message during the wait that asks for no money, with permission | same |
+| The new payment on the original order | priority 7, same |
+| The protected benchmark of Stage 2 | 2.6, own approval and branch |
+| All pages of Stage 4 with the Investigation Room | Stage 4 |
+| Razorpay Test Mode, deployment and submission | Stages 5 and 6 |
+
+**Next, proposed:** run the frozen second pilot once, if the owner approves it. If not, or when it is over: the comparison of the hours for messages, declared before it runs.
 
 **Where AI can still earn its place:** in words that rules cannot read. 142 of 212 known messages are paused only because the rules do not understand them. The selected
 single-call reader stays in shadow until people outside the project have written and labelled the protected messages (priority 6), and what it changes in recovered money

@@ -76,6 +76,7 @@ from app.db.models.recovery_outcome import (
     RecoveryOutcomeObservation,
     RecoveryOutcomeStatus,
 )
+from app.db.models.recovery_receipt import RecoveryReceipt
 from app.db.models.recovery_stop import RecoveryStop, RecoveryStopScope
 from app.db.models.webhook import (
     WebhookDelivery,
@@ -128,6 +129,7 @@ __all__ = [
     "RecoveryAuditEvent",
     "RecoveryCase",
     "RecoveryDecisionRecord",
+    "RecoveryReceipt",
     "RecoveryInvestigationHypothesis",
     "RecoveryInvestigationProviderAttempt",
     "RecoveryInvestigationAdvice",

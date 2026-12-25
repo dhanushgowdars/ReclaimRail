@@ -1,0 +1,23 @@
+{
+  "decision": "DEC-164",
+  "frozen_sha256": "1c5711ebd8a60f3aa8d02ea91382fad96154130e749d6be77c09797e5faf454c",
+  "prompt_sha256": "428dc3439749e2e3f47de62efed64213a64c4b8ee966d3b144cfdf2fd57ab6a3",
+  "provider": "groq",
+  "model": "openai/gpt-oss-120b",
+  "cases": [
+    "paid_on_the_other_order",
+    "sources_disagree",
+    "two_payments_and_a_refund",
+    "outage_with_old_evidence",
+    "approval_before_a_new_payment",
+    "claim_against_the_records"
+  ],
+  "approaches": [
+    "single_call",
+    "with_tools"
+  ],
+  "max_requests": 36,
+  "max_tokens": 144000,
+  "max_tokens_per_reading": 12000,
+  "max_output_tokens": 4096
+}

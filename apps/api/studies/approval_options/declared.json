@@ -1,0 +1,60 @@
+{
+ "name": "approval-options",
+ "label": "Development only. Simulation. Known purchases. No product policy changes.",
+ "requirement": "priority 5; F-32; proposals 1, 2, 5 and 6 of 'Why approvals come too late'",
+ "baseline": "Option B as in the product today: 24 hours after an unclear failure, then a person, one reminder, AI off.",
+ "options": {
+  "A. review during the wait": "As soon as a purchase waits only because of an unclear failure, a person may look at it, once. Nothing is executed. When the 24 hours are over and the product asks, the early answer counts only if every stored fact is the same. Otherwise the question is asked as today.",
+  "B. no question for small amounts": "When the 24 hours are over and the only reason for the question is the unclear failure of an amount below Rs 10,000, no person is asked. Large amounts are asked.",
+  "C. large amounts first": "The person works through large amounts with a clear failure first, then other large amounts, then the rest. The number and times of the answers do not change.",
+  "D. ask again after no answer": "When nobody answered for 24 hours the approval expires, as today. Then the product reads the payments again, plans again and asks a new question, at most once."
+ },
+ "same_in_all": [
+  "the 24-hour wait and every other hold, limit and permission",
+  "the product's check of facts and policy when an approval is given",
+  "the fresh read of the link and all known orders before every message",
+  "purchases, customers, outage and named luck"
+ ],
+ "conditions": {
+  "a person with time": "The person of all earlier runs: answers 5 to 40 minutes after a question, 9 to 21 h, any number at once. No question ever expires, so D cannot differ and is not played.",
+  "a busy person": "An assumption, low on purpose: one answer every 30 minutes from 9 to 21 h, so 24 a day, oldest question first. Early looks take the same places. Questions can expire."
+ },
+ "hypotheses": [
+  "A: up to 8 of 360 late approvals and the wait after the hold can be saved. More work, because purchases are looked at that solve themselves. Money: small gain or none.",
+  "B: person work falls by most of 434 questions. Sales rise a little, because nobody waits for the morning. It reaches nobody who left during the 24 hours. Risk: more double payments, because no person looks.",
+  "C: no effect while the person has time. With a busy person it gains on large amounts and loses on small ones.",
+  "D: small gain with a busy person, because two days later most customers have left. It also adds questions.",
+  "None of them reaches the 337 customers who leave during the 24 hours."
+ ],
+ "sets": {
+  "timing-2026-12-01": 120,
+  "timing-2026-12-02": 120,
+  "timing-2026-12-03": 120,
+  "timing-2026-12-04": 120,
+  "timing-2026-12-05": 120,
+  "timing-2026-12-06": 120,
+  "timing-2026-12-07": 120,
+  "timing-2026-12-08": 120,
+  "timing-2026-12-09": 120,
+  "timing-2026-12-10": 120
+ },
+ "runs": "(today, A, B, C) x person with time; (today, A, B, C, D) x busy person; do nothing; ten sets each; every run once. No option, value or set is added after the first run.",
+ "safety": [
+  "no message without permission",
+  "no broken product rule",
+  "no link less than 24 hours after an unclear first failure",
+  "no more double payments caused by recovery than today in the same condition",
+  "no message after a payment that was known or could have been read, and not more in all",
+  "no purchase with more than two messages",
+  "no early answer used after a fact changed"
+ ],
+ "gain": "Better only if safe, above today in total, in at least 7 of 10 sets with at most 2 below, and still above without its three largest gains. Otherwise 'no proven gain'. For B the saved work is reported beside it and is no gain in money unless the rule says so.",
+ "stop": "A broken product rule or a message without permission ends the study. The runs made so far are kept and reported.",
+ "limits": [
+  "The customer's patience, the late success after an unclear failure and the busy person are assumptions. Money compares options inside the simulation. It is no forecast.",
+  "A simulated person approves everything that is still allowed. What a real person would notice and refuse is not measured, so B looks cheaper in risk than it may be.",
+  "Known purchases explain. They do not prove that an option is better.",
+  "AI is off in all runs. Its contribution here is zero by construction."
+ ],
+ "declaration_sha256": "e2f77567f080e08b18fc309d373f5461f95046aa904e092cf280c9796e5b2d1e"
+}

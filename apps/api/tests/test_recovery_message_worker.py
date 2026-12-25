@@ -6,12 +6,15 @@ from uuid import UUID
 
 import pytest
 
+from app.domain.recovery import ContactHoursPolicy
 from app.services.recovery_message_batch import (
     RecoveryMessageBatchFailure,
     RecoveryMessageBatchResult,
 )
 from app.services.recovery_reminder_service import RecoveryReminderBatchResult
 from app.workers import recovery_message_worker
+
+HOURS = ContactHoursPolicy()
 
 
 def build_settings() -> SimpleNamespace:
@@ -21,6 +24,7 @@ def build_settings() -> SimpleNamespace:
         recovery_action_max_attempts=3,
         recovery_action_poll_interval_seconds=2.0,
         recovery_reminder_enabled=True,
+        contact_hours=HOURS,
         contact_fingerprint_key=None,
     )
 
@@ -148,6 +152,7 @@ async def test_run_once_processes_one_batch_and_closes_resources(
     run_batch.assert_awaited_once()
 
     batch_call = run_batch.await_args
+    assert batch_call.kwargs["contact_hours"] is HOURS
 
     assert batch_call.args[0] is session_factory
     assert batch_call.kwargs["customer_provider"] is customer_provider

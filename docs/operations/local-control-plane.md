@@ -66,6 +66,30 @@ Invoke-RestMethod "http://127.0.0.1:8000/recovery/dashboard/outages?state=all" -
 Practice outages need `RECLAIMRAIL_INCIDENT_TEST_DRILL_ENABLED=true`. They are labelled `DRILL`
 everywhere and are always refused in production.
 
+## Hours for messages
+
+Messages to customers leave from 9:00 to 21:00 in the shop's time zone. One that is planned later waits and is checked again in the morning. To test a message at night on your own
+machine, set in `apps/api/.env`:
+
+```dotenv
+RECLAIMRAIL_CONTACT_HOURS_START=0
+RECLAIMRAIL_CONTACT_HOURS_END=24
+```
+
+## Asking the purchase investigator
+
+No worker asks an AI model. An operator can ask for one case, when `RECLAIMRAIL_RECOVERY_INVESTIGATOR_ON_REQUEST_ENABLED=true` and `RECLAIMRAIL_GROQ_API_KEY` is set. **Both are off by
+default. Switching them on sends the evidence of that purchase to Groq.** The investigator did not pass its pilot, so leave it off until a new evaluation is approved.
+
+```powershell
+$Headers = @{ "X-ReclaimRail-Operator-Token" = $env:RR_OPERATOR_TOKEN }
+$Body = @{ requested_by = "operator-1"; reason = "Two payments, one unclear" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/recovery/cases/<case-id>/investigations" `
+    -Headers $Headers -ContentType "application/json" -Body $Body
+```
+
+An old `.env` may still contain `RECLAIMRAIL_RECOVERY_INVESTIGATOR_SHADOW_ENABLED`. It has no effect any more and can be removed.
+
 ## Human approval gate
 
 Recovery payment-link actions at or above

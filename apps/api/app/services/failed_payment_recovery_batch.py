@@ -25,6 +25,7 @@ from app.domain.investigation import InvestigationBudgets
 from app.domain.payments import PaymentState
 from app.domain.recovery import (
     DEFAULT_RECOVERY_PLANNER_POLICY,
+    ContactHoursPolicy,
     RecoveryCaseStatus,
     RecoveryPlannerPolicy,
 )
@@ -278,6 +279,7 @@ async def _claim_case(
     claim_timeout: timedelta,
     incident_recheck_delay: timedelta,
     approval_threshold_minor: int,
+    contact_hours: ContactHoursPolicy | None,
 ) -> bool:
     recovery_case = (
         await session.execute(
@@ -298,6 +300,7 @@ async def _claim_case(
             recovery_case,
             now=claimed_at,
             approval_threshold_minor=approval_threshold_minor,
+            contact_hours=contact_hours,
         ):
             return False
         incident = await load_active_recovery_incident_context(
@@ -341,6 +344,7 @@ async def run_failed_payment_recovery_batch(
     planner_policy: RecoveryPlannerPolicy = DEFAULT_RECOVERY_PLANNER_POLICY,
     contact_key: ContactKey | None = None,
     lifecycle_policy: LifecyclePolicy = DEFAULT_LIFECYCLE_POLICY,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> FailedPaymentRecoveryBatchResult:
     """Open and plan recovery.
 
@@ -421,6 +425,7 @@ async def run_failed_payment_recovery_batch(
                 claim_timeout=claim_timeout,
                 incident_recheck_delay=planner_policy.incident_recheck_delay,
                 approval_threshold_minor=approval_threshold_minor,
+                contact_hours=contact_hours,
             ):
                 claimed.append(recovery_case_id)
 

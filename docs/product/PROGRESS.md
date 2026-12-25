@@ -10,19 +10,19 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 
 | Item | State |
 | --- | --- |
-| Branch | `stage3/ai-effectiveness` (this file), from `main` at `2930fc7`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | this file's own commit. Before it `45b60c1` (pilot) and `2930fc7`, the merge of pull request 24 (`b41275e`, accepted by `DEC-163`) |
-| Completed task | The pilot of the investigator with a real model: **not passed** (`DEC-166`). Four changes to approvals compared in the simulation: **none goes into the product** (`DEC-168`). Nothing in the product's behaviour changed. Razorpay was not called |
+| Branch | `stage3/connected-intelligence` (this file), from `main` at `8a9a6bf`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
+| Latest verified commit | this file's own commit. Before it `8a9a6bf`, the merge of pull request 25 (`34c0061`, accepted by the owner) |
+| Completed task | Connected evidence (`DEC-169`), the corrected investigator on request (`DEC-170`), hours for messages (`DEC-171`), what AI added in every decision (`DEC-174`), the evidence index (`DEC-173`). No AI and no Razorpay was called |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** `draw` needs the start time and address of the GitHub Actions run of the lock commit; it must be before 25 December, 12:00 UTC |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | The owner reviews the pull request to `main` and decides about "Next milestone, proposed" in `MASTER-ROADMAP.md`. Its first task: our code makes the five connections of evidence |
-| Not approved | a second pilot, the full run of 24 cases, a higher token limit, the short form of the evidence in the product, no question for small amounts, approving several cases together, any change of the 24-hour wait or of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, a page redesign, another 2.5 round |
+| Next exact task | The owner reviews the pull request to `main` and decides about "Next milestone, proposed" in `MASTER-ROADMAP.md`: one verifiable receipt for a whole recovery. Its first task: the document that binds all parts by their hashes |
+| Not approved | switching on an outside AI, an evaluation of the corrected investigator, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the 24-hour wait or of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, messages to real customers, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). Registration closes this **only for orders the shop reports**. Not measured again in the simulation. See "Open points" |
 | Blockers | none |
 | Test results | see "Latest checks" |
 | Uncommitted work | none at this commit |
-| Other branches | `stage3/recovery-intelligence`, `stage3/payment-investigator`, `stage3/purchase-intelligence`, `stage3/ai-intelligence` and `stage2/grouping-and-scenarios`: in `main`, kept |
+| Other branches | the older `stage2/` and `stage3/` branches except the locked one are in `main`; all branches on GitHub are kept |
 
 Pending decisions for the owner:
 
@@ -30,7 +30,7 @@ Pending decisions for the owner:
 2. **Open the final purchases and run 2.6.**
 3. **The "too many requests" defect** is fixed on `stage3/ai-intelligence` (`DEC-095`). The locked benchmark still has
    it, and its simulated Razorpay never answers 429, so 2.6 cannot measure it. Reported as a limitation.
-4. **Approvals after the hold.** Four proposals are measured (`DEC-168`). Proposed: change nothing now; first hours for a first message, then compare "no question for small amounts" again.
+4. **Approvals after the hold.** Nothing changes (`DEC-172`). "No question for small amounts" is promising and unapproved. When may it be compared again, with hours for messages and a person who refuses some?
 5. **Trying again after a link request that never arrived.** Needs Test Mode proof.
 6. **Permission for real shops**: `docs/contracts.md`, section 26.
 7. **Stage 3**: the way in for customer messages is built, and AI may only add caution (`DEC-097`). Open: a paid plan with a
@@ -43,11 +43,10 @@ Pending decisions for the owner:
 12. **People for the protected messages**: writers, two who label, one who settles, fluent in Hindi and Hinglish.
 13. **Account of the API key**: `RECLAIMRAIL_RAZORPAY_ACCOUNT_ID` must be set by the owner before a shop registers orders. Without it an order
     waits, and pauses recovery, until Razorpay sends a first signed event for it.
-14. **The payment investigator after its pilot** (`DEC-166`, not passed). Is the proposal accepted: rules first, five connections made by our code, a better answer form, and the investigator
-    only when a person asks for it? A second pilot would need new cases and a new approval. The full run of 24 cases stays not authorised (`DEC-142`).
-15. **Token limit of one investigation**: stays 12,000. Enough in the pilot (largest reading 10,483). May the product use the short form of the evidence when the answer form is
-    corrected? Not switched.
-16. **Hours for a first message.** Reminders keep to 9 to 21 h, first messages do not: 98 of 1,170 in the simulation go out at night. Should they wait for the morning? It costs some sales and is not measured.
+14. **A next evaluation of the investigator.** The corrected form is built and was never sent to a model. It needs new cases, the stronger rules as bar, and a new approval (`INVESTIGATION-EVALUATION.md`, "Before a next evaluation").
+    The full run of 24 cases stays not authorised (`DEC-142`).
+15. **Token limit of one investigation**: stays 12,000, decided. The short form is used when an operator asks. Start value to confirm: 20 requested investigations in 24 hours.
+16. **Hours for messages**: 9 to 21 h are provisional (`DEC-171`). What they cost in sales is not measured. Is 2 hours of remaining link time after the opening the right limit?
     (Asking again after an unanswered approval was measured: no gain.)
 17. **Start values** of `DEC-145`, `DEC-146` and `DEC-152`: two good windows and 3 purchases are accepted as provisional. Two window lengths, the steps after an outage and
     the 60 seconds before a window is judged are ours. None is measured with real traffic.
@@ -60,7 +59,7 @@ Pending decisions for the owner:
 | 0 Reconciliation | done, except a check of files that exist only on the owner's PC |
 | 1 Safe core | done with a simulated Razorpay; provider-backed verification pending |
 | 2 Proof | in progress, see below |
-| 3 AI | in progress, steps in `MASTER-ROADMAP.md`. Order registration, the payment investigator, recovery decisions and outages are built in the backend. AI readers built, tried twice with a real model (10 and 40 messages); the single call is the selected candidate, connected in shadow only. The payment investigator did not pass its pilot |
+| 3 AI | in progress, steps in `MASTER-ROADMAP.md`. Order registration, the payment investigator, recovery decisions and outages are built in the backend. AI readers built, tried twice with a real model (10 and 40 messages); the single call is the selected candidate, connected in shadow only. The payment investigator did not pass its pilot; corrected since, not evaluated again |
 | 4 Experience | not started |
 | 5 Real run | not started |
 | 6 Submission | not started |
@@ -141,17 +140,18 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-**`stage3/ai-effectiveness`**, 25 December 2026. Linux, PostgreSQL 16, Redis.
+**`stage3/connected-intelligence`**, 25 December 2026. Linux, PostgreSQL 16, Redis.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 2,148 passed, 0 failed, 0 skipped, in three parallel parts with separate databases; and 39 replays and study tests (4 min 45 s) |
-| Ruff, format, mypy (234 files), migration check | passed. No new migration |
-| Saved pilot and saved study | both rebuilt from their raw logs by a test |
-| Setup | no new setting, worker, table, dependency or image, so no example or start script had to change. The new study tests run in the existing GitHub Actions job |
-| AI provider | Groq, 21 requests of the approved 36, $0. The approval is closed; a test checks it |
+| Backend tests | full run in four parallel parts with separate databases: 2,293 passed, 0 skipped, 1 failed. The failed one was a new migration test with wrong test data; corrected, it passed |
+| Replays and study tests | 39 passed |
+| Ruff, format, mypy (242 files), migration check | passed. New migration `8f3b6a1d4c72`: up, down, up, also with stored investigations |
+| Saved pilot, message runs and studies | rebuilt from their raw logs, unchanged |
+| Setup | settings, example, `README.md` and `docs/operations/` corrected; `tzdata` in manifest and lockfile. No new worker, start script, image or CI job |
+| GitHub Actions | runs on the push of this commit; see the pull request |
 | Website, Docker, PowerShell start script | not changed; not run here |
-| Razorpay | not called |
+| AI provider, Razorpay | not called |
 
 **Locked benchmark branch**, unchanged:
 
@@ -192,9 +192,12 @@ Run on 23 and 24 December 2026 before the lock was committed. The website did no
 | **Privacy step not measured with a model.** Both runs were made without it | before an AI reader is switched on |
 | **Names are not always found** (small letters, Hindi without a cue), and "customer" means one purchase in the limits. `docs/contracts.md`, section 28 | before an AI reader is switched on |
 | The written rules read "no refund wanted" as a dispute (`hl-048`) and a conditional stop as a stop (`hi-023`, `hl-109`). Too careful, not unsafe. Unchanged, so that the comparison bar stays the same | a later version of the rules |
-| **A real model investigated six invented purchases and did not pass** (`DEC-166`): 1 of 6 answers accepted, no added value over the rules. Nothing wrong was accepted | the correction in `INVESTIGATION-EVALUATION.md`, then new cases and a new approval |
+| **A real model investigated six invented purchases and did not pass** (`DEC-166`): 1 of 6 answers accepted, no added value over the rules. Nothing wrong was accepted. Corrected since | new cases and a new approval |
+| **The corrected answer form was never sent to Groq.** Its provider may refuse a form with these limits | one connection check, with approval |
+| **The simulation does not know the hours for messages.** Every saved money result is from the product without them | the next comparison |
+| All messages of a night become due when the hours begin. One worker sends them one after another; with very many this takes time | values from real traffic |
 | **The effect of the recovery decisions on money is not measured.** Fewer needless plans and calls are proved by tests, more sales are not | the benchmark after Stage 3 |
-| **What AI adds to recovered money is still unproven.** The investigator added nothing in its pilot; AI was off in every money comparison | the next milestone, then priority 6 |
+| **What AI adds to recovered money is still unproven.** The investigator added nothing in its pilot; AI was off in every money comparison | an evaluation with new cases, then priority 6 |
 | Recovery waits in real outages and starts again in steps. That protects customers and costs time. How much is not measured | the benchmark after Stage 3 |
 | A waiting case is looked at every 15 minutes, so it can start up to 15 minutes after its turn | nothing now |
 | Reports that arrive more than 60 seconds after the end of a window are not counted for that window | values from real traffic |

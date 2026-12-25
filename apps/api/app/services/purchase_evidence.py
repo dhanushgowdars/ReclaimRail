@@ -302,16 +302,21 @@ async def _orders(
 
 
 async def _statements(
-    session: AsyncSession, *, purchase_ids: Sequence[UUID], account_id: str | None, as_of: datetime
+    session: AsyncSession,
+    *,
+    purchase_ids: Sequence[UUID],
+    account_id: str | None,
+    as_of: datetime,
+    read_by_ai: bool = False,
 ) -> tuple[StatementRecord, ...]:
-    """The claims that our own rules found and acted on. A model's reading is not used."""
+    """The claims that our own rules found and acted on. A model's reading is never mixed in."""
     rows = await session.execute(
         select(CustomerMessage, CustomerMessageReading)
         .join(CustomerMessageReading, CustomerMessageReading.message_id == CustomerMessage.id)
         .where(
             CustomerMessage.purchase_id.in_(purchase_ids),
             CustomerMessage.received_at <= as_of,
-            CustomerMessageReading.shadow.is_(False),
+            CustomerMessageReading.shadow.is_(read_by_ai),
         )
         .order_by(CustomerMessage.sent_at, CustomerMessage.id),
     )
@@ -333,6 +338,27 @@ async def _statements(
                 ),
             )
     return tuple(records)
+
+
+async def load_ai_statements(
+    session: AsyncSession, *, purchase_id: UUID, account_id: str | None, as_of: datetime
+) -> tuple[StatementRecord, ...]:
+    """What a model read in the same messages. Nobody acted on it and it is not a fact.
+
+    It is never part of ``PurchaseFacts``. A caller that shows it has to say where it comes from.
+    """
+    purchases = await session.scalars(
+        select(Purchase.id).where(
+            or_(Purchase.id == purchase_id, Purchase.joined_into_id == purchase_id)
+        )
+    )
+    return await _statements(
+        session,
+        purchase_ids=tuple(purchases),
+        account_id=account_id,
+        as_of=as_of,
+        read_by_ai=True,
+    )
 
 
 async def _incidents(

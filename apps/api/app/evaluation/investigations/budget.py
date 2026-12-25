@@ -4,7 +4,6 @@ Sizes are estimated as one token for four characters of the JSON that would be s
 a provider can differ, so budgets are planned with a margin.
 """
 
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -17,6 +16,7 @@ from app.domain.purchase_investigation.gaps import find_gaps
 from app.evaluation.investigations.cases import NOW, Case
 from app.integrations.groq.evidence_investigator import _tools
 from app.integrations.purchase_investigation_task import PURCHASE_INVESTIGATION_TASK
+from app.services.compact_evidence import compact, tokens
 from app.services.purchase_investigation_tools import (
     PURCHASE_TOOL_NAMES,
     offered_tools,
@@ -25,16 +25,14 @@ from app.services.purchase_investigation_tools import (
 from app.services.recovery_investigation_tools import parse_tool_arguments
 from app.services.recovery_investigator_service import build_observation, build_request
 
+__all__ = ["compact", "tokens"]  # Moved to the product; the pilot imports them from here.
+
 CASE_ID: Final = UUID("e0000000-0000-4000-8000-000000000001")
 # A long answer with three steps and their reasons, and the thinking of the model before it.
 ANSWER_TOKENS: Final = 900
 CALL_TOKENS: Final = 150
 
 Lookup = tuple[str, dict[str, Any]]
-
-
-def tokens(value: object) -> int:
-    return len(json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)) // 4
 
 
 def lookups(case: Case) -> list[Lookup]:
@@ -50,22 +48,6 @@ def look(facts: PurchaseFacts, lookup: Lookup, at: datetime = NOW) -> Investigat
     tool, arguments = lookup
     parsed = parse_tool_arguments(tool, {"case_id": str(CASE_ID), **arguments})
     return run_purchase_tool(facts, tool_name=tool, arguments=parsed, started_at=at)  # type: ignore[arg-type]
-
-
-def compact(observation: dict[str, Any]) -> dict[str, Any]:
-    """The same result with every column name once and no evidence ID twice."""
-    payload = dict(observation["payload"])
-    items = payload.pop("items", [])
-    columns = list(dict.fromkeys(key for item in items for key in item))
-    return {
-        "tool": observation["tool"],
-        "outcome": observation["outcome"],
-        **payload,
-        "columns": columns,
-        "rows": [[item.get(key) for key in columns] for item in items],
-        # Only the names. What must be said is in the first message already.
-        "gaps_left": [gap["gap"] for gap in observation["gaps_left"]],
-    }
 
 
 @dataclass(frozen=True, slots=True)

@@ -10,6 +10,7 @@ from app.db.models.recovery import (
     RecoveryCase,
 )
 from app.domain.recovery import (
+    ContactHoursPolicy,
     RecoveryActionType,
     RecoveryCaseStatus,
     ReminderPolicy,
@@ -121,13 +122,16 @@ async def run_recovery_message_batch(
     maximum_attempts: int = DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS,
     contact_key: ContactKey | None = None,
     reminder_policy: ReminderPolicy | None = None,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> RecoveryMessageBatchResult:
+    """``contact_hours`` None: messages leave at any hour. Only simulations may want that."""
     await settle_interrupted_messages(
         session_factory,
         reference_time=reference_time,
         claim_timeout=claim_timeout,
         maximum_attempts=maximum_attempts,
         reminder_policy=reminder_policy,
+        contact_hours=contact_hours,
     )
     action_ids = await discover_recovery_message_action_ids(
         session_factory,
@@ -160,6 +164,7 @@ async def run_recovery_message_batch(
                 maximum_attempts=maximum_attempts,
                 contact_key=contact_key,
                 reminder_policy=reminder_policy,
+                contact_hours=contact_hours,
             )
         except RecoveryMessageProviderFailure as error:
             failures.append(

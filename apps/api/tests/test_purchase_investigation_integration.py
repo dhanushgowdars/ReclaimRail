@@ -39,6 +39,7 @@ from app.domain.investigation import (
     InvestigatorProviderResponse,
     InvestigatorTurn,
 )
+from app.integrations.focused_investigation_task import FOCUSED_INVESTIGATION_TASK
 from app.integrations.groq import GroqEvidenceInvestigator, create_groq_evidence_investigator
 from app.integrations.purchase_investigation_task import (
     ANSWER_NAME,
@@ -801,8 +802,7 @@ async def test_an_outdated_approval_is_seen_and_not_used(shop: Shop) -> None:  #
     assert await money_state(shop, case_id) == state
 
 
-@pytest_asyncio.fixture
-async def upi_outage(shop: Shop) -> Any:  # noqa: F811
+async def start_upi_outage(shop: Shop, minute: float = 0) -> UUID:  # noqa: F811
     async with shop.sessions() as session:
         columns = RevenueIncident.__table__.columns
         required = {c.name for c in columns if not c.nullable and c.server_default is None}
@@ -817,12 +817,12 @@ async def upi_outage(shop: Shop) -> Any:  # noqa: F811
                 "currency": "INR",
                 "severity": "high",
                 "status": "open",
-                "first_detected_at": at(-10),
-                "last_detected_at": at(2),
-                "current_window_start": at(-10),
-                "current_window_end": at(30),
-                "baseline_window_start": at(-100),
-                "baseline_window_end": at(-10),
+                "first_detected_at": at(minute - 10),
+                "last_detected_at": at(minute + 2),
+                "current_window_start": at(minute - 10),
+                "current_window_end": at(minute + 30),
+                "baseline_window_start": at(minute - 100),
+                "baseline_window_end": at(minute - 10),
             }.items()
             if key in columns
         }
@@ -833,10 +833,16 @@ async def upi_outage(shop: Shop) -> Any:  # noqa: F811
             setattr(incident, name, [] if "JSON" in str(column.type) else 1)
     async with shop.sessions.begin() as session:
         session.add(incident)
-    yield str(incident.id)
+    return incident.id
+
+
+@pytest_asyncio.fixture
+async def upi_outage(shop: Shop) -> Any:  # noqa: F811
+    incident_id = await start_upi_outage(shop)
+    yield str(incident_id)
     async with shop.sessions.begin() as session:
         await session.execute(
-            text("DELETE FROM revenue_incidents WHERE id = :id"), {"id": incident.id}
+            text("DELETE FROM revenue_incidents WHERE id = :id"), {"id": incident_id}
         )
 
 
@@ -1298,18 +1304,20 @@ async def test_an_answer_outside_the_form_is_malformed(shop: Shop) -> None:  # n
     assert record.session.terminal_reason == "malformed_model_output"
 
 
-def test_the_worker_uses_the_purchase_investigation() -> None:
+def test_only_a_request_uses_a_model_and_it_uses_the_corrected_task() -> None:
     settings = Settings.model_validate(
         get_settings().model_dump()
         | {
-            "recovery_investigator_shadow_enabled": True,
+            "recovery_investigator_on_request_enabled": True,
             "groq_api_key": "not-a-key",
             "groq_model_name": "openai/gpt-oss-120b",
         }
     )
     created = create_groq_evidence_investigator(settings)
     assert created is not None
-    assert created._task is PURCHASE_INVESTIGATION_TASK
+    assert created._task is FOCUSED_INVESTIGATION_TASK
+    off = settings.model_copy(update={"recovery_investigator_on_request_enabled": False})
+    assert create_groq_evidence_investigator(off) is None
 
 
 # --- What the facts are made of. ----------------------------------------------------------------

@@ -719,7 +719,7 @@ class GoogleGenAIEvidenceInvestigator:
 def create_gemini_evidence_investigator(
     settings: Settings,
 ) -> GoogleGenAIEvidenceInvestigator | None:
-    if not settings.recovery_investigator_shadow_enabled or settings.gemini_api_key is None:
+    if not settings.recovery_investigator_on_request_enabled or settings.gemini_api_key is None:
         return None
     api_key = settings.gemini_api_key.get_secret_value().strip()
     if not api_key:

@@ -86,6 +86,10 @@ class RecoveryDecisionRecord(Base):
     verified_facts: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)
     customer_claims: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False)
     ai_advice: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)
+    # What several records mean together, found by rules. See ``evidence-connections-v1``.
+    evidence_connections: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
     policy_answers: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)
     evidence_version: Mapped[str] = mapped_column(String(64), nullable=False)
     basis_sha256: Mapped[str] = mapped_column(String(64), nullable=False)

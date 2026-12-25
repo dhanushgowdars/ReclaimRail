@@ -30,6 +30,11 @@ from app.db.models.recovery_decision import RecoveryDecisionRecord
 from app.domain.customer_messages.claims import PauseKind, ReviewReason, pause_kind
 from app.domain.incidents.lifecycle import EVIDENCE_LABELS, EvidenceKind
 from app.domain.investigation import InvestigationStatus, NextStep
+from app.domain.purchase_investigation.connections import (
+    EvidenceConnection,
+    find_connections,
+    suggested_connections,
+)
 from app.domain.purchase_investigation.facts import (
     ORDER_VISIBILITY,
     ForeignEvidenceError,
@@ -38,6 +43,8 @@ from app.domain.purchase_investigation.facts import (
 from app.domain.purchase_investigation.gaps import find_gaps
 from app.domain.recovery import (
     DEFAULT_RECOVERY_POLICY,
+    ContactHours,
+    ContactHoursPolicy,
     RecoveryActionType,
     RecoveryCaseSnapshot,
     RecoveryCaseStatus,
@@ -45,6 +52,7 @@ from app.domain.recovery import (
 from app.domain.recovery.intervention import (
     DECISION_VERSION,
     AIAdvice,
+    AIContribution,
     DecisionTimes,
     HoldKind,
     Intervention,
@@ -53,9 +61,19 @@ from app.domain.recovery.intervention import (
     decide_intervention,
     undecidable,
 )
+from app.services.ai_contribution import (
+    AIReading,
+    InvestigatorWork,
+    ReadClaim,
+    describe_contribution,
+)
 from app.services.contact_permission_service import PERMISSION_WAIT, belongs_to_payment_lab
 from app.services.payment_check_service import check_purchase_payments_now
-from app.services.purchase_evidence import PurchaseTooLargeError, load_purchase_state
+from app.services.purchase_evidence import (
+    PurchaseTooLargeError,
+    load_ai_statements,
+    load_purchase_state,
+)
 from app.services.recovery_approval_service import DEFAULT_APPROVAL_THRESHOLD_MINOR
 
 LOGGER = logging.getLogger(__name__)
@@ -64,6 +82,7 @@ SessionFactory = async_sessionmaker[AsyncSession]
 # Older cases were closed before decisions were stored. They are not explained afterwards.
 LOOK_BACK: Final = timedelta(days=7)
 LISTED: Final = 50
+NO_MODEL: Final = "deterministic_fallback"
 # What a decision about a paid purchase can be.
 SETTLED: Final = (
     Intervention.SUPPRESS_PAID.value,
@@ -91,6 +110,12 @@ class DraftDecision:
     facts: PurchaseFacts | None = None
     advice: AIAdvice | None = None
     messages: MessagePause = field(default_factory=MessagePause)
+    # Found by rules in the records.
+    connections: tuple[EvidenceConnection, ...] = ()
+    # What would follow if a model read the messages correctly. Never used to decide.
+    suggested: tuple[EvidenceConnection, ...] = ()
+    readings: tuple[AIReading, ...] = ()
+    investigator: InvestigatorWork | None = None
 
 
 async def _messages(session: AsyncSession, purchase_id: str | None) -> MessagePause:
@@ -127,13 +152,66 @@ async def _messages(session: AsyncSession, purchase_id: str | None) -> MessagePa
     )
 
 
-async def _latest_advice(session: AsyncSession, recovery_case_id: UUID) -> AIAdvice | None:
+async def _readings(session: AsyncSession, purchase_id: str | None) -> tuple[AIReading, ...]:
+    """Every message of the purchase that a model read in shadow mode, with the code's verdicts."""
+    if purchase_id is None:
+        return ()
+    orders = select(Purchase.id).where(
+        or_(Purchase.id == UUID(purchase_id), Purchase.joined_into_id == UUID(purchase_id)),
+    )
+    rows = await session.execute(
+        select(CustomerMessageAIJob.message_id, CustomerMessageAIJob.receipt)
+        .join(CustomerMessage, CustomerMessage.id == CustomerMessageAIJob.message_id)
+        .where(
+            CustomerMessage.purchase_id.in_(orders),
+            CustomerMessageAIJob.receipt.is_not(None),
+        )
+        .order_by(CustomerMessage.received_at.desc(), CustomerMessage.id)
+        .limit(LISTED),
+    )
+    return tuple(
+        AIReading.from_receipt(str(message_id), receipt)
+        for message_id, receipt in rows.tuples()
+        if receipt is not None
+    )
+
+
+async def _investigator_work(
+    session: AsyncSession, record: RecoveryInvestigationSession, *, accepted: bool
+) -> InvestigatorWork:
+    findings = await session.scalars(
+        select(RecoveryInvestigationFinding)
+        .where(RecoveryInvestigationFinding.session_id == record.id)
+        .order_by(RecoveryInvestigationFinding.position)
+    )
+    steps = await session.scalars(
+        select(RecoveryInvestigationAdvice)
+        .where(
+            RecoveryInvestigationAdvice.session_id == record.id,
+            RecoveryInvestigationAdvice.source == "model",
+        )
+        .order_by(RecoveryInvestigationAdvice.position)
+    )
+    return InvestigatorWork(
+        accepted=accepted,
+        findings=tuple(
+            ReadClaim(f"{item.kind}={item.says}", item.accepted, tuple(item.refusals))
+            for item in findings
+        ),
+        steps=tuple(ReadClaim(item.step, item.accepted, tuple(item.reasons)) for item in steps),
+    )
+
+
+async def _latest_advice(
+    session: AsyncSession, recovery_case_id: UUID
+) -> tuple[AIAdvice | None, InvestigatorWork | None]:
     """The newest investigation in which a model took part."""
     record = await session.scalar(
         select(RecoveryInvestigationSession)
         .where(
             RecoveryInvestigationSession.recovery_case_id == recovery_case_id,
-            RecoveryInvestigationSession.provider.is_not(None),
+            # Planning stores the rules' own view under this name. No model saw it.
+            RecoveryInvestigationSession.provider != NO_MODEL,
         )
         .order_by(
             RecoveryInvestigationSession.started_at.desc(), RecoveryInvestigationSession.id.desc()
@@ -141,7 +219,7 @@ async def _latest_advice(session: AsyncSession, recovery_case_id: UUID) -> AIAdv
         .limit(1),
     )
     if record is None:
-        return None
+        return None, None
     verdicts = Counter(
         await session.scalars(
             select(RecoveryInvestigationFinding.accepted).where(
@@ -159,7 +237,7 @@ async def _latest_advice(session: AsyncSession, recovery_case_id: UUID) -> AIAdv
         .order_by(RecoveryInvestigationAdvice.position)
     )
     accepted = record.status == InvestigationStatus.COMPLETED.value
-    return AIAdvice(
+    advice = AIAdvice(
         investigation_id=str(record.id),
         model=f"{record.provider}/{record.model_name}",
         evidence_version=record.evidence_version,
@@ -169,10 +247,15 @@ async def _latest_advice(session: AsyncSession, recovery_case_id: UUID) -> AIAdv
         refused_findings=verdicts[False],
         steps=tuple(NextStep(step) for step in steps),
     )
+    return advice, await _investigator_work(session, record, accepted=accepted)
 
 
 def _times(
-    snapshot: RecoveryCaseSnapshot, recovery_case: RecoveryCase, *, now: datetime
+    snapshot: RecoveryCaseSnapshot,
+    recovery_case: RecoveryCase,
+    *,
+    now: datetime,
+    contact_hours: ContactHours | None,
 ) -> DecisionTimes:
     hold, contact = snapshot.uncertain_failure_until, snapshot.last_customer_contact_at
     return DecisionTimes(
@@ -189,6 +272,7 @@ def _times(
         ),
         permission_wait_ends=recovery_case.opened_at + PERMISSION_WAIT,
         reminder_due_at=recovery_case.reminder_due_at,
+        contact_hours=contact_hours,
     )
 
 
@@ -198,6 +282,7 @@ async def make_decision(
     recovery_case_id: UUID,
     as_of: datetime,
     approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> DraftDecision:
     """Decide from what is stored now. Nothing is written and no provider is asked."""
     try:
@@ -213,21 +298,49 @@ async def make_decision(
         return DraftDecision(undecidable(reason, evidence_id=f"case:{recovery_case_id}"))
     recovery_case = await session.get_one(RecoveryCase, recovery_case_id)
     messages = await _messages(session, facts.purchase_id)
-    advice = await _latest_advice(session, recovery_case_id)
+    advice, investigator = await _latest_advice(session, recovery_case_id)
     # The Payment Lab shows its link to the person who runs it. Nobody is contacted there.
     payment_lab = await belongs_to_payment_lab(
-        session, await session.get_one(PaymentAttempt, recovery_case.payment_attempt_id)
+        session, attempt := await session.get_one(PaymentAttempt, recovery_case.payment_attempt_id)
     )
     decision = decide_intervention(
         facts,
         find_gaps(facts),
-        _times(snapshot, recovery_case, now=as_of),
+        _times(
+            snapshot,
+            recovery_case,
+            now=as_of,
+            contact_hours=(
+                contact_hours.of(attempt.account_id) if contact_hours is not None else None
+            ),
+        ),
         approval_threshold_minor=approval_threshold_minor,
         language_only_message=messages.language_only,
         permission_needed=not payment_lab,
         advice=advice,
     )
-    return DraftDecision(decision, facts, advice, messages)
+    readings = await _readings(session, facts.purchase_id)
+    suggested: tuple[EvidenceConnection, ...] = ()
+    if readings and facts.purchase_id is not None:
+        purchase = await session.get_one(Purchase, UUID(facts.purchase_id))
+        read_by_ai = await load_ai_statements(
+            session,
+            purchase_id=purchase.id,
+            account_id=purchase.account_id or attempt.account_id,
+            as_of=as_of,
+        )
+        suggested = suggested_connections(facts, read_by_ai)
+    # After the decision, from the same facts. They explain it and are no part of it.
+    return DraftDecision(
+        decision,
+        facts,
+        advice,
+        messages,
+        connections=find_connections(facts),
+        suggested=suggested,
+        readings=readings,
+        investigator=investigator,
+    )
 
 
 def _iso(moment: datetime | None) -> str | None:
@@ -302,6 +415,13 @@ def _ai(draft: DraftDecision, planner: Mapping[str, object] | None) -> dict[str,
         "useful": draft.decision.ai_useful,
         # The rules decide alone. This is stored so that nobody has to guess.
         "changed_the_decision": False,
+        # What came from a model, what code confirmed, and what that added to the rules.
+        "record": describe_contribution(
+            draft.readings,
+            draft.suggested,
+            draft.investigator,
+            outdated=draft.decision.ai is AIContribution.OUTDATED,
+        ),
         "investigation": {
             "id": advice.investigation_id,
             "model": advice.model,
@@ -345,6 +465,7 @@ async def record_decision(
         current.confirmed_count += 1
         current.case_version = recovery_case.version
         current.reconsider_at = decision.reconsider_at
+        current.reconsider_when = list(decision.reconsider_when)
         current.agent_run_id = agent_run_id or current.agent_run_id
         current.ai_advice = _ai(draft, planner or _planner_of(current))
         await session.flush()
@@ -374,6 +495,7 @@ async def record_decision(
         reconsider_at=decision.reconsider_at,
         reconsider_when=list(decision.reconsider_when),
         verified_facts=_verified_facts(draft.facts),
+        evidence_connections=[item.as_dict() for item in draft.connections[:LISTED]],
         customer_claims=_claims(draft.facts),
         ai_advice=_ai(draft, planner),
         policy_answers={
@@ -417,6 +539,7 @@ async def keep_unchanged_hold(
     *,
     now: datetime,
     approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> bool:
     """Look again at a waiting case. True when it still waits for the same reasons.
 
@@ -431,6 +554,7 @@ async def keep_unchanged_hold(
         recovery_case_id=recovery_case.id,
         as_of=now,
         approval_threshold_minor=approval_threshold_minor,
+        contact_hours=contact_hours,
     )
     decision = draft.decision
     again = decision.reconsider_at
@@ -467,6 +591,7 @@ async def record_changed_cases(
     reference_time: datetime,
     batch_size: int = 25,
     approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> int:
     """Explain what other parts of the product did: a payment, a stop, an approval, an end.
 
@@ -513,6 +638,7 @@ async def record_changed_cases(
                     recovery_case_id=recovery_case_id,
                     as_of=reference_time,
                     approval_threshold_minor=approval_threshold_minor,
+                    contact_hours=contact_hours,
                 )
                 await record_decision(
                     session,
@@ -535,7 +661,11 @@ class DecisionHistory:
 
 
 async def load_decisions(
-    session: AsyncSession, *, recovery_case_id: UUID, viewed_at: datetime
+    session: AsyncSession,
+    *,
+    recovery_case_id: UUID,
+    viewed_at: datetime,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> DecisionHistory:
     """Every decision of one case, the newest first."""
     if await session.get(RecoveryCase, recovery_case_id) is None:
@@ -550,7 +680,9 @@ async def load_decisions(
     )
     if not decisions:
         return DecisionHistory((), None)
-    now = await make_decision(session, recovery_case_id=recovery_case_id, as_of=viewed_at)
+    now = await make_decision(
+        session, recovery_case_id=recovery_case_id, as_of=viewed_at, contact_hours=contact_hours
+    )
     return DecisionHistory(decisions, now.decision.basis == decisions[0].basis_sha256)
 
 

@@ -88,6 +88,10 @@ Recovery decisions change no rule here. That a paid or held purchase never gets 
 is proved in `test_recovery_intervention.py` and `test_recovery_decision_integration.py`; outages in `test_incident_lifecycle_integration.py`
 and `test_outage_resumption_integration.py`. A turn after an outage only makes a purchase wait; it permits nothing.
 
+Hours for messages change no rule here. A message that waited for the morning is judged again from the beginning (rules 13, 26, 27 and 31), and
+no approval or link is extended: `test_contact_hours_integration.py`. Connections between records never say "not paid": `test_evidence_connections.py`.
+A model that an operator asked can change no payment, contact or approval: `test_requested_investigation_integration.py`.
+
 Rule 10 for customer messages, and the stop before a link (rule 27), are proved in `test_customer_message_integration.py`:
 `test_hostile_text_can_only_bring_a_person_in`, `test_the_database_refuses_a_permission_from_a_message`,
 `test_a_reader_can_add_caution_but_not_write_a_stop`, `test_a_reader_cannot_take_caution_away`,

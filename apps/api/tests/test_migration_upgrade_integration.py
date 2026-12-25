@@ -52,7 +52,15 @@ class Copy:
                     row[column.name] = values[column.name]
                 elif column.name != "id" and not column.nullable and column.server_default is None:
                     kind = str(column.type)
-                    row[column.name] = [] if "JSON" in kind else NOW if "TIMESTAMP" in kind else 1
+                    row[column.name] = (
+                        []
+                        if "JSON" in kind
+                        else NOW
+                        if "TIMESTAMP" in kind
+                        else uuid4().hex[: getattr(column.type, "length", None) or 32]
+                        if "CHAR" in kind or "TEXT" in kind
+                        else 1
+                    )
             await connection.execute(table.insert().values(**row))
         return UUID(str(row["id"]))
 
@@ -123,3 +131,56 @@ async def test_old_outages_survive_and_are_never_called_provider_evidence(copy: 
 
     copy.alembic("upgrade", "head")
     assert await copy.read(kinds) == {drill: "drill", old: "unverified"}
+
+
+@pytest.mark.asyncio
+async def test_old_investigations_survive_and_belong_to_planning(copy: Copy) -> None:
+    before_requests = "42229615d32f"
+    copy.alembic("upgrade", before_requests)
+    event = await copy.add("webhook_events", processing_status="received")
+    attempt = await copy.add("payment_attempts", state_webhook_event_id=event, currency="INR")
+    case = await copy.add("recovery_cases", payment_attempt_id=attempt, currency="INR")
+    snapshot = await copy.add(
+        "payment_truth_snapshots",
+        payment_attempt_id=attempt,
+        state="payment_failed",
+        evidence_digest="a" * 64,
+    )
+    same = {
+        "payment_attempt_id": attempt,
+        "truth_snapshot_id": snapshot,
+        "recovery_case_id": case,
+        "case_version": 1,
+        "evidence_version": "a" * 64,
+        "status": "fallback",
+        "max_duration_ms": 30_000,
+        "max_total_tokens": 12_000,
+    }
+    old = await copy.add("recovery_investigation_sessions", **same)
+    step = await copy.add(
+        "recovery_investigation_steps", session_id=old, sequence_number=1, outcome="succeeded"
+    )
+
+    copy.alembic("upgrade", "head")
+    started = "SELECT id, started_by FROM recovery_investigation_sessions"
+    assert await copy.read(started) == {old: "planning"}
+    assert await copy.read("SELECT id, read_by FROM recovery_investigation_steps") == {
+        step: "model"
+    }
+    connections = "SELECT id, evidence_connections FROM recovery_investigation_sessions"
+    assert await copy.read(connections) == {old: []}
+
+    # An operator asked about the same evidence. The older schema has room for one of the two.
+    asked = await copy.add(
+        "recovery_investigation_sessions",
+        started_by="operator",
+        requested_by="operator-1",
+        request_reason="Please look",
+        **same,
+    )
+    assert set(await copy.read(started)) == {old, asked}
+    copy.alembic("downgrade", before_requests)
+    left = await copy.read("SELECT id, status FROM recovery_investigation_sessions")
+    assert left == {old: "fallback"}
+    copy.alembic("upgrade", "head")
+    assert await copy.read(started) == {old: "planning"}

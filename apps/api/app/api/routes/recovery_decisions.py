@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.reviewer_access import require_reviewer_access
+from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
 from app.services.recovery_decision_service import (
     DecisionCaseNotFoundError,
@@ -54,6 +55,8 @@ class DecisionResponse(ResponseModel):
     verified_facts: dict[str, object]
     customer_claims: list[dict[str, object]]
     ai_advice: dict[str, object]
+    # Which records belong together, who vouches for each, and what stays uncertain.
+    evidence_connections: list[dict[str, object]]
     policy_answers: dict[str, object]
     evidence_version: str
     basis_sha256: str
@@ -105,11 +108,16 @@ class DecisionReportResponse(ResponseModel):
     summary="Read why a case was recovered, held, handed to a person or left alone",
 )
 async def get_decisions(
-    recovery_case_id: UUID, session: DatabaseSessionDependency
+    recovery_case_id: UUID,
+    session: DatabaseSessionDependency,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> DecisionHistoryResponse:
     try:
         history = await load_decisions(
-            session, recovery_case_id=recovery_case_id, viewed_at=datetime.now(UTC)
+            session,
+            recovery_case_id=recovery_case_id,
+            viewed_at=datetime.now(UTC),
+            contact_hours=settings.contact_hours,
         )
     except DecisionCaseNotFoundError as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Recovery case not found") from error

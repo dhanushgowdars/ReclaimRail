@@ -107,6 +107,8 @@ class InvestigatorTask:
     # The tools are declared to the provider anyway. Writing them into the first message too costs
     # about half of it. The evaluated message task keeps it, so its results stay comparable.
     tools_in_message: bool = True
+    # Keeps descriptions, limits of length and counts in the form that a provider receives.
+    schema_as_written: bool = False
 
     def first_message(self, request: dict[str, object]) -> dict[str, object]:
         if self.tools_in_message:

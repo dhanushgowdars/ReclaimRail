@@ -89,6 +89,7 @@ def test_no_example_holds_a_secret_and_outside_ai_is_off() -> None:
                 assert value in {"", "replace-with-local-password"}, name
     assert settings.groq_api_key is None and settings.gemini_api_key is None
     assert settings.customer_message_ai_mode == "off"
+    assert settings.recovery_investigator_on_request_enabled is False
     assert not settings.recovery_general_intake_enabled
     assert not settings.incident_test_drill_enabled
     assert settings.recovery_investigator_max_total_tokens == 12_000

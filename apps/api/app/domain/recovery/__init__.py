@@ -1,3 +1,4 @@
+from app.domain.recovery.contact_hours import ContactHours, ContactHoursPolicy
 from app.domain.recovery.contact_permission import (
     SUPPORTED_CHANNELS,
     ContactAnswer,
@@ -63,6 +64,8 @@ from app.domain.recovery.reminder import (
 )
 
 __all__ = [
+    "ContactHours",
+    "ContactHoursPolicy",
     "AUTOMATED_INTERVENTION_ACTIONS",
     "AIClaim",
     "ApprovalGrant",

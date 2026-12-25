@@ -179,9 +179,20 @@ Groups of failures are compared, outages can cover one shop, bank, method or eve
 source, its cases can be read together, and a fresh database shows the whole way from failed payments to resumed recovery. Still open: the page
 (Stage 4), values measured with real traffic, and what it changes in money.
 
-**Next milestone: commercial effect** (priority 5; F-16, F-23, F-31). The causes are measured: `MEASUREMENT-PLAN.md`, "Why approvals come too
-late". Order: (1) the owner decides which of the proposed changes may be compared; (2) the comparison, its limits and what counts as worse are written
-down first; (3) it runs on known development purchases only. The 24-hour rule and the expiry of approvals stay until the owner changes them.
+**Measured on 25 December 2026** (priorities 2 and 5): the investigator did not pass its pilot (`DEC-166`), and none of four changes to approvals goes into the
+product (`DEC-168`). The 24-hour rule and the expiry of approvals stay until the owner changes them.
+
+**Next milestone, proposed: connected evidence and message hours** (priorities 2, 3 and 5; F-12 to F-18, F-23, F-31). Not started, needs the owner.
+
+1. **Our code makes the five connections that the pilot asked a model for:** the payment on another order, the two payments that kept the money, the outage and the payment it
+   concerns, the approval and the later payment, the claim and the payment it names. Stored with the advice of every case. Advice only. Accepted when each is found in new cases and none is invented.
+2. **The investigator on request:** a corrected answer form (one form for each kind of finding, subjects filled in by code, lengths stated), tested offline with saved and handwritten answers. Off by default,
+   started only by a person. New pilot cases are frozen **against the stronger rules**. The pilot itself needs its own approval.
+3. **Hours for a first message** as a setting, then a new, declared comparison of "no question for small amounts" with that rule.
+
+**Where AI can still earn its place:** in words that rules cannot read. 142 of 212 known messages are paused only because the rules do not understand them. The selected
+single-call reader stays in shadow until people outside the project have written and labelled the protected messages (priority 6), and what it changes in recovered money
+is measured only after that. Both stay required.
 
 Research priorities, set by the owner on 23 December 2026 after 2.5d. They guide Stage 3 and are not started:
 
@@ -243,6 +254,16 @@ Rules: `AGENTS.md`, "Backend first".
 
 Priority 8 is not "least important": the frozen benchmark (2.6), the receipts, Test Mode, deployment and submission remain required.
 2.6 keeps its own approval and its own branch.
+
+### Kept active, not built
+
+Owner instruction of 25 December 2026 (`DEC-167`). These are the only known ways to reach customers who leave during the 24 hours. Nothing is assumed about a payment until the evidence exists.
+
+| Opportunity | Priority, features | First needed | Never |
+| --- | --- | --- | --- |
+| **End the 24-hour wait early, with proof** | 5 and 7; F-05, F-25 | a Test Mode check at Razorpay, with separate approval: does a failed payment ever get a state or field that says it can no longer succeed (for example after a cancelled order, a closed checkout or a bank answer)? Several payloads, saved, and how long it takes | end a wait because of an error text, a probability, a customer's word or an AI |
+| **Tell the customer during the wait that we are checking**, without a link and without asking for money | 5; F-16 | a rule for such messages: which permission covers them, hours, how often, whether they count toward the limit of two, the exact words in every language, what happens when the payment succeeds in between. Then a comparison, written down before it runs | ask for money, promise a result, send without permission or after a stop |
+| **Take the new payment on the original order** | 7; F-25 (`DEC-085`) | the Test Mode check of `STAGE-2.5D-PROPOSAL.md`, section 9 | be promised before that |
 
 ### How the priorities cover the Track 03 loop
 

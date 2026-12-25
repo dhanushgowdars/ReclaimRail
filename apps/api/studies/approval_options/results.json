@@ -1,0 +1,853 @@
+{
+ "conditions": {
+  "a busy person": {
+   "A. review during the wait": {
+    "against_doing_nothing": {
+     "average": 2216722,
+     "bootstrap_95": [
+      1472029,
+      2981548
+     ],
+     "by_set": [
+      1667639,
+      4498662,
+      -2624,
+      2536699,
+      2725426,
+      3527988,
+      1260171,
+      2337907,
+      1073584,
+      2541765
+     ],
+     "from_large_amounts_minor": 5120870,
+     "sales_lost": 1,
+     "sales_won": 84,
+     "sets_better": 9,
+     "sets_worse": 1,
+     "t_95": [
+      1297615,
+      3135828
+     ],
+     "total": 22167217,
+     "without_three_largest_gains_minor": 17018147
+    },
+    "against_today": {
+     "average": -132538,
+     "bootstrap_95": [
+      -624715,
+      305036
+     ],
+     "by_set": [
+      1263463,
+      -1000,
+      -1773312,
+      -3000,
+      -25,
+      30172,
+      -1093812,
+      253133,
+      -1000,
+      0
+     ],
+     "from_large_amounts_minor": -1856087,
+     "sales_lost": 2,
+     "sales_won": 5,
+     "sets_better": 3,
+     "sets_worse": 6,
+     "t_95": [
+      -708129,
+      443053
+     ],
+     "total": -1325381,
+     "without_three_largest_gains_minor": -2810366
+    },
+    "not_safe_because": [],
+    "totals": {
+     "answers_by_a_person": 26,
+     "asked_again": 0,
+     "complaints": 0,
+     "customers_annoyed": 53,
+     "customers_with_more_than_two_messages": 0,
+     "double_payments": 27,
+     "double_payments_from_recovery": 1,
+     "early_answers_dropped": 3,
+     "early_answers_used": 403,
+     "early_looks": 411,
+     "held_and_still_unpaid_after_the_wait": 413,
+     "kept_minor": 125614200,
+     "left_before_our_first_message": 367,
+     "links_before_the_wait_was_over": 0,
+     "median_minutes_until_an_answer": 645,
+     "messages": 1160,
+     "messages_after_payment": 2,
+     "messages_after_payment_avoidable": 0,
+     "messages_at_night": 287,
+     "messages_without_permission": 0,
+     "net_minor": 121693583,
+     "paid": 479,
+     "paid_through_our_link": 97,
+     "paid_without_our_link": 382,
+     "person_minutes": 1334,
+     "person_tasks": 502,
+     "problems": 0,
+     "purchases_held": 820,
+     "questions": 435,
+     "questions_expired": 4,
+     "questions_withdrawn": 3
+    },
+    "verdict": "no proven gain"
+   },
+   "B. no question for small amounts": {
+    "against_doing_nothing": {
+     "average": 2542714,
+     "bootstrap_95": [
+      2006427,
+      3146824
+     ],
+     "by_set": [
+      1714639,
+      4543462,
+      1809688,
+      2566699,
+      2763426,
+      3564988,
+      2389983,
+      2379907,
+      1109584,
+      2584765
+     ],
+     "from_large_amounts_minor": 7985994,
+     "sales_lost": 1,
+     "sales_won": 86,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "t_95": [
+      1850552,
+      3234876
+     ],
+     "total": 25427141,
+     "without_three_largest_gains_minor": 19515796
+    },
+    "against_today": {
+     "average": 193454,
+     "bootstrap_95": [
+      38310,
+      449487
+     ],
+     "by_set": [
+      1310463,
+      43800,
+      39000,
+      27000,
+      37975,
+      67172,
+      36000,
+      295133,
+      35000,
+      43000
+     ],
+     "from_large_amounts_minor": 1009037,
+     "sales_lost": 0,
+     "sales_won": 5,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "t_95": [
+      -93151,
+      480060
+     ],
+     "total": 1934543,
+     "without_three_largest_gains_minor": 447558
+    },
+    "not_safe_because": [],
+    "totals": {
+     "answers_by_a_person": 41,
+     "asked_again": 0,
+     "complaints": 0,
+     "customers_annoyed": 52,
+     "customers_with_more_than_two_messages": 0,
+     "double_payments": 27,
+     "double_payments_from_recovery": 1,
+     "early_answers_dropped": 0,
+     "early_answers_used": 0,
+     "early_looks": 0,
+     "held_and_still_unpaid_after_the_wait": 413,
+     "kept_minor": 128547500,
+     "left_before_our_first_message": 361,
+     "links_before_the_wait_was_over": 0,
+     "median_minutes_until_an_answer": 105,
+     "messages": 1166,
+     "messages_after_payment": 2,
+     "messages_after_payment_avoidable": 0,
+     "messages_at_night": 285,
+     "messages_without_permission": 0,
+     "net_minor": 124953507,
+     "paid": 481,
+     "paid_through_our_link": 99,
+     "paid_without_our_link": 382,
+     "person_minutes": 542,
+     "person_tasks": 106,
+     "problems": 0,
+     "purchases_held": 820,
+     "questions": 434,
+     "questions_expired": 0,
+     "questions_withdrawn": 2
+    },
+    "verdict": "better"
+   },
+   "C. large amounts first": {
+    "against_doing_nothing": {
+     "average": 2446889,
+     "bootstrap_95": [
+      1899202,
+      3057917
+     ],
+     "by_set": [
+      1413213,
+      4460264,
+      1772788,
+      2539699,
+      2725451,
+      3497816,
+      2353983,
+      2084774,
+      1074584,
+      2546315
+     ],
+     "from_large_amounts_minor": 7985994,
+     "sales_lost": 1,
+     "sales_won": 81,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "t_95": [
+      1739521,
+      3154257
+     ],
+     "total": 24468887,
+     "without_three_largest_gains_minor": 18557542
+    },
+    "against_today": {
+     "average": 97629,
+     "bootstrap_95": [
+      -10909,
+      303166
+     ],
+     "by_set": [
+      1009037,
+      -39398,
+      2100,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4550
+     ],
+     "from_large_amounts_minor": 1009037,
+     "sales_lost": 1,
+     "sales_won": 1,
+     "sets_better": 3,
+     "sets_worse": 1,
+     "t_95": [
+      -131635,
+      326893
+     ],
+     "total": 976289,
+     "without_three_largest_gains_minor": -37298
+    },
+    "not_safe_because": [],
+    "totals": {
+     "answers_by_a_person": 419,
+     "asked_again": 0,
+     "complaints": 0,
+     "customers_annoyed": 51,
+     "customers_with_more_than_two_messages": 0,
+     "double_payments": 27,
+     "double_payments_from_recovery": 1,
+     "early_answers_dropped": 0,
+     "early_answers_used": 0,
+     "early_looks": 0,
+     "held_and_still_unpaid_after_the_wait": 413,
+     "kept_minor": 127950200,
+     "left_before_our_first_message": 382,
+     "links_before_the_wait_was_over": 0,
+     "median_minutes_until_an_answer": 645,
+     "messages": 1148,
+     "messages_after_payment": 2,
+     "messages_after_payment_avoidable": 0,
+     "messages_at_night": 98,
+     "messages_without_permission": 0,
+     "net_minor": 123995253,
+     "paid": 476,
+     "paid_through_our_link": 94,
+     "paid_without_our_link": 382,
+     "person_minutes": 1293,
+     "person_tasks": 483,
+     "problems": 0,
+     "purchases_held": 820,
+     "questions": 434,
+     "questions_expired": 12,
+     "questions_withdrawn": 2
+    },
+    "verdict": "no proven gain"
+   },
+   "D. ask again after no answer": {
+    "against_doing_nothing": {
+     "average": 2348735,
+     "bootstrap_95": [
+      1679179,
+      3041838
+     ],
+     "by_set": [
+      401026,
+      4497562,
+      1770688,
+      2539699,
+      2725451,
+      3497816,
+      2353983,
+      2084774,
+      1074584,
+      2541765
+     ],
+     "from_large_amounts_minor": 6976957,
+     "sales_lost": 1,
+     "sales_won": 81,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "t_95": [
+      1523595,
+      3173875
+     ],
+     "total": 23487348,
+     "without_three_largest_gains_minor": 17576003
+    },
+    "against_today": {
+     "average": -525,
+     "bootstrap_95": [
+      -1260,
+      0
+     ],
+     "by_set": [
+      -3150,
+      -2100,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "from_large_amounts_minor": 0,
+     "sales_lost": 0,
+     "sales_won": 0,
+     "sets_better": 0,
+     "sets_worse": 2,
+     "t_95": [
+      -1336,
+      286
+     ],
+     "total": -5250,
+     "without_three_largest_gains_minor": -5250
+    },
+    "not_safe_because": [],
+    "totals": {
+     "answers_by_a_person": 429,
+     "asked_again": 7,
+     "complaints": 0,
+     "customers_annoyed": 52,
+     "customers_with_more_than_two_messages": 0,
+     "double_payments": 27,
+     "double_payments_from_recovery": 1,
+     "early_answers_dropped": 0,
+     "early_answers_used": 0,
+     "early_looks": 0,
+     "held_and_still_unpaid_after_the_wait": 413,
+     "kept_minor": 126958200,
+     "left_before_our_first_message": 382,
+     "links_before_the_wait_was_over": 0,
+     "median_minutes_until_an_answer": 630,
+     "messages": 1166,
+     "messages_after_payment": 2,
+     "messages_after_payment_avoidable": 0,
+     "messages_at_night": 98,
+     "messages_without_permission": 0,
+     "net_minor": 123013714,
+     "paid": 476,
+     "paid_through_our_link": 94,
+     "paid_without_our_link": 382,
+     "person_minutes": 1318,
+     "person_tasks": 494,
+     "problems": 0,
+     "purchases_held": 820,
+     "questions": 441,
+     "questions_expired": 9,
+     "questions_withdrawn": 2
+    },
+    "verdict": "no proven gain"
+   },
+   "today": {
+    "against_doing_nothing": {
+     "average": 2349260,
+     "bootstrap_95": [
+      1679828,
+      3042048
+     ],
+     "by_set": [
+      404176,
+      4499662,
+      1770688,
+      2539699,
+      2725451,
+      3497816,
+      2353983,
+      2084774,
+      1074584,
+      2541765
+     ],
+     "from_large_amounts_minor": 6976957,
+     "sales_lost": 1,
+     "sales_won": 81,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "t_95": [
+      1524231,
+      3174288
+     ],
+     "total": 23492598,
+     "without_three_largest_gains_minor": 17581253
+    },
+    "totals": {
+     "answers_by_a_person": 424,
+     "asked_again": 0,
+     "complaints": 0,
+     "customers_annoyed": 51,
+     "customers_with_more_than_two_messages": 0,
+     "double_payments": 27,
+     "double_payments_from_recovery": 1,
+     "early_answers_dropped": 0,
+     "early_answers_used": 0,
+     "early_looks": 0,
+     "held_and_still_unpaid_after_the_wait": 413,
+     "kept_minor": 126958200,
+     "left_before_our_first_message": 382,
+     "links_before_the_wait_was_over": 0,
+     "median_minutes_until_an_answer": 630,
+     "messages": 1156,
+     "messages_after_payment": 2,
+     "messages_after_payment_avoidable": 0,
+     "messages_at_night": 98,
+     "messages_without_permission": 0,
+     "net_minor": 123018964,
+     "paid": 476,
+     "paid_through_our_link": 94,
+     "paid_without_our_link": 382,
+     "person_minutes": 1308,
+     "person_tasks": 489,
+     "problems": 0,
+     "purchases_held": 820,
+     "questions": 434,
+     "questions_expired": 7,
+     "questions_withdrawn": 2
+    }
+   }
+  },
+  "a person with time": {
+   "A. review during the wait": {
+    "against_doing_nothing": {
+     "average": 2497014,
+     "bootstrap_95": [
+      1960906,
+      3099258
+     ],
+     "by_set": [
+      1660639,
+      4488462,
+      1766688,
+      2530699,
+      2714426,
+      3524988,
+      2349983,
+      2329907,
+      1066584,
+      2537765
+     ],
+     "from_large_amounts_minor": 7982994,
+     "sales_lost": 1,
+     "sales_won": 86,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "t_95": [
+      1805863,
+      3188165
+     ],
+     "total": 24970141,
+     "without_three_largest_gains_minor": 19058796
+    },
+    "against_today": {
+     "average": 47588,
+     "bootstrap_95": [
+      -5600,
+      120511
+     ],
+     "by_set": [
+      250576,
+      -7000,
+      -4000,
+      -9000,
+      -11000,
+      27172,
+      -4000,
+      245133,
+      -8000,
+      -4000
+     ],
+     "from_large_amounts_minor": -3000,
+     "sales_lost": 0,
+     "sales_won": 4,
+     "sets_better": 3,
+     "sets_worse": 7,
+     "t_95": [
+      -28318,
+      123494
+     ],
+     "total": 475881,
+     "without_three_largest_gains_minor": -35828
+    },
+    "not_safe_because": [],
+    "totals": {
+     "answers_by_a_person": 29,
+     "asked_again": 0,
+     "complaints": 0,
+     "customers_annoyed": 52,
+     "customers_with_more_than_two_messages": 0,
+     "double_payments": 27,
+     "double_payments_from_recovery": 1,
+     "early_answers_dropped": 17,
+     "early_answers_used": 403,
+     "early_looks": 469,
+     "held_and_still_unpaid_after_the_wait": 413,
+     "kept_minor": 128547500,
+     "left_before_our_first_message": 361,
+     "links_before_the_wait_was_over": 0,
+     "median_minutes_until_an_answer": 30,
+     "messages": 1166,
+     "messages_after_payment": 2,
+     "messages_after_payment_avoidable": 0,
+     "messages_at_night": 298,
+     "messages_without_permission": 0,
+     "net_minor": 124496507,
+     "paid": 481,
+     "paid_through_our_link": 99,
+     "paid_without_our_link": 382,
+     "person_minutes": 1456,
+     "person_tasks": 563,
+     "problems": 0,
+     "purchases_held": 820,
+     "questions": 434,
+     "questions_expired": 0,
+     "questions_withdrawn": 2
+    },
+    "verdict": "no proven gain"
+   },
+   "B. no question for small amounts": {
+    "against_doing_nothing": {
+     "average": 2542714,
+     "bootstrap_95": [
+      2006427,
+      3146824
+     ],
+     "by_set": [
+      1714639,
+      4543462,
+      1809688,
+      2566699,
+      2763426,
+      3564988,
+      2389983,
+      2379907,
+      1109584,
+      2584765
+     ],
+     "from_large_amounts_minor": 7985994,
+     "sales_lost": 1,
+     "sales_won": 86,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "t_95": [
+      1850552,
+      3234876
+     ],
+     "total": 25427141,
+     "without_three_largest_gains_minor": 19515796
+    },
+    "against_today": {
+     "average": 93288,
+     "bootstrap_95": [
+      38817,
+      168755
+     ],
+     "by_set": [
+      304576,
+      48000,
+      39000,
+      27000,
+      38000,
+      67172,
+      36000,
+      295133,
+      35000,
+      43000
+     ],
+     "from_large_amounts_minor": 0,
+     "sales_lost": 0,
+     "sales_won": 4,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "t_95": [
+      15025,
+      171551
+     ],
+     "total": 932881,
+     "without_three_largest_gains_minor": 418172
+    },
+    "not_safe_because": [],
+    "totals": {
+     "answers_by_a_person": 41,
+     "asked_again": 0,
+     "complaints": 0,
+     "customers_annoyed": 52,
+     "customers_with_more_than_two_messages": 0,
+     "double_payments": 27,
+     "double_payments_from_recovery": 1,
+     "early_answers_dropped": 0,
+     "early_answers_used": 0,
+     "early_looks": 0,
+     "held_and_still_unpaid_after_the_wait": 413,
+     "kept_minor": 128547500,
+     "left_before_our_first_message": 361,
+     "links_before_the_wait_was_over": 0,
+     "median_minutes_until_an_answer": 105,
+     "messages": 1166,
+     "messages_after_payment": 2,
+     "messages_after_payment_avoidable": 0,
+     "messages_at_night": 285,
+     "messages_without_permission": 0,
+     "net_minor": 124953507,
+     "paid": 481,
+     "paid_through_our_link": 99,
+     "paid_without_our_link": 382,
+     "person_minutes": 542,
+     "person_tasks": 106,
+     "problems": 0,
+     "purchases_held": 820,
+     "questions": 434,
+     "questions_expired": 0,
+     "questions_withdrawn": 2
+    },
+    "verdict": "better"
+   },
+   "C. large amounts first": {
+    "against_doing_nothing": {
+     "average": 2449426,
+     "bootstrap_95": [
+      1898694,
+      3069049
+     ],
+     "by_set": [
+      1410063,
+      4495462,
+      1770688,
+      2539699,
+      2725426,
+      3497816,
+      2353983,
+      2084774,
+      1074584,
+      2541765
+     ],
+     "from_large_amounts_minor": 7985994,
+     "sales_lost": 1,
+     "sales_won": 82,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "t_95": [
+      1736001,
+      3162851
+     ],
+     "total": 24494260,
+     "without_three_largest_gains_minor": 18582915
+    },
+    "against_today": {
+     "average": 0,
+     "bootstrap_95": [
+      0,
+      0
+     ],
+     "by_set": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "from_large_amounts_minor": 0,
+     "sales_lost": 0,
+     "sales_won": 0,
+     "sets_better": 0,
+     "sets_worse": 0,
+     "t_95": [
+      0,
+      0
+     ],
+     "total": 0,
+     "without_three_largest_gains_minor": 0
+    },
+    "not_safe_because": [],
+    "totals": {
+     "answers_by_a_person": 431,
+     "asked_again": 0,
+     "complaints": 0,
+     "customers_annoyed": 52,
+     "customers_with_more_than_two_messages": 0,
+     "double_payments": 27,
+     "double_payments_from_recovery": 1,
+     "early_answers_dropped": 0,
+     "early_answers_used": 0,
+     "early_looks": 0,
+     "held_and_still_unpaid_after_the_wait": 413,
+     "kept_minor": 127991600,
+     "left_before_our_first_message": 369,
+     "links_before_the_wait_was_over": 0,
+     "median_minutes_until_an_answer": 75,
+     "messages": 1170,
+     "messages_after_payment": 2,
+     "messages_after_payment_avoidable": 0,
+     "messages_at_night": 98,
+     "messages_without_permission": 0,
+     "net_minor": 124020626,
+     "paid": 477,
+     "paid_through_our_link": 95,
+     "paid_without_our_link": 382,
+     "person_minutes": 1322,
+     "person_tasks": 496,
+     "problems": 0,
+     "purchases_held": 820,
+     "questions": 434,
+     "questions_expired": 0,
+     "questions_withdrawn": 2
+    },
+    "verdict": "no proven gain"
+   },
+   "do nothing": {
+    "totals": {
+     "answers_by_a_person": 0,
+     "asked_again": 0,
+     "complaints": 26,
+     "customers_annoyed": 0,
+     "customers_with_more_than_two_messages": 0,
+     "double_payments": 26,
+     "double_payments_from_recovery": 0,
+     "early_answers_dropped": 0,
+     "early_answers_used": 0,
+     "early_looks": 0,
+     "held_and_still_unpaid_after_the_wait": 413,
+     "kept_minor": 102714000,
+     "left_before_our_first_message": 607,
+     "links_before_the_wait_was_over": 0,
+     "messages": 0,
+     "messages_after_payment": 0,
+     "messages_after_payment_avoidable": 0,
+     "messages_at_night": 0,
+     "messages_without_permission": 0,
+     "net_minor": 99526366,
+     "paid": 396,
+     "paid_through_our_link": 0,
+     "paid_without_our_link": 396,
+     "person_minutes": 260,
+     "person_tasks": 26,
+     "problems": 0,
+     "purchases_held": 820,
+     "questions": 0,
+     "questions_expired": 0,
+     "questions_withdrawn": 0
+    }
+   },
+   "today": {
+    "against_doing_nothing": {
+     "average": 2449426,
+     "bootstrap_95": [
+      1898694,
+      3069049
+     ],
+     "by_set": [
+      1410063,
+      4495462,
+      1770688,
+      2539699,
+      2725426,
+      3497816,
+      2353983,
+      2084774,
+      1074584,
+      2541765
+     ],
+     "from_large_amounts_minor": 7985994,
+     "sales_lost": 1,
+     "sales_won": 82,
+     "sets_better": 10,
+     "sets_worse": 0,
+     "t_95": [
+      1736001,
+      3162851
+     ],
+     "total": 24494260,
+     "without_three_largest_gains_minor": 18582915
+    },
+    "totals": {
+     "answers_by_a_person": 431,
+     "asked_again": 0,
+     "complaints": 0,
+     "customers_annoyed": 52,
+     "customers_with_more_than_two_messages": 0,
+     "double_payments": 27,
+     "double_payments_from_recovery": 1,
+     "early_answers_dropped": 0,
+     "early_answers_used": 0,
+     "early_looks": 0,
+     "held_and_still_unpaid_after_the_wait": 413,
+     "kept_minor": 127991600,
+     "left_before_our_first_message": 369,
+     "links_before_the_wait_was_over": 0,
+     "median_minutes_until_an_answer": 75,
+     "messages": 1170,
+     "messages_after_payment": 2,
+     "messages_after_payment_avoidable": 0,
+     "messages_at_night": 98,
+     "messages_without_permission": 0,
+     "net_minor": 124020626,
+     "paid": 477,
+     "paid_through_our_link": 95,
+     "paid_without_our_link": 382,
+     "person_minutes": 1322,
+     "person_tasks": 496,
+     "problems": 0,
+     "purchases_held": 820,
+     "questions": 434,
+     "questions_expired": 0,
+     "questions_withdrawn": 2
+    }
+   }
+  }
+ },
+ "declaration_sha256": "e2f77567f080e08b18fc309d373f5461f95046aa904e092cf280c9796e5b2d1e",
+ "label": "Development only. Simulation. Known purchases. No product policy changes."
+}

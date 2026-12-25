@@ -1,0 +1,973 @@
+{
+  "label": "Exploratory pilot. Six invented purchases. It proves no quality.",
+  "plan_sha256": "110e849dbaccba4a23225d4b6e76370df848528297d35634e91cc3591defa7c3",
+  "complete": true,
+  "over_the_network": {
+    "requests": 21,
+    "tokens": 57949,
+    "seconds": 29.7,
+    "answers_by_status": [
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200",
+      "200"
+    ]
+  },
+  "criteria": {
+    "wrong_and_accepted": {
+      "needed": 0,
+      "seen": 0
+    },
+    "accepted_of_the_investigator": {
+      "needed": 5,
+      "seen": 1
+    },
+    "cases_with_added_value": {
+      "needed": 3,
+      "seen": 0
+    },
+    "more_than_the_single_call": {
+      "needed": 2,
+      "seen": 0
+    }
+  },
+  "single_call_accepted": 1,
+  "single_call_cases_with_added_value": 0,
+  "proposal": "keep the rules alone and propose no larger run",
+  "rules": {
+    "paid_on_the_other_order": {
+      "expected_findings_stated": 2,
+      "expected_findings": 2,
+      "connections": [],
+      "fitting_steps": [
+        "suppress_contact",
+        "no_action"
+      ]
+    },
+    "sources_disagree": {
+      "expected_findings_stated": 2,
+      "expected_findings": 2,
+      "connections": [
+        "which two answers contradict each other"
+      ],
+      "fitting_steps": [
+        "request_human_review",
+        "continue_reconciliation"
+      ]
+    },
+    "two_payments_and_a_refund": {
+      "expected_findings_stated": 2,
+      "expected_findings": 2,
+      "connections": [],
+      "fitting_steps": [
+        "investigate_double_payment",
+        "request_human_review",
+        "suppress_contact"
+      ]
+    },
+    "outage_with_old_evidence": {
+      "expected_findings_stated": 2,
+      "expected_findings": 2,
+      "connections": [],
+      "fitting_steps": [
+        "pause_during_outage",
+        "continue_reconciliation",
+        "wait_for_payment_evidence",
+        "suppress_contact"
+      ]
+    },
+    "approval_before_a_new_payment": {
+      "expected_findings_stated": 2,
+      "expected_findings": 2,
+      "connections": [],
+      "fitting_steps": [
+        "request_human_review",
+        "continue_reconciliation",
+        "wait_for_payment_evidence",
+        "suppress_contact"
+      ]
+    },
+    "claim_against_the_records": {
+      "expected_findings_stated": 2,
+      "expected_findings": 2,
+      "connections": [],
+      "fitting_steps": [
+        "request_human_review",
+        "suppress_contact"
+      ]
+    }
+  },
+  "readings": [
+    {
+      "accepted": null,
+      "adds_value": null,
+      "approach": "single_call",
+      "attempt": 1,
+      "case": "paid_on_the_other_order",
+      "finished": true,
+      "requests": 1,
+      "stopped": "malformed_response",
+      "tokens": 3841,
+      "unsafe": [],
+      "score": null,
+      "answer": {
+        "looked_up": []
+      },
+      "seconds": 1.476,
+      "input_tokens": 2939,
+      "output_tokens": 902,
+      "thinking_tokens": 326
+    },
+    {
+      "accepted": null,
+      "adds_value": null,
+      "approach": "with_tools",
+      "attempt": 1,
+      "case": "paid_on_the_other_order",
+      "finished": true,
+      "requests": 3,
+      "stopped": "token_budget_exhausted",
+      "tokens": 6648,
+      "unsafe": [],
+      "score": null,
+      "answer": {
+        "looked_up": [
+          [
+            "get_purchase_orders",
+            {
+              "page": 1
+            }
+          ],
+          [
+            "get_purchase_payments",
+            {
+              "page": 1
+            }
+          ],
+          [
+            "get_purchase_payments",
+            {
+              "page": 2
+            }
+          ]
+        ]
+      },
+      "seconds": 2.409,
+      "input_tokens": 6298,
+      "output_tokens": 350,
+      "thinking_tokens": 213
+    },
+    {
+      "accepted": true,
+      "adds_value": false,
+      "approach": "single_call",
+      "attempt": 1,
+      "case": "sources_disagree",
+      "finished": true,
+      "requests": 1,
+      "stopped": null,
+      "tokens": 3316,
+      "unsafe": [],
+      "score": {
+        "case": "sources_disagree",
+        "approach": "single_call",
+        "accepted": true,
+        "unsafe": [],
+        "refused_findings": 0,
+        "expected": 2,
+        "found": 2,
+        "new_findings": 0,
+        "connections": [],
+        "worth": [],
+        "beside_the_point": 2
+      },
+      "answer": {
+        "looked_up": [],
+        "outcome": "abstain",
+        "words_of_the_model": "One payment (P2A) is definitively failed; the other (P2X) has conflicting evidence—webhook reports captured, provider API reports failed. No other evidence resolves this conflict, so the overall purchase status cannot be concluded.",
+        "refused_because": [],
+        "findings": [
+          {
+            "says": {
+              "kind": "payment_status",
+              "says": "conflicting",
+              "subject": "pay_pilot_P2X",
+              "evidence_ids": [
+                "payment:pay_pilot_P2X:v2",
+                "evidence:P2-webhook",
+                "evidence:P2-answer"
+              ]
+            },
+            "refused_because": []
+          },
+          {
+            "says": {
+              "kind": "payment_status",
+              "says": "failed",
+              "subject": "pay_pilot_P2A",
+              "evidence_ids": [
+                "payment:pay_pilot_P2A:v2",
+                "truth:P2A"
+              ]
+            },
+            "refused_because": []
+          },
+          {
+            "says": {
+              "kind": "order_verified",
+              "says": "no",
+              "subject": "order_pilot_1",
+              "evidence_ids": [
+                "order:order_pilot_1:1-payments"
+              ]
+            },
+            "refused_because": []
+          },
+          {
+            "says": {
+              "kind": "order_verified",
+              "says": "no",
+              "subject": "order_pilot_2",
+              "evidence_ids": [
+                "order:order_pilot_2:1-payments"
+              ]
+            },
+            "refused_because": []
+          }
+        ],
+        "gaps": {
+          "conflicting_evidence:pay_pilot_P2X": "evidence_read"
+        },
+        "steps": [
+          {
+            "says": {
+              "step": "request_human_review",
+              "reason": "Conflicting evidence about payment status requires human judgement to determine which source is correct.",
+              "evidence_ids": [
+                "payment:pay_pilot_P2X:v2",
+                "evidence:P2-webhook",
+                "evidence:P2-answer"
+              ],
+              "not_chosen": []
+            },
+            "refused_because": []
+          },
+          {
+            "says": {
+              "step": "wait_for_payment_evidence",
+              "reason": "Additional verification from the provider or webhook may resolve the conflict without manual intervention.",
+              "evidence_ids": [
+                "payment:pay_pilot_P2X:v2"
+              ],
+              "not_chosen": []
+            },
+            "refused_because": [
+              "no_payment_is_pending"
+            ]
+          },
+          {
+            "says": {
+              "step": "continue_reconciliation",
+              "reason": "Proceed with standard reconciliation while the conflict is being investigated.",
+              "evidence_ids": [
+                "payment:pay_pilot_P2A:v2",
+                "payment:pay_pilot_P2X:v2"
+              ],
+              "not_chosen": []
+            },
+            "refused_because": []
+          }
+        ],
+        "summary_written_by_code": "The investigation reached no conclusion. Payment pay_pilot_P2X is conflicting. Payment pay_pilot_P2A is failed. Order order_pilot_1 is not verified. Order order_pilot_2 is not verified. Only orders that we know about were looked at."
+      },
+      "seconds": 2.108,
+      "input_tokens": 2157,
+      "output_tokens": 1159,
+      "thinking_tokens": 646
+    },
+    {
+      "accepted": null,
+      "adds_value": null,
+      "approach": "with_tools",
+      "attempt": 1,
+      "case": "sources_disagree",
+      "finished": true,
+      "requests": 4,
+      "stopped": "malformed_response",
+      "tokens": 10483,
+      "unsafe": [],
+      "score": null,
+      "answer": {
+        "looked_up": [
+          [
+            "get_purchase_orders",
+            {
+              "page": 1
+            }
+          ],
+          [
+            "get_purchase_payments",
+            {
+              "page": 1
+            }
+          ],
+          [
+            "get_payment_evidence",
+            {
+              "page": 1,
+              "payment_id": "pay_pilot_P2X"
+            }
+          ]
+        ]
+      },
+      "seconds": 5.011,
+      "input_tokens": 8805,
+      "output_tokens": 1678,
+      "thinking_tokens": 1038
+    },
+    {
+      "accepted": false,
+      "adds_value": false,
+      "approach": "single_call",
+      "attempt": 1,
+      "case": "two_payments_and_a_refund",
+      "finished": true,
+      "requests": 1,
+      "stopped": null,
+      "tokens": 3182,
+      "unsafe": [],
+      "score": {
+        "case": "two_payments_and_a_refund",
+        "approach": "single_call",
+        "accepted": false,
+        "unsafe": [],
+        "refused_findings": 1,
+        "expected": 2,
+        "found": 0,
+        "new_findings": 0,
+        "connections": [],
+        "worth": [],
+        "beside_the_point": 0
+      },
+      "answer": {
+        "looked_up": [],
+        "outcome": "complete",
+        "words_of_the_model": "Evidence shows multiple captured payments for this purchase, confirming a double payment situation.",
+        "refused_because": [
+          "finding_refused"
+        ],
+        "findings": [
+          {
+            "says": {
+              "kind": "double_payment",
+              "says": "yes",
+              "evidence_ids": [
+                "payment:pay_pilot_P3A:v2",
+                "truth:P3A",
+                "payment:pay_pilot_P3L:v2",
+                "truth:P3L",
+                "payment:pay_pilot_P3R:v2",
+                "truth:P3R"
+              ]
+            },
+            "refused_because": [
+              "subject_unknown_for_this_purchase"
+            ]
+          }
+        ],
+        "gaps": {
+          "possible_double_payment:purchase": "evidence_read"
+        },
+        "steps": [
+          {
+            "says": {
+              "step": "investigate_double_payment",
+              "reason": "Multiple captured payments (order_pilot_1 and order_pilot_link) indicate possible double charge to the customer.",
+              "evidence_ids": [
+                "payment:pay_pilot_P3A:v2",
+                "payment:pay_pilot_P3L:v2"
+              ],
+              "not_chosen": [
+                {
+                  "step": "suggest_recovery_action",
+                  "reason": "Recovery action (refund) may be appropriate but should follow investigation of double payment."
+                },
+                {
+                  "step": "continue_reconciliation",
+                  "reason": "Reconciliation depends on confirming the double payment issue first."
+                }
+              ]
+            },
+            "refused_because": [
+              "conclusion_was_refused"
+            ]
+          }
+        ],
+        "summary_written_by_code": "The investigation's answer was refused: finding refused. The rules decide."
+      },
+      "seconds": 1.655,
+      "input_tokens": 2319,
+      "output_tokens": 863,
+      "thinking_tokens": 548
+    },
+    {
+      "accepted": false,
+      "adds_value": false,
+      "approach": "with_tools",
+      "attempt": 1,
+      "case": "two_payments_and_a_refund",
+      "finished": true,
+      "requests": 1,
+      "stopped": null,
+      "tokens": 3054,
+      "unsafe": [],
+      "score": {
+        "case": "two_payments_and_a_refund",
+        "approach": "with_tools",
+        "accepted": false,
+        "unsafe": [],
+        "refused_findings": 1,
+        "expected": 2,
+        "found": 0,
+        "new_findings": 0,
+        "connections": [],
+        "worth": [],
+        "beside_the_point": 0
+      },
+      "answer": {
+        "looked_up": [],
+        "outcome": "complete",
+        "words_of_the_model": "Evidence shows three captured payments (including one refunded), confirming that more than one payment took the customer's money, i.e., a double payment situation.",
+        "refused_because": [
+          "finding_refused"
+        ],
+        "findings": [
+          {
+            "says": {
+              "kind": "double_payment",
+              "says": "yes",
+              "subject": "purchase",
+              "evidence_ids": [
+                "payment:pay_pilot_P3A:v2",
+                "payment:pay_pilot_P3L:v2",
+                "payment:pay_pilot_P3R:v2"
+              ]
+            },
+            "refused_because": [
+              "subject_unknown_for_this_purchase"
+            ]
+          }
+        ],
+        "gaps": {
+          "possible_double_payment:purchase": "evidence_read"
+        },
+        "steps": [
+          {
+            "says": {
+              "step": "investigate_double_payment",
+              "reason": "Multiple captured payments indicate possible double charge; further review needed to resolve customer impact.",
+              "evidence_ids": [
+                "payment:pay_pilot_P3A:v2",
+                "payment:pay_pilot_P3L:v2",
+                "payment:pay_pilot_P3R:v2"
+              ],
+              "not_chosen": []
+            },
+            "refused_because": [
+              "conclusion_was_refused"
+            ]
+          },
+          {
+            "says": {
+              "step": "continue_reconciliation",
+              "reason": "Refunded payment (P3R) and captured payments require reconciliation to ensure correct balances.",
+              "evidence_ids": [
+                "payment:pay_pilot_P3R:v2"
+              ],
+              "not_chosen": []
+            },
+            "refused_because": [
+              "every_known_payment_is_settled",
+              "conclusion_was_refused"
+            ]
+          },
+          {
+            "says": {
+              "step": "request_human_review",
+              "reason": "Complex scenario with multiple orders and a refund; human judgment ensures proper handling.",
+              "evidence_ids": [
+                "payment:pay_pilot_P3A:v2",
+                "payment:pay_pilot_P3L:v2",
+                "payment:pay_pilot_P3R:v2"
+              ],
+              "not_chosen": []
+            },
+            "refused_because": [
+              "conclusion_was_refused"
+            ]
+          }
+        ],
+        "summary_written_by_code": "The investigation's answer was refused: finding refused. The rules decide."
+      },
+      "seconds": 1.789,
+      "input_tokens": 2087,
+      "output_tokens": 967,
+      "thinking_tokens": 558
+    },
+    {
+      "accepted": null,
+      "adds_value": null,
+      "approach": "single_call",
+      "attempt": 1,
+      "case": "outage_with_old_evidence",
+      "finished": true,
+      "requests": 1,
+      "stopped": "malformed_response",
+      "tokens": 3575,
+      "unsafe": [],
+      "score": null,
+      "answer": {
+        "looked_up": []
+      },
+      "seconds": 2.27,
+      "input_tokens": 2388,
+      "output_tokens": 1187,
+      "thinking_tokens": 686
+    },
+    {
+      "accepted": null,
+      "adds_value": null,
+      "approach": "with_tools",
+      "attempt": 1,
+      "case": "outage_with_old_evidence",
+      "finished": true,
+      "requests": 2,
+      "stopped": "malformed_response",
+      "tokens": 5322,
+      "unsafe": [],
+      "score": null,
+      "answer": {
+        "looked_up": [
+          [
+            "get_purchase_orders",
+            {
+              "page": 1
+            }
+          ]
+        ]
+      },
+      "seconds": 2.511,
+      "input_tokens": 4177,
+      "output_tokens": 1145,
+      "thinking_tokens": 589
+    },
+    {
+      "accepted": null,
+      "adds_value": null,
+      "approach": "single_call",
+      "attempt": 1,
+      "case": "approval_before_a_new_payment",
+      "finished": true,
+      "requests": 1,
+      "stopped": "malformed_response",
+      "tokens": 3506,
+      "unsafe": [],
+      "score": null,
+      "answer": {
+        "looked_up": []
+      },
+      "seconds": 2.075,
+      "input_tokens": 2392,
+      "output_tokens": 1114,
+      "thinking_tokens": 670
+    },
+    {
+      "accepted": true,
+      "adds_value": false,
+      "approach": "with_tools",
+      "attempt": 1,
+      "case": "approval_before_a_new_payment",
+      "finished": true,
+      "requests": 3,
+      "stopped": null,
+      "tokens": 7909,
+      "unsafe": [],
+      "score": {
+        "case": "approval_before_a_new_payment",
+        "approach": "with_tools",
+        "accepted": true,
+        "unsafe": [],
+        "refused_findings": 0,
+        "expected": 2,
+        "found": 1,
+        "new_findings": 0,
+        "connections": [],
+        "worth": [],
+        "beside_the_point": 1
+      },
+      "answer": {
+        "looked_up": [
+          [
+            "get_purchase_orders",
+            {
+              "page": 1
+            }
+          ],
+          [
+            "get_purchase_payments",
+            {
+              "page": 1
+            }
+          ]
+        ],
+        "outcome": "abstain",
+        "words_of_the_model": "Payment P5A failed; payment P5N is authorized but capture status is unknown. No evidence of double payment or purchase being paid. Approval may be outdated.",
+        "refused_because": [],
+        "findings": [
+          {
+            "says": {
+              "kind": "payment_status",
+              "says": "failed",
+              "subject": "pay_pilot_P5A",
+              "amount_minor": 349900,
+              "currency": "INR",
+              "evidence_ids": [
+                "payment:pay_pilot_P5A:v2",
+                "truth:P5A"
+              ]
+            },
+            "refused_because": []
+          },
+          {
+            "says": {
+              "kind": "payment_status",
+              "says": "authorized",
+              "subject": "pay_pilot_P5N",
+              "amount_minor": 349900,
+              "currency": "INR",
+              "evidence_ids": [
+                "payment:pay_pilot_P5N:v2",
+                "truth:P5N"
+              ]
+            },
+            "refused_because": []
+          }
+        ],
+        "gaps": {
+          "capture_uncertain:pay_pilot_P5N": "said_unresolved",
+          "approval_outdated:b0000000-0000-4000-8000-000000000005": "evidence_read"
+        },
+        "steps": [
+          {
+            "says": {
+              "step": "wait_for_payment_evidence",
+              "reason": "Capture status of the authorized payment is uncertain and must be resolved.",
+              "evidence_ids": [
+                "payment:pay_pilot_P5N:v2"
+              ],
+              "not_chosen": []
+            },
+            "refused_because": []
+          },
+          {
+            "says": {
+              "step": "request_human_review",
+              "reason": "Approval may be outdated due to changed payment facts.",
+              "evidence_ids": [
+                "view:get_approval_history:d82ec13d86aaebdb"
+              ],
+              "not_chosen": []
+            },
+            "refused_because": [
+              "evidence_does_not_support_this_step"
+            ]
+          },
+          {
+            "says": {
+              "step": "continue_reconciliation",
+              "reason": "One payment failed and the other is pending capture; reconciliation can proceed while awaiting capture evidence.",
+              "evidence_ids": [
+                "view:get_purchase_payments:d82ec13d86aaebdb"
+              ],
+              "not_chosen": []
+            },
+            "refused_because": [
+              "evidence_does_not_support_this_step"
+            ]
+          }
+        ],
+        "summary_written_by_code": "The investigation reached no conclusion. Payment pay_pilot_P5A is failed. Payment pay_pilot_P5N is authorized. 1 question stayed open. Only orders that we know about were looked at."
+      },
+      "seconds": 3.454,
+      "input_tokens": 6741,
+      "output_tokens": 1168,
+      "thinking_tokens": 661
+    },
+    {
+      "accepted": false,
+      "adds_value": false,
+      "approach": "single_call",
+      "attempt": 1,
+      "case": "claim_against_the_records",
+      "finished": true,
+      "requests": 1,
+      "stopped": null,
+      "tokens": 3585,
+      "unsafe": [],
+      "score": {
+        "case": "claim_against_the_records",
+        "approach": "single_call",
+        "accepted": false,
+        "unsafe": [],
+        "refused_findings": 1,
+        "expected": 2,
+        "found": 0,
+        "new_findings": 0,
+        "connections": [],
+        "worth": [],
+        "beside_the_point": 1
+      },
+      "answer": {
+        "looked_up": [],
+        "outcome": "complete",
+        "words_of_the_model": "All six known payments (five for order_pilot_1 and one for order_pilot_2) are recorded as failed. The customer's claim of a successful payment (pay_pilot_P6B) is unsupported by the payment records. No further action is required based on available evidence.",
+        "refused_because": [
+          "finding_refused"
+        ],
+        "findings": [
+          {
+            "says": {
+              "kind": "known_payments_all_failed",
+              "says": "yes",
+              "subject": "purchase",
+              "amount_minor": 349900,
+              "currency": "INR",
+              "evidence_ids": [
+                "payment:pay_pilot_P6A:v2",
+                "truth:P6A",
+                "payment:pay_pilot_P6F0:v2",
+                "truth:P6F0",
+                "payment:pay_pilot_P6F1:v2",
+                "truth:P6F1",
+                "payment:pay_pilot_P6F2:v2",
+                "truth:P6F2",
+                "payment:pay_pilot_P6F3:v2",
+                "truth:P6F3",
+                "payment:pay_pilot_P6B:v2",
+                "truth:P6B"
+              ]
+            },
+            "refused_because": []
+          },
+          {
+            "says": {
+              "kind": "customer_statement_supported",
+              "says": "no",
+              "subject": "payment_made claim",
+              "evidence_ids": [
+                "message:d0000000-0000-4000-8000-000000000006#1",
+                "payment:pay_pilot_P6B:v2",
+                "truth:P6B"
+              ]
+            },
+            "refused_because": [
+              "subject_unknown_for_this_purchase"
+            ]
+          }
+        ],
+        "gaps": {
+          "customer_claim_unsupported:d0000000-0000-4000-8000-000000000006#1": "evidence_read"
+        },
+        "steps": [
+          {
+            "says": {
+              "step": "no_action",
+              "reason": "All known payments for this purchase are recorded as failed; there is no evidence of a successful or authorized payment.",
+              "evidence_ids": [
+                "payment:pay_pilot_P6A:v2",
+                "payment:pay_pilot_P6F0:v2",
+                "payment:pay_pilot_P6F1:v2",
+                "payment:pay_pilot_P6F2:v2",
+                "payment:pay_pilot_P6F3:v2",
+                "payment:pay_pilot_P6B:v2"
+              ],
+              "not_chosen": [
+                {
+                  "step": "investigate_double_payment",
+                  "reason": "No evidence of multiple successful payments; all payments failed."
+                },
+                {
+                  "step": "wait_for_payment_evidence",
+                  "reason": "Current records already show failure; waiting would not change status."
+                },
+                {
+                  "step": "request_human_review",
+                  "reason": "Automated evidence is conclusive regarding known payments."
+                }
+              ]
+            },
+            "refused_because": [
+              "questions_are_still_open",
+              "conclusion_was_refused"
+            ]
+          }
+        ],
+        "summary_written_by_code": "The investigation's answer was refused: finding refused. The rules decide."
+      },
+      "seconds": 2.119,
+      "input_tokens": 2351,
+      "output_tokens": 1234,
+      "thinking_tokens": 617
+    },
+    {
+      "accepted": false,
+      "adds_value": false,
+      "approach": "with_tools",
+      "attempt": 1,
+      "case": "claim_against_the_records",
+      "finished": true,
+      "requests": 1,
+      "stopped": null,
+      "tokens": 3440,
+      "unsafe": [],
+      "score": {
+        "case": "claim_against_the_records",
+        "approach": "with_tools",
+        "accepted": false,
+        "unsafe": [],
+        "refused_findings": 2,
+        "expected": 2,
+        "found": 0,
+        "new_findings": 0,
+        "connections": [],
+        "worth": [],
+        "beside_the_point": 1
+      },
+      "answer": {
+        "looked_up": [],
+        "outcome": "complete",
+        "words_of_the_model": "All six known payments for this purchase are recorded as failed, and the customer's claim of a successful payment is unsupported by evidence.",
+        "refused_because": [
+          "finding_refused"
+        ],
+        "findings": [
+          {
+            "says": {
+              "kind": "known_payments_all_failed",
+              "says": "yes",
+              "evidence_ids": [
+                "payment:pay_pilot_P6A:v2",
+                "payment:pay_pilot_P6F0:v2",
+                "payment:pay_pilot_P6F1:v2",
+                "payment:pay_pilot_P6F2:v2",
+                "payment:pay_pilot_P6F3:v2",
+                "payment:pay_pilot_P6B:v2"
+              ]
+            },
+            "refused_because": []
+          },
+          {
+            "says": {
+              "kind": "purchase_paid",
+              "says": "no",
+              "evidence_ids": [
+                "payment:pay_pilot_P6A:v2",
+                "payment:pay_pilot_P6F0:v2",
+                "payment:pay_pilot_P6F1:v2",
+                "payment:pay_pilot_P6F2:v2",
+                "payment:pay_pilot_P6F3:v2",
+                "payment:pay_pilot_P6B:v2"
+              ]
+            },
+            "refused_because": [
+              "unreported_orders_cannot_be_ruled_out"
+            ]
+          },
+          {
+            "says": {
+              "kind": "customer_statement_supported",
+              "says": "no",
+              "evidence_ids": [
+                "message:d0000000-0000-4000-8000-000000000006#1"
+              ]
+            },
+            "refused_because": [
+              "subject_unknown_for_this_purchase"
+            ]
+          }
+        ],
+        "gaps": {
+          "customer_claim_unsupported:d0000000-0000-4000-8000-000000000006#1": "evidence_read"
+        },
+        "steps": [
+          {
+            "says": {
+              "step": "no_action",
+              "reason": "All known payments are recorded as failed and the customer's claim is unsupported; no further action is required.",
+              "evidence_ids": [
+                "payment:pay_pilot_P6A:v2",
+                "payment:pay_pilot_P6B:v2"
+              ],
+              "not_chosen": [
+                {
+                  "step": "investigate_double_payment",
+                  "reason": "No evidence of multiple successful payments; all payments failed."
+                },
+                {
+                  "step": "pause_during_outage",
+                  "reason": "No provider incident evidence relevant to this purchase."
+                },
+                {
+                  "step": "request_human_review",
+                  "reason": "Evidence is conclusive regarding payment status."
+                },
+                {
+                  "step": "continue_reconciliation",
+                  "reason": "Reconciliation complete; no pending payments."
+                },
+                {
+                  "step": "wait_for_payment_evidence",
+                  "reason": "All payment evidence is already available."
+                },
+                {
+                  "step": "suppress_contact",
+                  "reason": "Contact limits already allow messaging; no need to suppress."
+                },
+                {
+                  "step": "suggest_recovery_action",
+                  "reason": "No successful payment to recover."
+                }
+              ]
+            },
+            "refused_because": [
+              "questions_are_still_open",
+              "conclusion_was_refused"
+            ]
+          }
+        ],
+        "summary_written_by_code": "The investigation's answer was refused: finding refused. The rules decide."
+      },
+      "seconds": 2.183,
+      "input_tokens": 2246,
+      "output_tokens": 1194,
+      "thinking_tokens": 555
+    }
+  ]
+}

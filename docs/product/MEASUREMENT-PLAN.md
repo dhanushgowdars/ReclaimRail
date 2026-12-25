@@ -736,6 +736,70 @@ says where time goes and not what another rule would earn. Rebuild: `python -m s
 Proposals 1 and 2 can be compared in the simulator. 3 and 4 need facts that the simulator only assumes. What the 24-hour rule protects from is rare in the
 simulation (1% late success after a vague failure, assumed), so the simulation cannot say that the rule is too strict.
 
+## Four proposals against late approvals, compared (25 December 2026)
+
+Proposals 1, 2, 5 and 6 from the section above, each alone against option B (`DEC-165`). Written down before the first run: `apps/api/studies/approval_options/declared.json`
+(it names F-32 by mistake; F-31 is meant). 1,200 known development purchases, 100 runs, each once. **Simulation, no AI, no operational change.** Rebuild:
+`python -m studies.approval_options.study check`.
+
+Against doing nothing, today's product earns Rs 244,943: 81 more customers pay. 95 pay through our link; 14 of them would also have paid by themselves. (The earlier run of option B gave Rs 240,199 and
+the same 477 sales; the product has changed since.)
+
+**A person with time** (answers in 5 to 40 minutes, 9 to 21 h, as in all earlier runs)
+
+| | Today | A. Review during the wait | B. No question for small amounts | C. Large amounts first |
+| --- | --- | --- | --- | --- |
+| Money after costs, against today | | +Rs 4,759 | **+Rs 9,329** | 0 |
+| Sets better / worse, of 10 | | 3 / 7 | **10 / 0** | 0 / 0 |
+| Paid; through our link; without it | 477; 95; 382 | 481; 99; 382 | 481; 99; 382 | 477; 95; 382 |
+| Customer left before our first message | 369 | 361 | 361 | 369 |
+| Answers and early looks by a person | 431 | 29 + 469 | **41** | 431 |
+| Minutes of work | 1,322 | 1,456 | **542** | 1,322 |
+| Minutes until an answer, median | 75 | 30 | 105 | 75 |
+| Messages; **sent at night** | 1,170; 98 | 1,166; **298** | 1,166; **285** | 1,170; 98 |
+| Double payments caused by recovery | 1 | 1 | 1 | 1 |
+| Messages after a payment | 2 | 2 | 2 | 2 |
+| Verdict of the rule | | no proven gain | **better** | no proven gain |
+
+**A busy person** (assumption: one answer every 30 minutes, 24 a day)
+
+| | Today | A | B | C | D. Ask again |
+| --- | --- | --- | --- | --- | --- |
+| Money after costs, against today | | **-Rs 13,254** | +Rs 19,345 | +Rs 9,763 | -Rs 53 |
+| Sets better / worse | | 3 / 6 | 10 / 0 | 3 / 1 | 0 / 2 |
+| Paid | 476 | 479 | 481 | 476 | 476 |
+| Questions that expired | 7 | 4 | 0 | 12 | 9, 7 asked again |
+| Minutes of work | 1,308 | 1,334 | 542 | 1,293 | 1,318 |
+| Minutes until an answer, median | 630 | 645 | 105 | 645 | 630 |
+| Messages at night | 98 | 287 | 285 | 98 | 98 |
+| Verdict | | no proven gain | better | no proven gain | no proven gain |
+
+In every arm: 0 messages without permission, 0 broken product rules, 0 links before the 24 hours were over, 0 customers with more than two messages, 0 avoidable messages after a payment, 51 to 53
+annoyed customers. The wait held 820 purchases; for 413 of them, who may be contacted, nothing arrived during it. No option changes that.
+
+### What it means
+
+- **B passes the rule, but most of its sales should not count.** Three of its four extra sales come from messages at 00:18, 03:00 and 06:12. The simulated customer answers at night as
+  by day. A real shop would hardly write then. Found after the results were known (`afterwards.py`); the verdict stays as the rule gave it.
+- **What B really shows is less work:** 41 answers instead of 431, and 780 fewer minutes (Rs 3,900 of the Rs 9,329). It brings back nobody who left during the wait.
+- **What B cannot show is its risk.** The simulated person approves everything that is still allowed, so losing that person costs nothing here. What a real person would stop is unknown.
+- **A costs work and can lose money.** With a busy person the early looks take the places of clear, large failures: two sales of Rs 18,141 and Rs 11,192 were lost. 17 early answers were
+  dropped because a fact had changed, as they must be.
+- **C and D are not worth building now.** C's gain is one large purchase in one set. D asked 7 questions again and sold nothing.
+- **None of them reaches the customers who leave during the 24 hours.** That needs proof from the provider or a message during the wait ("Kept active, not built" in the roadmap).
+- **AI contributed nothing here:** it was off in every run.
+
+| Expected before | Seen |
+| --- | --- |
+| A: up to 8 approvals saved, more work, small gain or none | right; the loss with a busy person was not expected |
+| B: much less work, a few more sales, perhaps more double payments | right; no more double payments. The night messages were not expected |
+| C: nothing with time; gains large, loses small with a busy person | right: one each |
+| D: small gain, more questions | more questions, no gain |
+
+**An older gap became visible:** the product keeps reminders to 9 to 21 h, but a **first** message has no such rule. 98 of 1,170 go out at night today. Not changed; see "Pending decisions" in `PROGRESS.md`.
+
+**Proposed:** no option goes into the product now. First a rule for the hours of a first message. Then B is compared again with that rule, declared anew. B stays a decision of the owner, because it removes a person.
+
 ## Assumptions
 
 Behaviour numbers are judgements unless a source is named. Sources, read on 22 December 2026:

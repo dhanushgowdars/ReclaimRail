@@ -2239,3 +2239,4 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
   Two earlier local runs are void, both by a wrong setup of the test database: it lost access to its folder in the middle, then it was made without UTF-8 and refused the rupee sign.
 - **Setup** (`DEC-160`): settings, examples, workers, start scripts, migrations, dependencies, images and CI compared with the change: none is affected. The new tests lie in folders that CI runs.
 - **Not done:** the Test Mode steps, the delayed reopening, the 20-purchase run, any product change, any AI or drand call, any simulation run.
+- **GitHub Actions** on `6d489a5`, pull request 29: 2,365 passed, 56 in `studies`, 19 browser tests (runs 51789677172 and 51789682837).

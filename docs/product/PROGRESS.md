@@ -11,7 +11,7 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | Item | State |
 | --- | --- |
 | Branch | `claude/dazzling-noether-t0z5ze`, from `main` at `2df1244`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | `2df1244`, the merge of pull request 28 |
+| Latest verified commit | `6d489a5`, pull request 29. `main` is `2df1244`, the merge of pull request 28 |
 | Completed task | The independent review is accepted and traced (`DEC-185` to `DEC-190`): `AR-01` to `AR-14`, `OP-01` to `OP-12`, T-20 to T-29. The tool, plan and local ledger test for M1 are built. **M1 itself has not run: no Razorpay keys in the cloud session. 0 of 5 orders used, Razorpay's API not called** |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** The time of the lock is on record: GitHub Actions run [51501060635](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51501060635) of `8dc10c3` started on 24 December 2026, 03:31:05 UTC, before the limit of 25 December, 12:00 UTC. `draw` needs exactly this time and address, and the owner's approval |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
@@ -152,7 +152,7 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 | --- | --- |
 | Tool of the proof | 13 passed, with a stand-in for Razorpay. Its page tried in Chromium with a stand-in for Checkout: failure, closing, success and two sessions were saved |
 | Payment again on the original order (LOCAL REPLAY) | 2 passed. Counts one sale, credits no recovery (T-28) |
-| Backend and study tests | 2,365 passed, 0 failed, 0 skipped, in four parts; 56 in `studies` |
+| Backend and study tests | 2,365 passed, 0 failed, 0 skipped, in four parts; 56 in `studies`. The same in GitHub Actions on `6d489a5`, with 19 browser tests |
 | Ruff, format, mypy (`app` and the tool) | passed |
 | Setup | only `.gitignore` for the local order IDs. No new setting, worker, migration, dependency, image or CI job |
 | Razorpay, AI provider, drand, simulation run | not called, not run |

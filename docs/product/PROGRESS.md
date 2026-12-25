@@ -11,7 +11,7 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | Item | State |
 | --- | --- |
 | Branch | `claude/awesome-cerf-4nsti4`, from `main` at `c1dcddc`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | `c1dcddc`, `main`, the merge of pull request [30](https://github.com/dhanushgowdars/ReclaimRail/pull/30), eight checks passed. The commit of this branch stands in its pull request |
+| Latest verified commit | `c1dcddc`, `main`, the merge of pull request [30](https://github.com/dhanushgowdars/ReclaimRail/pull/30), eight checks passed. This branch: `9e7e466`, pull request [31](https://github.com/dhanushgowdars/ReclaimRail/pull/31), not merged |
 | Completed task | **M2, commercial simulation and foundation of diagnosis** (`DEC-193` to `DEC-197`), waits for the owner's review. A second simulated world reacts to cause, method, hour and action; fixed rules, selection by value and historical ReclaimRail play in it under one gate. A declared smoke run of 120 checkouts **decides nothing**. A table of Razorpay's 110 published reasons keeps documented, uncertain and unknown causes apart from the state of the money; no decision uses it. Before it: **M1, initial run** (`DEC-191`), **not fully accepted**: delayed test pending, Payment Link inconclusive |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** The time of the lock is on record: GitHub Actions run [51501060635](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51501060635) of `8dc10c3` started on 24 December 2026, 03:31:05 UTC, before the limit of 25 December, 12:00 UTC. `draw` needs exactly this time and address, and the owner's approval |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
@@ -158,7 +158,7 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 | Commercial smoke run | played once after its declaration; saved numbers rebuilt from the logs; 0 errors of an approach |
 | Older saved runs (tuning, versions, timing, diagnosis, classification) | rebuilt, unchanged |
 | Setup (`DEC-160`) | no setting, worker, migration, dependency, image or CI job changed. GitHub Actions runs the new tests with `pytest` |
-| Browser and frontend tests | not run here, no page changed. GitHub Actions runs them |
+| Browser and frontend tests | not run here, no page changed. In GitHub Actions all eight checks passed on `9e7e466` |
 | Razorpay API, AI provider, drand, protected data | not called, not opened. Only public pages of Razorpay's documentation were read |
 
 **`m1/same-order-evidence`**, 25 December 2026. Windows, the owner's computer.

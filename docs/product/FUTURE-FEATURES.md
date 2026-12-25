@@ -7,7 +7,7 @@ Nothing here is authorized. Moving an item back needs an owner decision in
 
 | Feature | Original ID | Why |
 | --- | --- | --- |
-| Rank actions by expected money recovered | F-19, P18-10 to P18-12 | there is no real payment data to calibrate it; an uncalibrated score could mislead |
+| Rank actions by expected money recovered | F-19, P18-10 to P18-12 | there is no real payment data to calibrate it; an uncalibrated score could mislead. **Its feasibility check is active since 25 December 2026** (EFF-04, `DEC-182`); the feature comes back only if that says yes and the owner agrees |
 | Chaos panel in the product | F-35 | crash tests give the same proof without a screen that can break the demo |
 | Two-person approval | P19-09 | one approval tied to exact facts covers the demo; the second approver adds no new safety idea |
 | Let other AI agents ask "is it safe to charge?" | none | a possible extra after Stage 6 |
@@ -26,6 +26,19 @@ Nothing here is authorized. Moving an item back needs an owner decision in
 | Shops register every new order with us before checkout | F-05 | 24 December 2026, `DEC-125`; priority 1 in [`MASTER-ROADMAP.md`](MASTER-ROADMAP.md). It was deferred by `DEC-084` |
 
 "Resume this order" stays deferred as a feature. Its feasibility check is priority 7.
+
+## Proposed in the owner's register, not authorised
+
+From [`PRODUCT-IMPROVEMENT-REGISTER.md`](PRODUCT-IMPROVEMENT-REGISTER.md), 25 December 2026. Come back to each at the step named in the roadmap, "Execution sequence".
+
+| Proposal | Original ID | Why it waits |
+| --- | --- | --- |
+| Report the result back to the shop, so that it can deliver the goods | RR-13 | new scope: a signed message from us to a shop does not exist. Step 6 |
+| The shop says that a purchase is cancelled, sold out or has a new price | RR-13 | new scope. Step 6 |
+| Setup of a shop by itself, listing at Razorpay, more payment providers | RR-13, RR-17 | after the hackathon |
+| More pages than the five of Stage 4 | RR-16 | decided when Stage 4 is planned |
+
+A message during the wait, an early end of the wait and the original order are **not** here: they stay active requirements (`DEC-167`).
 
 ## Excluded
 

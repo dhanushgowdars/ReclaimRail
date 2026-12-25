@@ -43,13 +43,14 @@ Each document has one job. Do not record the same fact in two of them.
 | `docs/INVARIANTS.md` | the 31 financial, AI and customer-contact safety rules |
 | `docs/product/MASTER-ROADMAP.md` | vision, architecture summary, the 17 features, Stages 0-6 and their acceptance criteria |
 | `docs/product/PROGRESS.md` | current stage and task status, blockers, latest test results and commits |
-| `docs/product/ACCEPTANCE-MATRIX.md` | status and evidence of every requirement ID (F, P, G, DEMO, REG and BASE) |
+| `docs/product/ACCEPTANCE-MATRIX.md` | status and evidence of every requirement ID (F, P, G, DEMO, REG and BASE), and the effectiveness gates EFF |
 | `docs/product/DECISIONS.md` | owner decisions, append-only |
 | `docs/product/WORK-LOG.md` | commands, results and evidence, append-only |
 | `docs/product/FUTURE-FEATURES.md` | deferred and excluded features, with the reason and original requirement ID |
 | `docs/product/MEASUREMENT-PLAN.md` | how the four approaches are compared: definitions, assumptions and scoring |
 | `docs/product/INVESTIGATION-EVALUATION.md` | how investigations of payment cases are compared with a summary made by rules |
 | `docs/product/MESSAGE-EVALUATION.md` | how readers of customer messages are compared: messages, labels, scores and the protected set |
+| `docs/product/PRODUCT-IMPROVEMENT-REGISTER.md` | the owner's improvement list RR-01 to RR-18 (Part 1, never edited), its mapping, and the tracker of weaknesses and failed experiments. It decides no status of a requirement and no order |
 | `docs/product/ENGINEERING-EVIDENCE.md` | the index of all evidence since Phase 1: results, failed experiments, commits, pull requests, CI runs, raw files. It plans nothing and decides no status |
 
 Read `AGENTS.md`, `docs/INVARIANTS.md`, `PROGRESS.md`, the active stage in
@@ -91,7 +92,9 @@ After every completed task:
 4. `DECISIONS.md`: every significant decision.
 5. `FUTURE-FEATURES.md`: anything deferred. `MASTER-ROADMAP.md`: only to match approved scope.
 6. `ENGINEERING-EVIDENCE.md`: every new result. See "Evidence is kept" below.
-7. The setup, for everything the task touched. See "Setup stays in step" below.
+7. `PRODUCT-IMPROVEMENT-REGISTER.md`: every defect or failed experiment, in its tracker. See "Defects and failed
+   experiments are tracked" below.
+8. The setup, for everything the task touched. See "Setup stays in step" below.
 
 All 17 features and every requirement ID stay. Never remove, downgrade, defer or replace an
 approved feature silently. Write the proposed change under "Pending decisions" in `PROGRESS.md`
@@ -107,6 +110,29 @@ Set by the owner on 25 December 2026 (`DEC-173`). It is mandatory for every mile
 - Every number names its kind: automated test, simulation, real model or Razorpay Test Mode. They are never added together or shown as one another.
 - What is missing is called missing. Never invent a result, and never repeat an old experiment only to fill a gap.
 - `README.md` holds a short summary of verified results only. It changes together with the index.
+
+## Defects and failed experiments are tracked
+
+Set by the owner on 25 December 2026 (`DEC-181`). It is permanent. Every defect that is found and every experiment
+that misses its goal gets an entry in the tracker of `PRODUCT-IMPROVEMENT-REGISTER.md`, in the same milestone, with
+all of these. An empty one says "none" or "not measured":
+
+1. the problem and its root cause; a guess is called a guess;
+2. the proposed correction;
+3. the status: open, corrected, verified, effective, limit or failed, as defined there;
+4. the result before and after, on the same purchases or cases;
+5. the regression tests;
+6. where the evidence is;
+7. commit and pull request;
+8. what stays unsolved.
+
+- Nothing is called resolved because it is written down, planned or explained. **Verified** needs a correction in the
+  code and its passing tests. **Effective** needs a measured improvement of the result it was made for.
+- These six words are for the tracker only. Requirements keep the labels under "Evidence classifications".
+- A small defect that is found and fixed inside the same milestone may stay in "Defects found and corrected" of
+  `ENGINEERING-EVIDENCE.md`, with its test in the work log.
+- Whether a feature helps is decided by its EFF gate in the matrix, not by the number of tests. A gate is approved
+  before the run and never lowered after it.
 
 ## Setup stays in step
 

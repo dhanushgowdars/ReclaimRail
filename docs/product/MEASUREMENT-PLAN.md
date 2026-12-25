@@ -816,6 +816,64 @@ annoyed customers. The wait held 820 purchases; for 413 of them, who may be cont
 
 - The 24-hour wait is in every arm and is not part of the question.
 
+## Where the money is lost, purchase by purchase (25 December 2026)
+
+Read from the saved comparison `app/evaluation/two_futures.json.gz` (`DEC-178`). **Simulation, known purchases, AI off, nothing played again.** Product of 2.5d (option B): without hours
+for messages, reported orders and connected evidence. Written after the results were known, so it explains and proves nothing about new customers.
+
+| ReclaimRail against simple rules | Purchases | Paid, us / them | Difference in money |
+| --- | --- | --- | --- |
+| **Unclear failures: we wait 24 hours** | 820 | 314 / 373 | **Rs -182,116** |
+| of these `payment_declined` | 198 | 65 / 79 | Rs -82,511 |
+| of these `payment_failed` | 202 | 68 / 86 | Rs -28,187 |
+| of these `server_error` | 79 | 40 / 43 | Rs -29,845 |
+| of these the three other reasons | 341 | 141 / 165 | Rs -41,573 |
+| **Clear failures: we act at once** | 380 | 163 / 144 | **Rs +57,756** |
+| All | 1,200 | 477 / 517 | Rs -124,360 |
+
+**The product is better where it knows, and loses where it waits.**
+
+| Negative result | What is behind it |
+| --- | --- |
+| Rs 124,360 less | Sales Rs -127,044, work of people Rs -5,090, fees, complaints and messages Rs +7,774. Sales only simple rules made: 64, of which **55 because the customer left during our wait** (Rs 193,012), 4 while waiting for an approval, 5 for other reasons. Sales only we made: 24 (Rs 89,345) |
+| 337 customers left during a wait that was not needed | Together Rs -192,325 against simple rules, more than the whole gap. But simple rules sold to only 55 of them and the basic agent to 107: 94 had left within one hour. The hidden cause was clear in 175, uncertain in 97, an outage in 65 |
+| 499 tasks | 434 approvals (360 answered after the customer had left, 32 sales), 27 double payments, 23 unclear links, 15 refused messages. **All 337 purchases above also cost an approval** |
+| 481 purchases worse | 62 lost sales, 417 with the same result and higher costs (together Rs -4,598), 2 others |
+| 2 messages after a payment | the customer paid 1.0 and 2.1 minutes after a clear failure, on an order nobody had reported; our message left at 1.1 and 6.5 minutes |
+| 1 double payment by our link | `bank_not_available` in an outage: link after 25.0 hours with an approval, paid at 25.1, first payment succeeded at 39.2 |
+
+**What follows, by arithmetic and not as a forecast**
+
+- **The wait protects something.** 118 of the 820 unclear payments succeeded late: 43 after more than 3 hours, 18 after 12, 10 after 24. All these rates are our assumptions.
+- **Fewer reviews cannot close the gap.** All work of people costs Rs 6,640 here. It is worth reducing for the shop's sake.
+- **Neither can a ranking, a faster person or a better reader of messages.** No customer writes in the simulation, a person usually has time, and "large amounts first" had no proven gain.
+- **To equal the simple rules, about two thirds of the Rs 192,325 would have to come back** without new harm. Only proof that a payment is over, a message during the wait, or the original order can reach these customers.
+- **The most useful single fact is what Razorpay says about `payment_declined` and `payment_failed`:** Rs 110,698 of the loss. Option C, the best case for cards only, brought back Rs 28,798.
+
+Rebuild the main numbers in `apps/api` with plain Python:
+
+```python
+import gzip, json
+data = json.load(gzip.open("app/evaluation/two_futures.json.gz"))["purchases"]
+def line(name, rows):
+    head = [row["against"]["simple_rules"] for row in rows]
+    print(name, len(rows), sum(h["reclaimrail_paid"] for h in head), sum(h["other_paid"] for h in head),
+          sum(h["difference_minor"] for h in head) / 100)
+def rows(field, value):
+    return [row for row in data if row["against"]["simple_rules"][field] == value]
+line("all", data)
+line("unclear", rows("failure_is_unclear", True))
+line("clear", rows("failure_is_unclear", False))
+line("waited without need", rows("reclaimrail_waited_without_need", True))
+for reason in sorted({row["circumstances"]["error_reason"] for row in data}):
+    line(reason, rows("error_reason", reason))
+late = [row["known_only_to_the_simulation"]["first_payment_succeeds_after_minutes"]
+        for row in rows("failure_is_unclear", True)]
+print("late", [sum(minutes is not None and minutes > hours * 60 for minutes in late) for hours in (0, 3, 12, 24)])
+tasks = [task for row in data for task in row["futures"]["reclaimrail"]["human_review"]["results"]]
+print("tasks", len(tasks), sum(task == {"task": "approval", "result": "customer had left"} for task in tasks))
+```
+
 ## Assumptions
 
 Behaviour numbers are judgements unless a source is named. Sources, read on 22 December 2026:

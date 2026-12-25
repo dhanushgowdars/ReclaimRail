@@ -2208,3 +2208,18 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
   Full suite in GitHub Actions on `5d34265`: 2,363 passed, 43 in `studies`, 19 browser tests (runs 51775446910 and 51775450715, pull request 27).
 - **Setup** (`DEC-160`): settings, examples, workers, start scripts, dependencies, images and CI compared with the change: none is affected. The migration was checked up, down, up and with data. New tests lie in folders that CI runs.
 - **Not done:** no AI, Razorpay or drand call, no simulation run, no page, no protected data, no receipt of a real Test Mode payment.
+
+## 25 December 2026: improvement register compared with the repository
+
+`DEC-179` to `DEC-184`. All stages, documents only; RR-01 to RR-18. Branch `claude/peaceful-goldberg-ariqla` from `main` at `f018e98`.
+
+- **Checkpoint:** pull request 27 was merged by the owner at `f018e98`, with the same content as `d9248e1`; the four GitHub checks passed on `d9248e1`. `stage2/recovery-benchmark` is still `8dc10c3`.
+- **Saved:** the owner's document as Part 1 of `PRODUCT-IMPROVEMENT-REGISTER.md`, unchanged (SHA-256 `ab7692fd…`). Part 2: mapping, differences, four conflicts for the owner, tracker with 19 entries.
+- **Root causes** of the six negative results, read from `two_futures.json.gz` and `approval_timing/results.json`. New: the gap comes entirely from unclear failures, and we are ahead after clear ones; the 337
+  purchases of the comparison and the 337 late approvals of the older study are the same purchases; simple rules sold to only 55 of them; work of people is Rs 5,090 of the Rs 124,360.
+- **Found on the way:** the start time of the CI run of the lock, which the handoff had listed as missing. It is in time. Nothing was drawn.
+- **Proposed, not approved:** gates EFF-01 to EFF-10, order of work, Test Mode check brought forward.
+- **Checked:** `test_simulation.py` (it reads the table of assumptions): passed; with the tests of the second pilot 69 passed; hashes of the second pilot; links between documents; every ID of the older matrix is still there.
+- **Setup** (`DEC-160`): no setting, worker, migration, dependency, image or CI job is affected.
+- **GitHub Actions** on `918996d`, pull request 28: 2,363 passed, 43 in `studies`, 19 browser tests (runs 51780366893 and 51780372243).
+- **Not done:** no code, no full test run here, no AI, Razorpay or drand call, no simulation run, no protected data.

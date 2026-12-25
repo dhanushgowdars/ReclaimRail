@@ -2259,3 +2259,19 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Setup** (`DEC-160`): no code, setting, worker, migration, dependency, image or CI job changed.
 - **Kept private and not committed:** `.env`, the full order IDs in `.local/`, screenshots, and the older evidence of the owner's computer.
 - **Not done:** the delayed test, the link order, a live payment, any product change, a full test run, README, any AI or drand call.
+
+## 25 December 2026: commercial simulation and foundation of diagnosis
+
+`DEC-193` to `DEC-197`. M2, `AR-05`, foundation of `AR-02`; places for `AR-03` and `AR-04`; F-07, F-19, F-30, F-31; T-11, T-18, T-19, T-22, new T-34, T-35. Branch `claude/awesome-cerf-4nsti4` from `main` at `c1dcddc`.
+
+- **Before:** `main` is the merge of pull request 30, eight checks passed on its head; `stage2/recovery-benchmark` is at `8dc10c3`.
+- **Read:** public pages of Razorpay on errors, late authorisation, orders and automatic refunds. No API call.
+- **Built, diagnosis:** `domain/payments/diagnosis.py`, `integrations/razorpay/error_catalog.py`. All 110 reasons of the list page. Not connected to any decision.
+- **Built, simulation:** `app/simulation/commercial/`: assumptions (JSON file for own values), checkouts, world, gate, strategies, value table, the real services, scores, runner. The old files are unchanged.
+- **Commands**, in `apps/api`: `uv run python -m app.simulation.commercial assumptions | declare | smoke | check | sensitivity`.
+- **Smoke run:** declared, then played once, 66 seconds. Before the declaration, two sets of 40 checkouts with other seeds (`m2-dev-1`, `m2-dev-2`) were played twice to find errors in the program; nothing was tuned on them and they are not kept.
+- **Result:** no approach is shown to be better. Full table and limits: `MEASUREMENT-PLAN.md`, "Commercial simulation".
+- **Found by the new tests and corrected before the declaration:** (1) simulated UPI failures used the step `payment_authorization`, which Razorpay does not list for UPI; (2) the strategies booked 2 minutes for every approval and ignored the configured value. The world now sets the time for everybody; (3) an approach that failed while choosing was treated as if it had chosen.
+- **Checked:** 2,427 backend tests passed, 62 new; `studies`: 56 passed, in four parts; ruff, format, mypy, `alembic check`; older saved runs rebuilt; Part 1 of the register (`ab7692fd…`).
+- **Setup** (`DEC-160`): settings, workers, database, dependencies, images and CI jobs looked at; none is affected.
+- **Not done:** a run large enough to decide, connecting the diagnosis, the strategist, any product change, a page, browser tests here, any AI, Razorpay or drand call, protected data.

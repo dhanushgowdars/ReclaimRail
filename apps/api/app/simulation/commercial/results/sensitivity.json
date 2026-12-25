@@ -1,0 +1,2042 @@
+{
+ "changed_to": {
+  "comes_back_after_failure, high end": {
+   "comes_back_after_failure": 0.55
+  },
+  "comes_back_after_failure, low end": {
+   "comes_back_after_failure": 0.15
+  },
+  "comes_back_after_leaving, high end": {
+   "comes_back_after_leaving": 0.35
+  },
+  "comes_back_after_leaving, low end": {
+   "comes_back_after_leaving": 0.05
+  },
+  "complaint_cost_minor, high end": {
+   "complaint_cost_minor": 100000
+  },
+  "complaint_cost_minor, low end": {
+   "complaint_cost_minor": 0
+  },
+  "default": {},
+  "double_debit_asks_support, high end": {
+   "double_debit_asks_support": 0.8
+  },
+  "double_debit_asks_support, low end": {
+   "double_debit_asks_support": 0.0
+  },
+  "early_reminder_annoys, high end": {
+   "early_reminder_annoys": 0.4
+  },
+  "early_reminder_annoys, low end": {
+   "early_reminder_annoys": 0.0
+  },
+  "fields_missing, high end": {
+   "fields_missing": 0.5
+  },
+  "fields_missing, low end": {
+   "fields_missing": 0.0
+  },
+  "has_other_method, high end": {
+   "has_other_method": 0.95
+  },
+  "has_other_method, low end": {
+   "has_other_method": 0.4
+  },
+  "large_amount_factor, high end": {
+   "large_amount_factor": 1.0
+  },
+  "large_amount_factor, low end": {
+   "large_amount_factor": 0.6
+  },
+  "late_success_factor, high end": {
+   "late_success_factor": 3.0
+  },
+  "late_success_factor, low end": {
+   "late_success_factor": 0.0
+  },
+  "own_retry_new_order, high end": {
+   "own_retry_new_order": 0.8
+  },
+  "own_retry_new_order, low end": {
+   "own_retry_new_order": 0.0
+  },
+  "patience, high end": {
+   "patience": [
+    [
+     0.05,
+     15,
+     60
+    ],
+    [
+     0.15,
+     60,
+     360
+    ],
+    [
+     0.3,
+     360,
+     1440
+    ],
+    [
+     0.5,
+     1440,
+     7200
+    ]
+   ]
+  },
+  "patience, low end": {
+   "patience": [
+    [
+     0.5,
+     15,
+     60
+    ],
+    [
+     0.3,
+     60,
+     360
+    ],
+    [
+     0.15,
+     360,
+     1440
+    ],
+    [
+     0.05,
+     1440,
+     7200
+    ]
+   ]
+  },
+  "person_cost_minor_per_minute, high end": {
+   "person_cost_minor_per_minute": 1500
+  },
+  "person_cost_minor_per_minute, low end": {
+   "person_cost_minor_per_minute": 200
+  },
+  "person_never_answers, high end": {
+   "person_never_answers": 0.2
+  },
+  "person_never_answers, low end": {
+   "person_never_answers": 0.0
+  },
+  "person_reacts, high end": {
+   "person_reacts": [
+    60,
+    480
+   ]
+  },
+  "person_reacts, low end": {
+   "person_reacts": [
+    1,
+    5
+   ]
+  },
+  "person_refuses, high end": {
+   "person_refuses": 0.2
+  },
+  "person_refuses, low end": {
+   "person_refuses": 0.0
+  },
+  "read_gets_no_answer, high end": {
+   "read_gets_no_answer": 0.2
+  },
+  "read_gets_no_answer, low end": {
+   "read_gets_no_answer": 0.0
+  },
+  "reads_later, high end": {
+   "reads_later": 1.0
+  },
+  "reads_later, low end": {
+   "reads_later": 0.2
+  },
+  "reason_is_vague, high end": {
+   "reason_is_vague": 0.6
+  },
+  "reason_is_vague, low end": {
+   "reason_is_vague": 0.1
+  },
+  "responds_after_failure, high end": {
+   "responds_after_failure": 0.5
+  },
+  "responds_after_failure, low end": {
+   "responds_after_failure": 0.1
+  },
+  "responds_after_leaving, high end": {
+   "responds_after_leaving": 0.25
+  },
+  "responds_after_leaving, low end": {
+   "responds_after_leaving": 0.03
+  },
+  "same_order_lets_second_through, high end": {
+   "same_order_lets_second_through": 0.02
+  },
+  "same_order_lets_second_through, low end": {
+   "same_order_lets_second_through": 0.0
+  },
+  "second_message_annoys, high end": {
+   "second_message_annoys": 0.3
+  },
+  "second_message_annoys, low end": {
+   "second_message_annoys": 0.0
+  },
+  "shop_cancels, high end": {
+   "shop_cancels": 0.15
+  },
+  "shop_cancels, low end": {
+   "shop_cancels": 0.0
+  },
+  "switches_unasked, high end": {
+   "switches_unasked": 0.7
+  },
+  "switches_unasked, low end": {
+   "switches_unasked": 0.1
+  },
+  "switches_when_advised, high end": {
+   "switches_when_advised": 0.85
+  },
+  "switches_when_advised, low end": {
+   "switches_when_advised": 0.35
+  }
+ },
+ "checkouts_per_set": 40,
+ "label": "SIMULATION, small. It shows which assumptions matter, not how large a gain is.",
+ "seeds": [
+  "m2-smoke-1",
+  "m2-smoke-2"
+ ],
+ "worlds": {
+  "comes_back_after_failure, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 38755,
+    "rules_order_basic": 38755,
+    "rules_order_proposed": 36730,
+    "rules_order_today": 27880,
+    "value_basic": 39130,
+    "value_proposed": 37330,
+    "value_today": 28330
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 1,
+    "rules_order_basic": 1,
+    "rules_order_proposed": 1,
+    "rules_order_today": 1,
+    "value_basic": 1,
+    "value_proposed": 1,
+    "value_today": 1
+   },
+   "leads": [
+    "value_basic"
+   ]
+  },
+  "comes_back_after_failure, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465805,
+    "rules_order_basic": 465805,
+    "rules_order_proposed": 463805,
+    "rules_order_today": 451955,
+    "value_basic": 38980,
+    "value_proposed": 464455,
+    "value_today": 452380
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "comes_back_after_leaving, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 466005,
+    "rules_order_basic": 466005,
+    "rules_order_proposed": 463980,
+    "rules_order_today": 453130,
+    "value_basic": 39105,
+    "value_proposed": 464530,
+    "value_today": 453505
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "comes_back_after_leaving, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465805,
+    "rules_order_basic": 465805,
+    "rules_order_proposed": 463780,
+    "rules_order_today": 453930,
+    "value_basic": 39030,
+    "value_proposed": 464430,
+    "value_today": 454430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "complaint_cost_minor, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "complaint_cost_minor, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "default": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "double_debit_asks_support, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "double_debit_asks_support, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "early_reminder_annoys, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "early_reminder_annoys, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "fields_missing, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "fields_missing, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 38980,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "has_other_method, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 36630,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 37280,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 1,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 1,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "has_other_method, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465805,
+    "rules_order_basic": 465805,
+    "rules_order_proposed": 463780,
+    "rules_order_today": 451930,
+    "value_basic": 38980,
+    "value_proposed": 464430,
+    "value_today": 452380
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "large_amount_factor, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "large_amount_factor, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "late_success_factor, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465905,
+    "rules_order_basic": 465905,
+    "rules_order_proposed": 463880,
+    "rules_order_today": 454030,
+    "value_basic": 39080,
+    "value_proposed": 464480,
+    "value_today": 454455
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "late_success_factor, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465805,
+    "rules_order_basic": 465805,
+    "rules_order_proposed": 463780,
+    "rules_order_today": 451930,
+    "value_basic": 39005,
+    "value_proposed": 464430,
+    "value_today": 452405
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "own_retry_new_order, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "own_retry_new_order, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "patience, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 602283,
+    "rules_order_basic": 602283,
+    "rules_order_proposed": 600258,
+    "rules_order_today": 589408,
+    "value_basic": 78769,
+    "value_proposed": 504194,
+    "value_today": 493169
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 4,
+    "rules_order_basic": 4,
+    "rules_order_proposed": 4,
+    "rules_order_today": 4,
+    "value_basic": 2,
+    "value_proposed": 3,
+    "value_today": 3
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "patience, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": -1500,
+    "rules_order_basic": -1500,
+    "rules_order_proposed": 423675,
+    "rules_order_today": -14375,
+    "value_basic": -1100,
+    "value_proposed": 424325,
+    "value_today": -13875
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 1,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 1,
+    "value_today": 0
+   },
+   "leads": [
+    "value_proposed"
+   ]
+  },
+  "person_cost_minor_per_minute, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 459830,
+    "rules_order_today": 426980,
+    "value_basic": 39030,
+    "value_proposed": 460455,
+    "value_today": 427430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "person_cost_minor_per_minute, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 465030,
+    "rules_order_today": 460780,
+    "value_basic": 39030,
+    "value_proposed": 465655,
+    "value_today": 461230
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "person_never_answers, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 455080,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 455505
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "person_never_answers, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "person_reacts, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "person_reacts, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "person_refuses, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 453080,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453480
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "person_refuses, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "read_gets_no_answer, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "read_gets_no_answer, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "reads_later, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "reads_later, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 38655,
+    "rules_order_basic": 38655,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 1,
+    "rules_order_basic": 1,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "value_proposed"
+   ]
+  },
+  "reason_is_vague, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 451005,
+    "value_basic": 39080,
+    "value_proposed": 464455,
+    "value_today": 451405
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "reason_is_vague, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452955,
+    "value_basic": 39080,
+    "value_proposed": 464455,
+    "value_today": 453480
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "responds_after_failure, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "responds_after_failure, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 38655,
+    "rules_order_basic": 38655,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 1,
+    "rules_order_basic": 1,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "value_proposed"
+   ]
+  },
+  "responds_after_leaving, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "responds_after_leaving, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 425700,
+    "rules_order_basic": 425700,
+    "rules_order_proposed": 423675,
+    "rules_order_today": 412825,
+    "value_basic": -1100,
+    "value_proposed": 424325,
+    "value_today": 413300
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 1,
+    "rules_order_basic": 1,
+    "rules_order_proposed": 1,
+    "rules_order_today": 1,
+    "value_basic": 0,
+    "value_proposed": 1,
+    "value_today": 1
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "same_order_lets_second_through, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "same_order_lets_second_through, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "second_message_annoys, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "second_message_annoys, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "shop_cancels, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465955,
+    "rules_order_basic": 465955,
+    "rules_order_proposed": 463905,
+    "rules_order_today": 454055,
+    "value_basic": 39130,
+    "value_proposed": 464480,
+    "value_today": 454530
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "shop_cancels, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "switches_unasked, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465955,
+    "rules_order_basic": 465955,
+    "rules_order_proposed": 463930,
+    "rules_order_today": 454055,
+    "value_basic": 39130,
+    "value_proposed": 464505,
+    "value_today": 454505
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "switches_unasked, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  },
+  "switches_when_advised, high end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 112455,
+    "value_proposed": 464455,
+    "value_today": 526880
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 2,
+    "value_proposed": 2,
+    "value_today": 3
+   },
+   "leads": [
+    "value_today"
+   ]
+  },
+  "switches_when_advised, low end": {
+   "duplicates_by_recovery": {
+    "no_outreach": 0,
+    "rules_links_basic": 0,
+    "rules_order_basic": 0,
+    "rules_order_proposed": 0,
+    "rules_order_today": 0,
+    "value_basic": 0,
+    "value_proposed": 0,
+    "value_today": 0
+   },
+   "extra_net_minor": {
+    "no_outreach": 0,
+    "rules_links_basic": 465855,
+    "rules_order_basic": 465855,
+    "rules_order_proposed": 463830,
+    "rules_order_today": 452980,
+    "value_basic": 39030,
+    "value_proposed": 464455,
+    "value_today": 453430
+   },
+   "extra_sales": {
+    "no_outreach": 0,
+    "rules_links_basic": 2,
+    "rules_order_basic": 2,
+    "rules_order_proposed": 2,
+    "rules_order_today": 2,
+    "value_basic": 1,
+    "value_proposed": 2,
+    "value_today": 2
+   },
+   "leads": [
+    "rules_links_basic",
+    "rules_order_basic"
+   ]
+  }
+ }
+}

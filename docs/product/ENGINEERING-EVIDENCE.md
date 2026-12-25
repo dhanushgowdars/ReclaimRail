@@ -74,7 +74,8 @@ Phases 1 to 13 were built before the documents of today existed. Their evidence 
 | Stage 3, pilot and approvals | investigator not passed, no approval change | [25](https://github.com/dhanushgowdars/ReclaimRail/pull/25), `8a9a6bf` | [51754157168](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51754157168); merge: [51757857335](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51757857335) | 2,148 |
 | Stage 3, connected evidence | connections, corrected investigator, contact hours. `cf05a6b` | [26](https://github.com/dhanushgowdars/ReclaimRail/pull/26), `52d67b8` | push [51766091568](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51766091568), pull request [51766116322](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51766116322) | 2,294, and 39 in `studies` |
 | Stage 3, receipts | receipts of whole recoveries, two futures, second pilot frozen and not run. `5d34265` | [27](https://github.com/dhanushgowdars/ReclaimRail/pull/27), `f018e98` | push [51775446910](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51775446910), pull request [51775450715](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51775450715); merge: [51779153746](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51779153746); last commit `d9248e1`: [51776956032](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51776956032) | 2,363, and 43 in `studies` |
-| Improvement register | documents only: 18 improvements mapped, root causes, tracker, proposed gates and order | [28](https://github.com/dhanushgowdars/ReclaimRail/pull/28), `918996d`, open when this was written | push [51780366893](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51780366893), pull request [51780372243](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51780372243) | 2,363, and 43 in `studies`; no new test |
+| Improvement register | documents only: 18 improvements mapped, root causes, tracker, proposed gates and order | [28](https://github.com/dhanushgowdars/ReclaimRail/pull/28), `918996d`, merged later at `2df1244` | push [51780366893](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51780366893), pull request [51780372243](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51780372243) | 2,363, and 43 in `studies`; no new test |
+| Same-order proof (M1), prepared | **stopped before any call**: no Test Mode keys in the session. Tool, plan and 15 tests exist; no Razorpay evidence. New finding T-28. Index of the review. `apps/api/studies/same_order_proof/`, [`SAME-ORDER-PROOF.md`](SAME-ORDER-PROOF.md) | not yet known at this commit | not yet known at this commit |
 
 Every listed run ended with success. Test numbers were counted locally by the author of the change. They count test functions with all their cases, and say how much is
 checked, not how good it is. Phases 18 to 23 were not built as phases: Stages 1 to 6 took over their requirements.
@@ -221,6 +222,7 @@ They rebuild results from saved logs. They do not play the runs again. `studies`
 
 ## What is missing
 
+- **Any Razorpay observation about paying again on the original order.** M1 was stopped at the missing keys on 25 December 2026. The local replay shows only our own ledger.
 - **No recovery at Razorpay with today's version.** The two Test Mode results are from August and September, are described only in pull requests, and used older code.
 - **No real customer, shop or income** anywhere in this file.
 - Raw answers of Phase 17B, screenshots of the gates and the numbers marked "not recorded".

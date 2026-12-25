@@ -51,6 +51,8 @@ Each document has one job. Do not record the same fact in two of them.
 | `docs/product/INVESTIGATION-EVALUATION.md` | how investigations of payment cases are compared with a summary made by rules |
 | `docs/product/MESSAGE-EVALUATION.md` | how readers of customer messages are compared: messages, labels, scores and the protected set |
 | `docs/product/PRODUCT-IMPROVEMENT-REGISTER.md` | the owner's improvement list RR-01 to RR-18 (Part 1, never edited), its mapping, and the tracker of weaknesses and failed experiments. It decides no status of a requirement and no order |
+| `docs/product/research/INDEPENDENT-PRODUCT-REVIEW-2026-12-25.md` | the independent review the direction comes from. Never edited; additions stand at its end. It approves nothing |
+| `docs/product/SAME-ORDER-PROOF.md` | plan, limits and result of the same-order proof (M1), and the open questions for Razorpay |
 | `docs/product/ENGINEERING-EVIDENCE.md` | the index of all evidence since Phase 1: results, failed experiments, commits, pull requests, CI runs, raw files. It plans nothing and decides no status |
 
 Read `AGENTS.md`, `docs/INVARIANTS.md`, `PROGRESS.md`, the active stage in
@@ -68,7 +70,8 @@ repository evidence invalidates it. `DEC-029` still governs the dev-only depende
 Phase 17B stays `PARTIAL`, and its unmet model-quality thresholds move to Stage 3.
 
 The order of the open work is the list "Remaining priorities" in `MASTER-ROADMAP.md` (`DEC-125`). It maps
-each priority to its features, requirement IDs and stage. It removes nothing. The branch
+each priority to its features, requirement IDs and stage. It removes nothing. Inside it,
+"Execution plan M0 to M14" (`DEC-186`) is the current order. The branch
 `stage2/recovery-benchmark` is frozen at `8dc10c3`: never commit to it, merge into it or move it.
 
 ## Session continuity
@@ -77,8 +80,10 @@ These documents are the project's memory. Chat history is not.
 
 At the start of every session, before any change:
 
-1. Read `AGENTS.md`, `docs/INVARIANTS.md`, `MASTER-ROADMAP.md`, `PROGRESS.md`, the affected rows
-   of `ACCEPTANCE-MATRIX.md`, `DECISIONS.md` and the latest `WORK-LOG.md` entries.
+1. Read `AGENTS.md`, `docs/INVARIANTS.md`, the independent review in `docs/product/research/`,
+   `PRODUCT-IMPROVEMENT-REGISTER.md` with its tracker of unresolved defects, `MASTER-ROADMAP.md`,
+   `PROGRESS.md`, the affected rows of `ACCEPTANCE-MATRIX.md`, `DECISIONS.md` and the latest
+   `WORK-LOG.md` entries.
 2. Compare the "Current session handoff" in `PROGRESS.md` with `git status`, the branch and the
    latest commit. If they differ, the repository is right: correct the handoff first.
 
@@ -95,6 +100,15 @@ After every completed task:
 7. `PRODUCT-IMPROVEMENT-REGISTER.md`: every defect or failed experiment, in its tracker. See "Defects and failed
    experiments are tracked" below.
 8. The setup, for everything the task touched. See "Setup stays in step" below.
+
+9. The exact next task, and the target days in "Execution plan M0 to M14".
+
+**Nothing is forgotten between sessions** (`DEC-190`). Every research finding, proposed feature,
+architectural correction and accepted improvement has a requirement ID, priority, dependencies, status,
+acceptance criteria and evidence location. They stand in `ACCEPTANCE-MATRIX.md`; a new one gets its row in
+the same milestone. Keep the four kinds apart: **approved**, **feasibility first** (only the proof may be
+built), **optional** and **deferred**. The newest approved decision about the architecture governs new work.
+Older decisions and results stay readable and are never deleted.
 
 All 17 features and every requirement ID stay. Never remove, downgrade, defer or replace an
 approved feature silently. Write the proposed change under "Pending decisions" in `PROGRESS.md`

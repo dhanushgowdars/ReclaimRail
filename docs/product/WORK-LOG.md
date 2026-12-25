@@ -2223,3 +2223,19 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Setup** (`DEC-160`): no setting, worker, migration, dependency, image or CI job is affected.
 - **GitHub Actions** on `918996d`, pull request 28: 2,363 passed, 43 in `studies`, 19 browser tests (runs 51780366893 and 51780372243).
 - **Not done:** no code, no full test run here, no AI, Razorpay or drand call, no simulation run, no protected data.
+
+## 25 December 2026: independent review accepted, same-order proof prepared and stopped
+
+`DEC-185` to `DEC-190`. M1, `AR-01`; F-25, F-27, RR-11, EFF-06. Branch `claude/dazzling-noether-t0z5ze` from `main` at `2df1244`.
+
+- **Review saved** unchanged in `docs/product/research/`, with three additions at its end. Traced as `AR-01` to `AR-14`, `OP-01` to `OP-12`, T-20 to T-29 and M0 to M14.
+- **M1 stopped at step 0.** Looked for Test Mode keys by name only, in the variables and files of the session, the saved secrets of the cloud environments and shared folders: none reached the session.
+  Its network does not allow Razorpay's API either. **No call, no order, no Checkout.** Pages of Razorpay's documentation were read.
+- **Tool:** `apps/api/studies/same_order_proof/` with `check`, `create`, `page`, `read`, `link`, `note`, `verdict`. It uses the existing order adapter, refuses other than Test Mode keys, counts at most five orders before
+  they are sent, saves masked fields only, and stops at a second captured payment. `check` here: "key ID missing"; `create`: refused, exit 2; `verdict`: "incomplete".
+- **Found on the way:** our ledger credits nothing when the customer pays again on the original order (T-28). Two of Razorpay's pages disagree about one order per purchase or per payment. In Test Mode a cancelled
+  UPI payment counts as success, so the steps use Netbanking for failures.
+- **Checked:** 13 tests of the tool, 2 local replays, the page in Chromium with a stand-in for Checkout, ruff, format, mypy, links and IDs of the documents, Part 1 of the register (`ab7692fd…`). Full run in four parts with separate databases: 2,365 passed, 0 failed, 0 skipped; 56 in `studies`; `alembic check`.
+  Two earlier local runs are void, both by a wrong setup of the test database: it lost access to its folder in the middle, then it was made without UTF-8 and refused the rupee sign.
+- **Setup** (`DEC-160`): settings, examples, workers, start scripts, migrations, dependencies, images and CI compared with the change: none is affected. The new tests lie in folders that CI runs.
+- **Not done:** the Test Mode steps, the delayed reopening, the 20-purchase run, any product change, any AI or drand call, any simulation run.

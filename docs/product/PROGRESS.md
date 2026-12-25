@@ -10,16 +10,16 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 
 | Item | State |
 | --- | --- |
-| Branch | `claude/peaceful-goldberg-ariqla` (this file), from `main` at `f018e98`. Documents only. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | `f018e98`, the merge of pull request 27 (`5d34265`, `d9248e1`) |
-| Completed task | The owner's improvement register is saved and compared with the repository (`DEC-179` to `DEC-184`): 18 improvements mapped, root causes of the six negative results, tracker, ten proposed gates, proposed order. No code changed, no AI, Razorpay or drand was called, no simulation was run |
+| Branch | `claude/dazzling-noether-t0z5ze`, from `main` at `2df1244`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
+| Latest verified commit | `2df1244`, the merge of pull request 28 |
+| Completed task | The independent review is accepted and traced (`DEC-185` to `DEC-190`): `AR-01` to `AR-14`, `OP-01` to `OP-12`, T-20 to T-29. The tool, plan and local ledger test for M1 are built. **M1 itself has not run: no Razorpay keys in the cloud session. 0 of 5 orders used, Razorpay's API not called** |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** The time of the lock is on record: GitHub Actions run [51501060635](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51501060635) of `8dc10c3` started on 24 December 2026, 03:31:05 UTC, before the limit of 25 December, 12:00 UTC. `draw` needs exactly this time and address, and the owner's approval |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | **Step 1 of "Execution sequence", first half: write the declaration, no run.** In a new study `apps/api/studies/`: today's product with hours for messages, shops that report all, some or no orders, and a person who refuses 5, 10 and 20%; arms, sets, rule and stop fixed before the first run; at most three arms. Then stop for the owner. Starts only after the owner has reviewed this pull request and the gates EFF-05 and EFF-08 |
-| Not approved | the gates EFF-01 to EFF-10 and the new order of work (proposals), the new scope of RR-13, switching on an outside AI, running the second pilot, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the 24-hour wait or of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, any provider call or paid use, messages to real customers, a page redesign, another 2.5 round |
+| Next exact task | **Finish M1: the owner runs the steps in `SAME-ORDER-PROOF.md`** on the computer that holds the Test Mode keys, or makes the keys and `api.razorpay.com` available to a cloud session (then only the browser steps need the owner). After that: commit the evidence, write the verdict, stop. M3 depends on it. The next milestone proposed is **M2, declaration only**, which does not depend on M1 |
+| Not approved | the 20-purchase run of same-order recovery, any change of the 24-hour wait or account capture settings, the numbers of `AR-01` to `AR-14` and EFF-01 to EFF-10, starting M2 or any later milestone, the new scope of RR-13 beyond `AR-10` and `AR-12`, switching on an outside AI, running the second pilot, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, paid use, messages to real customers, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). Registration closes this **only for orders the shop reports**. Not measured again in the simulation. See "Open points" |
-| Blockers | none |
+| Blockers | **Razorpay Test Mode keys are not in the cloud session**, and its network does not allow Razorpay's API. Blocks M1, and through it M3 |
 | Test results | see "Latest checks" |
 | Uncommitted work | none at this commit |
 | Other branches | the older `stage2/` and `stage3/` branches except the locked one are in `main`; all branches on GitHub are kept |
@@ -53,8 +53,10 @@ Pending decisions for the owner:
 18. **Check your own `apps/api/.env`:** if it was copied from the old example, `RECLAIMRAIL_RECOVERY_APPROVAL_TTL_SECONDS` is 900 and approvals end after 15 minutes. The rule is 86400.
 19. **Receipts:** should a shop get the hash of each receipt sent, so that it is kept outside our database? Today it can ask for it. Cases older than 7 days get no receipt.
 20. **Gates EFF-01 to EFF-10** (`DEC-183`): approve, or change the numbers, before the first run that uses them.
-21. **Order of work** (`DEC-184`): approve "Execution sequence". Its step 3 needs Razorpay Test Mode keys and approval of the calls. It is the only step that can reach the customers who leave during the wait.
-22. **New scope for a sample shop** (RR-13): result back to the shop, purchase no longer valid, setup by somebody else.
+21. **Order of work**: decided by `DEC-186`, "Execution plan M0 to M14". Each milestone still needs a start approval. Open: may M2 begin with its declaration?
+22. **Sample shop** (RR-13): result back to the shop, purchase no longer valid and setup are now approved scope (`AR-10`, `AR-12`). Setup by somebody outside the project is still open.
+23. **Questions for Razorpay**, `SAME-ORDER-PROOF.md`: may they be sent, and by whom? They include whether submissions are still open (M0).
+24. **README and evaluation page** claim too much or show old totals (T-29). Correct them in M0?
 
 ## Stages
 
@@ -143,6 +145,17 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 | 1.11 Exit gate | done | DEC-057, DEC-058 |
 
 ## Latest checks
+
+**`claude/dazzling-noether-t0z5ze`**, 25 December 2026. Linux, PostgreSQL 16, Redis.
+
+| Check | Result |
+| --- | --- |
+| Tool of the proof | 13 passed, with a stand-in for Razorpay. Its page tried in Chromium with a stand-in for Checkout: failure, closing, success and two sessions were saved |
+| Payment again on the original order (LOCAL REPLAY) | 2 passed. Counts one sale, credits no recovery (T-28) |
+| Backend and study tests | 2,365 passed, 0 failed, 0 skipped, in four parts; 56 in `studies` |
+| Ruff, format, mypy (`app` and the tool) | passed |
+| Setup | only `.gitignore` for the local order IDs. No new setting, worker, migration, dependency, image or CI job |
+| Razorpay, AI provider, drand, simulation run | not called, not run |
 
 **`claude/peaceful-goldberg-ariqla`**, 25 December 2026. Documents only.
 

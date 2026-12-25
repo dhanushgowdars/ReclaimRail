@@ -2158,3 +2158,16 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Afterwards:** the saved answers were read with a kinder form to see whether only the form failed (`afterwards.py`). No new request.
 - **Tests:** 75 passed for pilot, report and short form; mypy (234 files), Ruff, format.
 - **Closed:** `APPROVED_PLAN` is `None`; a test checks that the command refuses to run.
+
+## 25 December 2026: four changes to approvals, compared in the simulation
+
+`DEC-165`, `DEC-167`, `DEC-168`. Stage 3, priority 5; F-31, F-22, F-23. Branch `stage3/ai-effectiveness`.
+
+- **Declared first** (commit `4468abd`): options, expectations, safety rules, what counts as a gain, when to stop. Then `python -m studies.approval_options.study run`, `collect`, `check`.
+- **100 runs**, each used once, on the ten known sets. The environment stopped twice in between (restart, time limit). Finished runs were kept, unfinished ones started again from their
+  beginning. The test database's encryption on the local connection was switched off to save time; that has no effect on results.
+- **Result:** `MEASUREMENT-PLAN.md`, "Four proposals against late approvals, compared". One option passes the rule; most of its extra sales come from night messages, so it is not proposed for the product.
+- **Mistake noted:** the declaration names F-32, F-31 is meant. It was not edited afterwards.
+- **Tests:** 2,148 backend tests passed in three parallel parts, 0 failed, 0 skipped; 39 in `studies`; Ruff, format, mypy (234 files), `alembic check`.
+- **Setup** (`DEC-160`): settings, examples, workers, start scripts, migrations, dependencies, images and CI checked against the change. None is affected; the CI job for studies runs the new tests.
+- **Not done:** no Razorpay call, no page, no operational change, no benchmark, no protected data opened.

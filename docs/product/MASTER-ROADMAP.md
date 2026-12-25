@@ -179,9 +179,20 @@ Groups of failures are compared, outages can cover one shop, bank, method or eve
 source, its cases can be read together, and a fresh database shows the whole way from failed payments to resumed recovery. Still open: the page
 (Stage 4), values measured with real traffic, and what it changes in money.
 
-**Next milestone: commercial effect** (priority 5; F-16, F-23, F-31). The causes are measured: `MEASUREMENT-PLAN.md`, "Why approvals come too
-late". Order: (1) the owner decides which of the proposed changes may be compared; (2) the comparison, its limits and what counts as worse are written
-down first; (3) it runs on known development purchases only. The 24-hour rule and the expiry of approvals stay until the owner changes them.
+**Measured on 25 December 2026** (priorities 2 and 5): the investigator did not pass its pilot (`DEC-166`), and none of four changes to approvals goes into the
+product (`DEC-168`). The 24-hour rule and the expiry of approvals stay until the owner changes them.
+
+**Next milestone, proposed: connected evidence and message hours** (priorities 2, 3 and 5; F-12 to F-18, F-23, F-31). Not started, needs the owner.
+
+1. **Our code makes the five connections that the pilot asked a model for:** the payment on another order, the two payments that kept the money, the outage and the payment it
+   concerns, the approval and the later payment, the claim and the payment it names. Stored with the advice of every case. Advice only. Accepted when each is found in new cases and none is invented.
+2. **The investigator on request:** a corrected answer form (one form for each kind of finding, subjects filled in by code, lengths stated), tested offline with saved and handwritten answers. Off by default,
+   started only by a person. New pilot cases are frozen **against the stronger rules**. The pilot itself needs its own approval.
+3. **Hours for a first message** as a setting, then a new, declared comparison of "no question for small amounts" with that rule.
+
+**Where AI can still earn its place:** in words that rules cannot read. 142 of 212 known messages are paused only because the rules do not understand them. The selected
+single-call reader stays in shadow until people outside the project have written and labelled the protected messages (priority 6), and what it changes in recovered money
+is measured only after that. Both stay required.
 
 Research priorities, set by the owner on 23 December 2026 after 2.5d. They guide Stage 3 and are not started:
 

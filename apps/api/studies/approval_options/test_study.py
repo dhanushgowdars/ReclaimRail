@@ -15,6 +15,7 @@ from app.simulation.resumable import order_free, unpack
 from app.simulation.runner import no_network
 from app.simulation.world import World
 from studies.approval_options import study
+from studies.approval_options.afterwards import different_sales
 
 needs_database = pytest.mark.skipif(
     "RECLAIMRAIL_DATABASE_URL" not in os.environ, reason="needs PostgreSQL"
@@ -34,11 +35,35 @@ def test_nothing_was_changed_after_the_declaration() -> None:
     assert saved == study.declaration()
 
 
-@pytest.mark.skipif(not (study.HERE / "results.json").exists(), reason="not played yet")
 def test_the_saved_results_follow_from_the_saved_logs() -> None:
     saved = json.loads((study.HERE / "results.json").read_text("utf-8"))
     runs = unpack(study.HERE / "logs.json.gz")["runs"]
     assert json.loads(json.dumps(study.results(runs))) == saved
+
+
+def test_the_verdicts_and_what_they_hide() -> None:
+    saved = json.loads((study.HERE / "results.json").read_text("utf-8"))["conditions"]
+    verdicts = {
+        (c, o[0]): arm["verdict"]
+        for c, arms in saved.items()
+        for o, arm in arms.items()
+        if "verdict" in arm
+    }
+    assert {arm for arm, verdict in verdicts.items() if verdict == "better"} == {
+        (study.FREE, "B"),
+        (study.BUSY, "B"),
+    }
+    assert "not safe" not in verdicts.values()
+    # Three of the four sales that B adds come from a message in the middle of the night.
+    won = [
+        s for s in different_sales() if (s["condition"], s["option"]) == (study.FREE, study.SMALL)
+    ]
+    assert [(sale["won"], sale["at_night"]) for sale in won] == [
+        (True, False),
+        (True, True),
+        (True, True),
+        (True, True),
+    ]
 
 
 async def _product(size: int) -> str:

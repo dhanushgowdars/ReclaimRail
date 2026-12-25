@@ -298,9 +298,9 @@ Each milestone still starts only with the owner's approval. The days are a targe
 | --- | --- | --- | --- | --- |
 | **M0** | Ask whether submissions are open; correct README and evaluation page | T-29 | owner | 1 |
 | **M1** | Same-order proof in Test Mode, small. [`SAME-ORDER-PROOF.md`](SAME-ORDER-PROOF.md) | AR-01 | Test Mode keys | 1 to 2 |
-| **M2** | Simulation that reacts to cause, method, hour; abandonment; refusals. Declared first | AR-05 | approval of the declaration. Independent of M1 except for its original-order arm | 3 to 4 |
+| **M2** | Simulation that reacts to cause, method, hour; abandonment; refusals. Declared first. **Built, with a small smoke run (`DEC-193`); waits for review.** The run that can decide needs its own approval | AR-05, foundation of AR-02 | done: approval | 3 to 4 |
 | **M3** | Same-order recovery, link as fallback, credited once | AR-01, AR-07 | **M1 works**, rule for unclear failures approved | 4 to 6 |
-| **M4** | Diagnosis: table first, model for repeated and vague cases | AR-02 | error fields from M1 | 5 to 6 |
+| **M4** | Diagnosis: table first (**table built in M2, not connected**), model for repeated and vague cases | AR-02 | error fields from M1 | 5 to 6 |
 | **M5** | Strategist and expected value inside the allowed list | AR-03, AR-04 | M2, M3, M4, AI budget | 7 to 8 |
 | **M6** | Message reader live, promise-to-pay | AR-14 | AI budget, labelled messages | 11 |
 | **M7** | A person only for exceptions | AR-06 | M2, M3, rule approved | 8 |

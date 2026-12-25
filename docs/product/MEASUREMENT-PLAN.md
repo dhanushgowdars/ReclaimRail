@@ -948,3 +948,163 @@ Price groups (assumption): 45% Rs 200 to 999, 35% Rs 1,000 to 2,999, 14% Rs 3,00
   A customer never says "stop" in the simulation; stops are covered by tests only.
 - All failures happen on the first day and are followed for five more. Every approach acts after
   each webhook and every 5 minutes, and from hour 30 every 15 minutes.
+
+## Commercial simulation (M2, 25 December 2026)
+
+**SIMULATION. Every customer, chance and price is invented or assumed.** Code: `apps/api/app/simulation/commercial/`. It is a new world beside the old one. The old world, its results and its
+locks are not changed. It answers T-22: here the cause, the method, the hour, the amount and the action decide the result.
+
+### What is new
+
+| Subject | In this world |
+| --- | --- |
+| Cause of a failure | eight hidden causes. Each has its own chance for the same method now, later, and for another method. An approach sees only the fields Razorpay sends, and 30% of the reasons are vague |
+| Way of recovery | original order or Payment Link. A paid order returns a second payment; a link has an order of its own and can be paid too |
+| Customer | comes back alone, leaves the checkout for a reason, reads messages only at certain hours, loses interest, is annoyed by too many or too early messages |
+| Person on duty | one person for all approaches, 9 to 21 h, one task at a time; refuses, answers late or never answers |
+| Technical trouble | outage of one method, late or repeated webhooks, reads without an answer, links whose creation is unclear, late success |
+| End of a purchase | the shop cancels or the offer expires; a payment after that is refunded and is no sale |
+| **Temporary double debit** | money is away twice for a while and one payment comes back without the shop. Counted with its days |
+| **Duplicate capture** | the shop holds two captured payments. Counted apart, with fee, work and complaint |
+
+### How the comparison is kept fair
+
+- The same checkouts and the same luck for all. Chance is named by customer and event, never by approach.
+- One shared gate decides about permission, hours, waiting, number of messages and approval. Approaches differ only in what they choose inside it.
+- Fixed rules may use the original order too, and get the same fresh check and the same withdrawal of links.
+- Three gates: `basic` (a shop without ReclaimRail), `today` (rules of the product), `proposed` (section 11 of the review: **hypothetical, not approved, not in the product**).
+- If messages have no effect, no approach may earn anything. A test proves it.
+- Scores come only from the log. Hidden facts cannot be named in the code of an approach.
+
+| Approach | State |
+| --- | --- |
+| No outreach | runs. The reference: extra money is the difference from it |
+| Fixed rules | runs, with links and with the original order, under each gate |
+| Selection by expected value | runs. Shares of groups, learned from 600 other checkouts where chance chose the action; small groups are pulled to the average. `NOT_CALIBRATED`; no trained model of who will pay |
+| Historical ReclaimRail | runs: the real services on a throwaway database, links, 24 hours, approvals, AI off |
+| AI Recovery Strategist | **NOT RUN, not built.** Only its place exists: it sees a masked packet and may return one allowed option. Anything else is thrown away and the value table decides |
+
+Measured per approach: sales won and lost, extra revenue, fees, cost of messages, people and complaints, messages after payment or after the end, annoyed customers, duplicate captures, temporary
+double debits and their days, tasks, minutes, refused, late and missing answers. Extra money is the value of sales after costs. **It is not profit:** the margin of a shop is unknown.
+
+### The smoke run
+
+Declared in `results/declared.json` before the run, played once: 3 sets of 40 checkouts, 600 others for learning. It was made to show that the tool works. **It decides nothing.**
+
+| Approach | Sales | Extra money after costs, Rs | 95% range per set, Rs | Tasks for a person |
+| --- | --- | --- | --- | --- |
+| No outreach | 52 | 0 | - | 0 |
+| Fixed rules, links, basic | 55 | 6,009 | -3,968 to 7,974 | 0 |
+| Fixed rules, original order, basic | 55 | 6,009 | -3,968 to 7,974 | 0 |
+| Value, basic | 54 | 1,742 | -1,152 to 2,313 | 0 |
+| Fixed rules, original order, today | 56 | 10,735 | -4,549 to 11,706 | 22 |
+| Value, today | 56 | 10,741 | -4,547 to 11,708 | 22 |
+| Fixed rules, original order, proposed | 57 | 12,291 | -5,520 to 13,714 | 2 |
+| Value, proposed | 57 | 12,300 | -5,517 to 13,717 | 2 |
+| Historical ReclaimRail | 55 | 10,245 | -4,605 to 11,435 | 30 |
+
+- **Every range contains zero and the approaches differ by one to three sales.** No approach is shown to be better, not even than doing nothing.
+- Selection by value was not better than fixed rules, and under the basic gate it won one sale less.
+- No recovery caused a duplicate capture in any approach, because late successes are rare. The run cannot compare the original order with links.
+- Historical ReclaimRail wrote three messages after a purchase had ended. The product cannot learn of the end (T-18). The other approaches use the shop's status and wrote none.
+- Of its 30 approvals, 23 answers came after the customer had left.
+
+**Assumptions varied:** 25 values at both ends, 50 changed worlds with 2 sets of 40 (`results/sensitivity.json`; without historical ReclaimRail). The value table stayed as learned. The first place changed in 5 of the 50
+worlds, each time by a single sale or by a few rupees. What moved the money: how long customers wait (`patience`), how many come back alone, how many respond, whether they have another method.
+A sales figure of this size cannot tell more.
+
+**For a run that can decide:** the money of one set varies by about Rs 2,400 to 3,900 from set to set. To know a difference to Rs 1,000 per set would need roughly 20 to 60 sets of 40 checkouts. This is
+a rough guess from three sets. Such a run needs new seeds, a rule for "better" written before it, and the owner's approval; the code refuses more than 3 sets.
+
+### Limits of this world
+
+- Most customer numbers have no public source. They are marked "assumption"; the most uncertain ones have a range.
+- Which cause sends which error reason is our assumption. The reasons, sources and steps are Razorpay's.
+- The value table learns in the same invented world in which it is tested, from other checkouts. That helps it. A real shop would start without it.
+- No strategy uses the outage notice yet. Historical ReclaimRail does.
+- One approval covers the purchase, also when another payment fails later. The product would ask again. This makes the gate `today` a little cheaper than the product.
+- All customers look at messages on one channel. Nobody answers, promises to pay or says stop.
+- A second capture on a paid order is assumed not to happen. M1 saw one refusal in Test Mode; `same_order_lets_second_through` varies it.
+
+### Every assumption
+
+`python -m app.simulation.commercial assumptions` prints this table. Own values: `--file changes.json`. A test compares it with the code.
+
+| Name | Value | Varied | Meaning | Source |
+| --- | --- | --- | --- | --- |
+| `pays_first_try` | 0.3 | no | checkouts paid at the first try (study mix) | assumption |
+| `fails` | 0.5 | no | checkouts whose payment fails (study mix) | assumption |
+| `abandons` | 0.2 | no | checkouts nobody tries to pay (study mix) | assumption |
+| `natural_mix` | (0.7, 0.2, 0.1) | no | the same three shares in a real shop, for the re-weighted result | assumption |
+| `reason_is_vague` | 0.3 | 0.1 to 0.6 | failures shown only as `payment_failed` or `payment_declined`, whatever the cause | assumption; the error list says that Razorpay may get no specific code |
+| `fields_missing` | 0.15 | 0 to 0.5 | failures without source and step | assumption |
+| `late_success_factor` | 1 | 0 to 3 | multiplies every late success; at 1 about 2.5% of failures succeed late | https://razorpay.com/docs/payments/payments/late-authorisation.md: below 0.5% of all payments. One failure in five payments gives at most 2.5% |
+| `late_success_delay` | ((0.5, 2, 30), (0.3, 30, 360), (0.15, 360, 1440), (0.05, 1440, 4320)) | no | minutes until a late success | https://razorpay.com/docs/payments/payments/late-authorisation.md: up to 3 days. The shares are an assumption |
+| `outage_minutes` | (120, 360) | no | length of the outage | assumption |
+| `outage_noticed_after` | 15 | no | minutes until the outage is noticed or cleared | assumption |
+| `comes_back_after_failure` | 0.35 | 0.15 to 0.55 | customers who try again without a message | assumption |
+| `comes_back_after_leaving` | 0.15 | 0.05 to 0.35 | the same after an abandoned checkout | assumption |
+| `own_retry_delay` | ((0.6, 1, 10), (0.25, 10, 120), (0.15, 120, 1440)) | no | minutes until that own try | assumption |
+| `own_retry_new_order` | 0.3 | 0 to 0.8 | own tries for which the shop makes a new order | assumption |
+| `patience` | ((0.25, 15, 60), (0.3, 60, 360), (0.25, 360, 1440), (0.2, 1440, 7200)) | ((0.5, 15, 60), (0.3, 60, 360), (0.15, 360, 1440), (0.05, 1440, 7200)) to ((0.05, 15, 60), (0.15, 60, 360), (0.3, 360, 1440), (0.5, 1440, 7200)) | minutes until the customer no longer wants the purchase | assumption |
+| `has_other_method` | 0.75 | 0.4 to 0.95 | customers who could also pay with another method | assumption |
+| `switches_unasked` | 0.35 | 0.1 to 0.7 | customers with another method who change it by themselves | assumption |
+| `switches_when_advised` | 0.65 | 0.35 to 0.85 | the same when the message suggests it | assumption |
+| `tries_again_at_once` | 0.4 | no | failed recovery payments tried once more | assumption |
+| `contact_allowed` | 0.75 | no | customers who agreed to be contacted | assumption |
+| `available_hours` | ((0.3, 0, 24), (0.25, 9, 17), (0.45, 18, 23)) | no | share of customers, and the hours in which they look at a message (India time) | assumption |
+| `reads_later` | 0.5 | 0.2 to 1 | messages outside these hours that are still opened in the next ones | assumption |
+| `responds_after_failure` | 0.35 | 0.1 to 0.5 | chance to act on the first message after a failure | assumption |
+| `responds_after_leaving` | 0.12 | 0.03 to 0.25 | the same after an abandoned checkout | assumption; Cashfree claims up to 4% recovered (its own number) |
+| `second_message_factor` | 0.45 | no | the second message compared with the first | assumption |
+| `response_delay` | ((0.5, 1, 15), (0.3, 15, 120), (0.2, 120, 720)) | no | minutes from reading to acting | assumption |
+| `second_message_annoys` | 0.1 | 0 to 0.3 | second messages that make the customer leave | assumption |
+| `early_reminder_minutes` | 60 | no | a reminder after leaving counts as early before this | assumption |
+| `early_reminder_annoys` | 0.15 | 0 to 0.4 | early reminders after leaving that make the customer leave for good | direction: Li et al., Journal of Marketing 2021, early cart reminders lowered purchases. The size is an assumption |
+| `leaving_reasons` | ((0.35, 1), (0.4, 0.15), (0.25, 0.5)) | no | distracted, price or doubt, no fitting method: share, and how far a message helps | assumption |
+| `leaving_payment_works` | 0.88 | no | payments that work after an abandoned checkout | assumption |
+| `large_amount_minor` | 1e+06 | no | a large amount, in paise | assumption |
+| `large_amount_factor` | 0.85 | 0.6 to 1 | how much less often a payment of a large amount works | assumption |
+| `returns_purchase` | 0.05 | no | paid purchases later returned and refunded | assumption |
+| `return_delay` | (1, 1440, 5760) | no | minutes until that return | assumption |
+| `pays_twice_unaware` | 0.6 | no | customers who pay a link although the first payment succeeded within 2 hours | assumption |
+| `pays_twice_informed` | 0.25 | no | the same after more than 2 hours | assumption |
+| `pays_twice_after_own` | 0.1 | no | customers who paid themselves and pay a link too | assumption |
+| `same_order_lets_second_through` | 0 | 0 to 0.02 | second payments that are captured although the order is paid | Razorpay's Orders page says never; SAME-ORDER-PROOF.md, Test Mode, 25 December 2026: refused in the one try. Not proven for live payments, so the high end assumes 2% |
+| `bank_returns_after` | (1, 1440, 7200) | no | minutes until a bank returns money of a payment that never succeeds | RBI, 20 September 2019: within five days |
+| `auto_refund_after` | (1, 7200, 10080) | no | minutes until Razorpay's own refund of a second payment reaches the customer | https://razorpay.com/docs/payments/refunds/auto-refunds.md: normal speed, 5 to 7 working days |
+| `double_debit_asks_support` | 0.3 | 0 to 0.8 | customers debited twice for a while who write to the shop | assumption |
+| `shop_cancels` | 0.04 | 0 to 0.15 | purchases the shop cancels (sold out) | assumption |
+| `cancel_delay` | (1, 60, 2880) | no | minutes from the checkout to that end | assumption |
+| `shop_reports_end_after` | 5 | no | minutes until the shop's own systems know it | assumption |
+| `valid_minutes` | ((0.15, 360), (0.85, 5760)) | no | share of purchases, and how long the offer is valid | assumption |
+| `person_hours` | (9, 21) | no | hours when a person answers (India time) | assumption |
+| `person_reacts` | (5, 60) | (1, 5) to (60, 480) | minutes until a person looks at a new task | assumption |
+| `person_refuses` | 0.1 | 0 to 0.2 | requests refused although they were right | assumption |
+| `person_never_answers` | 0.05 | 0 to 0.2 | requests nobody answers | assumption |
+| `approval_minutes` | 2 | no | work for one approval | assumption |
+| `check_minutes` | 5 | no | work for one unclear link or stuck case | assumption |
+| `double_payment_minutes` | 10 | no | work to refund a payment by hand or to explain one | assumption |
+| `webhook_delay` | ((0.9, 0.02, 0.5), (0.08, 1, 30), (0.02, 60, 360)) | no | minutes until a webhook arrives | Razorpay docs: repeated for 24 hours, order not promised. The shares are an assumption |
+| `webhook_repeated` | 0.1 | no | webhooks delivered twice | assumption |
+| `read_gets_no_answer` | 0.02 | 0 to 0.2 | reads of an order without an answer: the state is unknown | assumption |
+| `create_answer_lost` | 0.05 | no | new links whose confirmation never arrives | assumption |
+| `create_request_lost` | 0.03 | no | link requests that never reach Razorpay | assumption |
+| `search_blind_minutes` | 5 | no | minutes in which such a link cannot be found | assumption |
+| `message_fails` | 0.02 | no | messages that cannot be sent | assumption |
+| `payment_fee` | 0.0236 | no | fee on every captured payment, also when it is refunded later | Razorpay pricing: 2% plus 18% GST. No fee on an auto-refund (https://razorpay.com/docs/payments/refunds/auto-refunds.md) |
+| `message_cost_minor` | 25 | no | one message, in paise | assumption |
+| `person_cost_minor_per_minute` | 500 | 200 to 1500 | a support person's time (Rs 300 an hour) | assumption |
+| `complaint_cost_minor` | 15000 | 0 to 100000 | extra cost of a complaint about money taken twice | assumption |
+| `complaint_delay` | (1, 1440, 4320) | no | minutes until that complaint | assumption |
+
+| Cause (hidden) | Share of failures | Same method now | later | Gone | Other method | Succeeds late | Money left the account |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `wrong_details` | 0.15 | 0.85 | 0.85 | at_once | 0.9 | 0.002 | 0.002 |
+| `insufficient_funds` | 0.17 | 0.08 | 0.8 | (1, 1440, 7200) | 0.55 | 0.002 | 0.002 |
+| `limit_reached` | 0.08 | 0.03 | 0.9 | next_day | 0.85 | 0.002 | 0.002 |
+| `declined_by_bank` | 0.2 | 0.15 | 0.15 | never | 0.8 | 0.003 | 0.003 |
+| `instrument_unusable` | 0.05 | 0.02 | 0.02 | never | 0.85 | 0 | 0 |
+| `cancelled` | 0.15 | 0.9 | 0.9 | at_once | 0.9 | 0.01 | 0.01 |
+| `no_bank_answer` | 0.12 | 0.75 | 0.75 | at_once | 0.9 | 0.15 | 0.35 |
+| `outage` | 0.08 | 0.05 | 0.85 | outage_ends | 0.85 | 0.05 | 0.1 |

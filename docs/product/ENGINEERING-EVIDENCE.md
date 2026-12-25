@@ -36,6 +36,8 @@ Written on 25 December 2026 from the repository, its pull requests and GitHub Ac
 | Has a payment been recovered at Razorpay? | Yes, once with ₹10,001 on 2 September 2026, with an older version | TEST MODE, NOT KEPT | pull request 14 |
 | Can a failed purchase be finished on its original order? | **Yes, in few tries:** 2 of 2 orders, one with another method, never two captured payments. Delayed reopening pending, link order inconclusive. No path in the product | TEST MODE | [`SAME-ORDER-PROOF.md`](SAME-ORDER-PROOF.md) |
 | Does Checkout's "Payment Successful" mean the order is paid? | **No.** Order c showed it while only authorised, with everything still due | TEST MODE | same |
+| Can the simulation reward a better step now? | It reacts to cause, method, hour and action: yes. **Does anything beat fixed rules? Not shown:** differences of one to three sales on 120 checkouts, every range contains zero | TEST; SIMULATION, smoke run | `MEASUREMENT-PLAN.md`, "Commercial simulation" |
+| Does Razorpay document why a payment failed? | 110 reasons are in our table. Some name several causes or none, and two pages disagree (T-34). No decision uses the table yet | TEST | [`contracts.md`](../contracts.md), section 35 |
 
 ## History
 
@@ -78,7 +80,8 @@ Phases 1 to 13 were built before the documents of today existed. Their evidence 
 | Stage 3, receipts | receipts of whole recoveries, two futures, second pilot frozen and not run. `5d34265` | [27](https://github.com/dhanushgowdars/ReclaimRail/pull/27), `f018e98` | push [51775446910](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51775446910), pull request [51775450715](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51775450715); merge: [51779153746](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51779153746); last commit `d9248e1`: [51776956032](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51776956032) | 2,363, and 43 in `studies` |
 | Improvement register | documents only: 18 improvements mapped, root causes, tracker, proposed gates and order | [28](https://github.com/dhanushgowdars/ReclaimRail/pull/28), `918996d`, merged later at `2df1244` | push [51780366893](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51780366893), pull request [51780372243](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51780372243) | 2,363, and 43 in `studies`; no new test |
 | Same-order proof (M1), prepared | **stopped before any call**: no Test Mode keys in the session. Tool, plan and 15 tests exist; no Razorpay evidence. New finding T-28. Index of the review. `apps/api/studies/same_order_proof/`, [`SAME-ORDER-PROOF.md`](SAME-ORDER-PROOF.md) | [29](https://github.com/dhanushgowdars/ReclaimRail/pull/29), `6d489a5`, open when this was written | push [51789677172](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51789677172), pull request [51789682837](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51789682837) |
-| Same-order proof (M1), initial run | 4 orders at Razorpay in Test Mode, 54 saved lines. Same order, other browser and other method work; a paid order took no more; a second payment beside an authorised one was refused. **Not fully accepted:** delayed test pending, Payment Link inconclusive (HTTP 429). New T-30 to T-33. Raw file: `apps/api/studies/same_order_proof/evidence/events.jsonl` | [30](https://github.com/dhanushgowdars/ReclaimRail/pull/30), `f9bc6f2` | recorded with the delayed test | no new test |
+| Same-order proof (M1), initial run | 4 orders at Razorpay in Test Mode, 54 saved lines. Same order, other browser and other method work; a paid order took no more; a second payment beside an authorised one was refused. **Not fully accepted:** delayed test pending, Payment Link inconclusive (HTTP 429). New T-30 to T-33. Raw file: `apps/api/studies/same_order_proof/evidence/events.jsonl` | [30](https://github.com/dhanushgowdars/ReclaimRail/pull/30), `c1dcddc`; work at `f9bc6f2` | recorded with the delayed test | no new test |
+| Commercial simulation and diagnosis (M2) | a second simulated world with causes, methods, hours, endings and refusals; one gate for all approaches; table of Razorpay's 110 published reasons. **The smoke run separates nobody.** New T-34, T-35. `apps/api/app/simulation/commercial/` | [31](https://github.com/dhanushgowdars/ReclaimRail/pull/31), `9e7e466`, open when this was written | push [51828391468](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51828391468), pull request [51828394971](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51828394971) | 2,427, and 56 in `studies` |
 
 Every listed run ended with success. Test numbers were counted locally by the author of the change. They count test functions with all their cases, and say how much is
 checked, not how good it is. Phases 18 to 23 were not built as phases: Stages 1 to 6 took over their requirements.
@@ -183,6 +186,8 @@ All SIMULATION, on known purchases. Money is what a shop earns beyond doing noth
 | Without purchase grouping | 60 | see above | `studies/purchase_grouping` |
 | Why approvals come late | old logs only | 337 of 360 customers had left before the 24 hours were over | `studies/approval_timing` |
 | Four approval changes | 100 | see below | `studies/approval_options` |
+| Commercial smoke run (M2), 120 **new** checkouts in another world | 27 | decides nothing: all ranges contain zero. Selection by value is not better than fixed rules. Not comparable with the rows above | `app/simulation/commercial/results` |
+| The same, 50 changed worlds | 816, logs not kept, can be repeated in seconds | first place changes in 5 of 50 | `app/simulation/commercial/results/sensitivity.json` |
 | Final evaluation 2.6 | **0** | locked, not run | `app/simulation/results/final/lock.json` |
 
 **The four approval changes** (`DEC-165`, `DEC-168`). The rule written before calls "no question for small amounts" (option B of that study) **better**: Rs 9,329 more, 41 answers of a person instead of 431.
@@ -208,6 +213,7 @@ In `apps/api`, Windows PowerShell. None of these commands asks an AI or Razorpay
 
 ```powershell
 uv run python -m app.simulation check
+uv run python -m app.simulation.commercial check
 uv run python -m app.simulation.resumable check timing
 uv run python -m app.simulation.resumable check diagnosis
 uv run python -m app.simulation.resumable check classification
@@ -234,6 +240,7 @@ They rebuild results from saved logs. They do not play the runs again. `studies`
 - An evaluation of the corrected investigator, and any measurement of what AI adds to recovered money.
 - The final evaluation 2.6, and the benchmark after AI.
 - What contact hours cost or bring.
+- A commercial simulation that is large enough to compare approaches (T-35), and any result of an AI Recovery Strategist: it does not exist.
 - A receipt of a payment that Razorpay really recovered. All receipts so far come from tests.
 
 ## Keeping it true

@@ -1517,7 +1517,24 @@ bank and luck for every approach. Nothing was played again. The API reads only t
 - `decisions` are derived, because the runs stored no decision records. `basis` says whether from the rule of the approach or from the log.
 - The runs are from before hours for messages, registered orders and connected evidence. Today's product was not played.
 
-## 35. References
+## 35. Why a payment failed
+
+Code: `app/domain/payments/diagnosis.py` (neutral) and `app/integrations/razorpay/error_catalog.py` (Razorpay's table, read on 25 December 2026). **No decision uses it yet** (`AR-02`, M4), and no address returns it.
+
+| Part | Comes from | May never |
+| --- | --- | --- |
+| `documented`: exactly one cause, with the page that says it | reason, method and source, compared with Razorpay's pages | be used as proof that no money moved |
+| `uncertain`: several causes fit, or the pages disagree | same | be shown as a fact |
+| `cannot_be_known`: vague, missing or unknown reason | same | be filled with a guess |
+| `FinancialFacts`: state of the money, version, class of the failure | payment truth and `FailurePolicy`, copied by the caller | be set or changed by a diagnosis |
+| `History`: attempts, methods, repeated failures, minutes between them | counted from the attempts of one purchase | - |
+
+- A source can only narrow what the documentation names. It never adds a cause.
+- `gaps` lists every missing field and every value that Razorpay does not document for that method. M1 returned one: source `bank` for Netbanking.
+- `advice` is Razorpay's advice, never a permission.
+- The wait after a failure is decided by `FailurePolicy` alone, as before.
+
+## 36. References
 
 - [Razorpay — Validate and Test Webhooks](https://razorpay.com/docs/webhooks/validate-test/)
 - [Razorpay — Payments Webhook Events](https://razorpay.com/docs/webhooks/payments/)

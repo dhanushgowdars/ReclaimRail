@@ -2240,3 +2240,22 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Setup** (`DEC-160`): settings, examples, workers, start scripts, migrations, dependencies, images and CI compared with the change: none is affected. The new tests lie in folders that CI runs.
 - **Not done:** the Test Mode steps, the delayed reopening, the 20-purchase run, any product change, any AI or drand call, any simulation run.
 - **GitHub Actions** on `6d489a5`, pull request 29: 2,365 passed, 56 in `studies`, 19 browser tests (runs 51789677172 and 51789682837).
+
+## 25 December 2026: first run of the same-order proof in Test Mode
+
+`DEC-191`, `DEC-192`. M1, `AR-01`; F-25, RR-11, EFF-06, OP-06. Branch `m1/same-order-evidence` from `main` at `c02611f`, in a fresh clone on the owner's computer.
+
+- **Before:** `check` said "Test Mode". One read of `/v1/orders` answered HTTP 200; its content was thrown away.
+- **Run**, 15:49 to 16:38 UTC. The owner did every browser step, each state was read from Razorpay afterwards. Commands: `create a`, `create b`, `create c --held`, `link a`, `create d`, and `read` after every step.
+  - a: Netbanking cancelled, then paid with Netbanking from another browser: `paid`, one captured. Opened again: a general error, no method offered, nothing changed.
+  - b: Netbanking failed at the bank, then paid by card in Incognito: `paid`, one captured.
+  - c: card authorised and not captured, order `attempted`, all still due. Opened again: every method offered. **Paused here**, because the plan expected otherwise. One attempt to pay, approved by the owner: refused, still one payment.
+  - link: HTTP 429, not retried. **Inconclusive.**
+  - d: Netbanking failed at 16:37:31 UTC, left unpaid for the delayed test. **Pending.**
+- **Verdict of the tool:** `works_in_test_mode`; the link "not_observed". This is not the full acceptance of M1.
+- **Found on the way:** T-30 to T-33. T-28 stays open and is now needed for a case that was really seen.
+- **Mistake in the guidance:** the owner was first told to type an invented phone number. It could belong to a stranger, who would get a code. Use your own number or skip the step.
+- **Checked:** 13 tests of the tool, `test_simulation.py`, Part 1 of the register (`ab7692fd…`), links of the documents, and a search for keys, phone numbers, e-mail addresses, card numbers and full IDs in all changed files.
+- **Setup** (`DEC-160`): no code, setting, worker, migration, dependency, image or CI job changed.
+- **Kept private and not committed:** `.env`, the full order IDs in `.local/`, screenshots, and the older evidence of the owner's computer.
+- **Not done:** the delayed test, the link order, a live payment, any product change, a full test run, README, any AI or drand call.

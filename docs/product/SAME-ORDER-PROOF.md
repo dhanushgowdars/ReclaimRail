@@ -5,16 +5,37 @@ This file holds the plan and, later, the result. The tool: `apps/api/studies/sam
 
 ## Result
 
-**NOT RUN. Stopped at step 0 on 25 December 2026: no Razorpay keys are available to the cloud session.** No order was created and Razorpay's API was not called: 0 of 5 orders used.
+**Initial result: a failed purchase can be finished on its original order in Test Mode. M1 is NOT fully accepted:** the delayed test is pending and the Payment Link test is inconclusive. Accepted by the owner as an initial result (`DEC-191`).
 
-| Checked | Found |
-| --- | --- |
-| Settings `RECLAIMRAIL_RAZORPAY_KEY_ID` and `_KEY_SECRET` in the session | not set |
-| Cloud environments "ReclaimRail" and "Default" | no saved Razorpay secret. The tools do not show the names of variables; none reached this session |
-| Network of "ReclaimRail" | does not allow `api.razorpay.com` or `checkout.razorpay.com` |
-| Shared folders of the owner's computer | none connected |
+Run on 25 December 2026, 15:49 to 16:38 UTC, on the owner's computer from `main` at `c02611f`. Every state below was read from Razorpay's API. Evidence: `apps/api/studies/same_order_proof/evidence/events.jsonl` (IDs masked).
 
-Feasibility verdict: **open**. Nothing below is an observation yet.
+| Question | Seen | Order |
+| --- | --- | --- |
+| Can a failed order be paid later? | **Yes.** `attempted`, then `paid`; one failed and one captured payment | a, b |
+| From another browser session? | **Yes.** a: Chrome, then the browser pane of the Claude desktop app (the owner's statement). b: that pane, then Chrome Incognito. Always the same computer | a, b |
+| With another method? | **Yes.** Netbanking failed, card captured | b |
+| Does a paid order take a second payment? | **No, in one try.** Checkout showed only "Something went wrong" and no payment method. It did not name the reason. Another order opened normally in the same pane two minutes later | a |
+| Authorised, not captured? | **Yes**, with manual capture for this order only. The order stayed `attempted` with the full amount due, while Checkout said "Payment Successful" | c |
+| Second payment while one is authorised? | **Refused, in one try**, at `payment_initiation`, reason `input_validation_failed`, no new payment. But Checkout first offered every method, without a warning | c |
+| Does a payment link have its own order? | **INCONCLUSIVE.** The one request was rejected with HTTP 429 (too many requests). It is not retried (`DEC-191`, T-32) | none |
+| Reopening after 2 and 24 hours? | **PENDING.** Order d failed at 16:37:31 UTC on 25 December 2026 and is unpaid. Not before 18:37:31 UTC the same day, and 16:37:31 UTC on 26 December | d |
+
+Never more than one captured payment on an order. Budget: 5 of 5 places used, 4 orders made; the rejected link counts, because a creation is counted before it is sent. No account setting was changed.
+
+**What this means for the product**
+
+- Read the order from Razorpay before reopening it. Checkout neither explains a paid order nor warns that a payment is already authorised (T-33, `DEC-192`).
+- Checkout's success is not proof of payment. Only a captured payment is. The Payment Lab page already treats it that way; keep it so.
+- A resumed order must be credited once. Today it is credited with nothing (T-28).
+- The error fields tell a customer's cancellation (`payment_cancelled`, `customer`) from a bank failure (`payment_failed`, `bank`). Seen once and twice, with test banks. The refusals gave only general reasons, so code must not depend on them.
+
+**Limits.** Few tries, one computer, one evening, test banks and one test card. This is no proof of safety in production, and shows nothing about real late authorisation or money taken twice for a while.
+
+**Different from the plan:** step 2 used the browser pane of the desktop app instead of a private window. When Checkout reopened held order c, against our expectation, the run paused; the owner approved one attempt to pay, which was refused. Screenshots are not kept here, because several show a phone number.
+
+**Defects of the tool, open:** the masking also changes its own event name `order_created` to `order_***reated` (T-30). The session code is kept per browser tab, so a new code alone does not prove another browser (T-31). The saved lines stay as they were written.
+
+The first attempt, in the cloud on the same day, stopped before any call because no keys were there.
 
 ## What the code does today
 
@@ -96,9 +117,16 @@ uv run python -m studies.same_order_proof verdict
 
 **Works in Test Mode** needs all four: a failed order was paid later; from another browser session; never two captured payments; a paid order took no second payment. Everything else is reported beside it.
 
-## Delayed reopening, prepared and not run
+## Delayed reopening: PENDING
 
-Uses order `d`, no new order. After at least 2 hours, and again after at least 24 hours: `read d`, open it, close Checkout without paying, note whether it opened. After the last look, pay it and read again. The tool stores the real times. No time is ever filled in by hand.
+Uses order `d`, no new order. It failed at 16:37:31 UTC on 25 December 2026 (22:07:31 IST) and is unpaid. **Until the second look nobody pays it.**
+
+| Look | Not before | Do this | Result |
+| --- | --- | --- | --- |
+| 1, after at least 2 hours | 18:37:31 UTC on 25 December (00:07:31 IST on 26 December) | `read d`, open order d, look whether methods are offered, close **without paying**, `read d`, note | pending |
+| 2, after at least 24 hours | 16:37:31 UTC on 26 December (22:07:31 IST) | the same. Then, as the last step, pay it once and `read d` | pending |
+
+Only on the owner's computer, in the folder `ReclaimRail-M1`: the full order IDs lie in `.local/`, which Git ignores. Do not delete that folder before look 2. The tool stores the real times. No time is ever filled in by hand.
 
 ## What this can never show
 
@@ -121,11 +149,13 @@ Uses order `d`, no new order. After at least 2 hours, and again after at least 2
 
 ## Questions for Razorpay
 
-Written answers wanted. Nothing was sent.
+Written answers wanted. Nothing was sent. The run answers none of them for live payments; what it saw stands in brackets.
 
 1. An order is `paid`. An earlier attempt on it succeeds late. Is that payment **always** returned without being captured, also with automatic capture and for every method? How fast?
-2. Two payments on one order are authorised at nearly the same moment. Can both be captured?
+2. Two payments on one order are authorised at nearly the same moment. Can both be captured? [Not tried. The [Orders page](https://razorpay.com/docs/payments/orders.md) says a new payment is "not allowed" while one is authorised; one try was refused.] Does this hold for every method, and when the second payment had already started?
 3. Does `payment_failed` or `payment_declined` ever rule out a later success? Does any other field?
 4. Should a failed payment be tried again on the same order in Standard Checkout, also hours or days later and from another device? One page says one order per purchase, another says one order per payment.
-5. Does a payment link always have its own order? Can one be made for an existing order?
+5. Does a payment link always have its own order? Can one be made for an existing order? [Not seen: HTTP 429.] What is the limit for link requests in Test Mode, and when is it free again?
 6. Are submissions to the Buildathon still open, and until when?
+7. Which stable code tells us that an order is already paid, or already has an authorised payment? [Seen: only "Something went wrong", and `input_validation_failed`.]
+8. How long can an unpaid order be opened again? [Pending: order d.]

@@ -10,16 +10,16 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 
 | Item | State |
 | --- | --- |
-| Branch | `claude/dazzling-noether-t0z5ze`, from `main` at `2df1244`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | `6d489a5`, pull request 29. `main` is `2df1244`, the merge of pull request 28 |
-| Completed task | The independent review is accepted and traced (`DEC-185` to `DEC-190`): `AR-01` to `AR-14`, `OP-01` to `OP-12`, T-20 to T-29. The tool, plan and local ledger test for M1 are built. **M1 itself has not run: no Razorpay keys in the cloud session. 0 of 5 orders used, Razorpay's API not called** |
+| Branch | `m1/same-order-evidence`, from `main` at `c02611f`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
+| Latest verified commit | `c02611f`, `main`, the merge of pull request 29. This branch adds documents and evidence only: [30](https://github.com/dhanushgowdars/ReclaimRail/pull/30), `f9bc6f2` |
+| Completed task | **M1, initial run** on the owner's computer (`DEC-191`). In Razorpay Test Mode a failed order was paid later on the same order, from another browser and with another method; a paid order took no more; an authorised payment stayed uncaptured. **M1 is not fully accepted:** delayed test pending, Payment Link inconclusive |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** The time of the lock is on record: GitHub Actions run [51501060635](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51501060635) of `8dc10c3` started on 24 December 2026, 03:31:05 UTC, before the limit of 25 December, 12:00 UTC. `draw` needs exactly this time and address, and the owner's approval |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | **Finish M1: the owner runs the steps in `SAME-ORDER-PROOF.md`** on the computer that holds the Test Mode keys, or makes the keys and `api.razorpay.com` available to a cloud session (then only the browser steps need the owner). After that: commit the evidence, write the verdict, stop. M3 depends on it. The next milestone proposed is **M2, declaration only**, which does not depend on M1 |
+| Next exact task | **Finish M1 with order d**, on the owner's computer only: look 1 not before 18:37:31 UTC on 25 December 2026, **without paying**; look 2 not before 16:37:31 UTC on 26 December. Steps: `SAME-ORDER-PROOF.md`, "Delayed reopening". Then write the final verdict and stop. The next milestone proposed is **M2, declaration only**, which does not depend on M1. M3 needs the end of M1 and its own approval |
 | Not approved | the 20-purchase run of same-order recovery, any change of the 24-hour wait or account capture settings, the numbers of `AR-01` to `AR-14` and EFF-01 to EFF-10, starting M2 or any later milestone, the new scope of RR-13 beyond `AR-10` and `AR-12`, switching on an outside AI, running the second pilot, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, paid use, messages to real customers, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). Registration closes this **only for orders the shop reports**. Not measured again in the simulation. See "Open points" |
-| Blockers | **Razorpay Test Mode keys are not in the cloud session**, and its network does not allow Razorpay's API. Blocks M1, and through it M3 |
+| Blockers | The delayed test needs the time to pass, and the folder `ReclaimRail-M1` on the owner's computer with its keys and private order IDs. A cloud session cannot do it |
 | Test results | see "Latest checks" |
 | Uncommitted work | none at this commit |
 | Other branches | the older `stage2/` and `stage3/` branches except the locked one are in `main`; all branches on GitHub are kept |
@@ -55,8 +55,9 @@ Pending decisions for the owner:
 20. **Gates EFF-01 to EFF-10** (`DEC-183`): approve, or change the numbers, before the first run that uses them.
 21. **Order of work**: decided by `DEC-186`, "Execution plan M0 to M14". Each milestone still needs a start approval. Open: may M2 begin with its declaration?
 22. **Sample shop** (RR-13): result back to the shop, purchase no longer valid and setup are now approved scope (`AR-10`, `AR-12`). Setup by somebody outside the project is still open.
-23. **Questions for Razorpay**, `SAME-ORDER-PROOF.md`: may they be sent, and by whom? They include whether submissions are still open (M0).
+23. **Questions for Razorpay**, `SAME-ORDER-PROOF.md`, now eight: may they be sent, and by whom? They include whether submissions are still open (M0).
 24. **README and evaluation page** claim too much or show old totals (T-29). Correct them in M0?
+25. **Older evidence on the owner's computer** (`ENGINEERING-EVIDENCE.md`, "What is missing"): what of it may be cleaned and brought in? It may answer T-07.
 
 ## Stages
 
@@ -145,6 +146,16 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 | 1.11 Exit gate | done | DEC-057, DEC-058 |
 
 ## Latest checks
+
+**`m1/same-order-evidence`**, 25 December 2026. Windows, the owner's computer.
+
+| Check | Result |
+| --- | --- |
+| Razorpay Test Mode | keys accepted (one read, HTTP 200). 4 orders, 1 link request rejected with HTTP 429: 5 of 5 places used |
+| Verdict of the tool | `works_in_test_mode`. This covers only its four conditions, not the delayed test and not the link |
+| Tool of the proof | 13 passed. No code changed |
+| Private data | no key, phone number, e-mail address, card number or full Razorpay ID in the changed files |
+| Full test run, AI provider, drand, simulation run | not run, not called |
 
 **`claude/dazzling-noether-t0z5ze`**, 25 December 2026. Linux, PostgreSQL 16, Redis.
 

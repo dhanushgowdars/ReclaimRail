@@ -34,6 +34,8 @@ Written on 25 December 2026 from the repository, its pull requests and GitHub Ac
 | Where does the money go? | Unclear failures, where we wait: Rs 182,116 **behind** simple rules. Clear ones, where we act at once: Rs 57,756 ahead. Of the 337 customers lost during a needless wait, simple rules sold to 55 | SIMULATION, old runs read again | `MEASUREMENT-PLAN.md`, "Where the money is lost" |
 | Do fewer approvals earn more? | One of four changes passes its rule; not adopted, for two reasons given below | SIMULATION | `MEASUREMENT-PLAN.md`, "Four proposals" |
 | Has a payment been recovered at Razorpay? | Yes, once with ₹10,001 on 2 September 2026, with an older version | TEST MODE, NOT KEPT | pull request 14 |
+| Can a failed purchase be finished on its original order? | **Yes, in few tries:** 2 of 2 orders, one with another method, never two captured payments. Delayed reopening pending, link order inconclusive. No path in the product | TEST MODE | [`SAME-ORDER-PROOF.md`](SAME-ORDER-PROOF.md) |
+| Does Checkout's "Payment Successful" mean the order is paid? | **No.** Order c showed it while only authorised, with everything still due | TEST MODE | same |
 
 ## History
 
@@ -76,6 +78,7 @@ Phases 1 to 13 were built before the documents of today existed. Their evidence 
 | Stage 3, receipts | receipts of whole recoveries, two futures, second pilot frozen and not run. `5d34265` | [27](https://github.com/dhanushgowdars/ReclaimRail/pull/27), `f018e98` | push [51775446910](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51775446910), pull request [51775450715](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51775450715); merge: [51779153746](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51779153746); last commit `d9248e1`: [51776956032](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51776956032) | 2,363, and 43 in `studies` |
 | Improvement register | documents only: 18 improvements mapped, root causes, tracker, proposed gates and order | [28](https://github.com/dhanushgowdars/ReclaimRail/pull/28), `918996d`, merged later at `2df1244` | push [51780366893](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51780366893), pull request [51780372243](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51780372243) | 2,363, and 43 in `studies`; no new test |
 | Same-order proof (M1), prepared | **stopped before any call**: no Test Mode keys in the session. Tool, plan and 15 tests exist; no Razorpay evidence. New finding T-28. Index of the review. `apps/api/studies/same_order_proof/`, [`SAME-ORDER-PROOF.md`](SAME-ORDER-PROOF.md) | [29](https://github.com/dhanushgowdars/ReclaimRail/pull/29), `6d489a5`, open when this was written | push [51789677172](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51789677172), pull request [51789682837](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51789682837) |
+| Same-order proof (M1), initial run | 4 orders at Razorpay in Test Mode, 54 saved lines. Same order, other browser and other method work; a paid order took no more; a second payment beside an authorised one was refused. **Not fully accepted:** delayed test pending, Payment Link inconclusive (HTTP 429). New T-30 to T-33. Raw file: `apps/api/studies/same_order_proof/evidence/events.jsonl` | the pull request of `m1/same-order-evidence` | recorded with the delayed test | no new test |
 
 Every listed run ended with success. Test numbers were counted locally by the author of the change. They count test functions with all their cases, and say how much is
 checked, not how good it is. Phases 18 to 23 were not built as phases: Stages 1 to 6 took over their requirements.
@@ -222,7 +225,9 @@ They rebuild results from saved logs. They do not play the runs again. `studies`
 
 ## What is missing
 
-- **Any Razorpay observation about paying again on the original order.** M1 was stopped at the missing keys on 25 December 2026. The local replay shows only our own ledger.
+- **The rest of M1:** reopening an order after 2 and 24 hours (pending), and the order behind a Payment Link (inconclusive, HTTP 429). A real late authorisation cannot be seen in Test Mode.
+- **Screenshots of M1:** not kept here, several show a phone number.
+- **Older files on the owner's computer, not reconciled:** 11 result files of the investigator from September and October 2026, worker logs, and Git history that was never pushed. Kept privately and not published. They may hold the raw answers that T-07 misses.
 - **No recovery at Razorpay with today's version.** The two Test Mode results are from August and September, are described only in pull requests, and used older code.
 - **No real customer, shop or income** anywhere in this file.
 - Raw answers of Phase 17B, screenshots of the gates and the numbers marked "not recorded".

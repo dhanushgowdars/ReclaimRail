@@ -2221,4 +2221,5 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Proposed, not approved:** gates EFF-01 to EFF-10, order of work, Test Mode check brought forward.
 - **Checked:** `test_simulation.py` (it reads the table of assumptions): passed; with the tests of the second pilot 69 passed; hashes of the second pilot; links between documents; every ID of the older matrix is still there.
 - **Setup** (`DEC-160`): no setting, worker, migration, dependency, image or CI job is affected.
+- **GitHub Actions** on `918996d`, pull request 28: 2,363 passed, 43 in `studies`, 19 browser tests (runs 51780366893 and 51780372243).
 - **Not done:** no code, no full test run here, no AI, Razorpay or drand call, no simulation run, no protected data.

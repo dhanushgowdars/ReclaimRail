@@ -153,7 +153,7 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 | Second pilot | `python -m app.evaluation.investigations.second_live --show`: cases, rules and instruction as frozen, no approved plan. Its files are unchanged |
 | Numbers of the new analysis | worked out from the saved file with the program printed in `MEASUREMENT-PLAN.md` |
 | Links between documents | checked, none broken |
-| Full suite | not run here, as the owner asked; GitHub Actions runs it on the pull request |
+| Full suite | not run here, as the owner asked. GitHub Actions on `918996d`: 2,363 passed, 43 in `studies`, 19 browser tests (push [51780366893](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51780366893), pull request [51780372243](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51780372243)) |
 | AI provider, Razorpay, drand, simulation | not called, not run |
 
 **Pull request 27** (`stage3/recovery-evidence`), 25 December 2026. Linux, PostgreSQL 16, Redis.

@@ -20,7 +20,7 @@ from app.db.models.contact_permission import ContactPermission
 from app.db.models.payment import PaymentAttempt
 from app.db.models.recovery import RecoveryAction, RecoveryAuditEvent, RecoveryCase
 from app.db.models.webhook import WebhookEvent
-from app.domain.recovery import DEFAULT_REMINDER_POLICY, RecoveryChannel
+from app.domain.recovery import DEFAULT_REMINDER_POLICY, ContactHoursPolicy, RecoveryChannel
 from app.integrations.razorpay.orders import (
     RazorpayOrderPayment,
     RazorpayOrderProvider,
@@ -76,6 +76,8 @@ class Razorpay:
     sent: list[str] = field(default_factory=list)
     send_problem: BaseException | None = None
     before_contact: Callable[[], Awaitable[None]] | None = None
+    # None: messages leave at any hour, as in the simulations.
+    hours: ContactHoursPolicy | None = None
 
     async def fetch_order_payments(self, order_id: str) -> tuple[RazorpayOrderPayment, ...]:
         self.asked.append(order_id)
@@ -120,6 +122,7 @@ class Razorpay:
             batch_size=100,
             contact_key=key,
             reminder_policy=DEFAULT_REMINDER_POLICY,
+            contact_hours=self.hours,
         )
 
     async def reminders(
@@ -137,6 +140,7 @@ class Razorpay:
             reference_time=at(minute),
             batch_size=100,
             contact_key=key,
+            contact_hours=self.hours,
         )
         assert result.failed_case_ids == []
         return result

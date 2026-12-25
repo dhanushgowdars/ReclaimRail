@@ -1,8 +1,20 @@
 from functools import lru_cache
 from typing import Literal, Self
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.domain.recovery.contact_hours import DEFAULT_TIMEZONE, ContactHours, ContactHoursPolicy
+
+
+class MerchantContactHours(BaseModel):
+    """One shop's own hours. What is left out comes from the general settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    timezone: str | None = None
+    earliest_hour: int | None = None
+    latest_hour: int | None = None
 
 
 class Settings(BaseSettings):
@@ -54,7 +66,11 @@ class Settings(BaseSettings):
     # provisional default that nobody has measured. It can be changed, but not switched off.
     new_order_hold_minutes: int = Field(default=30, ge=10, le=24 * 60)
     recovery_investigator_provider_order: str = "groq"
-    recovery_investigator_shadow_enabled: bool = True
+    # An operator may ask for one investigation of one case. No worker ever starts a model. Even
+    # when this is true, nothing leaves without the key above, and the answer stays advice.
+    recovery_investigator_on_request_enabled: bool = False
+    # For all shops together, in 24 hours.
+    recovery_investigator_daily_requests: int = Field(default=20, ge=1, le=500)
     recovery_investigator_max_tool_calls: int = Field(default=8, ge=1, le=20)
     recovery_investigator_max_model_retries: int = Field(default=2, ge=0, le=5)
     recovery_investigator_retry_base_seconds: float = Field(default=0.5, ge=0.0, le=30.0)
@@ -223,6 +239,16 @@ class Settings(BaseSettings):
     customer_message_worker_poll_seconds: float = Field(default=5.0, ge=0.1, le=300.0)
     # At most one reminder per purchase, for the link the customer already has.
     recovery_reminder_enabled: bool = True
+    # When a customer may be written to: first messages and the reminder. Local hours, from and up
+    # to. A provisional product policy that nobody has measured. Outside these hours a message
+    # waits, and everything is checked again before it may leave.
+    contact_hours_start: int = Field(default=9, ge=0, le=23)
+    contact_hours_end: int = Field(default=21, ge=1, le=24)
+    contact_hours_timezone: str = DEFAULT_TIMEZONE
+    # Other hours for single shops, as JSON:
+    # {"acc_...": {"timezone": "Asia/Dubai", "earliest_hour": 10, "latest_hour": 20}}.
+    # What an entry leaves out is taken from the three settings above.
+    merchant_contact_hours: dict[str, MerchantContactHours] = Field(default_factory=dict)
     recovery_general_intake_settle_seconds: int = Field(
         default=60,
         ge=5,
@@ -393,6 +419,9 @@ class Settings(BaseSettings):
             raise ValueError(
                 "General recovery intake needs a contact fingerprint key to honour stops",
             )
+        if any(not account.strip() for account in self.merchant_contact_hours):
+            raise ValueError("Contact hours of a shop need its account")
+        _ = self.contact_hours  # Refuses unknown time zones and empty ranges at the start.
         if any(
             not account.strip() or len(key.get_secret_value()) < 32
             for account, key in self.merchant_message_keys.items()
@@ -440,6 +469,24 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
+
+    @property
+    def contact_hours(self) -> ContactHoursPolicy:
+        default = ContactHours(
+            self.contact_hours_timezone, self.contact_hours_start, self.contact_hours_end
+        )
+
+        def own(shop: MerchantContactHours) -> ContactHours:
+            return ContactHours(
+                shop.timezone if shop.timezone is not None else default.timezone,
+                shop.earliest_hour if shop.earliest_hour is not None else default.earliest_hour,
+                shop.latest_hour if shop.latest_hour is not None else default.latest_hour,
+            )
+
+        return ContactHoursPolicy(
+            default,
+            {account: own(shop) for account, shop in self.merchant_contact_hours.items()},
+        )
 
 
 @lru_cache

@@ -1,6 +1,7 @@
 """Does the compact form of evidence still say the same? Checked before the product may use it.
 
-The product still sends the long form. Only the pilot uses the compact one.
+The pilot measured it with these six cases. The product uses it only where ``shorten`` has proved
+that nothing is lost; ``test_focused_investigation.py`` checks that with new cases.
 """
 
 from typing import Any

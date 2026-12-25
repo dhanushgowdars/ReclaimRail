@@ -800,6 +800,22 @@ annoyed customers. The wait held 820 purchases; for 413 of them, who may be cont
 
 **Proposed:** no option goes into the product now. First a rule for the hours of a first message. Then B is compared again with that rule, declared anew. B stays a decision of the owner, because it removes a person.
 
+### After this study: hours exist, B stays open
+
+25 December 2026, `DEC-171`, `DEC-172`. The product now keeps first messages to 9 to 21 h too. **The 100 runs, their rule and its verdict are unchanged**, and no new run was made.
+
+- The simulation does not use the new hours yet. All results in this file, 98 night messages included, are from the product without them. **What the hours cost or bring in money is not known.**
+- B ("no question for small amounts") is a promising way to save work and **not approved**. A next comparison needs, declared before its first run:
+
+| Needed | Why |
+| --- | --- |
+| the same hours for messages in every arm | three of its four extra sales came at night |
+| a person who refuses some requests, in several shares, and refuses the right ones more or less well | today everybody approves, so losing the person costs nothing |
+| what happens after a refusal, and what a wrong approval costs | that is the only thing a person can add |
+| the result by amount, with work and money apart | most of its gain is saved working time |
+
+- The 24-hour wait is in every arm and is not part of the question.
+
 ## Assumptions
 
 Behaviour numbers are judgements unless a source is named. Sources, read on 22 December 2026:
@@ -865,7 +881,7 @@ Price groups (assumption): 45% Rs 200 to 999, 35% Rs 1,000 to 2,999, 14% Rs 3,00
 - One shop that writes its purchase number on every order, so orders can be grouped (DEC-052).
 - The original ReclaimRail sends one message and never a reminder. Since Amendment 1 it may send one
   reminder. Simple rules send one reminder, the basic agent up to two.
-- One outage, one currency, messages by SMS only, no quiet hours at night for first messages. The
+- One outage, one currency, messages by SMS only, no quiet hours at night for first messages (the product has them since 25 December 2026, `DEC-171`). The
   reminder keeps to 9:00 to 21:00.
 - Razorpay copies a link's notes to the payment made on it. Test Mode has not confirmed this.
 - A second late payment on an already paid order counts as a double payment in every approach.

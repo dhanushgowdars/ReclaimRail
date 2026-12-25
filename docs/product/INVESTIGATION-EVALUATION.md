@@ -1,7 +1,7 @@
 # How investigations of payment cases are measured
 
 Plan written on 24 December 2026. **The small pilot ran once on 25 December 2026, and the investigator did not pass** (`DEC-166`): see "Result of the pilot".
-The full plan of 24 cases below has not run, is **not authorised** and stays unchanged (`DEC-142`).
+The full plan of 24 cases below has not run, is **not authorised** and stays unchanged (`DEC-142`). The corrections are built and **not evaluated**: see "Corrected" at the end.
 
 ## The question
 
@@ -226,3 +226,31 @@ Proposed to the owner, nothing switched:
 4. **Let the rules make the five missing connections.** Each is a fixed comparison of stored records. What code can always see should not depend on a model.
 5. **A second pilot** needs new cases (these six are used up), a new freeze and a new approval. Its bar must be higher then: the rules with those connections.
 6. **The short form** is worth using when a model investigates at all. The limit of 12,000 tokens stays. The product is unchanged.
+
+## Corrected, not evaluated
+
+25 December 2026, `DEC-169`, `DEC-170`. The owner accepted the negative result. It stands: nothing below changes it. No model was asked for this work, and the six pilot
+cases are not used as evidence for it. Contract: `docs/contracts.md`, section 29.
+
+| Seen in the pilot | Corrected |
+| --- | --- |
+| 5 of 12 answers did not fit the form ("captured" as answer to a yes-or-no question) | one list for each kind of finding, with its own answers |
+| two answers refused because they did not name the payments they cited | the form has no field for it; code reads payment, message and approval from the cited evidence |
+| answers too long | limits in the form, in the instruction and in the check |
+| the first lookups cost requests | code reads the needed evidence before the first request |
+| 46% of the tokens were repetition | short form that is checked to say the same, nothing shown twice, only useful tools offered |
+| our limit stopped a reading that had room | an answer is asked for while there is still room. The estimate stays careful |
+| double payment suspected with one successful payment | needs exactly the two payments that kept money as evidence. The check refused it before, too |
+| five connections the rules did not make | made by our code and given to the model, so repeating them adds nothing |
+
+**Shown offline**, with stand-ins and new invented cases (`test_evidence_connections.py`, `test_focused_investigation.py`, `test_requested_investigation_integration.py`): each connection is found where its
+records exist and in none of the cases without them; the short form gives every value back; the first request is below 70% of the old size in seven cases (estimate, four characters a token).
+
+**Not shown:** that Groq accepts the new form, that a model answers better, that it finds anything the rules do not, that a person is helped.
+
+### Before a next evaluation
+
+1. New cases, written and frozen before any answer. The six pilot cases and the seven cases of the tests are known and cannot be used.
+2. The bar is the **stronger** rules, with all connections. Naming a connection that the rules already make counts for nothing.
+3. New criteria, plan hash, request and token limits, approved by the owner. One connection check first, because the new form was never sent.
+4. The full plan of 24 cases stays as it is until the owner changes it. Its approach A must then be the rules with connections.

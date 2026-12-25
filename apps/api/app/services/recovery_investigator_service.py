@@ -38,12 +38,13 @@ from app.domain.investigation import (
     NextStep,
 )
 from app.domain.purchase_investigation.advice import StepAssessment, assess_steps
+from app.domain.purchase_investigation.connections import EvidenceConnection, find_connections
 from app.domain.purchase_investigation.facts import (
     ORDER_VISIBILITY,
     ForeignEvidenceError,
     PurchaseFacts,
 )
-from app.domain.purchase_investigation.gaps import SHOWN_GAPS, EvidenceGap, find_gaps
+from app.domain.purchase_investigation.gaps import SHOWN_GAPS, EvidenceGap, Lookup, find_gaps
 from app.domain.purchase_investigation.review import (
     GapStatus,
     ReviewedAnswer,
@@ -78,6 +79,38 @@ SessionFactory = async_sessionmaker[AsyncSession]
 # Evidence of a purchase can change often, for example while a provider comes and goes. So many
 # investigations of one case version are enough; after that the last one stands.
 MAXIMUM_INVESTIGATIONS_PER_CASE_VERSION: Final = 3
+MOST_CONNECTIONS: Final = 50
+# One number for the whole database: requests are counted one after the other.
+_DAILY_LIMIT_LOCK: Final = 7_170_170
+
+
+class DailyInvestigationLimitError(RuntimeError):
+    """So many investigations were asked for in 24 hours. Nothing was started."""
+
+
+@dataclass(frozen=True, slots=True)
+class AskedBy:
+    """The person who asks for an investigation, why, and how many may be asked for in a day."""
+
+    name: str
+    reason: str
+    daily_limit: int
+
+
+async def _refuse_above_daily_limit(
+    session: AsyncSession, asked: AskedBy, *, now: datetime
+) -> None:
+    await session.execute(select(func.pg_advisory_xact_lock(_DAILY_LIMIT_LOCK)))
+    used = await session.scalar(
+        select(func.count())
+        .select_from(RecoveryInvestigationSession)
+        .where(
+            RecoveryInvestigationSession.started_by == "operator",
+            RecoveryInvestigationSession.started_at > now - timedelta(days=1),
+        )
+    )
+    if (used or 0) >= asked.daily_limit:
+        raise DailyInvestigationLimitError("The daily number of investigations is used up")
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +214,7 @@ async def _load_existing(
     recovery_case_id: UUID,
     case_version: int,
     evidence_version: str,
+    started_by: str,
 ) -> RecoveryInvestigationSession | None:
     """The investigation of exactly this evidence, or the last one when there were enough."""
     earlier = (
@@ -189,6 +223,7 @@ async def _load_existing(
             .where(
                 RecoveryInvestigationSession.recovery_case_id == recovery_case_id,
                 RecoveryInvestigationSession.case_version == case_version,
+                RecoveryInvestigationSession.started_by == started_by,
             )
             .order_by(
                 RecoveryInvestigationSession.started_at.desc(), RecoveryInvestigationSession.id
@@ -208,11 +243,12 @@ class _Purchase:
     facts: PurchaseFacts
     gaps: tuple[EvidenceGap, ...]
     steps: Mapping[NextStep, StepAssessment]
+    connections: tuple[EvidenceConnection, ...]
 
     @classmethod
     def of(cls, facts: PurchaseFacts) -> "_Purchase":
         gaps = find_gaps(facts)
-        return cls(facts, gaps, assess_steps(facts, gaps))
+        return cls(facts, gaps, assess_steps(facts, gaps), find_connections(facts))
 
     def overview(self) -> dict[str, object]:
         facts = self.facts
@@ -329,7 +365,10 @@ async def _create_or_load_session(
     started_at: datetime,
     budgets: InvestigationBudgets,
     purchase: _Purchase | None,
+    prompt_version: str = PURCHASE_PROMPT_VERSION,
+    asked: "AskedBy | None" = None,
 ) -> tuple[RecoveryInvestigationSession, bool]:
+    started_by = "planning" if asked is None else "operator"
     evidence_version = purchase.facts.version if purchase is not None else ""
     try:
         async with session_factory.begin() as session:
@@ -338,10 +377,12 @@ async def _create_or_load_session(
             )
             recovery_case = case_result.scalar_one()
             existing = await _load_existing(
-                session, recovery_case_id, recovery_case.version, evidence_version
+                session, recovery_case_id, recovery_case.version, evidence_version, started_by
             )
             if existing is not None:
                 return existing, False
+            if asked is not None:
+                await _refuse_above_daily_limit(session, asked, now=started_at)
             truth_result = await session.execute(
                 select(PaymentTruthSnapshotRecord)
                 .where(
@@ -381,7 +422,15 @@ async def _create_or_load_session(
                 ),
                 model_name=None,
                 model_version=None,
-                prompt_version=PURCHASE_PROMPT_VERSION,
+                prompt_version=prompt_version,
+                started_by=started_by,
+                requested_by=asked.name if asked is not None else None,
+                request_reason=asked.reason if asked is not None else None,
+                evidence_connections=(
+                    [item.as_dict() for item in purchase.connections[:MOST_CONNECTIONS]]
+                    if purchase is not None
+                    else []
+                ),
                 tool_registry_version=PURCHASE_REGISTRY_VERSION,
                 shadow_mode=True,
                 max_tool_calls=budgets.max_tool_calls,
@@ -405,7 +454,7 @@ async def _create_or_load_session(
                     "Recovery case disappeared during investigation claim",
                 ) from None
             existing = await _load_existing(
-                session, recovery_case_id, case_version, evidence_version
+                session, recovery_case_id, case_version, evidence_version, started_by
             )
             if existing is None:
                 raise
@@ -606,6 +655,63 @@ def build_observation(
     }
 
 
+class WholePurchaseMethod:
+    """How a model is asked. This is version 1, word for word: planning and the pilot use it."""
+
+    prompt_version = PURCHASE_PROMPT_VERSION
+
+    def read_first(self, purchase: "_Purchase", *, most: int) -> tuple[Lookup, ...]:
+        """What code reads before the first turn."""
+        return ()
+
+    def tools(
+        self, facts: PurchaseFacts, already_read: Sequence[dict[str, object]]
+    ) -> tuple[dict[str, object], ...]:
+        return offered_tools(facts)
+
+    def request(
+        self,
+        purchase: "_Purchase",
+        *,
+        already_read: Sequence[dict[str, object]],
+        case: dict[str, object],
+        conversation_id: str,
+        tools: Sequence[dict[str, object]],
+        observations: Sequence[dict[str, object]],
+        tool_calls_left: int,
+        tokens_left: int,
+    ) -> dict[str, object] | None:
+        """None: another turn cannot fit into the budget, so none is asked for."""
+        return build_request(
+            purchase.facts,
+            purchase.gaps,
+            case=case,
+            conversation_id=conversation_id,
+            tools=tools,
+            observations=observations,
+            tool_calls_left=tool_calls_left,
+            tokens_left=tokens_left,
+        )
+
+    def observation(
+        self,
+        sequence: int,
+        seen: InvestigationToolObservation,
+        gaps: Sequence[EvidenceGap],
+        shown: set[str],
+    ) -> dict[str, object]:
+        return build_observation(sequence, seen, gaps, shown)
+
+    def answered(
+        self, turn: InvestigatorTurn, facts: PurchaseFacts, *, shown: Collection[str]
+    ) -> InvestigatorTurn:
+        """The answer before it is reviewed."""
+        return turn
+
+
+WHOLE_PURCHASE: Final = WholePurchaseMethod()
+
+
 async def _refuse_foreign_evidence(
     session_factory: SessionFactory,
     *,
@@ -614,6 +720,8 @@ async def _refuse_foreign_evidence(
     began: datetime,
     budgets: InvestigationBudgets,
     error: Exception,
+    prompt_version: str,
+    asked: AskedBy | None,
 ) -> RecoveryInvestigationResult:
     """Record why nothing was investigated. No model hears about it."""
     record, claimed = await _create_or_load_session(
@@ -623,6 +731,8 @@ async def _refuse_foreign_evidence(
         started_at=began,
         budgets=budgets,
         purchase=None,
+        prompt_version=prompt_version,
+        asked=asked,
     )
     if not claimed:
         return _as_result(record)
@@ -637,6 +747,63 @@ async def _refuse_foreign_evidence(
     )
 
 
+async def _read_first(
+    session_factory: SessionFactory,
+    method: WholePurchaseMethod,
+    purchase: _Purchase,
+    *,
+    record: RecoveryInvestigationSession,
+    most: int,
+    known_evidence: set[str],
+    clock: float,
+) -> list[dict[str, object]]:
+    """Read what is needed in any case, and record it like every other lookup."""
+    lookups = method.read_first(purchase, most=most)
+    if not lookups:
+        return []
+    results = []
+    async with session_factory.begin() as session:
+        current = await session.get_one(
+            RecoveryInvestigationSession, record.id, with_for_update=True
+        )
+        for number, lookup in enumerate(lookups, start=1):
+            arguments = {"case_id": str(record.recovery_case_id), **dict(lookup.arguments)}
+            parsed = parse_tool_arguments(lookup.tool, arguments)
+            assert isinstance(parsed, PagedCaseArguments)
+            seen = run_purchase_tool(
+                purchase.facts,
+                tool_name=lookup.tool,
+                arguments=parsed,
+                started_at=datetime.now(UTC),
+            )
+            known_evidence.update(seen.evidence_ids)
+            results.append(method.observation(number, seen, purchase.gaps, known_evidence))
+            session.add(
+                RecoveryInvestigationStep(
+                    session_id=current.id,
+                    sequence_number=number,
+                    tool_name=seen.tool_name,
+                    read_by="code",
+                    arguments=arguments,
+                    outcome=seen.outcome.value,
+                    evidence_ids=list(seen.evidence_ids),
+                    output_payload=seen.payload,
+                    error_code=seen.error_code,
+                    model_response_digest=_digest("read by code before the first turn"),
+                    cumulative_tool_calls=number,
+                    cumulative_total_tokens=0,
+                    elapsed_ms=int((time.monotonic() - clock) * 1000),
+                    started_at=seen.started_at,
+                    completed_at=seen.completed_at,
+                )
+            )
+        current.tool_call_count = len(lookups)
+        await _store_gap_status(
+            session, current.id, review_gaps(purchase.gaps, shown=known_evidence)
+        )
+    return results
+
+
 async def run_shadow_investigation(
     session_factory: SessionFactory,
     *,
@@ -644,6 +811,8 @@ async def run_shadow_investigation(
     provider: EvidenceInvestigatorProvider | None,
     started_at: datetime | None = None,
     budgets: InvestigationBudgets | None = None,
+    method: WholePurchaseMethod = WHOLE_PURCHASE,
+    asked: AskedBy | None = None,
 ) -> RecoveryInvestigationResult:
     """Investigate the whole purchase once per state of its evidence, without any side effect.
 
@@ -674,6 +843,8 @@ async def run_shadow_investigation(
             began=began,
             budgets=budgets,
             error=error,
+            prompt_version=method.prompt_version,
+            asked=asked,
         )
     purchase = _Purchase.of(facts)
     record, claimed = await _create_or_load_session(
@@ -683,6 +854,8 @@ async def run_shadow_investigation(
         started_at=began,
         budgets=budgets,
         purchase=purchase,
+        prompt_version=method.prompt_version,
+        asked=asked,
     )
     if not claimed or record.status != InvestigationStatus.RUNNING.value:
         return _as_result(record)
@@ -710,14 +883,25 @@ async def run_shadow_investigation(
         )
     out_of_time = "Investigation stopped safely at its wall-clock budget."
     malformed = "Model output was malformed; deterministic policy remains authoritative."
-    tools = offered_tools(facts)
+    already_read = await _read_first(
+        session_factory,
+        method,
+        purchase,
+        record=record,
+        most=budgets.max_tool_calls - 1,
+        known_evidence=known_evidence,
+        clock=clock,
+    )
+    # Lookups by code count as well, so the limit on lookups means the same as before.
+    tool_calls = sequence = len(already_read)
+    tools = method.tools(facts, already_read)
     offered = {str(tool["name"]) for tool in tools}
     while True:
         if time_left() <= 0:
             return await stop("duration_budget_exhausted", out_of_time)
-        request = build_request(
-            facts,
-            purchase.gaps,
+        request = method.request(
+            purchase,
+            already_read=already_read,
             case={
                 "id": str(recovery_case_id),
                 "version": record.case_version,
@@ -731,6 +915,11 @@ async def run_shadow_investigation(
             tool_calls_left=budgets.max_tool_calls - tool_calls,
             tokens_left=budgets.max_total_tokens - total_tokens,
         )
+        if request is None:
+            return await stop(
+                "token_budget_exhausted",
+                "Another turn would not fit into the token budget, so none was asked for.",
+            )
         attempt_id = await _start_provider_attempt(
             session_factory, session_id=record.id, provider=provider
         )
@@ -771,6 +960,7 @@ async def run_shadow_investigation(
             turn = _parse_turn(response)
         except Exception:  # noqa: BLE001 - strict Pydantic boundary
             return await stop("malformed_model_output", malformed)
+        turn = method.answered(turn, facts, shown=known_evidence)
         citations_known = True
         try:
             _validate_citations(turn, known_evidence)
@@ -923,5 +1113,5 @@ async def run_shadow_investigation(
                 session, current.id, review_gaps(purchase.gaps, shown=known_evidence)
             )
             observations.append(
-                build_observation(sequence, observation, purchase.gaps, known_evidence)
+                method.observation(sequence, observation, purchase.gaps, known_evidence)
             )

@@ -150,8 +150,8 @@ benchmark again with AI before submission.
 | Conditions before an AI reads real customer messages (`DEC-108`) | all five built and tested without a model: `DEC-112`, `DEC-118` to `DEC-121`. The privacy step is not yet measured with a model |
 | Single call connected to the product, shadow only | done with saved answers, off by default: `DEC-122`. No provider can be called |
 | Merchant order registration (priority 1, `DEC-125`) | built, `DEC-126` to `DEC-131`; not yet tried with a real shop or Razorpay |
-| Investigator for payment cases: whole purchase, gaps, claim check, advice (priority 2) | built with stand-ins, `DEC-135` to `DEC-140`; no real model has been tried. Contract: `docs/contracts.md`, section 29 |
-| Real run of the payment investigator | full run not authorised (`DEC-142`). Pilot of six cases prepared and frozen in `INVESTIGATION-EVALUATION.md`; needs the owner's approval |
+| Investigator for payment cases: whole purchase, gaps, claim check, advice (priority 2) | built, `DEC-135` to `DEC-140`. Pilot with a real model **not passed** (`DEC-166`). Connections by rules, corrected form, only on request: `DEC-169`, `DEC-170`. Contract: `docs/contracts.md`, section 29 |
+| Real run of the payment investigator | full run not authorised (`DEC-142`). The pilot is used up. The corrected form needs new cases, a stronger bar and a new approval |
 | Recovery decisions with evidence (priority 3) | built, `DEC-143` to `DEC-150`. Contract: `docs/contracts.md`, section 30. Open: their effect on money is not measured, and no page shows them |
 | Outages (priority 4) | built in the backend, `DEC-145`, `DEC-146`, `DEC-151` to `DEC-161`. Page: Stage 4 |
 | Unseen messages by independent writers and labellers | procedure and tools done; needs people |
@@ -182,13 +182,30 @@ source, its cases can be read together, and a fresh database shows the whole way
 **Measured on 25 December 2026** (priorities 2 and 5): the investigator did not pass its pilot (`DEC-166`), and none of four changes to approvals goes into the
 product (`DEC-168`). The 24-hour rule and the expiry of approvals stay until the owner changes them.
 
-**Next milestone, proposed: connected evidence and message hours** (priorities 2, 3 and 5; F-12 to F-18, F-23, F-31). Not started, needs the owner.
+**Milestone: connected evidence and message hours** (priorities 2, 3 and 5; F-12 to F-18, F-23, F-31). Built on 25 December 2026 (`DEC-169` to `DEC-174`), as planned here:
 
 1. **Our code makes the five connections that the pilot asked a model for:** the payment on another order, the two payments that kept the money, the outage and the payment it
    concerns, the approval and the later payment, the claim and the payment it names. Stored with the advice of every case. Advice only. Accepted when each is found in new cases and none is invented.
 2. **The investigator on request:** a corrected answer form (one form for each kind of finding, subjects filled in by code, lengths stated), tested offline with saved and handwritten answers. Off by default,
    started only by a person. New pilot cases are frozen **against the stronger rules**. The pilot itself needs its own approval.
 3. **Hours for a first message** as a setting, then a new, declared comparison of "no question for small amounts" with that rule.
+
+| Part | State |
+| --- | --- |
+| 1. Connections | built: the five, and three beside them. In every decision and investigation |
+| 2. Investigator on request | built and tested offline, off by default. **No new cases are frozen and nothing is evaluated** |
+| 3. Hours | built, for each shop. The comparison is **not** made |
+| Way from a customer message to a stored decision, with what AI added | built with a saved answer of the selected model, in shadow |
+
+**Next milestone, proposed: one verifiable receipt for a whole recovery, and the saved pair "with and without ReclaimRail"** (F-28, F-44 without its page, feature 3; P21-07, P21-08, and P22-10 without its page). Not
+started, needs the owner. It is the largest backend part still missing, needs no outside party, and Stage 4 cannot show it without it.
+
+1. One document that binds truth, connections, decision, approval, action, outcome and what AI contributed by their hashes. Read-only, without personal data.
+2. An address that says valid, broken or not available, tested by changing every part once.
+3. An address that serves a saved simulated pair, labelled simulation.
+
+Beside it, each with its own approval: new cases for the corrected investigator; "no question for small amounts" again with hours and a person who refuses; the Test Mode checks
+of "Kept active, not built".
 
 **Where AI can still earn its place:** in words that rules cannot read. 142 of 212 known messages are paused only because the rules do not understand them. The selected
 single-call reader stays in shadow until people outside the project have written and labelled the protected messages (priority 6), and what it changes in recovered money

@@ -926,6 +926,20 @@ This is a list of requirements, not legal advice. The product does not check the
 | Offer a way to stop that is as easy as saying yes | the same section. The matching [DPDP Rules 2025](https://www.scconline.com/blog/post/2025/12/26/digital-personal-data-protection-rules-2025-key-highlights/) on notices apply 18 months after publication, so from May 2027 |
 | Check how the SMS sender and template are registered, and which hours apply | [TRAI rules](https://trai.gov.in/sites/default/files/2025-02/Regulation_12022025.pdf) on commercial messages. Our sources disagree on hours and on the category of a payment reminder, so this must be settled with the SMS provider before real use |
 
+### Hours (since 25 December 2026, `DEC-171`)
+
+Code: `app/domain/recovery/contact_hours.py`, `recovery_message_executor.py`. They hold for the first message and for the reminder.
+
+| Point | Rule |
+| --- | --- |
+| Default | 9:00 to 21:00, `Asia/Kolkata`. The end hour itself is outside. A provisional product policy, not a measured optimum |
+| A shop's own hours | `RECLAIMRAIL_MERCHANT_CONTACT_HOURS`, by Razorpay account. What an entry leaves out comes from the default. Wrong hours or an unknown time zone stop the start |
+| Outside the hours | the message waits for the next opening in the shop's time zone, by its calendar and with summer time. This is not an attempt and not a fault. Event `action.recovery_message.waits_for_contact_hours` |
+| When it opens | the message starts from the beginning: payment, link, known orders at Razorpay, permission, stop, dispute, outage, emergency stop, approval and limits are judged anew |
+| Just before sending | the hours are looked at again, because asking Razorpay takes time |
+| The link ends less than 2 hours after the opening | no message; a person is asked (`link_ends_before_contact_hours`). Links and approvals are never extended |
+| Not affected | payment checks, notices from Razorpay, a customer's stop, late-payment protection, warnings to the shop. They work day and night |
+
 ### Known gaps
 
 - A reply to an SMS goes to Razorpay's sender, not to us. A stop works by itself only when the shop passes the
@@ -1143,10 +1157,12 @@ An investigation looks at one whole purchase, not only at the payment that opene
 execution never read it. Code: `app/domain/purchase_investigation/`, `purchase_evidence.py`, `purchase_investigation_tools.py`,
 `recovery_investigator_service.py`.
 
+**Since 25 December 2026 no worker asks a model.** Workers store gaps, connections and the advice of the rules. See "On request" below.
+
 ### Order of the work
 
 1. Code loads the facts of the purchase from our database. Razorpay is not asked.
-2. Code finds the gaps, asks the existing policy, and writes its own advice. All of it is stored, also when no model is configured.
+2. Code finds the gaps and the connections between records, asks the existing policy, and writes its own advice. All of it is stored, also when no model is configured.
 3. A model may look things up and answer in a fixed form.
 4. Code checks every part. One wrong part refuses the whole answer, and the advice of the rules stands.
 
@@ -1183,6 +1199,52 @@ Found by code before the model runs, most important first. At most 12 are shown 
 | capture uncertain, payment undecided, order not verified, order payments not checked, provider unavailable, evidence missing, evidence older than 24 hours | no. It must be said that it stays open |
 
 An answer that passes over a gap is refused, also if everything it says is true.
+
+### Connections (`connections.py`, `evidence-connections-v1`)
+
+What several records mean together, found by fixed comparisons. Stored with every investigation and every recovery decision. They explain; policy, approval
+and execution do not read them.
+
+| Connection | Joins |
+| --- | --- |
+| `paid_by_another_payment` | a failed or undecided payment, and a successful one of the same purchase |
+| `several_payments_kept_money` | exactly the payments that kept money. One that was given back in full is only named beside them |
+| `second_payment_was_returned` | the payment that stayed and the one that was given back |
+| `sources_disagree` | the newest checked answers that contradict each other |
+| `outage_and_open_payment` | an outage and the undecided payment of its method |
+| `approval_older_than_payment` | an approval and the payment that came or changed after it |
+| `claim_against_named_payment` | "I paid" and the payment it names, when the records do not support it |
+| `claim_and_unchecked_order` | "I paid" and an order that nobody has checked at Razorpay yet |
+
+- Each names its records with evidence ID, amount and currency, **who vouches for each** (`provider_record`, `unconfirmed_record`, `shop_statement`, `outage_detection`,
+  `person_decision`, `customer_claim`, `ai_suggestion`), what stays uncertain, why it matters, and the steps it speaks for.
+- Every connection says that other orders may exist. None ever says "not paid" or "nobody paid twice".
+- A claim that only a model read never gives a connection. It gives a suggestion, stored apart in `ai_advice.record.suggested_connections`.
+
+### On request
+
+`POST /recovery/cases/{id}/investigations` with `requested_by` and `reason`; header `X-ReclaimRail-Operator-Token`. The only way to start a model for a payment case.
+
+| Answer | When |
+| --- | --- |
+| 401 / 404 | wrong token / unknown case |
+| 503 | switched off (`RECLAIMRAIL_RECOVERY_INVESTIGATOR_ON_REQUEST_ENABLED`, default `false`) or no provider. Nothing is stored |
+| 429 | the limit of 24 hours is used (`..._DAILY_REQUESTS`, default 20). It also holds for requests at the same moment |
+
+The investigation names who asked and why (`started_by`, `requested_by`, `request_reason`), and stands beside the one of the worker. It uses the corrected form
+`purchase-investigator-v2` (`focused_investigation_task.py`, `focused_investigation.py`):
+
+| Part | Rule |
+| --- | --- |
+| Form | one list for each kind of finding with its own answers. No field for a name, amount or ID of a payment |
+| Whom a finding is about | our code reads it from the cited evidence (`subjects.py`). Not clear means refused, never guessed |
+| Length | summary 280 characters, a reason 200, a rejected idea 120; at most 12 findings, 2 steps, 2 rejected ideas, 10 citations, 30 gaps. In the form, in the instruction and checked again |
+| First lookups | the evidence that gaps and connections need is read by code before the first request. They count towards the 8; at least 2 stay for the model. Each lookup says who made it (`read_by`) |
+| Size | tables name a column once, and nothing is shown twice. If the short form would lose anything, the long one is sent |
+| The task | connections and open questions are given. The model explains what is left and recommends; that a connection speaks for a step is not told to it |
+| Limit | 12,000 tokens as before. Without room for an answer no request is sent |
+
+The form of the pilot stays unchanged in the code, so that its result can be rebuilt. **The new form was never sent to a real provider.** Whether Groq accepts it is open.
 
 ### Conclusions
 
@@ -1248,6 +1310,7 @@ Every rule of the policy belongs to one of them; a test fails for a new rule tha
 | `alternatives` | all nine others, each with the reasons against it |
 | `hold`, `holds` | why it waits: `money_safety`, `order_evidence`, `permission`, `outage`, `operator`, `person`, `contact_timing`, `language_only` |
 | `uncertainty` | gaps that stay open (section 29) |
+| `evidence_connections` | which records belong together, with who vouches for each (section 29) |
 | `required_approval` | `amount_threshold`, `uncertain_failure`, or none |
 | `reconsider_at`, `reconsider_when` | the next look, and the events that make the decision out of date |
 | `verified_facts`, `customer_claims`, `ai_advice`, `policy_answers` | four sources, never mixed |
@@ -1260,6 +1323,16 @@ Every rule of the policy belongs to one of them; a test fails for a new rule tha
 
 `ai_advice.contribution` is `none`, `failed`, `refused`, `outdated`, `agreed` or `disagreed`. The value is worked out **after** the decision, so no answer
 of a model can change it. `useful` means only: checked, about this evidence, with at least one accepted finding.
+
+`ai_advice.record` (`ai_contribution.py`, `ai-contribution-v1`) says what came from a model and what our code confirmed:
+
+| Field | Meaning |
+| --- | --- |
+| `message_readings` | model, whether it was a saved answer, each claim with our verdict |
+| `investigator.result` | `no_model_was_asked`, `answer_was_not_accepted`, `answer_is_about_older_evidence` or `confirmed_and_known_to_the_rules` |
+| `suggested_connections` | connections that exist only through a reading of a model |
+| `adds_to_the_rules`, `meaningful` | true only when a model saw something the rules did not: a claim our code could check, more care, or a suggested connection. Repeating the rules is not meaningful. It does not say that a person was helped |
+| `allowed_to_act` | always `false` |
 
 ### Same evidence, same decision
 

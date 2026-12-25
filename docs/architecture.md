@@ -143,7 +143,7 @@ pauses that wait too long. The single call sees only the message; our code adds 
 
 ### Investigation of a purchase
 
-Code loads the whole purchase from our database, names what is missing, and stores its own advice. An optional model may then look things up with
+Code loads the whole purchase from our database, names what is missing, connects records that belong together, and stores its own advice. When an operator asks for it, a model may then look things up with
 read-only tools and answer in a fixed form; code checks every part, and one wrong part refuses the answer. The result is advice that no planning, approval or
 execution code reads. Contract: `docs/contracts.md`, section 29.
 

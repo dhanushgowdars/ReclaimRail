@@ -17,9 +17,9 @@ from typing import Final
 from app.domain.investigation import NextStep
 from app.domain.purchase_investigation.facts import PolicyAnswer, PurchaseFacts
 from app.domain.purchase_investigation.gaps import EvidenceGap, GapKind
+from app.domain.recovery.contact_hours import ContactHours
 from app.domain.recovery.reminder import (
     DEFAULT_REMINDER_POLICY,
-    next_contact_time,
 )
 
 DECISION_VERSION: Final = "interventions-v1"
@@ -161,6 +161,9 @@ class DecisionTimes:
     permission_wait_ends: datetime | None = None
     # None: no reminder is planned, because it was sent, refused or never set.
     reminder_due_at: datetime | None = None
+    # The hours of the shop. None: the default hours for the reminder, and a first message is not
+    # said to wait.
+    contact_hours: ContactHours | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -399,7 +402,8 @@ def decide_intervention(
         else:
             # The reminder service set this time and checks everything again before it sends.
             reminder_at = max(
-                times.reminder_due_at, next_contact_time(facts.as_of, DEFAULT_REMINDER_POLICY)
+                times.reminder_due_at,
+                (times.contact_hours or DEFAULT_REMINDER_POLICY.hours).next_open(facts.as_of),
             )
             if reminder_at <= facts.as_of:
                 given[Intervention.SUGGEST_MESSAGE] = ["one_reminder_is_due"]
@@ -454,6 +458,14 @@ def decide_intervention(
     reconsider_at = _next_look(waiting, times, facts)
     if chosen is Intervention.WAIT_FOR_PAYMENT and link_waits and reminder_at is not None:
         reconsider_at = reminder_at
+    # The advice stays the same at night. Only the moment moves, so no new decision is stored.
+    waits_for_hours = (
+        chosen is Intervention.SUGGEST_MESSAGE
+        and times.contact_hours is not None
+        and not times.contact_hours.is_open(facts.as_of)
+    )
+    if waits_for_hours and times.contact_hours is not None:
+        reconsider_at = times.contact_hours.next_open(facts.as_of)
     if chosen in {Intervention.SUPPRESS_PAID, Intervention.CLOSE_CASE}:
         reconsider_at = None
     elif reconsider_at is None:
@@ -482,7 +494,10 @@ def decide_intervention(
             else None
         ),
         reconsider_at=reconsider_at,
-        reconsider_when=_wake_ups(waiting),
+        reconsider_when=(
+            *_wake_ups(waiting),
+            *(("the_contact_hours_of_the_shop_begin",) if waits_for_hours else ()),
+        ),
         ai=ai,
         ai_useful=useful,
         evidence_version=facts.version,

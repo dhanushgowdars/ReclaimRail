@@ -2171,3 +2171,23 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Tests:** 2,148 backend tests passed in three parallel parts, 0 failed, 0 skipped; 39 in `studies`; Ruff, format, mypy (234 files), `alembic check`.
 - **Setup** (`DEC-160`): settings, examples, workers, start scripts, migrations, dependencies, images and CI checked against the change. None is affected; the CI job for studies runs the new tests.
 - **Not done:** no Razorpay call, no page, no operational change, no benchmark, no protected data opened.
+
+## 25 December 2026: connected evidence, corrected investigator, hours for messages
+
+`DEC-169` to `DEC-174`. Stage 3, priorities 2, 3 and 5; F-11 to F-18, F-22, F-23, F-31. Branch `stage3/connected-intelligence` from `main` at `8a9a6bf`.
+
+- **Checkpoint:** pull request 25 is merged at `8a9a6bf`, the same content as `34c0061`; the four GitHub checks passed on it (run 51757857335). `stage2/recovery-benchmark` is still `8dc10c3`.
+- **Built:** `connections.py`, `subjects.py`, `contact_hours.py`, `focused_investigation_task.py`, `focused_investigation.py`, `compact_evidence.py`, `requested_investigation_service.py`,
+  `ai_contribution.py`, `POST /recovery/cases/{id}/investigations`, migration `8f3b6a1d4c72`. Contracts: `docs/contracts.md`, sections 26, 29 and 30.
+- **The whole way** in one test (`test_from_a_customer_message_to_a_stored_decision`): a Hinglish message no rule understands, a saved answer of GPT-OSS 120B, the claim check, a requested investigation with a
+  handwritten answer, the decision of the rules, the stored receipt. The model saw that the customer says "paid", which the rules did not: recorded as more care, not as a payment. Money, contact and approvals
+  were unchanged.
+- **Defects found on the way:** later planning hid an investigation that a person had asked for, because the newest one counted. The new form allowed 19 findings while an answer holds 12. Both fixed, with
+  tests. The switch for the shadow investigator was `true` by default, so a key alone would have sent evidence to Groq; it is replaced by one that is off.
+- **Tests:** full run in four parallel parts with separate databases: 2,293 passed, 0 skipped, 1 failed. The failed one was the new migration test with wrong test data; corrected, it passed. 39 in `studies`
+  passed. Ruff, format, mypy (242 files), migration up, down, up, also with stored investigations, and `alembic check`.
+- **Old evidence:** pilot, message runs and saved studies are rebuilt from their logs, unchanged.
+- **Setup** (`DEC-160`): settings and `apps/api/.env.example`, `README.md` and `docs/operations/` corrected; `tzdata` in manifest and lockfile. No new worker, start script, image or CI job; the new
+  tests run in the existing jobs. Docker and the PowerShell script could not run here.
+- **Evidence index** (`DEC-173`): written from the repository, pull requests and GitHub Actions. Nothing old was run again to fill it; what is missing is named there.
+- **Not done:** no AI or Razorpay call, no evaluation, no simulation run, no page, no message to a real customer, no protected data.

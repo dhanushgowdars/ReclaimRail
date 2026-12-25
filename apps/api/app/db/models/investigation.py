@@ -27,11 +27,20 @@ class RecoveryInvestigationSession(Base):
     __tablename__ = "recovery_investigation_sessions"
     __table_args__ = (
         # New evidence about any order or payment of the purchase allows another investigation.
+        # The rules' own view from planning does not stand in the way of one a person asks for.
         UniqueConstraint(
             "recovery_case_id",
             "case_version",
             "evidence_version",
+            "started_by",
             name="uq_investigation_case_evidence_version",
+        ),
+        CheckConstraint(
+            "started_by IN ('planning','operator')", name="ck_investigation_started_by"
+        ),
+        CheckConstraint(
+            "(started_by = 'operator') = (requested_by IS NOT NULL)",
+            name="ck_investigation_requested_by",
         ),
         CheckConstraint(
             "status IN ('running','completed','abstained','fallback','failed_safe')",
@@ -76,6 +85,16 @@ class RecoveryInvestigationSession(Base):
     # What the purchase looked like at the start: counts, amounts, states and visibility.
     purchase_overview: Mapped[dict[str, object]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default="{}"
+    )
+    started_by: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="planning", server_default="planning"
+    )
+    # The person who asked for it, and why.
+    requested_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    request_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # What rules had connected before a model was asked.
+    evidence_connections: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
     )
     offered_tools: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"
@@ -134,6 +153,7 @@ class RecoveryInvestigationStep(Base):
             name="ck_investigation_step_outcome",
         ),
         CheckConstraint("cumulative_tool_calls >= 1", name="ck_investigation_step_tool_count"),
+        CheckConstraint("read_by IN ('code','model')", name="ck_investigation_step_read_by"),
         CheckConstraint("cumulative_total_tokens >= 0", name="ck_investigation_step_tokens"),
         CheckConstraint("elapsed_ms >= 0", name="ck_investigation_step_elapsed"),
         Index("ix_investigation_steps_session_sequence", "session_id", "sequence_number"),
@@ -146,6 +166,10 @@ class RecoveryInvestigationStep(Base):
     )
     sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
     tool_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    # Code reads what is needed in any case. A model asks for the rest.
+    read_by: Mapped[str] = mapped_column(
+        String(8), nullable=False, default="model", server_default="model"
+    )
     arguments: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict)
     outcome: Mapped[str] = mapped_column(String(24), nullable=False)
     evidence_ids: Mapped[list[str]] = mapped_column(

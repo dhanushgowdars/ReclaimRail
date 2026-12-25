@@ -20,6 +20,7 @@ from app.db.models.recovery import (
     RecoveryCase,
 )
 from app.domain.recovery import (
+    ContactHoursPolicy,
     RecoveryActionType,
     RecoveryCaseStatus,
     RecoveryChannel,
@@ -95,6 +96,8 @@ from app.services.recovery_limits import (
 
 SessionFactory = async_sessionmaker[AsyncSession]
 POSTPONED_EVENT = "action.recovery_message.postponed"
+# An event of its own: a night is not a fault, so it must not lengthen the pause after faults.
+CONTACT_HOURS_EVENT = "action.recovery_message.waits_for_contact_hours"
 
 
 class RecoveryMessageProviderFailure(RuntimeError):
@@ -146,6 +149,7 @@ class PreparedRecoveryMessageAction:
     payment_link_url: str | None = None
     amount_minor: int = 0
     currency: str = "INR"
+    account_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,6 +312,7 @@ async def confirm_recovery_message_send(
     answer: FreshAnswer,
     confirmed_at: datetime,
     contact_key: ContactKey | None,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> RecoveryActionExecutionDisposition | None:
     """The last look before a message leaves. Returns None when it may.
 
@@ -372,6 +377,19 @@ async def confirm_recovery_message_send(
             problem=problem,
             now=confirmed_at,
         )
+    # The hours can end while Razorpay is asked.
+    waits = await _wait_for_contact_hours(
+        session,
+        action=action,
+        recovery_case=recovery_case,
+        account_id=payment_attempt.account_id,
+        contact_hours=contact_hours,
+        link_expires_at=prepared.known.link_expires_at,
+        already_counted=True,
+        now=confirmed_at,
+    )
+    if waits is not None:
+        return waits
     note_recipient(action, recipient=recipient, key=contact_key, at=confirmed_at)
     await append_recovery_audit_event(
         session,
@@ -455,6 +473,79 @@ async def _do_not_send_now(
     )
 
 
+async def _wait_for_contact_hours(
+    session: AsyncSession,
+    *,
+    action: RecoveryAction,
+    recovery_case: RecoveryCase,
+    account_id: str | None,
+    contact_hours: ContactHoursPolicy | None,
+    link_expires_at: datetime | None,
+    already_counted: bool,
+    now: datetime,
+) -> RecoveryActionExecutionDisposition | None:
+    """Put a message that the rules allow off until the shop's next opening. None: it is open.
+
+    Only the time is stored. When it comes the message starts from the beginning: payments,
+    permission, stops, outages and disputes are judged by the facts of that moment. The link and
+    its approval keep their end. When the link would be over by then, a person decides.
+    """
+    if contact_hours is None:
+        return None
+    hours = contact_hours.of(account_id)
+    if hours.is_open(now):
+        return None
+    opens_at = hours.next_open(now)
+    in_time = (
+        link_expires_at is None
+        or opens_at + contact_hours.minimum_link_time_left <= link_expires_at
+    )
+    if in_time:
+        action.status = RecoveryActionStatus.SCHEDULED.value
+        action.execute_after = opens_at
+        action.started_at = None
+        action.completed_at = None
+        action.last_error = "Not sent: outside_contact_hours"
+        recovery_case.status = RecoveryCaseStatus.READY.value
+        recovery_case.next_action_at = opens_at
+    else:
+        action.status = RecoveryActionStatus.FAILED.value
+        action.completed_at = now
+        action.last_error = "Not sent: link_ends_before_contact_hours"
+        recovery_case.status = RecoveryCaseStatus.ESCALATED.value
+        recovery_case.next_action_at = None
+    if already_counted:
+        # Nothing was handed to the customer, so this is not one of the counted attempts.
+        action.execution_attempt_count -= 1
+    recovery_case.version += 1
+    await append_recovery_audit_event(
+        session,
+        recovery_case_id=recovery_case.id,
+        request=RecoveryAuditAppendRequest(
+            event_type=CONTACT_HOURS_EVENT if in_time else "action.recovery_message.not_sent",
+            actor_type=RecoveryAuditActor.POLICY,
+            recovery_action_id=action.id,
+            agent_run_id=action.agent_run_id,
+            event_data={
+                "reason": (
+                    "outside_contact_hours" if in_time else "link_ends_before_contact_hours"
+                ),
+                "again_at": opens_at.isoformat() if in_time else None,
+                "opens_at": opens_at.isoformat(),
+                "link_ends_at": link_expires_at.isoformat() if link_expires_at else None,
+                "timezone": hours.timezone,
+                "hours": [hours.earliest_hour, hours.latest_hour],
+            },
+            occurred_at=now,
+        ),
+    )
+    return (
+        RecoveryActionExecutionDisposition.POSTPONED
+        if in_time
+        else RecoveryActionExecutionDisposition.NEEDS_PERSON
+    )
+
+
 def note_recipient(
     action: RecoveryAction, *, recipient: Recipient, key: ContactKey | None, at: datetime
 ) -> None:
@@ -497,6 +588,7 @@ async def prepare_recovery_message_action(
     claim_timeout: timedelta = DEFAULT_ACTION_CLAIM_TIMEOUT,
     maximum_attempts: int = DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS,
     contact_key: ContactKey | None = None,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> RecoveryMessageActionPreparation:
     """Lock, re-evaluate and claim one approved recovery-message action."""
     _require_timezone_aware(executed_at)
@@ -637,6 +729,22 @@ async def prepare_recovery_message_action(
         recovery_case_id=recovery_case.id,
         link_id=recovery_case.active_payment_link_id,
     )
+    waits = await _wait_for_contact_hours(
+        session,
+        action=action,
+        recovery_case=recovery_case,
+        account_id=payment_attempt.account_id,
+        contact_hours=contact_hours,
+        link_expires_at=known.link_expires_at,
+        already_counted=False,
+        now=executed_at,
+    )
+    if waits is not None:
+        return RecoveryMessageActionPreparation(
+            terminal_result=RecoveryActionExecutionResult(
+                action_id=action.id, recovery_case_id=recovery_case.id, disposition=waits
+            ),
+        )
     action.status = RecoveryActionStatus.EXECUTING.value
     action.execution_attempt_count += 1
     action.started_at = executed_at
@@ -677,8 +785,17 @@ async def prepare_recovery_message_action(
             payment_link_url=payment_link_url,
             amount_minor=payment_attempt.amount_minor,
             currency=payment_attempt.currency,
+            account_id=payment_attempt.account_id,
         ),
     )
+
+
+def _at_the_hours_of(
+    policy: ReminderPolicy | None, contact_hours: ContactHoursPolicy | None, account_id: str | None
+) -> ReminderPolicy | None:
+    if policy is None or contact_hours is None:
+        return policy
+    return policy.within(contact_hours.of(account_id))
 
 
 def plan_reminder(
@@ -886,6 +1003,7 @@ async def execute_recovery_message_action(
     maximum_attempts: int = DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS,
     contact_key: ContactKey | None = None,
     reminder_policy: ReminderPolicy | None = None,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> RecoveryActionExecutionResult:
     """Execute one policy-approved recovery notification safely.
 
@@ -903,6 +1021,7 @@ async def execute_recovery_message_action(
             claim_timeout=claim_timeout,
             maximum_attempts=maximum_attempts,
             contact_key=contact_key,
+            contact_hours=contact_hours,
         )
 
     if preparation.terminal_result is not None:
@@ -914,6 +1033,7 @@ async def execute_recovery_message_action(
         raise RuntimeError(
             "Recovery message preparation returned no result",
         )
+    reminder_policy = _at_the_hours_of(reminder_policy, contact_hours, prepared.account_id)
 
     async def refused(recipient: Recipient) -> RecoveryActionExecutionResult | None:
         # Last, so that the answer is as fresh as possible. No lock is held here.
@@ -926,6 +1046,7 @@ async def execute_recovery_message_action(
                 answer=answer,
                 confirmed_at=clock(),
                 contact_key=contact_key,
+                contact_hours=contact_hours,
             )
         if disposition is None:
             return None
@@ -1049,6 +1170,7 @@ async def settle_interrupted_messages(
     claim_timeout: timedelta = DEFAULT_ACTION_CLAIM_TIMEOUT,
     maximum_attempts: int = DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS,
     reminder_policy: ReminderPolicy | None = None,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> int:
     """Finish messages whose worker died half way.
 
@@ -1083,12 +1205,17 @@ async def settle_interrupted_messages(
             )
             if recovery_case is None:
                 continue
+            account_id = await session.scalar(
+                select(PaymentAttempt.account_id).where(
+                    PaymentAttempt.id == recovery_case.payment_attempt_id
+                ),
+            )
             _settle_interrupted_message(
                 action,
                 recovery_case,
                 settled_at=reference_time,
                 maximum_attempts=maximum_attempts,
-                reminder_policy=reminder_policy,
+                reminder_policy=_at_the_hours_of(reminder_policy, contact_hours, account_id),
             )
             await append_recovery_audit_event(
                 session,

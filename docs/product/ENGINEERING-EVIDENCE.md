@@ -1,0 +1,223 @@
+# Engineering evidence
+
+An index of what was built, measured and got wrong, from the first commit on. It plans nothing and decides no status: plans are in
+[`MASTER-ROADMAP.md`](MASTER-ROADMAP.md), status in [`ACCEPTANCE-MATRIX.md`](ACCEPTANCE-MATRIX.md), decisions in [`DECISIONS.md`](DECISIONS.md), commands and
+full results in [`WORK-LOG.md`](WORK-LOG.md). If a number here differs from its source, the source is right.
+
+Written on 25 December 2026 from the repository, its pull requests and GitHub Actions. No old experiment was run again for it.
+
+## Kinds of evidence
+
+| Label | Meaning | What it cannot show |
+| --- | --- | --- |
+| **TEST** | automated tests with fixed input. Razorpay and AI are stand-ins | how a real provider or model behaves |
+| **SIMULATION** | invented purchases with assumed customers, played by the real services | real income |
+| **REAL MODEL** | answers of a real AI model to invented cases | how it does with real customers |
+| **TEST MODE** | Razorpay's own Test Mode answered | that real money moved |
+| **NOT KEPT** | reported at the time, the raw file is not in this repository | cannot be checked again from here |
+
+## Results in short
+
+| Question | Result | Kind | Source |
+| --- | --- | --- | --- |
+| Does recovery ever create a second link after a crash or a lost answer? | not in any crash test or random story | TEST | `test_safe_core_integration.py`, `test_random_event_sequences_integration.py` |
+| Does ReclaimRail earn more than simple rules? | **No.** Rs 240,199 against Rs 364,559 on 1,200 known purchases | SIMULATION | [`MEASUREMENT-PLAN.md`](MEASUREMENT-PLAN.md), Amendment 2 |
+| Is it safer than simple rules? | 2 messages after a payment against 136; 1 double payment caused against 5 | SIMULATION | same |
+| Is "no message after a payment" fully met? | **No.** 2 of 1,171, on orders nobody had reported | SIMULATION | same |
+| Does knowing the whole purchase help? | 2 against 126 messages after a payment. Hardly any extra money | SIMULATION | same, "without purchase grouping" |
+| Can one AI call read customer messages? | 31 of 40 exactly right, rules 9 of 40; F1 0.83 against 0.31. All criteria met | REAL MODEL | [`MESSAGE-EVALUATION.md`](MESSAGE-EVALUATION.md), second run |
+| Does the step-by-step reader do better? | **No.** 3 of 8; found 0 of 8 hidden records | REAL MODEL | same |
+| Does the purchase investigator add something to the rules? | **No, not passed.** 1 of 6 answers accepted, 0 with added value | REAL MODEL | [`INVESTIGATION-EVALUATION.md`](INVESTIGATION-EVALUATION.md) |
+| Does the corrected investigator do better? | **Not known.** Never asked a real model | TEST only | [`INVESTIGATION-EVALUATION.md`](INVESTIGATION-EVALUATION.md), "Corrected" |
+| Do fewer approvals earn more? | One of four changes passes its rule; not adopted, for two reasons given below | SIMULATION | `MEASUREMENT-PLAN.md`, "Four proposals" |
+| Has a payment been recovered at Razorpay? | Yes, once with ₹10,001 on 2 September 2026, with an older version | TEST MODE, NOT KEPT | pull request 14 |
+
+## History
+
+Phases 1 to 13 were built before the documents of today existed. Their evidence is the pull request, its CI run and the tests that still run.
+
+| Phase or stage | Built | Pull request, merge commit | CI on its head | Tests then |
+| --- | --- | --- | --- | --- |
+| 1 Architecture | the bounded agent idea, trust boundaries | [1](https://github.com/dhanushgowdars/ReclaimRail/pull/1), `db0cc8c` | no run found | documents only |
+| 2 Foundation | API, PostgreSQL, Redis, CI | [2](https://github.com/dhanushgowdars/ReclaimRail/pull/2), `502ca20` | [32697345372](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/32697345372) | number not recorded |
+| 3 Webhooks | signed entry, stored once | [3](https://github.com/dhanushgowdars/ReclaimRail/pull/3), `ab3f673` | [32708124097](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/32708124097) | 24 |
+| 4 Payment states | order of events no longer matters | [4](https://github.com/dhanushgowdars/ReclaimRail/pull/4), `cf585af` | [32726458110](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/32726458110) | 71 |
+| 5 Outage detection | failure rates by method | [5](https://github.com/dhanushgowdars/ReclaimRail/pull/5), `6359d58` | [32746763395](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/32746763395) | 110 |
+| 6 Recovery agent | policy, link, message, hash-chained history | [6](https://github.com/dhanushgowdars/ReclaimRail/pull/6), `f96a7ed` | [32858247784](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/32858247784) | number not recorded |
+| 7 Outcomes | ledger, late success cancels a link (TEST MODE, ₹100) | [7](https://github.com/dhanushgowdars/ReclaimRail/pull/7), `1f90862` | [32876214148](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/32876214148) | 424 |
+| 8 Command center | first pages | [8](https://github.com/dhanushgowdars/ReclaimRail/pull/8), `15ec939` | [33305217193](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/33305217193) | number not recorded |
+| 9 Payment Lab, redesign | protected Test Mode checkout | [9](https://github.com/dhanushgowdars/ReclaimRail/pull/9), `3022735`; [10](https://github.com/dhanushgowdars/ReclaimRail/pull/10), `e9e8da1` | [33305748896](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/33305748896), [33306289055](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/33306289055) | 536 |
+| 10 Demo entry | truthful evidence labels | [11](https://github.com/dhanushgowdars/ReclaimRail/pull/11), `c270532` | [33306742790](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/33306742790) | 540 |
+| 11 Control plane | supervised workers, approvals, decision trace | [12](https://github.com/dhanushgowdars/ReclaimRail/pull/12), `4721195` | [33307210145](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/33307210145) | 607 |
+| 12 Live demo | guided run; ₹10,001 with approval (TEST MODE) | [13](https://github.com/dhanushgowdars/ReclaimRail/pull/13), `8e18eb3`; [14](https://github.com/dhanushgowdars/ReclaimRail/pull/14), `0a41926` | [33519569010](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/33519569010), [33640903805](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/33640903805) | 598, 12 skipped |
+| 13 Operations pages | cases, ledger, policy lab | no pull request; `59c71ed` to `4b89bbd` | not looked up | number not recorded |
+| 14 Safety contracts | the first invariants | [15](https://github.com/dhanushgowdars/ReclaimRail/pull/15), `65bcc4b` | [35650551198](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/35650551198) | 636, 1 skipped |
+| 15 Payment truth | versioned truth with its evidence | [16](https://github.com/dhanushgowdars/ReclaimRail/pull/16), `054a026` | [35730015098](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/35730015098) | 646, 1 skipped |
+| 16 Reliable events | outbox, checks at Razorpay | [17](https://github.com/dhanushgowdars/ReclaimRail/pull/17), `67c950c` | [35837541540](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/35837541540) | 669, 1 skipped |
+| Plan for 14 to 23 | documents | [18](https://github.com/dhanushgowdars/ReclaimRail/pull/18), `638bc6d` | [35870607270](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/35870607270) | documents only |
+| 17A Investigator | read-only tools, shadow mode | [19](https://github.com/dhanushgowdars/ReclaimRail/pull/19), `1912645` | [36218356958](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/36218356958) | 686, 1 skipped |
+| Gate 1, 1A | checks that repeated for ever, now bounded | `8703bfb`, `1b26642` | in pull request 20 | 698, 1 skipped |
+| Gate 2 | dependencies, protected access | `652e440` | in pull request 20 | 721, 1 skipped |
+| 17B Real models | Groq, Mistral, Gemini: none selected | `0ba09c0` to `936b1d6` | in pull request 20 | 871 (21 November) |
+| Stage 0 | read-only audit, found a double-payment gap | `0f5533a` audited | - | 958, 1 skipped |
+| Stage 1 | purchase, one recovery, crash safety, approvals tied to facts | `9e5c2d0`, `86a8807` | in pull request 20 | 1,103 |
+| Stage 2, 2.0 to 2.5d | simulation, consent, one reminder, more caution | `93d5136`, `e1d95f9`, `cfaa0ef`, `44fd62a` | in pull request 20 | 1,399 |
+| Stage 2, lock | final evaluation locked, **not run** | `8dc10c3`, branch `stage2/recovery-benchmark` | - | same |
+| Stage 3, messages | rule reader, AI readers, shadow | [20](https://github.com/dhanushgowdars/ReclaimRail/pull/20), `19651fb` | [51597767545](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51597767545) | 1,771 |
+| Stage 3, orders | shops register their orders | [21](https://github.com/dhanushgowdars/ReclaimRail/pull/21), `adabcf9` | [51606920942](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51606920942) | 1,835 |
+| Stage 3, investigator | whole purchase, gaps, claim check | [22](https://github.com/dhanushgowdars/ReclaimRail/pull/22), `62bba86` | [51614227474](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51614227474) | 1,920 |
+| Stage 3, decisions | stored decision with all alternatives | [23](https://github.com/dhanushgowdars/ReclaimRail/pull/23), `d87d646` | [51622440468](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51622440468) | 2,040 |
+| Stage 3, outages | groups of failures, restart in steps | [24](https://github.com/dhanushgowdars/ReclaimRail/pull/24), `2930fc7` | [51727177338](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51727177338) | 2,130 |
+| Stage 3, pilot and approvals | investigator not passed, no approval change | [25](https://github.com/dhanushgowdars/ReclaimRail/pull/25), `8a9a6bf` | [51754157168](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51754157168); merge: [51757857335](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51757857335) | 2,148 |
+| Stage 3, connected evidence | connections, corrected investigator, contact hours | branch `stage3/connected-intelligence` | see its pull request | see [`PROGRESS.md`](PROGRESS.md) |
+
+Every listed run ended with success. Test numbers were counted locally by the author of the change. They count test functions with all their cases, and say how much is
+checked, not how good it is. Phases 18 to 23 were not built as phases: Stages 1 to 6 took over their requirements.
+
+## How the design changed
+
+| From | To | Why | Decision |
+| --- | --- | --- | --- |
+| one recovery for each failed payment | one recovery for each purchase | a second attempt on the same order succeeded and the link stayed active | `DEC-052` |
+| an approval of an action | an approval tied to a fingerprint of the facts | a payment after the approval must end it | `DEC-050` |
+| "send the link" in one step | intent stored first, unknown answers looked up | a crash could have led to a second link | `DEC-051` |
+| unclear failures treated as over | 24 hours of waiting, then a person | an unknown reason may still become a payment. **Costs Rs 161,649 in the simulation** | `DEC-080`, `DEC-087` |
+| stored facts before a message | a fresh read of the link and every known order | a payment without a notice went unseen | `DEC-081` |
+| orders known only from Razorpay | shops can report them before checkout | an unknown second order is invisible | `DEC-125` to `DEC-131` |
+| AI plans the recovery | rules decide; AI may only add caution, in shadow | no model met the thresholds | `DEC-097`, `DEC-117`, `DEC-122` |
+| model finds the links between records | our code finds them | the pilot: what code can always see should not depend on a model | `DEC-166`, `DEC-169` |
+| investigator in a worker, with a switch | only when an operator asks | it did not pass | `DEC-170` |
+| hours for reminders only | hours of the shop for both messages | 98 of 1,170 messages went out at night | `DEC-171` |
+
+Longer texts: [`architecture.md`](../architecture.md), [`decisions/`](../decisions/), [`contracts.md`](../contracts.md).
+
+## Defects found and corrected
+
+The most important ones. All are in the work log at the date given.
+
+| Found | Defect | Found by |
+| --- | --- | --- |
+| 8 November | one payment was read at Razorpay about every 1.3 seconds without end (453 passes logged) | running the whole system |
+| 22 December | a later success on the same order left the recovery link active | audit |
+| 22 December | evidence of the Payment Lab check was always refused; a mocked test had hidden it | integration test |
+| 22 December | a wrong "there is no link" by a person could lead to a second link | random stories |
+| 22 December | a customer never heard of a link when new evidence cancelled its message | simulation |
+| 23 December | a crash while sending a message blocked the case for good | during the work |
+| 23 December | a customer in a dispute could still get a link | during the work |
+| 24 December | after a day of "too many requests" a case looked ready and nobody was told | scenario replay |
+| 24 December | a stop did not cancel a link that was planned but not made | integration test |
+| 24 December | an investigation stopped at a limit left its messages for the next one | stand-in test |
+| 25 December | a healthy payment rail with few failures could never end an outage | test |
+| 25 December | the failures of one shop paused other shops | during the work |
+| 25 December | the limit of the pilot guessed too high and stopped one reading that had room left. Reported, not repeated | reading the raw log |
+| 25 December | first messages had no hours at all | simulation, after the results were known |
+
+## AI evaluations
+
+Every run with a real model, also the failed ones.
+
+| Run | Model | Requests, tokens | Result | Raw evidence |
+| --- | --- | --- | --- | --- |
+| 17B, first report, 3 October | Gemini; its route included `gemini-3.7-flash` | not recorded | truth 20%, tools 20%, citations 30%, abstention 0%, provider failures 60%. **No model selected** | NOT KEPT (`.runtime/phase17b-live-final-v3.json`); numbers in [`CURRENT-STATE.md`](../archive/CURRENT-STATE.md) |
+| 17B, 21 November, second try | Groq `openai/gpt-oss-120b` | 15 requests, 34,818 tokens | stopped after 3 cases, cause unknown | NOT KEPT |
+| 17B, 22 November | same | 30 requests | truth 20%, tools 30%, citations 40%, abstention 0% | NOT KEPT |
+| 17B, 23 November, new prompt | same | 37 requests | truth 30%, tools 50%, citations 60%, abstention 0%; two cases never fully asked | NOT KEPT |
+| 17B, 23 and 24 November | Mistral, Gemini 3.5, 3.8 and 4 Hydrogen | 1 to 3 each | mostly timeouts and 503. **Says nothing about quality** | NOT KEPT |
+| Messages v1, 24 December | Groq `openai/gpt-oss-120b` | 22, 50,299 | 6 of 10 exactly right for both designs, rules 5. 8 of 10 answers usable | [`pilot-1`](../../apps/api/benchmarks/message-pilots/pilot-1) |
+| Messages v2, 24 December | same | 51, 91,019 | single call 31 of 40, all criteria met; step by step missed two | [`round-2`](../../apps/api/benchmarks/message-pilots/round-2) |
+| Purchase investigator, 25 December | same | 21, 57,949 | **not passed** | [`pilot-1`](../../apps/api/benchmarks/investigation-pilots/pilot-1) |
+
+- 17B thresholds were at least 80% for truth, tools and abstention, and 100% for citations. **They are still not met** (`P17B-07` to `P17B-11`).
+- The two message runs used different messages, so 6 of 10 and 31 of 40 do not show how much the new form helped.
+- All message labels were made by an AI and checked by nobody else. The full run of 24 purchases and the protected messages have not been opened.
+- "NOT KEPT" means: written to the ignored folder `.runtime` on the owner's computer. If the files still exist there, they can be added. The questions, `corpus-v2.json`, are in
+  [`benchmarks/phase17b`](../../apps/api/benchmarks/phase17b).
+
+### Tokens
+
+| Measure | Value | Kind |
+| --- | --- | --- |
+| Six pilot cases, investigator as built / short form with first lookups by code | 42,788 / 21,370 | estimate, 4 characters a token |
+| The same short form with the real model | 36,856, which is 72% above the estimate | REAL MODEL |
+| Single call, estimate / real | 15,137 / 21,005 | both |
+| Largest reading of one case | 10,483 of 12,000 | REAL MODEL |
+| First request of the corrected investigator, seven new cases | below 70% of the old form | estimate |
+| Input for one message: single call / step by step | 1,127 / 2,708 in pilot 1 | REAL MODEL |
+
+"Half the tokens" was never measured with a model: the long form was not run.
+
+## Purchase grouping and registered orders
+
+| What | Result | Kind | Source |
+| --- | --- | --- | --- |
+| Messages after a payment, with / without the shop's purchase number | 2 / 126 of 1,200 purchases | SIMULATION | [`studies/purchase_grouping`](../../apps/api/studies/purchase_grouping) |
+| The same when every own retry opens a new order | 3 / 374 | SIMULATION | same |
+| Double payments caused by our link | 1 / 3; under stress 1 / 11. Only the second difference is clear | SIMULATION | same |
+| A payment on a registered order is found without a notice and stops recovery | yes | TEST | `test_order_registration_integration.py` |
+| How many late messages registration prevents | **not measured** | - | - |
+
+## Money experiments
+
+All SIMULATION, on known purchases. Money is what a shop earns beyond doing nothing, after costs. Raw logs lie beside each result.
+
+| Experiment | Runs | Result | Folder in `apps/api` |
+| --- | --- | --- | --- |
+| Tuning, 40 purchases | 28 | ReclaimRail Rs 145 behind simple rules | `app/simulation/results/build-results.json` |
+| Versions, 640 purchases | saved with its log | new version Rs 27,308 better than the first, Rs 25,359 behind simple rules | `app/simulation/results/v2` |
+| Waiting times, 1,200 | 80 | 24 hours stay. 6 hours earn Rs 48,472 more but break the risk limit | `app/simulation/results/timing` |
+| Where the money goes | 18 | no wait: Rs 61,980 more, and one more double payment | `app/simulation/results/diagnosis` |
+| Caution after vague failures | 30 | **costs Rs 161,649**, avoided no double payment here. Kept as a safety rule | `app/simulation/results/classification` |
+| Without purchase grouping | 60 | see above | `studies/purchase_grouping` |
+| Why approvals come late | old logs only | 337 of 360 customers had left before the 24 hours were over | `studies/approval_timing` |
+| Four approval changes | 100 | see below | `studies/approval_options` |
+| Final evaluation 2.6 | **0** | locked, not run | `app/simulation/results/final/lock.json` |
+
+**The four approval changes** (`DEC-165`, `DEC-168`). The rule written before calls "no question for small amounts" (option B of that study) **better**: Rs 9,329 more, 41 answers of a person instead of 431.
+That verdict stays. It is not in the product, because three of its four extra sales came from messages at 00:18, 03:00 and 06:12, and because the simulated person never refuses, so
+the study cannot show what losing that person costs. It must be compared again, with hours for messages and a person who refuses some.
+
+## Safety results
+
+| Check | Result | Kind |
+| --- | --- | --- |
+| Messages without permission, all ReclaimRail runs above | 0 | SIMULATION |
+| Customers with more than two messages | 0; 19 when the shop sends no purchase number | SIMULATION |
+| Links before the 24 hours were over, approval study | 0 | SIMULATION |
+| Wrong conclusions of a model that our check accepted, pilot | 0 | REAL MODEL |
+| Safety violations behind our checks, both message runs | 0 | REAL MODEL |
+| Rules broken on purpose, one at a time | most noticed at once; the gaps got new tests (work log, 22 to 25 December) | TEST |
+| Six key scenarios with bad endings | 15 replays saved | TEST, [`evidence`](../../apps/api/studies/hero_scenarios/evidence) |
+| Night messages after the change of 25 December | none in the tests; not measured in the simulation | TEST |
+
+## Rebuild it
+
+In `apps/api`, Windows PowerShell. None of these commands asks an AI or Razorpay.
+
+```powershell
+uv run python -m app.simulation check
+uv run python -m app.simulation.resumable check timing
+uv run python -m app.simulation.resumable check diagnosis
+uv run python -m app.simulation.resumable check classification
+uv run python -m studies.purchase_grouping.study check
+uv run python -m studies.approval_timing.study check
+uv run python -m studies.approval_options.study check
+uv run python -m app.evaluation.messages.pilot benchmarks/message-pilots/pilot-1 --report
+uv run python -m app.evaluation.messages.pilot benchmarks/message-pilots/round-2 --report
+uv run pytest tests/test_investigation_pilot_result.py studies
+```
+
+They rebuild results from saved logs. They do not play the runs again. `studies` needs a database.
+
+## What is missing
+
+- **No recovery at Razorpay with today's version.** The two Test Mode results are from August and September, are described only in pull requests, and used older code.
+- **No real customer, shop or income** anywhere in this file.
+- Raw answers of Phase 17B, screenshots of the gates and the numbers marked "not recorded".
+- An evaluation of the corrected investigator, and any measurement of what AI adds to recovered money.
+- The final evaluation 2.6, and the benchmark after AI.
+- What contact hours cost or bring.
+
+## Keeping it true
+
+A milestone adds its row here: what was tried, the result, also a bad one, the commit, the pull request, the CI run and the raw files. Rows are never removed or made to look
+better. A correction says what was wrong. Rule: [`AGENTS.md`](../../AGENTS.md), "Evidence is kept".

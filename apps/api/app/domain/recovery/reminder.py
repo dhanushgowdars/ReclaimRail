@@ -5,11 +5,12 @@ Nothing here creates a link. A reminder only points at the link the customer has
 """
 
 from collections.abc import Collection
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Final
 
+from app.domain.recovery.contact_hours import DEFAULT_TIMEZONE, ContactHours
 from app.domain.recovery.models import (
     TEMPORARY_GUARDRAILS,
     RecoveryCaseSnapshot,
@@ -19,7 +20,6 @@ from app.domain.recovery.models import (
     RecoveryPolicyOutcome,
 )
 
-INDIA: Final = timezone(timedelta(hours=5, minutes=30))
 REMINDER_RECHECK: Final = timedelta(minutes=15)
 
 
@@ -28,17 +28,30 @@ class ReminderPolicy:
     """Chosen before any reminder was measured. See MEASUREMENT-PLAN.md."""
 
     after_first_message: timedelta = timedelta(hours=6)
-    # Local hours in India in which a reminder may be sent: from, up to.
+    # Local hours in which a reminder may be sent: from, up to.
     earliest_hour: int = 9
     latest_hour: int = 21
     # The customer must have this long to use the link.
     minimum_link_time_left: timedelta = timedelta(hours=2)
+    timezone: str = DEFAULT_TIMEZONE
 
     def __post_init__(self) -> None:
         if self.after_first_message <= timedelta(0) or self.minimum_link_time_left <= timedelta(0):
             raise ValueError("Reminder times must be positive")
-        if not 0 <= self.earliest_hour < self.latest_hour <= 24:
-            raise ValueError("Reminder hours must be a range within one day")
+        _ = self.hours  # Refuses hours and time zones that do not exist.
+
+    @property
+    def hours(self) -> ContactHours:
+        return ContactHours(self.timezone, self.earliest_hour, self.latest_hour)
+
+    def within(self, hours: ContactHours) -> "ReminderPolicy":
+        """The same policy at the hours of one shop."""
+        return replace(
+            self,
+            timezone=hours.timezone,
+            earliest_hour=hours.earliest_hour,
+            latest_hour=hours.latest_hour,
+        )
 
 
 DEFAULT_REMINDER_POLICY: Final = ReminderPolicy()
@@ -87,18 +100,12 @@ class ReminderDecision:
 
 
 def within_contact_hours(moment: datetime, policy: ReminderPolicy) -> bool:
-    return policy.earliest_hour <= moment.astimezone(INDIA).hour < policy.latest_hour
+    return policy.hours.is_open(moment)
 
 
 def next_contact_time(moment: datetime, policy: ReminderPolicy) -> datetime:
-    """The same moment when it is daytime in India, otherwise the next morning."""
-    if within_contact_hours(moment, policy):
-        return moment
-    local = moment.astimezone(INDIA)
-    opening = local.replace(hour=policy.earliest_hour, minute=0, second=0, microsecond=0)
-    if local.hour >= policy.latest_hour:
-        opening += timedelta(days=1)
-    return opening.astimezone(moment.tzinfo)
+    """The same moment when it is daytime for the customer, otherwise the next morning."""
+    return policy.hours.next_open(moment)
 
 
 def first_reminder_time(

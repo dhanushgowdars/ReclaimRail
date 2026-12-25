@@ -16,6 +16,7 @@ from app.domain.investigation import (
     InvestigatorProviderResponse,
     InvestigatorTurn,
 )
+from app.integrations.focused_investigation_task import FOCUSED_INVESTIGATION_TASK
 from app.integrations.gemini.evidence_investigator import (
     _ABSTAIN_ARGUMENT_SCHEMA,
     _ABSTAIN_FUNCTION_NAME,
@@ -32,7 +33,6 @@ from app.integrations.investigator import (
     EvidenceInvestigatorRateLimitMetadata,
     InvestigatorTask,
 )
-from app.integrations.purchase_investigation_task import PURCHASE_INVESTIGATION_TASK
 from app.services.recovery_investigation_tools import (
     all_tool_declarations,
     parse_tool_arguments,
@@ -106,7 +106,11 @@ def _tools(
                 "function": {
                     "name": task.answer_name,
                     "description": task.answer_description,
-                    "parameters": _provider_function_schema(task.answer_schema),
+                    "parameters": (
+                        task.answer_schema
+                        if task.schema_as_written
+                        else _provider_function_schema(task.answer_schema)
+                    ),
                 },
             }
         )
@@ -650,8 +654,9 @@ class GroqEvidenceInvestigator:
 
 
 def create_groq_evidence_investigator(settings: Settings) -> GroqEvidenceInvestigator | None:
+    """Only for an investigation that a person asks for. No worker calls this."""
     if (
-        not settings.recovery_investigator_shadow_enabled
+        not settings.recovery_investigator_on_request_enabled
         or settings.groq_api_key is None
         or not settings.groq_model_name
     ):
@@ -663,7 +668,7 @@ def create_groq_evidence_investigator(settings: Settings) -> GroqEvidenceInvesti
             model_name=settings.groq_model_name,
             max_output_tokens=settings.groq_max_output_tokens,
             request_timeout_seconds=settings.groq_request_timeout_seconds,
-            task=PURCHASE_INVESTIGATION_TASK,
+            task=FOCUSED_INVESTIGATION_TASK,
         )
         if key
         else None

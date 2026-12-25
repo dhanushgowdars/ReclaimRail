@@ -26,6 +26,7 @@ from app.db.models.recovery import (
 from app.domain.recovery import (
     DEFAULT_REMINDER_POLICY,
     REMINDER_RECHECK,
+    ContactHoursPolicy,
     RecoveryActionProposal,
     RecoveryActionType,
     RecoveryChannel,
@@ -157,6 +158,7 @@ async def _load_facts(
     recovery_case_id: UUID,
     now: datetime,
     policy: ReminderPolicy,
+    contact_hours: ContactHoursPolicy | None,
     key: ContactKey | None,
     recipient: Recipient | None,
 ) -> _Facts | None:
@@ -243,7 +245,11 @@ async def _load_facts(
         link_expires_at=link.provider_action_expires_at if link is not None else None,
         link_withdrawn=recovery_case.link_withdrawal_reason is not None,
         now=now,
-        policy=policy,
+        policy=(
+            policy.within(contact_hours.of(attempt.account_id))
+            if contact_hours is not None
+            else policy
+        ),
     )
     if decision.reason is ReminderReason.PERMISSION_MISSING and refusal is not None:
         decision = _never(
@@ -503,6 +509,7 @@ async def run_one_reminder(
     clock: Clock | None = None,
     policy: ReminderPolicy = DEFAULT_REMINDER_POLICY,
     contact_key: ContactKey | None = None,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> ReminderDecision | None:
     """Returns the decision, or None when the case has no waiting reminder any more.
 
@@ -516,6 +523,7 @@ async def run_one_reminder(
             recovery_case_id=recovery_case_id,
             now=now,
             policy=policy,
+            contact_hours=contact_hours,
             key=contact_key,
             recipient=None,
         )
@@ -563,6 +571,7 @@ async def run_one_reminder(
             recovery_case_id=recovery_case_id,
             now=now,
             policy=policy,
+            contact_hours=contact_hours,
             key=contact_key,
             recipient=recipient if isinstance(recipient, Recipient) else None,
         )
@@ -614,6 +623,7 @@ async def run_recovery_reminder_batch(
     batch_size: int = 25,
     policy: ReminderPolicy = DEFAULT_REMINDER_POLICY,
     contact_key: ContactKey | None = None,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> RecoveryReminderBatchResult:
     if reference_time.tzinfo is None or reference_time.utcoffset() is None:
         raise ValueError("Reminder time must be timezone-aware")
@@ -634,6 +644,7 @@ async def run_recovery_reminder_batch(
                 clock=clock,
                 policy=policy,
                 contact_key=contact_key,
+                contact_hours=contact_hours,
             )
         except asyncio.CancelledError:
             raise

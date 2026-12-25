@@ -6,13 +6,11 @@ from datetime import UTC, datetime, timedelta
 from app.core.cache import close_redis
 from app.core.config import get_settings
 from app.core.database import close_database, get_session_factory
-from app.domain.investigation import InvestigationBudgets
 from app.domain.recovery import RecoveryPlannerPolicy
 from app.integrations.gemini import (
     create_gemini_evidence_investigator,  # noqa: F401
     create_gemini_recovery_plan_provider,  # noqa: F401
 )
-from app.integrations.groq import create_groq_evidence_investigator
 from app.integrations.razorpay.orders import create_razorpay_order_provider
 from app.services.contact_permission_service import contact_key
 from app.services.failed_payment_recovery_batch import run_failed_payment_recovery_batch
@@ -30,6 +28,7 @@ from app.services.payment_lab_recovery_batch import (
 )
 from app.services.payment_truth_reconciliation import reconcile_payment_truth_batch
 from app.services.recovery_decision_service import record_changed_cases
+from app.services.requested_investigation_service import investigation_budgets
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
@@ -76,8 +75,8 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
     settings = get_settings()
     # Groq-only Phase 17B must not invoke the unrelated legacy Gemini planner.
     provider = None
-    # Gemini is retained for historic evidence only. Phase 17B activates Groq alone.
-    investigator_provider = create_groq_evidence_investigator(settings)
+    # Planning stores what the rules see. No worker asks a model: the investigator did not pass
+    # its pilot, so only an operator can ask for an investigation (DEC-170).
     order_provider = create_razorpay_order_provider(settings)
     session_factory = get_session_factory()
     heartbeat = create_worker_heartbeat_reporter(
@@ -103,15 +102,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
             seconds=settings.recovery_incident_recheck_delay_seconds,
         ),
     )
-    investigator_budgets = InvestigationBudgets(
-        max_tool_calls=settings.recovery_investigator_max_tool_calls,
-        max_model_retries=settings.recovery_investigator_max_model_retries,
-        max_total_tokens=settings.recovery_investigator_max_total_tokens,
-        max_duration=timedelta(seconds=settings.recovery_investigator_max_duration_seconds),
-        retry_base_seconds=settings.recovery_investigator_retry_base_seconds,
-        retry_max_seconds=settings.recovery_investigator_retry_max_seconds,
-        retry_jitter_ratio=settings.recovery_investigator_retry_jitter_ratio,
-    )
+    investigator_budgets = investigation_budgets(settings)
 
     await heartbeat.start()
     try:
@@ -208,7 +199,6 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                     session_factory,
                     reference_time=utc_now(),
                     provider=provider,
-                    investigator_provider=investigator_provider,
                     investigator_budgets=investigator_budgets,
                     batch_size=settings.payment_lab_recovery_batch_size,
                     claim_timeout=claim_timeout,
@@ -223,13 +213,13 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                     reference_time=utc_now(),
                     batch_size=settings.payment_lab_recovery_batch_size,
                     approval_threshold_minor=settings.recovery_approval_threshold_minor,
+                    contact_hours=settings.contact_hours,
                 )
                 if settings.recovery_general_intake_enabled:
                     intake = await run_failed_payment_recovery_batch(
                         session_factory,
                         reference_time=utc_now(),
                         provider=provider,
-                        investigator_provider=investigator_provider,
                         investigator_budgets=investigator_budgets,
                         batch_size=settings.payment_lab_recovery_batch_size,
                         settle_delay=timedelta(
@@ -243,6 +233,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                         planner_policy=planner_policy,
                         contact_key=contact_key(settings),
                         lifecycle_policy=lifecycle_policy_of(settings),
+                        contact_hours=settings.contact_hours,
                     )
                     if intake.opened_case_ids or intake.planned_case_ids or intake.failed_ids:
                         LOGGER.info(

@@ -50,6 +50,7 @@ Each document has one job. Do not record the same fact in two of them.
 | `docs/product/MEASUREMENT-PLAN.md` | how the four approaches are compared: definitions, assumptions and scoring |
 | `docs/product/INVESTIGATION-EVALUATION.md` | how investigations of payment cases are compared with a summary made by rules |
 | `docs/product/MESSAGE-EVALUATION.md` | how readers of customer messages are compared: messages, labels, scores and the protected set |
+| `docs/product/ENGINEERING-EVIDENCE.md` | the index of all evidence since Phase 1: results, failed experiments, commits, pull requests, CI runs, raw files. It plans nothing and decides no status |
 
 Read `AGENTS.md`, `docs/INVARIANTS.md`, `PROGRESS.md`, the active stage in
 `MASTER-ROADMAP.md`, its rows in `ACCEPTANCE-MATRIX.md`, `DECISIONS.md`, then the latest
@@ -89,11 +90,23 @@ After every completed task:
 3. `WORK-LOG.md`: what was built and how it was checked.
 4. `DECISIONS.md`: every significant decision.
 5. `FUTURE-FEATURES.md`: anything deferred. `MASTER-ROADMAP.md`: only to match approved scope.
-6. The setup, for everything the task touched. See "Setup stays in step" below.
+6. `ENGINEERING-EVIDENCE.md`: every new result. See "Evidence is kept" below.
+7. The setup, for everything the task touched. See "Setup stays in step" below.
 
 All 17 features and every requirement ID stay. Never remove, downgrade, defer or replace an
 approved feature silently. Write the proposed change under "Pending decisions" in `PROGRESS.md`
 and wait for the owner.
+
+## Evidence is kept
+
+Set by the owner on 25 December 2026 (`DEC-173`). It is mandatory for every milestone.
+
+- A milestone is done only when `ENGINEERING-EVIDENCE.md` has its row: what was tried, the result, commit, pull request, CI run and raw files.
+- Failed runs, missed criteria and results that speak against us stay. Never delete, shorten away or reword them into a success. A correction is added beside them.
+- Raw answers of a model and raw logs of a study are committed, unless they hold secrets, customer data or private provider payloads. Then the index says so.
+- Every number names its kind: automated test, simulation, real model or Razorpay Test Mode. They are never added together or shown as one another.
+- What is missing is called missing. Never invent a result, and never repeat an old experiment only to fill a gap.
+- `README.md` holds a short summary of verified results only. It changes together with the index.
 
 ## Setup stays in step
 

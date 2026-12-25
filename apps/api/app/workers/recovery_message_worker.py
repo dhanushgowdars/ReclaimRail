@@ -157,6 +157,7 @@ async def run_recovery_message_worker(
                     maximum_attempts=settings.recovery_action_max_attempts,
                     contact_key=key,
                     reminder_policy=reminder_policy,
+                    contact_hours=settings.contact_hours,
                 )
                 reminders = RecoveryReminderBatchResult()
                 if reminder_policy is not None:
@@ -167,6 +168,7 @@ async def run_recovery_message_worker(
                         clock=utc_now,
                         batch_size=settings.recovery_action_batch_size,
                         policy=reminder_policy,
+                        contact_hours=settings.contact_hours,
                         contact_key=key,
                     )
             except asyncio.CancelledError:

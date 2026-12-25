@@ -16,6 +16,7 @@ from app.api.routes.recovery_case_detail import router as recovery_case_detail_r
 from app.api.routes.recovery_dashboard import router as recovery_dashboard_router
 from app.api.routes.recovery_decisions import router as recovery_decisions_router
 from app.api.routes.recovery_incidents import router as recovery_incidents_router
+from app.api.routes.recovery_investigations import request_router as investigation_request_router
 from app.api.routes.recovery_investigations import router as recovery_investigations_router
 from app.api.routes.recovery_outages import router as recovery_outages_router
 from app.api.routes.recovery_outcomes import router as recovery_outcomes_router
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     application.include_router(recovery_dashboard_router)
     application.include_router(recovery_case_detail_router)
     application.include_router(recovery_investigations_router)
+    application.include_router(investigation_request_router)
     application.include_router(recovery_decisions_router)
     application.include_router(recovery_approvals_router)
     application.include_router(recovery_incidents_router)

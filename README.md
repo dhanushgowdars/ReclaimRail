@@ -22,8 +22,10 @@ ReclaimRail provides one auditable workflow for deciding **whether**, **when**, 
 
 - Signature-verified Razorpay webhook ingestion and idempotent event processing.
 - Live payment-failure workflow backed by Razorpay Test Mode evidence.
-- Rule-based recovery planning today, with an AI investigator that runs beside it and cannot
-  change the decision. Choosing the AI provider and design is Stage 3 of the roadmap.
+- Rule-based recovery planning. Code connects the payments, orders, approvals, outages and customer
+  claims of a purchase and says who vouches for each. An AI may read messages in shadow and investigate a
+  case when an operator asks. It cannot change a decision, and it is off by default.
+- Messages to customers only during the hours of the shop, checked again before they leave.
 - Deterministic policy checks for payment state, incident state, retry limits, amount,
   currency, active links, and permitted channels.
 - A 24-hour human-review window for protected payment-link actions of ₹10,000 or more.
@@ -102,7 +104,7 @@ Detailed trust boundaries and failure handling are documented in
 - FastAPI, Python 3.11, SQLAlchemy, Alembic
 - PostgreSQL and Redis
 - Razorpay Test Mode and signed webhooks
-- Deterministic planning; advisory AI investigation (provider under evaluation)
+- Deterministic planning; advisory AI, off by default
 - Docker Compose and a tracked Windows PowerShell process controller
 
 ## Local setup
@@ -141,6 +143,9 @@ The start script stops with a message when `RECLAIMRAIL_REVIEWER_ACCESS_TOKEN` i
 
 **Outside AI is off by default.** Without `RECLAIMRAIL_GROQ_API_KEY` nothing is sent to a model, and
 every recovery decision works without one.
+
+Messages to customers leave from 9:00 to 21:00 in the shop's time zone (`RECLAIMRAIL_CONTACT_HOURS_*`, single shops in
+`RECLAIMRAIL_MERCHANT_CONTACT_HOURS`). For a demo at night set 0 and 24.
 
 An approval request ends after 24 hours (`86400` seconds) and never renews itself.
 
@@ -212,6 +217,21 @@ records that truth and backs off instead of fabricating a link or financial outc
 - An authorised, captured, or already-recovered payment cannot receive another link.
 - A created link is pending value, never recovered revenue.
 - Only provider-confirmed payment evidence changes recovered revenue.
+
+## What is verified, and what is not
+
+Every number, its raw file and how to rebuild it: [`ENGINEERING-EVIDENCE.md`](docs/product/ENGINEERING-EVIDENCE.md).
+
+| Result | Kind of evidence |
+| --- | --- |
+| A crash, a lost answer or two workers never led to a second recovery link | automated tests, simulated Razorpay |
+| 2 messages after a payment, against 136 for simple rules, on 1,200 invented purchases | simulation |
+| **It earns less than simple rules there:** Rs 240,199 against Rs 364,559. The price is mostly the 24-hour wait after unclear failures | simulation |
+| One AI call read 31 of 40 invented customer messages exactly right, the written rules 9 | real model, invented messages |
+| **The AI investigator did not pass its pilot:** 1 of 6 answers accepted, nothing added to the rules. Since corrected, not evaluated again | real model, invented purchases |
+| One ₹10,001 recovery with approval, on 2 September 2026 with an older version | Razorpay Test Mode, described in pull request 14 |
+
+Not shown yet: real customers or income, a Test Mode run with today's version, and any money that AI adds.
 
 ## Verification
 
@@ -296,6 +316,8 @@ Demo: <add-video-link>
   local startup, health, and human-review operations.
 - [`docs/decisions/0001-bounded-recovery-agent.md`](docs/decisions/0001-bounded-recovery-agent.md)
   — bounded-agent design decision.
+- [`docs/product/ENGINEERING-EVIDENCE.md`](docs/product/ENGINEERING-EVIDENCE.md) — every result and failed
+  experiment since Phase 1, with raw files, commits and CI runs.
 
 ## Test-mode notice
 

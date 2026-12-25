@@ -2124,3 +2124,22 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Broken-rule check:** 15 rules, each broken in a separate copy. 14 were noticed. "New evidence during a hold is ignored" was not; a test was added and notices it now.
 - **Checked:** ruff, format, mypy (229 files); migration up, down, up and `alembic check` on an empty database.
 - **Not done:** no provider call, no Razorpay call, no page, no new benchmark, no measured gain in money. The rest of priority 4 is listed in `MASTER-ROADMAP.md`.
+
+## 25 December 2026: outages, setup in step, why approvals come too late
+
+`DEC-151` to `DEC-162`. Stage 3, priority 4; F-09, F-10. Branch `stage3/outage-intelligence` from `main` at `d87d646`.
+
+- **Checkpoint:** `d87d646` contains `a93cc28`. `stage2/recovery-benchmark` is still `8dc10c3`.
+- **Built:** comparison of failure groups (`cohorts.py`), outages per shop, bank, method or all, source of every outage, append-only history, restart in steps
+  (`outage_resumption.py`), policy rule `outage_resuming`, two read-only addresses, migration `42229615d32f`. Contract: `docs/contracts.md`, section 31.
+- **Defects found and fixed:** a healthy rail with few failures counted as "too little data" and could never end an outage. The failures of one shop paused other shops. Made-up
+  payments and real ones were judged together. All waiting cases started at once after an outage. A drill added money to the amount at risk, and overlapping outages counted a
+  payment twice. Two workers could give one late case two places (found by a test with both at once).
+- **Setup corrected:** the example for approvals said 900 seconds and the code had an unused 15-minute default, the rule is 24 hours; about 30 settings were missing in
+  `apps/api/.env.example`; `README.md` named a file `docker-compose.yml` that does not exist, left out a token without which the start script stops, and named the wrong AI key; the replays and study
+  tests never ran in GitHub Actions. **Checked and right:** `compose.yaml`, images in CI, lockfiles, `.gitignore`, the process list and the health checks for all nine workers. There is no Dockerfile. No new worker was needed.
+- **Late approvals:** a study of saved logs, no new run: 337 of 360 customers had left before the 24 hours were over. Six proposals in `MEASUREMENT-PLAN.md`, none built.
+- **Tests:** 2,130 backend tests passed in parallel parts with separate databases, 0 failed, 0 skipped, and 26 in `studies`. Ruff, format, mypy (232 files), `alembic check`.
+- **Start:** `test_runtime_startup_integration.py` starts API, webhook entry and nine workers with the commands of the process list; all report healthy, ready and live answer.
+- **Broken-rule check:** 15 rules, each broken in a separate copy. 14 were noticed. "Overlapping outages count a payment once" on the summary was not; the test was extended and notices it now.
+- **Not done:** no provider call, no Razorpay call, no page, no benchmark, no measured gain in money. Docker and the PowerShell script could not run here.

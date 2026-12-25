@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Final
@@ -17,12 +18,21 @@ from app.domain.incidents import (
     IncidentDetectionOutcome,
     IncidentSeverity,
     PaymentWindowMetrics,
-    build_incident_fingerprint,
+    normalize_dimension_value,
 )
 from app.domain.incidents.lifecycle import (
-    GOOD_WINDOWS_TO_RESUME,
+    DEFAULT_LIFECYCLE_POLICY,
+    EvidenceKind,
     IncidentEnd,
+    IncidentEventKind,
+    LifecyclePolicy,
+    RecoveryEffect,
     counts_until,
+)
+from app.services.outage_resumption import (
+    add_incident_event,
+    incident_stops_recovery,
+    plan_resumption,
 )
 
 DEFAULT_DETECTOR_VERSION: Final = "robust-mad-v1"
@@ -98,16 +108,9 @@ def validate_detection_context(
     baseline: BaselineProfile,
     decision: IncidentDetectionDecision,
 ) -> None:
-    metrics_fingerprint = build_incident_fingerprint(
-        metrics.scope,
-        metrics.dimension_value,
-    )
-    baseline_fingerprint = build_incident_fingerprint(
-        baseline.scope,
-        baseline.dimension_value,
-    )
+    metrics_fingerprint = metrics.fingerprint
 
-    if metrics_fingerprint != baseline_fingerprint:
+    if metrics_fingerprint != baseline.fingerprint:
         raise IncidentPersistenceInvariantError(
             "Metrics and baseline dimensions do not match",
         )
@@ -122,12 +125,8 @@ def validate_detection_context(
             "Decision scope does not match metrics",
         )
 
-    if (
-        build_incident_fingerprint(
-            decision.scope,
-            decision.dimension_value,
-        )
-        != metrics_fingerprint
+    if normalize_dimension_value(decision.dimension_value) != normalize_dimension_value(
+        metrics.dimension_value
     ):
         raise IncidentPersistenceInvariantError(
             "Decision dimension does not match metrics",
@@ -157,6 +156,7 @@ def build_detection_evidence(
     metrics: PaymentWindowMetrics,
     baseline: BaselineProfile,
     decision: IncidentDetectionDecision,
+    comparison: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     evidence: dict[str, object] = {
         "detector": {
@@ -197,6 +197,8 @@ def build_detection_evidence(
             "confidence": decision.confidence,
         },
     }
+    if comparison is not None:
+        evidence["comparison"] = dict(comparison)
 
     return evidence
 
@@ -304,6 +306,10 @@ def create_revenue_incident(
         scope=decision.scope.value,
         dimension_value=decision.dimension_value,
         currency=currency,
+        account_id=metrics.shop,
+        evidence_kind=(
+            EvidenceKind.SIMULATED_EVENTS if metrics.simulated else EvidenceKind.PROVIDER_EVENTS
+        ).value,
         status=RevenueIncidentStatus.OPEN.value,
         severity=decision.severity.value,
         first_detected_at=detected_at,
@@ -421,22 +427,54 @@ def create_detection_observation(
 
 
 async def end_incident(
-    session: AsyncSession, incident: RevenueIncident, reason: IncidentEnd, ended_at: datetime
+    session: AsyncSession,
+    incident: RevenueIncident,
+    reason: IncidentEnd,
+    ended_at: datetime,
+    policy: LifecyclePolicy = DEFAULT_LIFECYCLE_POLICY,
 ) -> None:
+    """End an outage and decide in the same transaction who goes on when.
+
+    The caller holds the lock of the incident, so nobody can see an ended outage without its
+    steps, and two workers cannot plan them twice.
+    """
     incident.status = RevenueIncidentStatus.RESOLVED.value
     incident.resolved_at = ended_at
     incident.resolution_reason = reason.value
     incident.updated_at = ended_at
     await session.flush()
+    await add_incident_event(
+        session,
+        incident,
+        kind=IncidentEventKind.ENDED,
+        effect=(
+            RecoveryEffect.RESUMES_IN_STEPS
+            if incident_stops_recovery(incident)
+            else RecoveryEffect.CONTINUES
+        ),
+        reasons=[reason.value],
+        details={"last_bad_window_end": incident.current_window_end.isoformat()},
+        occurred_at=ended_at,
+    )
+    await plan_resumption(session, incident, planned_at=ended_at, policy=policy)
 
 
 async def _why_over(
-    session: AsyncSession, incident: RevenueIncident, *, seen_until: datetime
-) -> IncidentEnd | None:
-    """Good windows in a row end an outage. Windows with few payments prove nothing."""
+    session: AsyncSession,
+    incident: RevenueIncident,
+    *,
+    seen_until: datetime,
+    policy: LifecyclePolicy,
+) -> tuple[IncidentEnd | None, int]:
+    """Good windows without a gap end an outage. Windows with few payments prove nothing."""
     good = 0
-    for outcome in await session.scalars(
-        select(IncidentDetectionObservation.outcome)
+    expected_end: datetime | None = None
+    for outcome, start, end in await session.execute(
+        select(
+            IncidentDetectionObservation.outcome,
+            IncidentDetectionObservation.window_start,
+            IncidentDetectionObservation.window_end,
+        )
         .where(
             IncidentDetectionObservation.incident_id == incident.id,
             IncidentDetectionObservation.window_start >= incident.current_window_end,
@@ -445,15 +483,83 @@ async def _why_over(
     ):
         if outcome != IncidentDetectionOutcome.NORMAL.value:
             break
-        good += 1
-    if good >= GOOD_WINDOWS_TO_RESUME:
-        return IncidentEnd.RECOVERED
+        if expected_end is not None and end != expected_end:
+            break
+        good, expected_end = good + 1, start
+    if good >= policy.good_windows_to_resume:
+        return IncidentEnd.RECOVERED, good
     until = counts_until(
         window_start=incident.current_window_start,
         window_end=incident.current_window_end,
         detected_at=incident.last_detected_at,
     )
-    return IncidentEnd.EVIDENCE_TOO_OLD if seen_until > until else None
+    return (IncidentEnd.EVIDENCE_TOO_OLD if seen_until > until else None), good
+
+
+def _window_reasons(
+    kind: IncidentEventKind,
+    decision: IncidentDetectionDecision,
+    good: int,
+    policy: LifecyclePolicy,
+) -> list[str]:
+    if kind is IncidentEventKind.OLDER_WINDOW:
+        return ["a_newer_window_is_already_known"]
+    if kind is IncidentEventKind.UNCLEAR_WINDOW:
+        return ["too_few_payments_to_show_a_recovery"]
+    if kind is IncidentEventKind.GOOD_WINDOW:
+        return [
+            "enough_good_windows_in_a_row"
+            if good >= policy.good_windows_to_resume
+            else "one_good_window_can_be_luck"
+        ]
+    return [reason.value for reason in decision.reason_codes]
+
+
+async def end_stale_incidents(
+    session: AsyncSession,
+    *,
+    now: datetime,
+    policy: LifecyclePolicy = DEFAULT_LIFECYCLE_POLICY,
+) -> int:
+    """End outages that nothing supports any more, so that waiting cases get their turn.
+
+    A drill has no detector that ends it, and a method nobody uses any more has no windows.
+    """
+    open_ones = (
+        await session.execute(
+            select(RevenueIncident.id, RevenueIncident.fingerprint, RevenueIncident.currency)
+            .where(RevenueIncident.status.in_(ACTIVE_INCIDENT_STATUSES))
+            .order_by(RevenueIncident.fingerprint, RevenueIncident.currency),
+        )
+    ).tuples()
+    ended = 0
+    for incident_id, fingerprint, currency in list(open_ones):
+        await acquire_incident_lock(session, fingerprint=fingerprint, currency=currency)
+        incident = await session.scalar(
+            select(RevenueIncident)
+            .where(
+                RevenueIncident.id == incident_id,
+                RevenueIncident.status.in_(ACTIVE_INCIDENT_STATUSES),
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True),
+        )
+        if incident is None or now <= counts_until(
+            window_start=incident.current_window_start,
+            window_end=incident.current_window_end,
+            detected_at=incident.last_detected_at,
+        ):
+            continue
+        drill = incident.evidence_kind == EvidenceKind.DRILL.value
+        await end_incident(
+            session,
+            incident,
+            IncidentEnd.DRILL_OVER if drill else IncidentEnd.EVIDENCE_TOO_OLD,
+            now,
+            policy,
+        )
+        ended += 1
+    return ended
 
 
 async def persist_incident_detection(
@@ -466,6 +572,8 @@ async def persist_incident_detection(
     currency: str = "INR",
     detector_version: str = DEFAULT_DETECTOR_VERSION,
     detected_at: datetime | None = None,
+    comparison: Mapping[str, object] | None = None,
+    policy: LifecyclePolicy = DEFAULT_LIFECYCLE_POLICY,
 ) -> IncidentPersistenceResult:
     validate_detection_context(
         metrics,
@@ -518,6 +626,7 @@ async def persist_incident_detection(
         metrics=metrics,
         baseline=baseline,
         decision=decision,
+        comparison=comparison,
     )
 
     active_incident = await find_active_incident(
@@ -528,6 +637,7 @@ async def persist_incident_detection(
 
     created_incident = False
     updated_incident = False
+    older_window = False
     ended_incident = False
     # Bad windows with a long silence between them are two outages, not one.
     if active_incident is not None and metrics.window_start > counts_until(
@@ -536,7 +646,7 @@ async def persist_incident_detection(
         detected_at=active_incident.last_detected_at,
     ):
         await end_incident(
-            session, active_incident, IncidentEnd.EVIDENCE_TOO_OLD, effective_detected_at
+            session, active_incident, IncidentEnd.EVIDENCE_TOO_OLD, effective_detected_at, policy
         )
         active_incident, ended_incident = None, True
 
@@ -557,6 +667,7 @@ async def persist_incident_detection(
 
             created_incident = True
         else:
+            older_window = metrics.window_end < active_incident.current_window_end
             update_revenue_incident(
                 active_incident,
                 detected_at=effective_detected_at,
@@ -581,10 +692,50 @@ async def persist_incident_detection(
 
     await session.flush()
 
-    if active_incident is not None and decision.outcome is not IncidentDetectionOutcome.INCIDENT:
-        reason = await _why_over(session, active_incident, seen_until=metrics.window_end)
+    if active_incident is not None:
+        reason, good = None, 0
+        if decision.outcome is not IncidentDetectionOutcome.INCIDENT:
+            older_window = metrics.window_start < active_incident.current_window_end
+            reason, good = await _why_over(
+                session, active_incident, seen_until=metrics.window_end, policy=policy
+            )
+        kind = (
+            IncidentEventKind.OPENED
+            if created_incident
+            else IncidentEventKind.OLDER_WINDOW
+            if older_window
+            else IncidentEventKind.SEEN_AGAIN
+            if updated_incident
+            else IncidentEventKind.GOOD_WINDOW
+            if decision.outcome is IncidentDetectionOutcome.NORMAL
+            else IncidentEventKind.UNCLEAR_WINDOW
+        )
+        stops = incident_stops_recovery(active_incident)
+        await add_incident_event(
+            session,
+            active_incident,
+            kind=kind,
+            effect=(
+                RecoveryEffect.CONTINUES
+                if not stops
+                else RecoveryEffect.PAUSES
+                if created_incident
+                else RecoveryEffect.KEEPS_PAUSING
+            ),
+            reasons=_window_reasons(kind, decision, good, policy),
+            details={
+                "observation_id": str(observation.id),
+                "window": evidence["window"],
+                "verdict": decision.outcome.value,
+                "severity": decision.severity.value if decision.severity is not None else None,
+                "good_windows_in_a_row": good,
+                "good_windows_needed": policy.good_windows_to_resume,
+                "comparison": evidence.get("comparison"),
+            },
+            occurred_at=effective_detected_at,
+        )
         if reason is not None:
-            await end_incident(session, active_incident, reason, effective_detected_at)
+            await end_incident(session, active_incident, reason, effective_detected_at, policy)
             ended_incident = True
 
     return IncidentPersistenceResult(

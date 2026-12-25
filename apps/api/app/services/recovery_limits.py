@@ -37,6 +37,7 @@ from app.domain.recovery import (
 )
 from app.domain.recovery.contracts import PaymentTruthState
 from app.services.order_registration_facts import load_registered_orders
+from app.services.outage_resumption import load_outage_resume_at
 from app.services.recovery_stop_service import load_active_stop_scopes
 
 # A simulated run may put its own policy into the ``info`` of its own sessions. The product
@@ -109,6 +110,7 @@ class PurchaseRecoveryLimits:
     order_registration_open: bool = False
     new_order_until: datetime | None = None
     payment_evidence_conflict: bool = False
+    outage_resume_at: datetime | None = None
 
 
 async def load_purchase_recovery_limits(
@@ -182,6 +184,7 @@ async def load_purchase_recovery_limits(
         payment_evidence_conflict=await _payment_evidence_conflict(
             session, purchase_id, account_id
         ),
+        outage_resume_at=await load_outage_resume_at(session, purchase_id=purchase_id),
         order_registration_open=any(order.open for order in reported),
         new_order_until=max(
             (order.new_order_until for order in reported if order.new_order_until is not None),
@@ -321,6 +324,7 @@ def build_recovery_case_snapshot(
         order_registration_open=limits.order_registration_open,
         new_order_until=limits.new_order_until,
         payment_evidence_conflict=limits.payment_evidence_conflict,
+        outage_resume_at=limits.outage_resume_at,
     )
 
 
@@ -332,7 +336,12 @@ def temporary_refusal_recheck_at(
     guardrails = set(decision.guardrails)
     if not guardrails or not guardrails <= TEMPORARY_GUARDRAILS:
         return None
+    if guardrails == {RecoveryGuardrail.OUTAGE_RESUMING}:
+        # The turn is known to the minute, so nothing is gained by looking earlier or later.
+        return snapshot.outage_resume_at
     moments = [decision.evaluated_at + TEMPORARY_REFUSAL_RECHECK]
+    if RecoveryGuardrail.OUTAGE_RESUMING in guardrails and snapshot.outage_resume_at is not None:
+        moments.append(snapshot.outage_resume_at)
     if (
         RecoveryGuardrail.UNCERTAIN_FAILURE_HOLD in guardrails
         and snapshot.uncertain_failure_until is not None

@@ -276,6 +276,23 @@ class IncidentRecord:
     def evidence_id(self) -> str:
         return f"incident:{self.incident_id}"
 
+    @property
+    def source(self) -> str | None:
+        """Where it comes from. None: this record cannot say."""
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class SourcedIncidentRecord(IncidentRecord):
+    """The record of the product. The frozen pilot cases use the one above, byte for byte."""
+
+    # Only "provider_events" says something about Razorpay.
+    evidence_kind: str = "unverified"
+
+    @property
+    def source(self) -> str | None:
+        return self.evidence_kind
+
 
 @dataclass(frozen=True, slots=True)
 class PolicyAnswer:

@@ -43,7 +43,8 @@ from app.services.recovery_limits import (
 )
 
 DEFAULT_APPROVAL_THRESHOLD_MINOR = 1_000_000
-DEFAULT_APPROVAL_WINDOW = timedelta(minutes=15)
+# The approved rule (OPEN-007), the same as the setting. The workers always pass the setting.
+DEFAULT_APPROVAL_WINDOW = timedelta(hours=24)
 
 
 class RecoveryApprovalReason(StrEnum):
@@ -418,6 +419,7 @@ async def _load_current_approval_state(
         source_incident_id=recovery_case.source_incident_id,
         currency=recovery_case.currency,
         payment_method=recovery_case.payment_method,
+        payment_attempt_id=recovery_case.payment_attempt_id,
         as_of=evaluated_at,
     )
     snapshot = build_recovery_case_snapshot(

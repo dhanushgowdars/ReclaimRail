@@ -11,6 +11,7 @@ from app.domain.incidents.detector import (
     build_incident_fingerprint,
     calculate_robust_z_score,
     detect_payment_degradation,
+    normalize_dimension_value,
 )
 
 __all__ = [
@@ -26,4 +27,5 @@ __all__ = [
     "build_incident_fingerprint",
     "calculate_robust_z_score",
     "detect_payment_degradation",
+    "normalize_dimension_value",
 ]

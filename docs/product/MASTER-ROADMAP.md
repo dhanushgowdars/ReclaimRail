@@ -153,7 +153,7 @@ benchmark again with AI before submission.
 | Investigator for payment cases: whole purchase, gaps, claim check, advice (priority 2) | built with stand-ins, `DEC-135` to `DEC-140`; no real model has been tried. Contract: `docs/contracts.md`, section 29 |
 | Real run of the payment investigator | full run not authorised (`DEC-142`). Pilot of six cases prepared and frozen in `INVESTIGATION-EVALUATION.md`; needs the owner's approval |
 | Recovery decisions with evidence (priority 3) | built, `DEC-143` to `DEC-150`. Contract: `docs/contracts.md`, section 30. Open: their effect on money is not measured, and no page shows them |
-| Outages inside these decisions (part of priority 4) | built: when an outage counts, when it ends, one customer is none. **Next: the rest of priority 4**, see below |
+| Outages (priority 4) | built in the backend, `DEC-145`, `DEC-146`, `DEC-151` to `DEC-161`. Page: Stage 4 |
 | Unseen messages by independent writers and labellers | procedure and tools done; needs people |
 | Choosing provider and design by a fresh test | after the unseen messages exist |
 | Semantic check for the investigator's claims | done with priority 2. Action filter (F-18): built with priority 3 |
@@ -174,18 +174,18 @@ Cases to build and test, each with stand-ins: conflicting attempts, late authori
 contradicting evidence, provider outage, a conclusion without support. Done when stand-ins find every hidden record that a tool can reach, every
 unsupported conclusion is refused, and no existing test or tool is lost. Only then is a real run worth proposing.
 
-**Still open in priority 4 (next milestone):**
+**Priority 4, outages: built in the backend on 25 December 2026** (`DEC-151` to `DEC-161`; contract: `docs/contracts.md`, section 31).
+Groups of failures are compared, outages can cover one shop, bank, method or everything, recovery starts again in steps, every outage names its
+source, its cases can be read together, and a fresh database shows the whole way from failed payments to resumed recovery. Still open: the page
+(Stage 4), values measured with real traffic, and what it changes in money.
 
-- F-10: compare groups of failures (method, bank, error) with enough data, and say so when there is too little.
-- After an outage, let cases start again in steps and not all in the same minute.
-- An outage that covers all methods, or one bank only. Today an outage is a method and a currency.
-- Label drills and real outages everywhere, also in the decision and its report.
-- Review all cases of one outage together. The list exists in the report; approving together needs the owner's decision.
-- Prove F-09 with a fresh database run from failed payments to the resumed recovery. The page follows in Stage 4.
+**Next milestone: commercial effect** (priority 5; F-16, F-23, F-31). The causes are measured: `MEASUREMENT-PLAN.md`, "Why approvals come too
+late". Order: (1) the owner decides which of the proposed changes may be compared; (2) the comparison, its limits and what counts as worse are written
+down first; (3) it runs on known development purchases only. The 24-hour rule and the expiry of approvals stay until the owner changes them.
 
 Research priorities, set by the owner on 23 December 2026 after 2.5d. They guide Stage 3 and are not started:
 
-1. Less unnecessary human review. Today 360 of 434 simulated approvals come after the customer has left.
+1. Less unnecessary human review. Today 360 of 434 simulated approvals come after the customer has left; 337 of them had left during the 24-hour wait.
 2. Understanding customer messages in several languages.
 3. AI recommendations tied to stored evidence.
 4. Support for recovery steps that the rules or a person already allow.

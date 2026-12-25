@@ -246,6 +246,14 @@ def evaluate_recovery_proposal(
             RecoveryGuardrail.INCIDENT_CIRCUIT_BREAKER,
         )
 
+    if (
+        proposal.action_type in AUTOMATED_INTERVENTION_ACTIONS
+        and not block_guardrails
+        and case.outage_resume_at is not None
+        and evaluated_at < case.outage_resume_at
+    ):
+        block_guardrails.append(RecoveryGuardrail.OUTAGE_RESUMING)
+
     if proposal.action_type in AUTOMATED_INTERVENTION_ACTIONS:
         block_guardrails.extend(
             {
@@ -431,6 +439,24 @@ def build_recovery_policy_checks(
             "High or critical rail incidents block automated recovery",
             incident not in policy.circuit_breaker_severities,
         )
+        resume = case.outage_resume_at
+        append(
+            "outage_resumption_turn",
+            "Turn after an outage",
+            (
+                "Not waiting for a turn"
+                if resume is None or incident in policy.circuit_breaker_severities
+                else (
+                    f"Turn at {resume.isoformat()}"
+                    if evaluated_at < resume
+                    else f"Turn came {resume.isoformat()}"
+                )
+            ),
+            "After an outage recovery starts again in steps, not everywhere at once",
+            resume is None
+            or evaluated_at >= resume
+            or incident in policy.circuit_breaker_severities,
+        )
         append(
             "emergency_stop_clear",
             "Emergency stop",
@@ -507,6 +533,7 @@ def build_recovery_policy_checks(
         )
     else:
         for code, label in (
+            ("outage_resumption_turn", "Turn after an outage"),
             ("emergency_stop_clear", "Emergency stop"),
             ("purchase_orders_joined", "Orders for the purchase are joined"),
             ("uncertain_failure_hold", "Hold after an uncertain failure"),

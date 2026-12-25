@@ -50,6 +50,22 @@ Cloudflare tunnel startup remains separate because the public URL changes and mu
 copied into the Razorpay webhook configuration. ReclaimRail still treats only the signed
 webhook ingress as payment truth.
 
+## Outages
+
+The `incident-detection` worker finds outages, ends them and plans the steps after them. The
+`payment-lab-recovery` worker looks again at the cases that wait. No other process is needed.
+The settings begin with `RECLAIMRAIL_INCIDENT_` and `RECLAIMRAIL_OUTAGE_RESUME_`; see
+`apps/api/.env.example`. If the detector stops, its last outage holds recovery for at most two
+windows and 15 minutes more.
+
+```powershell
+$Headers = @{ "X-ReclaimRail-Reviewer-Token" = $env:RR_REVIEWER_TOKEN }
+Invoke-RestMethod "http://127.0.0.1:8000/recovery/dashboard/outages?state=all" -Headers $Headers
+```
+
+Practice outages need `RECLAIMRAIL_INCIDENT_TEST_DRILL_ENABLED=true`. They are labelled `DRILL`
+everywhere and are always refused in production.
+
 ## Human approval gate
 
 Recovery payment-link actions at or above

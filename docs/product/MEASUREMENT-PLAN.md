@@ -700,6 +700,42 @@ expired approvals, language-only pauses, AI contribution, plans avoided. They sa
 Incremental recovery, running costs, double payments, messages after payment, missed sales and person work are still measured as defined above. The locked
 2.6 benchmark uses the product before these changes. Their effect belongs to the benchmark after Stage 3, on purchases nobody has seen.
 
+
+## Why approvals come too late (25 December 2026)
+
+Read from the saved logs of the experiment "classification" (option B, ten known development sets, 1,200 purchases). **Nothing was played again.** It
+says where time goes and not what another rule would earn. Rebuild: `python -m studies.approval_timing.study check` in `apps/api`.
+
+| Where 360 of 434 approvals were lost | Approvals | Share |
+| --- | --- | --- |
+| **The customer had left before the 24 hours were over** | 337 | 94% |
+| No wait, but the person came too late (large amount) | 13 | 4% |
+| Left between the end of the 24 hours and the answer | 8 | 2% |
+| Second question about the same purchase | 2 | 1% |
+
+- **A faster reviewer would hardly help.** At most 23 of the 360 depend on how fast a person answers.
+- **Most questions are about small amounts.** 386 of 434 are asked only because the failure was unclear, 27 also because of the amount, 14 only because of
+  the amount, 7 after a later unclear failure.
+- 74 approvals reached a customer who was still there: 32 sales through the link, 3 paid without us, 39 no sale.
+- Of 413 purchases with an unclear failure that we may contact and that were unpaid after 24 hours, 340 customers were gone. Half of all these customers leave within
+  289 minutes. That is our assumption (`patience`), not a measurement of real customers.
+- The first answer comes 93 minutes after the wait ends (median) and up to 25 hours after it. 220 of 413 take more than an hour. The simulated person works from 9 to 21 h.
+- Work after the customer left: 720 of 868 minutes.
+
+**Proposals for the next milestone. None is built, and each needs the owner.**
+
+| Proposal | What it could change | What it must not do |
+| --- | --- | --- |
+| 1. Ask during the wait, act after it. A person decides early; the answer counts only after 24 hours, the fresh check and unchanged facts | up to 8 of the 360, and the wait for a person after the hold | shorten the wait; keep an answer whose facts changed |
+| 2. No question for a small amount when 24 hours have passed and Razorpay still reports the payment as failed | up to 386 questions. It saves work; it brings back nobody who has left | drop the fresh check, or the question for large amounts |
+| 3. End the wait early **with proof**, for example a final answer from the bank or Razorpay | the only one that reaches the 337 | guess. It needs real payloads first (Test Mode, Stage 5) |
+| 4. Tell the customer during the wait that we are checking, without a link and without asking for money | customers who would pay again elsewhere, or leave | count as a payment request. It needs permission and a rule about messages |
+| 5. Show large amounts with a clear failure first, and by day | up to 13 of the 360 | change who may approve |
+| 6. Ask again after an unanswered request | cases that end only because nobody answered | renew by itself. An expired approval stays expired |
+
+Proposals 1 and 2 can be compared in the simulator. 3 and 4 need facts that the simulator only assumes. What the 24-hour rule protects from is rare in the
+simulation (1% late success after a vague failure, assumed), so the simulation cannot say that the rule is too strict.
+
 ## Assumptions
 
 Behaviour numbers are judgements unless a source is named. Sources, read on 22 December 2026:

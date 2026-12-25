@@ -793,6 +793,7 @@ Approval requirements:
 | `POST` | `/recovery/customer-messages/{id}/resolve` | A person has read the message; the pause ends |
 | `GET` | `/recovery/dashboard/cases/{id}/investigations` | Investigations of a case with every checked and refused part (section 29) |
 | `GET` | `/recovery/dashboard/cases/{id}/decisions` | Decisions of a case with alternatives, sources and next look (section 30) |
+| `GET` | `/recovery/dashboard/outages`, `/recovery/dashboard/outages/{id}` | Outages with evidence, history, steps and cases; read only (section 31) |
 | `GET` | `/recovery/dashboard/decision-report` | What holds recovery, for how long, and why people are asked (section 30) |
 | `POST` | `/recovery/cases/{id}/contact-permission` | Record what the customer said: agreed to one channel, or stop |
 | `GET` | `/api/v1/metrics/recovery` | Recovery and safety metrics |
@@ -1276,20 +1277,88 @@ approvals that expired, language-only pauses with the shadow answer of an AI, AI
 
 ### Outages
 
-| Rule | Detail |
-| --- | --- |
-| What is an outage | the failure rate rule as before, **and** failures of at least 3 different purchases. One customer who tries again is none |
-| How long it counts | two window lengths after its last bad window. A drill counts until the end that it names |
-| When it is over | two good windows in a row with enough payments: `recovered_in_good_windows`. Silence: `evidence_too_old`, which does not claim a recovery |
-| What it does | it pauses new links and messages for the same method and currency. A payment that succeeds still ends recovery at once |
-| After it | the next look asks every rule again. An outage never releases another hold |
+Section 31.
 
 ### Sources that disagree
 
 The policy rule `payment_evidence_conflict` blocks a link and a message while the stored sources about any payment of the purchase contradict each other.
 It applies when planning, approving and executing.
 
-## 31. References
+## 31. Outage Contract
+
+Code: `app/domain/incidents/`, `incident_detection_batch.py`, `incident_persistence.py`, `outage_resumption.py`, `outage_review_service.py`.
+Tables: `revenue_incidents`, `incident_detection_observations`, `incident_events`, `recovery_resumptions`.
+
+### Who is affected
+
+The detector asks its question again without the group that failed most. If the rest is normal, the trouble belongs to that group.
+If too little is left to tell, the wider conclusion stays, and the record says so.
+
+| Extent | When | Pauses |
+| --- | --- | --- |
+| `individual_customers` | fewer than 3 purchases failed, or everything is normal without one customer | nobody |
+| `one_shop` | without the worst shop no outage is left | that shop only, by its own record |
+| `one_bank` | the bank fails and the rest of its method is normal | this bank in this method |
+| `whole_method` | the method also fails without its bad banks, or too few payments name a bank | the method |
+| `some_methods` | several fail, one works | each failing method |
+| `all_methods` | no method is normal, and enough failures lie outside the worst one | everything in this currency |
+| `too_little_data` | not enough payments to say anything | nobody |
+
+- **Shops are judged apart.** An outage of one shop never pauses another. The view across shops exists only with several shops, names none, and needs
+  failures at more than one. A payment whose shop or bank we do not know is not ruled out.
+- Failure reasons are counted and shown (`comparison`). No conclusion is drawn from them, because no real payload has confirmed them.
+- A window with enough payments and a low failure rate is normal, also with a few failures.
+
+### Where the evidence comes from
+
+| `evidence_kind` | Label | Concerns |
+| --- | --- | --- |
+| `provider_events` | Measured from payments that Razorpay reported | matching purchases |
+| `simulated_events` | SIMULATED | made-up purchases only |
+| `drill` | DRILL | matching purchases, labelled in the decision too |
+| `unverified` | Source not recorded | matching purchases; never called provider evidence. All outages from before 25 December 2026, except drills |
+
+### Life of an outage
+
+| Rule | Detail |
+| --- | --- |
+| Opens | the failure rate rule, and failures of at least 3 different purchases (setting) |
+| Counts | for two window lengths after its last bad window. A drill counts until the end it names |
+| Ends | `recovered_in_good_windows`: two good windows in a row (setting, never below 2). `evidence_too_old`: silence, which claims no recovery. `drill_over` |
+| Old news | a window from before the newest one is stored as `older_window` and changes nothing. A bad or unclear window breaks the row of good ones |
+| Late reports | a window is judged 60 seconds after its end (setting) and not again |
+| History | `incident_events`: every step with its effect on recovery, reasons and time. Rows are only added |
+| Safety | a payment that succeeds still ends recovery at once. An outage never releases another hold |
+
+### Starting again in steps
+
+The cases that waited go on in steps of 5, 10, 20 and so on, at most 100, one step every 10 minutes (settings). The places are given in the same
+transaction that ends the outage. A case that opens later but failed in the outage takes a place too. Until its turn the policy rule `outage_resuming`
+blocks link and message. **A turn is no permission:** every other rule, the fresh check at Razorpay and the approval come after it. A new outage
+pauses the cases of later steps again. If the end was never recorded, waiting stops 15 minutes after the evidence became too old.
+
+### Reading it
+
+| Address (reviewer token) | Shows |
+| --- | --- |
+| `GET /recovery/dashboard/outages?state=active\|ended\|all&currency=INR&limit=50` | outages with label, extent, numbers, and whether each pauses recovery now |
+| `GET /recovery/dashboard/outages/{id}` | the comparison, the history, the windows, the steps, and all cases it concerns with their last decision, turn and open approval |
+
+`can_be_approved_together` is always `false`. There is no address that approves, starts or releases several cases. `waiting_minor` is the price of the
+purchases, neither lost nor recovered money. The amount at risk on the summary counts a payment once and leaves out drills and made-up payments.
+
+## 32. What the later pages can read
+
+No page is built here (`DEC-133`). This is what Stage 4 can use and what is still missing.
+
+| Page | Exists | Missing |
+| --- | --- | --- |
+| Investigation Room (F-40) | `/recovery/dashboard/cases/{id}`, `.../purchase`, `.../investigations`, `.../decisions` | nothing in the backend is known to be missing |
+| Outage dashboard (F-41) | section 31 | nothing in the backend is known to be missing |
+| Recovery receipt (F-28, F-44) | the parts: hash-chained history in `audit_chain`, payment truth, decision, approval, outcome, ledger | one signed or hashed document over all parts, and an address that checks it. **Not built** |
+| Two futures (feature 3) | the replays with a simulated Razorpay in `apps/api/studies/hero_scenarios`, for tests | an address that serves a saved pair "with and without ReclaimRail", labelled simulation. **Not built** |
+
+## 33. References
 
 - [Razorpay — Validate and Test Webhooks](https://razorpay.com/docs/webhooks/validate-test/)
 - [Razorpay — Payments Webhook Events](https://razorpay.com/docs/webhooks/payments/)

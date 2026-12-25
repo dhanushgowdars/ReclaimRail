@@ -13,6 +13,7 @@ from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
 from app.db.models.recovery import RecoveryCase
 from app.db.models.recovery_outcome import RecoveryOutcome, RecoveryOutcomeStatus
 from app.domain.recovery import RecoveryCaseStatus
+from app.services.outage_review_service import money_at_risk_once
 from app.services.recovery_incident_context import incident_counts_at
 
 ACTIVE_CASE_STATUSES: Final = (
@@ -254,22 +255,14 @@ async def load_recovery_dashboard_summary(
         ),
     )
 
-    incident_result = await session.execute(
-        select(
-            func.coalesce(
-                func.sum(RevenueIncident.revenue_at_risk_minor),
-                0,
+    incidents = (
+        await session.scalars(
+            select(RevenueIncident).where(
+                RevenueIncident.currency == normalized_currency,
+                incident_counts_at(datetime.now(UTC)),
             ),
-            func.count(RevenueIncident.id),
-        ).where(
-            RevenueIncident.currency == normalized_currency,
-            incident_counts_at(datetime.now(UTC)),
-        ),
-    )
-    (
-        active_incident_revenue_at_risk_minor,
-        open_incident_count,
-    ) = incident_result.one()
+        )
+    ).all()
 
     return RecoveryDashboardSummary(
         currency=normalized_currency,
@@ -279,11 +272,9 @@ async def load_recovery_dashboard_summary(
         link_withdrawn_count=link_withdrawn_count,
         possible_double_payment_minor=possible_double_payment_minor,
         possible_double_payment_count=possible_double_payment_count,
-        active_incident_revenue_at_risk_minor=int(
-            active_incident_revenue_at_risk_minor,
-        ),
+        active_incident_revenue_at_risk_minor=money_at_risk_once(incidents),
         active_case_count=active_case_count,
         recovered_case_count=recovered_case_count,
         pending_outcome_count=int(pending_outcome_count or 0),
-        open_incident_count=int(open_incident_count),
+        open_incident_count=len(incidents),
     )

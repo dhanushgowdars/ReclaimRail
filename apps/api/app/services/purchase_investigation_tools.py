@@ -258,6 +258,7 @@ def _incidents(facts: PurchaseFacts) -> tuple[list[Item], dict[str, object]]:
                 "currency": incident.currency,
                 "severity": incident.severity,
                 "status": incident.status,
+                **({"source": incident.source} if incident.source is not None else {}),
                 "active": incident.active,
                 "first_seen_at": _time(incident.first_seen_at),
                 "last_seen_at": _time(incident.last_seen_at),

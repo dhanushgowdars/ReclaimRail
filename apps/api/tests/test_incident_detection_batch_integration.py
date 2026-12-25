@@ -23,9 +23,8 @@ from app.domain.incidents import (
     IncidentSeverity,
     build_incident_fingerprint,
 )
-from app.services.incident_detection_runner import (
-    run_payment_method_incident_detection,
-)
+from app.domain.incidents.cohorts import OutageExtent
+from app.services.incident_detection_batch import run_incident_detection_batch
 
 REFERENCE_TIME = datetime(
     2031,
@@ -127,7 +126,7 @@ def create_transition(
 
 
 @pytest.mark.asyncio
-async def test_runner_creates_incident_from_real_payment_history() -> None:
+async def test_batch_creates_an_incident_from_stored_payment_history() -> None:
     unique_suffix = uuid4().hex[:12]
     payment_method = f"upi-runner-{unique_suffix}"
 
@@ -216,18 +215,23 @@ async def test_runner_creates_incident_from_real_payment_history() -> None:
 
             session.add_all(transitions)
 
-        async with session_factory() as session, session.begin():
-            result = await run_payment_method_incident_detection(
-                session,
-                payment_method=payment_method,
-                currency="INR",
-                reference_time=REFERENCE_TIME,
-                detector_run_id=detector_run_id,
-                detected_at=REFERENCE_TIME,
-                baseline_window_count=(BASELINE_WINDOW_COUNT),
-            )
+        batch = await run_incident_detection_batch(
+            session_factory,
+            payment_methods=[payment_method],
+            currency="INR",
+            reference_time=REFERENCE_TIME,
+            detector_run_id=detector_run_id,
+            baseline_window_count=BASELINE_WINDOW_COUNT,
+        )
+        assert batch.failures == ()
+        (result,) = [
+            item.finding
+            for item in batch.successful_results
+            if item.finding.key.value == payment_method
+        ]
 
-        assert result.current_window_end == CURRENT_WINDOW_END
+        assert result.extent is OutageExtent.WHOLE_METHOD
+        assert result.metrics.window_end == CURRENT_WINDOW_END
         assert result.metrics.total_attempts == 20
         assert result.metrics.failed_attempts == 8
         assert result.metrics.total_amount_minor == 2_000_000
@@ -256,11 +260,13 @@ async def test_runner_creates_incident_from_real_payment_history() -> None:
                         IncidentDetectionObservation,
                     ).where(
                         IncidentDetectionObservation.detector_run_id == detector_run_id,
+                        IncidentDetectionObservation.dimension_value == payment_method,
                     ),
                 )
             ).scalar_one()
 
         assert incident.status == "open"
+        assert incident.evidence_kind == "provider_events"
         assert incident.severity == "high"
         assert incident.total_attempts == 20
         assert incident.failed_attempts == 8

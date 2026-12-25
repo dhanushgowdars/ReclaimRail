@@ -77,6 +77,7 @@ _GUARDRAILS: Final[Mapping[str, tuple[Intervention, HoldKind | None]]] = {
     "contact_limit_reached": (Intervention.STOP_CONTACT, HoldKind.CONTACT_TIMING),
     "contact_consent_missing": (Intervention.PAUSE_RECOVERY, HoldKind.PERMISSION),
     "incident_circuit_breaker": (Intervention.PAUSE_RECOVERY, HoldKind.OUTAGE),
+    "outage_resuming": (Intervention.PAUSE_RECOVERY, HoldKind.OUTAGE),
     "emergency_stop_global": (Intervention.PAUSE_RECOVERY, HoldKind.OPERATOR),
     "emergency_stop_account": (Intervention.PAUSE_RECOVERY, HoldKind.OPERATOR),
     "quiet_period_active": (Intervention.WAIT_FOR_PAYMENT, HoldKind.CONTACT_TIMING),
@@ -155,6 +156,7 @@ class DecisionTimes:
     uncertain_until: datetime | None = None
     new_order_until: datetime | None = None
     quiet_until: datetime | None = None
+    outage_resume_at: datetime | None = None
     next_payment_check: datetime | None = None
     permission_wait_ends: datetime | None = None
     # None: no reminder is planned, because it was sent, refused or never set.
@@ -213,6 +215,8 @@ def _evidence_for(reason: str, facts: PurchaseFacts, gaps: Sequence[EvidenceGap]
         ]
     if reason == "incident_circuit_breaker":
         return [incident.evidence_id for incident in facts.active_incidents]
+    if reason == "outage_resuming":
+        return [incident.evidence_id for incident in facts.incidents if not incident.active]
     if reason in {"contact_limit_reached", "quiet_period_active"}:
         return [action.evidence_id for action in facts.actions if action.may_have_reached_customer]
     if reason == "payment_evidence_conflict":
@@ -243,6 +247,7 @@ def _wake_ups(reasons: Collection[str]) -> tuple[str, ...]:
         "contact_consent_missing": "the_shop_or_a_person_records_a_permission",
         "customer_asked_to_stop": "the_customer_allows_contact_again",
         "incident_circuit_breaker": "the_outage_ends_in_two_good_windows",
+        "outage_resuming": "the_turn_of_this_purchase_after_the_outage",
         "emergency_stop_global": "an_operator_releases_the_stop",
         "emergency_stop_account": "an_operator_releases_the_stop",
         "order_registration_open": "razorpay_answers_about_the_reported_order",
@@ -267,6 +272,7 @@ def _next_look(
         ("uncertain_failure_hold", times.next_payment_check or times.uncertain_until),
         ("new_order_started", times.new_order_until),
         ("quiet_period_active", times.quiet_until),
+        ("outage_resuming", times.outage_resume_at),
     ):
         if reason in reasons:
             moments.append(moment or soon)

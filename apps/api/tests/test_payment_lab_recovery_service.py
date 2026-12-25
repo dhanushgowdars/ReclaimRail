@@ -128,7 +128,7 @@ async def test_starts_existing_agent_with_bounded_inputs(
         "investigator_provider": None,
         "investigator_budgets": None,
         "approval_threshold_minor": 1_000_000,
-        "approval_window": timedelta(minutes=15),
+        "approval_window": timedelta(hours=24),
         "planner_policy": DEFAULT_RECOVERY_PLANNER_POLICY,
     }
     assert claim.await_args.kwargs["incident_recheck_delay"] == timedelta(minutes=15)

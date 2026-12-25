@@ -1,18 +1,16 @@
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.incidents.cohorts import PaymentOutcome
 from app.services import incident_detection_batch
 from app.services.incident_detection_batch import (
     normalize_payment_methods,
     run_incident_detection_batch,
-)
-from app.services.incident_detection_runner import (
-    IncidentDetectionRunResult,
 )
 
 REFERENCE_TIME = datetime(
@@ -87,91 +85,65 @@ def test_rejects_empty_payment_method_configuration() -> None:
         normalize_payment_methods(["upi", " "])
 
 
+def outcome(method: str, *, failed: bool = False) -> PaymentOutcome:
+    return PaymentOutcome(
+        occurred_at=REFERENCE_TIME - timedelta(minutes=1),
+        amount_minor=100,
+        failed=failed,
+        purchase=uuid4().hex,
+        method=method,
+        shop="shop-a",
+    )
+
+
 @pytest.mark.asyncio
-async def test_isolates_method_failures_and_shares_run_id(
+async def test_a_problem_with_one_group_does_not_hide_the_others(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    session_factory, session = create_session_factory()
-
-    upi_result = MagicMock(
-        spec=IncidentDetectionRunResult,
-    )
-
-    run_detection = AsyncMock(
-        side_effect=[
-            upi_result,
-            RuntimeError("card history unavailable"),
-        ],
-    )
-
-    monkeypatch.setattr(
-        incident_detection_batch,
-        "run_payment_method_incident_detection",
-        run_detection,
-    )
-
-    detector_run_id = uuid4()
+    sessions, _ = create_session_factory()
+    load = AsyncMock(return_value=[outcome("upi"), outcome("card")])
+    stored = MagicMock()
+    persist = AsyncMock(side_effect=[RuntimeError("card history unavailable"), stored])
+    monkeypatch.setattr(incident_detection_batch, "load_payment_outcomes", load)
+    monkeypatch.setattr(incident_detection_batch, "load_watched_groups", AsyncMock(return_value=()))
+    monkeypatch.setattr(incident_detection_batch, "persist_incident_detection", persist)
+    monkeypatch.setattr(incident_detection_batch, "end_stale_incidents", AsyncMock(return_value=2))
+    run_id = uuid4()
 
     result = await run_incident_detection_batch(
-        session_factory,
-        payment_methods=[
-            " UPI ",
-            "card",
-            "upi",
-        ],
+        sessions,
+        payment_methods=[" UPI ", "card", "upi"],
         currency="inr",
         reference_time=REFERENCE_TIME,
-        detector_run_id=detector_run_id,
+        detector_run_id=run_id,
     )
 
-    assert result.detector_run_id == detector_run_id
-    assert result.currency == "INR"
-    assert result.attempted == 2
-    assert result.succeeded == 1
-    assert result.failed == 1
-    assert result.successful_results == (upi_result,)
-
-    failure = result.failures[0]
-    assert failure.payment_method == "card"
-    assert failure.error_type == "RuntimeError"
-    assert failure.error_message == ("card history unavailable")
-
-    assert session_factory.call_count == 2
-    assert run_detection.await_count == 2
-
-    first_call = run_detection.await_args_list[0]
-    second_call = run_detection.await_args_list[1]
-
-    assert first_call.args[0] is session
-    assert second_call.args[0] is session
-
-    assert first_call.kwargs["payment_method"] == "upi"
-    assert second_call.kwargs["payment_method"] == "card"
-
-    assert first_call.kwargs["detector_run_id"] == detector_run_id
-    assert second_call.kwargs["detector_run_id"] == detector_run_id
+    assert (result.attempted, result.succeeded, result.failed) == (2, 1, 1)
+    assert (result.currency, result.detector_run_id, result.stale_ended) == ("INR", run_id, 2)
+    assert load.await_args is not None
+    assert load.await_args.kwargs["payment_methods"] == ("upi", "card")
+    (failure,) = result.failures
+    # The shop is not named, because this text goes to the log.
+    assert (failure.group, failure.error_type) == ("payment_method:card", "RuntimeError")
+    (good,) = result.successful_results
+    assert (good.finding.key.value, good.persistence) == ("upi", stored)
+    assert {call.kwargs["detector_run_id"] for call in persist.await_args_list} == {run_id}
 
 
 @pytest.mark.asyncio
-async def test_propagates_worker_cancellation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    session_factory, _ = create_session_factory()
-
-    run_detection = AsyncMock(
-        side_effect=asyncio.CancelledError,
+async def test_propagates_worker_cancellation(monkeypatch: pytest.MonkeyPatch) -> None:
+    sessions, _ = create_session_factory()
+    monkeypatch.setattr(
+        incident_detection_batch, "load_payment_outcomes", AsyncMock(return_value=[outcome("upi")])
     )
-
+    monkeypatch.setattr(incident_detection_batch, "load_watched_groups", AsyncMock(return_value=()))
     monkeypatch.setattr(
         incident_detection_batch,
-        "run_payment_method_incident_detection",
-        run_detection,
+        "persist_incident_detection",
+        AsyncMock(side_effect=asyncio.CancelledError),
     )
 
     with pytest.raises(asyncio.CancelledError):
         await run_incident_detection_batch(
-            session_factory,
-            payment_methods=["upi"],
-            currency="INR",
-            reference_time=REFERENCE_TIME,
+            sessions, payment_methods=["upi"], currency="INR", reference_time=REFERENCE_TIME
         )

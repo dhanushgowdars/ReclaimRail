@@ -156,6 +156,17 @@ class Settings(BaseSettings):
         ge=1.0,
         le=3600.0,
     )
+    # A window is judged only this long after it ended, because reports arrive late, above all
+    # in an outage.
+    incident_settle_seconds: int = Field(default=60, ge=0, le=600)
+    # Starting values that nobody has measured yet (DEC-152). One good window can be luck, and
+    # one customer is never an outage, so neither can be set to one.
+    incident_good_windows_to_resume: int = Field(default=2, ge=2, le=12)
+    incident_minimum_failed_purchases: int = Field(default=3, ge=2, le=20)
+    # How recovery starts again after an outage. Each step is twice as large as the one before.
+    outage_resume_first_step_cases: int = Field(default=5, ge=1, le=100)
+    outage_resume_largest_step_cases: int = Field(default=100, ge=1, le=1_000)
+    outage_resume_step_minutes: int = Field(default=10, ge=1, le=120)
     incident_test_drill_enabled: bool = False
     recovery_incident_recheck_delay_seconds: int = Field(
         default=900,
@@ -387,6 +398,8 @@ class Settings(BaseSettings):
             for account, key in self.merchant_message_keys.items()
         ):
             raise ValueError("Every merchant message key needs an account and 32 characters")
+        if self.outage_resume_first_step_cases > self.outage_resume_largest_step_cases:
+            raise ValueError("The first step after an outage must not be the largest")
         if self.customer_message_ai_mode == "recorded" and self.app_env == "production":
             raise ValueError("Recorded answers are for invented messages, not for production")
         if self.worker_heartbeat_ttl_seconds <= self.worker_heartbeat_interval_seconds * 2:

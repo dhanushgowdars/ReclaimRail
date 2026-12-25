@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from hashlib import sha256
 from statistics import median
 from typing import Final
 
@@ -9,6 +12,8 @@ from typing import Final
 class IncidentScope(StrEnum):
     GLOBAL = "global"
     PAYMENT_METHOD = "payment_method"
+    # One bank inside one payment method, written "netbanking:hdfc".
+    BANK = "bank"
     ERROR_SIGNATURE = "error_signature"
 
 
@@ -48,6 +53,10 @@ class PaymentWindowMetrics:
     failed_amount_minor: int
     # Different purchases among the failures. None: not counted.
     failed_purchases: int | None = None
+    # The shop whose payments these are. None: payments of several shops, or of an unknown one.
+    shop: str | None = None
+    # Payments made up for a test. They are never mixed with payments that Razorpay reported.
+    simulated: bool = False
 
     def __post_init__(self) -> None:
         if not self.dimension_value.strip():
@@ -85,6 +94,12 @@ class PaymentWindowMetrics:
             )
 
     @property
+    def fingerprint(self) -> str:
+        return build_incident_fingerprint(
+            self.scope, self.dimension_value, shop=self.shop, simulated=self.simulated
+        )
+
+    @property
     def failure_rate(self) -> float:
         if self.total_attempts == 0:
             return 0.0
@@ -100,6 +115,14 @@ class BaselineProfile:
     median_failure_rate: float
     mad_failure_rate: float
     median_failed_amount_minor: int
+    shop: str | None = None
+    simulated: bool = False
+
+    @property
+    def fingerprint(self) -> str:
+        return build_incident_fingerprint(
+            self.scope, self.dimension_value, shop=self.shop, simulated=self.simulated
+        )
 
     def __post_init__(self) -> None:
         if not self.dimension_value.strip():
@@ -177,6 +200,9 @@ class IncidentDetectorPolicy:
                 "Rate thresholds must be between 0 and 1",
             )
 
+        if self.minimum_failed_purchases < 2:
+            raise ValueError("One customer alone can never be an outage")
+
         if self.minimum_rate_multiplier <= 1.0:
             raise ValueError(
                 "Rate multiplier must be greater than one",
@@ -218,6 +244,7 @@ class IncidentDetectionDecision:
 
 DEFAULT_INCIDENT_DETECTOR_POLICY: Final = IncidentDetectorPolicy()
 
+MAXIMUM_FINGERPRINT_LENGTH: Final = 128
 ROBUST_Z_SCALE: Final = 0.67448975
 
 
@@ -230,7 +257,11 @@ def normalize_dimension_value(value: str) -> str:
 def build_incident_fingerprint(
     scope: IncidentScope,
     dimension_value: str,
+    *,
+    shop: str | None = None,
+    simulated: bool = False,
 ) -> str:
+    """One name for one outage. Outages of different shops never share it."""
     normalized_value = normalize_dimension_value(
         dimension_value,
     )
@@ -238,7 +269,14 @@ def build_incident_fingerprint(
     if not normalized_value:
         raise ValueError("Dimension value cannot be empty")
 
-    return f"payment_degradation:{scope.value}:{normalized_value}"
+    name = f"payment_degradation:{scope.value}:{normalized_value}"
+    if shop is not None:
+        name += f":shop:{sha256(shop.encode()).hexdigest()[:16]}"
+    if simulated:
+        name += ":simulated"
+    if len(name) > MAXIMUM_FINGERPRINT_LENGTH:
+        name = f"payment_degradation:{scope.value}:{sha256(name.encode()).hexdigest()}"
+    return name
 
 
 def build_baseline_profile(
@@ -250,18 +288,10 @@ def build_baseline_profile(
         )
 
     first_window = windows[0]
-    expected_fingerprint = build_incident_fingerprint(
-        first_window.scope,
-        first_window.dimension_value,
-    )
+    expected_fingerprint = first_window.fingerprint
 
     for window in windows:
-        fingerprint = build_incident_fingerprint(
-            window.scope,
-            window.dimension_value,
-        )
-
-        if fingerprint != expected_fingerprint:
+        if window.fingerprint != expected_fingerprint:
             raise ValueError(
                 "Baseline windows must use the same dimension",
             )
@@ -289,6 +319,8 @@ def build_baseline_profile(
         median_failure_rate=median_failure_rate,
         mad_failure_rate=mad_failure_rate,
         median_failed_amount_minor=(median_failed_amount_minor),
+        shop=first_window.shop,
+        simulated=first_window.simulated,
     )
 
 
@@ -362,16 +394,9 @@ def detect_payment_degradation(
     baseline: BaselineProfile,
     policy: IncidentDetectorPolicy = (DEFAULT_INCIDENT_DETECTOR_POLICY),
 ) -> IncidentDetectionDecision:
-    fingerprint = build_incident_fingerprint(
-        metrics.scope,
-        metrics.dimension_value,
-    )
-    baseline_fingerprint = build_incident_fingerprint(
-        baseline.scope,
-        baseline.dimension_value,
-    )
+    fingerprint = metrics.fingerprint
 
-    if fingerprint != baseline_fingerprint:
+    if fingerprint != baseline.fingerprint:
         raise ValueError(
             "Metrics and baseline dimensions do not match",
         )
@@ -396,14 +421,16 @@ def detect_payment_degradation(
         policy,
     )
 
+    too_few_failures = metrics.failed_attempts < policy.minimum_failed_attempts or (
+        metrics.failed_purchases is not None
+        and metrics.failed_purchases < policy.minimum_failed_purchases
+    )
     insufficient_data = (
         baseline.window_count < policy.minimum_baseline_windows
         or metrics.total_attempts < policy.minimum_attempts
-        or metrics.failed_attempts < policy.minimum_failed_attempts
-        or (
-            metrics.failed_purchases is not None
-            and metrics.failed_purchases < policy.minimum_failed_purchases
-        )
+        # Few failures among enough payments show a rail that works. Only when they are many
+        # for the number of payments is it unclear what they mean.
+        or (failure_rate >= policy.minimum_failure_rate and too_few_failures)
     )
 
     if insufficient_data:

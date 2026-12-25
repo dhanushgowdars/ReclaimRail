@@ -101,6 +101,66 @@ jobs:
       - name: Check migration state
         run: uv run --frozen alembic check
 
+  studies:
+    name: Saved studies and replays
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      RECLAIMRAIL_APP_ENV: test
+      RECLAIMRAIL_DATABASE_URL: postgresql+asyncpg://reclaimrail:reclaimrail_ci@127.0.0.1:5432/reclaimrail
+      RECLAIMRAIL_REDIS_URL: redis://127.0.0.1:6379/0
+
+    services:
+      postgres:
+        image: postgres:17.11-alpine
+        env:
+          POSTGRES_DB: reclaimrail
+          POSTGRES_USER: reclaimrail
+          POSTGRES_PASSWORD: reclaimrail_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U reclaimrail -d reclaimrail"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:8.10.1-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    defaults:
+      run:
+        working-directory: apps/api
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          version: "0.11.28"
+          python-version: "3.11"
+          working-directory: apps/api
+          enable-cache: false
+
+      - name: Synchronize locked dependencies
+        run: uv sync --locked --group dev
+
+      - name: Apply database migrations
+        run: uv run --frozen alembic upgrade head
+
+      - name: Replay the key scenarios and check the saved studies
+        run: uv run --frozen pytest -v studies
+
   browser:
     name: Browser tests
     runs-on: ubuntu-latest

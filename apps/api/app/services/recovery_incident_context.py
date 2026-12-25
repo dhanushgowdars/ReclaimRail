@@ -9,13 +9,16 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import and_, case, desc, or_, select
+from sqlalchemy import and_, case, desc, false, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.models.incident import RevenueIncident, RevenueIncidentStatus
+from app.db.models.payment import PaymentAttempt
+from app.db.models.recovery import RecoveryCase
+from app.db.models.webhook import WebhookEvent
 from app.domain.incidents import IncidentSeverity
-from app.domain.incidents.lifecycle import WINDOWS_AN_OUTAGE_COUNTS
+from app.domain.incidents.lifecycle import WINDOWS_AN_OUTAGE_COUNTS, EvidenceKind
 from app.domain.recovery import DEFAULT_RECOVERY_POLICY
 
 ACTIVE_INCIDENT_STATUSES = frozenset(
@@ -25,6 +28,103 @@ ACTIVE_INCIDENT_STATUSES = frozenset(
         RevenueIncidentStatus.MITIGATING.value,
     },
 )
+
+
+# Payments that our own tests made up. Razorpay is never asked about them.
+SIMULATED_SOURCES = ("controlled_synthetic", "synthetic_test_fixture")
+_ENTITY = WebhookEvent.payload["payload"]["payment"]["entity"]
+
+
+def bank_of_event() -> ColumnElement[str | None]:
+    """The bank Razorpay names: of the account for netbanking, of the card for cards."""
+    return func.lower(
+        func.coalesce(
+            func.nullif(_ENTITY["bank"].astext, ""),
+            func.nullif(_ENTITY["card"]["issuer"].astext, ""),
+        )
+    )
+
+
+def simulated_event() -> ColumnElement[bool]:
+    source = func.lower(func.btrim(WebhookEvent.payload["reclaimrail_evidence_source"].astext))
+    return func.coalesce(source.in_(SIMULATED_SOURCES), False)
+
+
+@dataclass(frozen=True, slots=True)
+class Rail:
+    """Which way one payment took, as far as Razorpay told us."""
+
+    shop: str | None = None
+    bank: str | None = None
+    simulated: bool = False
+
+
+async def load_rail(session: AsyncSession, *, payment_attempt_id: UUID) -> Rail:
+    row = (
+        await session.execute(
+            select(PaymentAttempt.account_id, bank_of_event(), simulated_event())
+            .join(WebhookEvent, WebhookEvent.id == PaymentAttempt.state_webhook_event_id)
+            .where(PaymentAttempt.id == payment_attempt_id),
+        )
+    ).one_or_none()
+    return Rail(*row) if row is not None else Rail()
+
+
+def incident_concerns(rail: Rail, *, method: str | None) -> ColumnElement[bool]:
+    """Whether an outage concerns a payment. What we do not know is not ruled out.
+
+    An outage of one shop never reaches another shop, and one made of invented payments never
+    reaches a real purchase.
+    """
+    row = RevenueIncident
+    named = (method or "").strip().casefold()
+    in_method = func.split_part(row.dimension_value, ":", 1) == named
+    return and_(
+        or_(row.account_id.is_(None), row.account_id == rail.shop) if rail.shop else true(),
+        true() if rail.simulated else row.evidence_kind != EvidenceKind.SIMULATED_EVENTS.value,
+        or_(
+            row.scope == "global",
+            and_(row.scope == "payment_method", row.dimension_value == named) if named else false(),
+            and_(
+                row.scope == "bank",
+                in_method,
+                true() if rail.bank is None else row.dimension_value == f"{named}:{rail.bank}",
+            )
+            if named
+            else false(),
+        ),
+    )
+
+
+def case_is_affected(incident: RevenueIncident) -> ColumnElement[bool]:
+    """The same question from the other side, for queries that join a case and its payment."""
+    method = func.lower(func.btrim(RecoveryCase.payment_method))
+    named, _, bank = incident.dimension_value.partition(":")
+    reach: ColumnElement[bool] = false()
+    if incident.scope == "global":
+        reach = true()
+    elif incident.scope == "payment_method":
+        reach = method == incident.dimension_value
+    elif incident.scope == "bank":
+        reach = and_(method == named, func.coalesce(bank_of_event(), bank) == bank)
+    return and_(
+        RecoveryCase.currency == incident.currency,
+        or_(
+            RecoveryCase.source_incident_id == incident.id,
+            and_(
+                reach,
+                or_(
+                    PaymentAttempt.account_id.is_(None),
+                    PaymentAttempt.account_id == incident.account_id,
+                )
+                if incident.account_id is not None
+                else true(),
+                simulated_event()
+                if incident.evidence_kind == EvidenceKind.SIMULATED_EVENTS.value
+                else true(),
+            ),
+        ),
+    )
 
 
 def incident_counts_at(moment: datetime) -> ColumnElement[bool]:
@@ -50,6 +150,7 @@ class ActiveRecoveryIncidentContext:
     severity: IncidentSeverity
     scope: str
     dimension_value: str
+    evidence_kind: EvidenceKind = EvidenceKind.UNVERIFIED
 
     @property
     def stops_recovery(self) -> bool:
@@ -71,24 +172,23 @@ async def load_active_recovery_incident_context(
     source_incident_id: UUID | None,
     currency: str,
     payment_method: str | None,
+    payment_attempt_id: UUID | None = None,
     as_of: datetime | None = None,
 ) -> ActiveRecoveryIncidentContext | None:
     """Return the strongest active incident relevant to this recovery case.
 
-    A stored source incident is retained as evidence, while global and
-    payment-method incidents are evaluated dynamically for every decision.
+    A stored source incident is retained as evidence, while global, method and
+    bank incidents are evaluated dynamically for every decision.
     """
 
-    dynamic_match = RevenueIncident.scope == "global"
-    if payment_method is not None:
-        dynamic_match = or_(
-            dynamic_match,
-            (RevenueIncident.scope == "payment_method")
-            & (RevenueIncident.dimension_value == payment_method),
-        )
-    relevant_match = dynamic_match
+    rail = (
+        await load_rail(session, payment_attempt_id=payment_attempt_id)
+        if payment_attempt_id is not None
+        else Rail()
+    )
+    relevant_match = incident_concerns(rail, method=payment_method)
     if source_incident_id is not None:
-        relevant_match = or_(RevenueIncident.id == source_incident_id, dynamic_match)
+        relevant_match = or_(RevenueIncident.id == source_incident_id, relevant_match)
 
     result = await session.execute(
         select(RevenueIncident)
@@ -109,4 +209,5 @@ async def load_active_recovery_incident_context(
         severity=IncidentSeverity(incident.severity),
         scope=incident.scope,
         dimension_value=incident.dimension_value,
+        evidence_kind=EvidenceKind(incident.evidence_kind),
     )

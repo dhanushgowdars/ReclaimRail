@@ -7,6 +7,7 @@ from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.incident import RevenueIncident
+from app.domain.incidents.lifecycle import EvidenceKind
 from app.services.recovery_dashboard_service import normalize_dashboard_currency
 from app.services.recovery_incident_context import incident_counts_at
 
@@ -31,6 +32,7 @@ class RecoveryIncidentFeedItem:
     reason_codes: tuple[str, ...]
     first_detected_at: datetime
     last_detected_at: datetime
+    evidence_kind: str = EvidenceKind.UNVERIFIED.value
 
 
 def build_recovery_incident_feed_item(
@@ -53,6 +55,7 @@ def build_recovery_incident_feed_item(
         reason_codes=tuple(incident.reason_codes),
         first_detected_at=incident.first_detected_at,
         last_detected_at=incident.last_detected_at,
+        evidence_kind=incident.evidence_kind,
     )
 
 

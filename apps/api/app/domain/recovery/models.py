@@ -52,6 +52,7 @@ class RecoveryGuardrail(StrEnum):
     MAX_ATTEMPTS_REACHED = "max_attempts_reached"
     QUIET_PERIOD_ACTIVE = "quiet_period_active"
     INCIDENT_CIRCUIT_BREAKER = "incident_circuit_breaker"
+    OUTAGE_RESUMING = "outage_resuming"
     EMERGENCY_STOP_GLOBAL = "emergency_stop_global"
     EMERGENCY_STOP_ACCOUNT = "emergency_stop_account"
     UNCERTAIN_FAILURE_HOLD = "uncertain_failure_hold"
@@ -77,6 +78,7 @@ TEMPORARY_GUARDRAILS: Final = frozenset(
     {
         RecoveryGuardrail.QUIET_PERIOD_ACTIVE,
         RecoveryGuardrail.INCIDENT_CIRCUIT_BREAKER,
+        RecoveryGuardrail.OUTAGE_RESUMING,
         RecoveryGuardrail.EMERGENCY_STOP_GLOBAL,
         RecoveryGuardrail.EMERGENCY_STOP_ACCOUNT,
         RecoveryGuardrail.UNCERTAIN_FAILURE_HOLD,
@@ -163,6 +165,8 @@ class RecoveryCaseSnapshot:
     payment_evidence_conflict: bool = False
     # The customer was given a new order a moment ago and may be paying on it.
     new_order_until: datetime | None = None
+    # An outage is over and this purchase waits for its turn, so that not everybody starts at once.
+    outage_resume_at: datetime | None = None
     # The last answer about contact is a stop. A missing yes alone is not one.
     customer_asked_to_stop: bool = False
 

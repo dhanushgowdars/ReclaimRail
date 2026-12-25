@@ -274,6 +274,21 @@ def build_deterministic_recovery_plan(
             policy=policy,
         )
 
+    if case.outage_resume_at is not None and context.planned_at < case.outage_resume_at:
+        return _bounded_plan(
+            decision=RecoveryPlanDecision.WAIT,
+            reasoning_summary="The outage is over; recovery starts again in steps",
+            proposals=(
+                RecoveryActionProposal(
+                    action_type=RecoveryActionType.WAIT,
+                    reason="Wait for the turn of this purchase after the outage",
+                    execute_after=case.outage_resume_at,
+                ),
+            ),
+            context=context,
+            policy=policy,
+        )
+
     new_order_active = (
         case.new_order_until is not None and context.planned_at < case.new_order_until
     )

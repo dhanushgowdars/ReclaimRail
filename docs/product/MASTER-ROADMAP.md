@@ -244,6 +244,16 @@ Rules: `AGENTS.md`, "Backend first".
 Priority 8 is not "least important": the frozen benchmark (2.6), the receipts, Test Mode, deployment and submission remain required.
 2.6 keeps its own approval and its own branch.
 
+### Kept active, not built
+
+Owner instruction of 25 December 2026 (`DEC-167`). These are the only known ways to reach customers who leave during the 24 hours. Nothing is assumed about a payment until the evidence exists.
+
+| Opportunity | Priority, features | First needed | Never |
+| --- | --- | --- | --- |
+| **End the 24-hour wait early, with proof** | 5 and 7; F-05, F-25 | a Test Mode check at Razorpay, with separate approval: does a failed payment ever get a state or field that says it can no longer succeed (for example after a cancelled order, a closed checkout or a bank answer)? Several payloads, saved, and how long it takes | end a wait because of an error text, a probability, a customer's word or an AI |
+| **Tell the customer during the wait that we are checking**, without a link and without asking for money | 5; F-16 | a rule for such messages: which permission covers them, hours, how often, whether they count toward the limit of two, the exact words in every language, what happens when the payment succeeds in between. Then a comparison, written down before it runs | ask for money, promise a result, send without permission or after a stop |
+| **Take the new payment on the original order** | 7; F-25 (`DEC-085`) | the Test Mode check of `STAGE-2.5D-PROPOSAL.md`, section 9 | be promised before that |
+
 ### How the priorities cover the Track 03 loop
 
 | Step | Built today | Added by priority |

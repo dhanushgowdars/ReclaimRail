@@ -2205,6 +2205,6 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Found on the way:** a receipt lost the reason for planning without AI once a newer decision existed. One pilot case was already explained by the rules and was replaced before the freeze. The first form of the
   comparison imported the simulation into the product; a test forbids that and failed, so the product now reads a finished file.
 - **Tests:** chosen parts with separate databases, 531 passed in three parts. One failed first (the product imported the simulation) and passed after the correction; pilot, migration and simulation tests passed again at the end; 43 in `studies` passed. Ruff, format, mypy (254 files), `alembic check`, `check timing`, `check classification`, `app.simulation check`.
-  The full suite runs in GitHub Actions.
+  Full suite in GitHub Actions on `5d34265`: 2,363 passed, 43 in `studies`, 19 browser tests (runs 51775446910 and 51775450715, pull request 27).
 - **Setup** (`DEC-160`): settings, examples, workers, start scripts, dependencies, images and CI compared with the change: none is affected. The migration was checked up, down, up and with data. New tests lie in folders that CI runs.
 - **Not done:** no AI, Razorpay or drand call, no simulation run, no page, no protected data, no receipt of a real Test Mode payment.

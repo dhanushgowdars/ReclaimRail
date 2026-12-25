@@ -145,7 +145,7 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | chosen parts, as the owner asked: 531 passed in three parts. One failed first (the product imported the simulation) and passed after the correction; pilot, migration and simulation tests passed again at the end. **The full run is GitHub Actions**, see the pull request |
+| Backend tests | chosen parts, as the owner asked: 531 passed in three parts. One failed first (the product imported the simulation) and passed after the correction; pilot, migration and simulation tests passed again at the end. **Full run in GitHub Actions** on `5d34265`: 2,363 passed, 43 in `studies`, 19 browser tests |
 | New tests | 23 receipts, 1 migration, 14 two futures, 4 that build its file again, and those of the second pilot |
 | Replays and study tests | 43 passed |
 | Ruff, format, mypy (254 files), migration check | passed. New migration `7bdc34f4c31c`: up, down, up, also with stored cases |

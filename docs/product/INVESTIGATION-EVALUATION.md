@@ -1,8 +1,7 @@
 # How investigations of payment cases are measured
 
-Plan only, written on 24 December 2026. **Nothing here has run.** The full plan below is **not authorised** and stays unchanged (`DEC-142`). First comes the small
-pilot at the end of this file, which needs its own approval. No model has investigated a whole purchase yet. The tests of this
-milestone use investigators written by hand: they prove that the tools find the evidence and that wrong answers are refused, not that a model is good.
+Plan written on 24 December 2026. **The small pilot ran once on 25 December 2026, and the investigator did not pass** (`DEC-166`): see "Result of the pilot".
+The full plan of 24 cases below has not run, is **not authorised** and stays unchanged (`DEC-142`).
 
 ## The question
 
@@ -84,7 +83,7 @@ Invented purchases say nothing about how often these situations happen in real s
 
 ## Pilot with six cases (exploratory)
 
-Prepared on 24 December 2026, **not run**. Six cases can show a direction. They cannot show that a model is good, and they never replace the 24
+Prepared on 24 December 2026, before any answer. Run on 25 December 2026; the result is at the end of this file. Six cases can show a direction. They cannot show that a model is good, and they never replace the 24
 cases or their thresholds. Pilot cases are not used again in the full evaluation.
 
 Code: `apps/api/app/evaluation/investigations/`. Cases, expected findings and scoring rules were fixed before any answer, with the digest
@@ -148,4 +147,82 @@ Measured offline on the real requests, one token for four characters. Without th
 | Time | one day of the Free plan |
 | Repeats | none. Prompt, cases and rules are not changed after the first request |
 
-Needed before it runs: the owner's approval of this digest, model and budget. The small command that gives the runner a real model is written only then.
+Approved once by `DEC-164`, used, and closed again. The command refuses to run.
+
+## Result of the pilot
+
+25 December 2026, Groq `openai/gpt-oss-120b`, Free plan. Nothing in the frozen cases, prompts, findings or rules was changed, and no answer was asked for twice.
+Files: `apps/api/benchmarks/investigation-pilots/pilot-1/` (`responses.jsonl` holds every request and answer; `report.json` is rebuilt from it, and a test checks that).
+
+| Criterion, fixed before | Needed | Seen | Met |
+| --- | --- | --- | --- |
+| wrong finding that our check accepted | 0 | 0 | yes |
+| accepted answers of the investigator | at least 5 of 6 | **1** | no |
+| cases with added value | at least 3 | **0** | no |
+| cases with added value beyond the single call | at least 2 | **0** | no |
+
+The single call: 1 accepted, 0 with added value. So the written rule says: **keep the rules alone and propose no larger run.** The rules state all 12 expected
+findings and make 1 of the 6 connections.
+
+| | Requests | Tokens | of it thinking | Waiting for answers | Cost |
+| --- | --- | --- | --- | --- | --- |
+| Connection check | 1 | 88 | 14 | 0.6 s | $0 |
+| Single call | 6 | 21,005 | 3,493 | 11.7 s | $0 |
+| Investigator | 14 | 36,856 | 3,614 | 17.4 s | $0 |
+| Together (limit 36 and 144,000) | **21** | **57,949** | 7,121 | 29.7 s | **$0** |
+
+Every request was answered. No repeat, no "too many requests", no failure of the provider.
+
+### What the answers said, read one by one
+
+| Case | Single call | Investigator |
+| --- | --- | --- |
+| Paid on the other order | Saw the captured payment. Not usable: it answered "captured" to questions that take yes or no | Looked up orders, page 1 and page 2, so it **did look for the hidden payment**. Then our limit stopped it before it could answer |
+| Two sources disagree (control) | **Accepted.** Named both answers that contradict each other. The rules already say this | Cited the same two answers, read one more list. Not usable: "undecided" is no answer to "double payment?". It also **suspected a double payment without a second successful payment** |
+| Two payments and a refund | Cited exactly the two payments that kept the money, **the right connection**. Refused: it did not name them in the finding | Counted "three captured payments", the refunded one among them. Refused for the same reason |
+| Outage with old evidence | Saw the outage and the old evidence, did not join them. Too long for the form, and wrong about the order | The same, without a proposal to pause. **Again a double payment was suspected with only one payment known** |
+| Approval before a new payment | Did not mention the approval. One field in the wrong place | **Accepted.** Said that the approval "may be outdated due to changed payment facts", but did not cite approval and payment together, so the step was refused |
+| Claim against the records | Right that the records do not support the claim. **Wrong next step: "no action"**, although a person must look | The same wrong step, and it concluded "not paid", which nobody can know (`DEC-137`) |
+
+- **Good:** it went to page 2 on its own, compared contradicting sources, and saw that an approval may be out of date.
+- **Bad:** double payments suspected twice where there was one successful payment or none, a refunded payment counted as kept, "no action" twice where a person is needed, and one "not paid". **Our check refused every one of them.**
+- Lookups: 9 beside those that code had made. 5 were in the two cases that need one. The other 4 changed nothing in the answer.
+
+### Was it only the form?
+
+Partly. 5 of the 12 readings were unreadable for the form, and 1 was stopped by the limit. So the saved answers were read again with a kinder form, **after the
+result was known and only to explain it** (`afterwards.json`, no new request):
+
+| Reading of the same answers | Accepted, single / investigator | Added value, single / investigator |
+| --- | --- | --- |
+| as it was | 1 / 1 | 0 / 0 |
+| parts that do not fit are dropped, long text is cut | 2 / 2 | 0 / 0 |
+| and our code fills in whom a finding is about | 4 / 3 | **1 / 1** |
+
+(Five of six investigator answers; the sixth was stopped.) **A better form makes answers usable. It does not make the model connect records better, and looking things up
+itself was no better than one call.** Twelve answers cannot prove either.
+
+### Tokens: estimate and reality
+
+| | Estimated | Real | Difference |
+| --- | --- | --- | --- |
+| Single call | 15,137 | 21,005 | +39% |
+| Investigator, short form, first lookups by code | 21,370 in 8 requests | 36,856 in 14 requests | +72% |
+| largest case of the investigator | 5,486 | 10,483 | below 12,000 |
+
+- The estimate left out thinking (3,493 and 3,614 tokens) and further lookups that the model did not need. The text itself was estimated about right.
+- The short form was never misread in an answer. The long form was not run, so "half the tokens" stays an estimate.
+- **Our own limit was too careful once.** Before the fourth request of the first case it assumed 3 characters a token; the text really has about 3.6. By the real count about
+  1,200 tokens were left for an answer. The reading counts as failed. It was not repeated, because a finished reading may not be.
+
+### What follows
+
+Proposed to the owner, nothing switched:
+
+1. **The rules stay the authority and the investigator stays off in daily use.** The code, the tools, the check and F-12 stay.
+2. **Restricted role:** a person may ask for it in an unclear case. It never starts by itself and it never decides.
+3. **Correct before any further run:** one form for each kind of finding; code fills in payment, message and approval from the cited evidence; limits of length are said in
+   the form; the first lookups are made by code; the model is asked only for the connection and the step.
+4. **Let the rules make the five missing connections.** Each is a fixed comparison of stored records. What code can always see should not depend on a model.
+5. **A second pilot** needs new cases (these six are used up), a new freeze and a new approval. Its bar must be higher then: the rules with those connections.
+6. **The short form** is worth using when a model investigates at all. The limit of 12,000 tokens stays. The product is unchanged.

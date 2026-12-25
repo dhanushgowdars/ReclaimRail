@@ -193,7 +193,7 @@ Run on 23 and 24 December 2026 before the lock was committed. The website did no
 | **Privacy step not measured with a model.** Both runs were made without it | before an AI reader is switched on |
 | **Names are not always found** (small letters, Hindi without a cue), and "customer" means one purchase in the limits. `docs/contracts.md`, section 28 | before an AI reader is switched on |
 | The written rules read "no refund wanted" as a dispute (`hl-048`) and a conditional stop as a stop (`hi-023`, `hl-109`). Too careful, not unsafe. Unchanged, so that the comparison bar stays the same | a later version of the rules |
-| **No real model has investigated a purchase.** Investigators written by hand show that evidence can be found and wrong answers are refused, not that a model is good | the pilot, then the run, in `INVESTIGATION-EVALUATION.md` |
+| **A real model investigated six invented purchases and did not pass** (`DEC-166`): 1 of 6 answers accepted, no added value over the rules. Nothing wrong was accepted | the correction in `INVESTIGATION-EVALUATION.md`, then new cases and a new approval |
 | **The effect of the recovery decisions on money is not measured.** Fewer needless plans and calls are proved by tests, more sales are not | the benchmark after Stage 3 |
 | Recovery waits in real outages and starts again in steps. That protects customers and costs time. How much is not measured | the benchmark after Stage 3 |
 | A waiting case is looked at every 15 minutes, so it can start up to 15 minutes after its turn | nothing now |

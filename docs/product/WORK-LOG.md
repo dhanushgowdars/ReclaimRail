@@ -2143,3 +2143,18 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Start:** `test_runtime_startup_integration.py` starts API, webhook entry and nine workers with the commands of the process list; all report healthy, ready and live answer.
 - **Broken-rule check:** 15 rules, each broken in a separate copy. 14 were noticed. "Overlapping outages count a payment once" on the summary was not; the test was extended and notices it now.
 - **Not done:** no provider call, no Razorpay call, no page, no benchmark, no measured gain in money. Docker and the PowerShell script could not run here.
+
+## 25 December 2026: pilot of the investigator with a real model
+
+`DEC-163`, `DEC-164`, `DEC-166`. Stage 3, priorities 2 and 5; F-11 to F-15. Branch `stage3/ai-effectiveness` from `main` at `2930fc7`.
+
+- **Checkpoint:** `2930fc7` contains `b41275e`; the four GitHub checks passed on both. `stage2/recovery-benchmark` is still `8dc10c3`.
+- **Before the first request:** a command with the approved plan as a hash, a limit for every case, and tests with invented answers (commit `33bd0ad`). Digest of the cases
+  `1c5711eb…` and the prompt are the same as at the freeze.
+- **Run:** `python -m app.evaluation.investigations.live benchmarks/investigation-pilots/pilot-1`, first with `--check`. 21 requests, 57,949 tokens, 29.7 s, $0. The provider
+  showed the limits of the Free plan (100 requests a day with 99 left, 8,000 tokens a minute). It does not show how many tokens are left for the day.
+- **Result:** not passed; every number and every answer in `INVESTIGATION-EVALUATION.md`. No wrong conclusion was accepted.
+- **Defect of our own:** the limit guessed the size of a request too high and stopped one reading that had about 1,200 tokens left. Reported, not repeated.
+- **Afterwards:** the saved answers were read with a kinder form to see whether only the form failed (`afterwards.py`). No new request.
+- **Tests:** 75 passed for pilot, report and short form; mypy (234 files), Ruff, format.
+- **Closed:** `APPROVED_PLAN` is `None`; a test checks that the command refuses to run.

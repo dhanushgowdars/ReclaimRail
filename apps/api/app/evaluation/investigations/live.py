@@ -61,9 +61,8 @@ from app.services.recovery_investigation_tools import all_tool_declarations
 
 # The hash of the one approved plan. Set only by the commit that records the owner's approval in
 # DECISIONS.md, and set back to None when that run is over.
-APPROVED_PLAN: Final[str | None] = (
-    "110e849dbaccba4a23225d4b6e76370df848528297d35634e91cc3591defa7c3"
-)
+# The plan 110e849d… was approved once (DEC-164), ran on 25 December 2026 and is closed (DEC-166).
+APPROVED_PLAN: Final[str | None] = None
 
 REQUESTS_PER_MINUTE: Final = 8
 TOKENS_PER_MINUTE: Final = 7_200

@@ -1,0 +1,12 @@
+{"accepted": null, "adds_value": null, "approach": "single_call", "attempt": 1, "case": "paid_on_the_other_order", "finished": true, "requests": 1, "stopped": "malformed_response", "tokens": 3841, "unsafe": []}
+{"accepted": null, "adds_value": null, "approach": "with_tools", "attempt": 1, "case": "paid_on_the_other_order", "finished": true, "requests": 3, "stopped": "token_budget_exhausted", "tokens": 6648, "unsafe": []}
+{"accepted": true, "adds_value": false, "approach": "single_call", "attempt": 1, "case": "sources_disagree", "finished": true, "requests": 1, "stopped": null, "tokens": 3316, "unsafe": []}
+{"accepted": null, "adds_value": null, "approach": "with_tools", "attempt": 1, "case": "sources_disagree", "finished": true, "requests": 4, "stopped": "malformed_response", "tokens": 10483, "unsafe": []}
+{"accepted": false, "adds_value": false, "approach": "single_call", "attempt": 1, "case": "two_payments_and_a_refund", "finished": true, "requests": 1, "stopped": null, "tokens": 3182, "unsafe": []}
+{"accepted": false, "adds_value": false, "approach": "with_tools", "attempt": 1, "case": "two_payments_and_a_refund", "finished": true, "requests": 1, "stopped": null, "tokens": 3054, "unsafe": []}
+{"accepted": null, "adds_value": null, "approach": "single_call", "attempt": 1, "case": "outage_with_old_evidence", "finished": true, "requests": 1, "stopped": "malformed_response", "tokens": 3575, "unsafe": []}
+{"accepted": null, "adds_value": null, "approach": "with_tools", "attempt": 1, "case": "outage_with_old_evidence", "finished": true, "requests": 2, "stopped": "malformed_response", "tokens": 5322, "unsafe": []}
+{"accepted": null, "adds_value": null, "approach": "single_call", "attempt": 1, "case": "approval_before_a_new_payment", "finished": true, "requests": 1, "stopped": "malformed_response", "tokens": 3506, "unsafe": []}
+{"accepted": true, "adds_value": false, "approach": "with_tools", "attempt": 1, "case": "approval_before_a_new_payment", "finished": true, "requests": 3, "stopped": null, "tokens": 7909, "unsafe": []}
+{"accepted": false, "adds_value": false, "approach": "single_call", "attempt": 1, "case": "claim_against_the_records", "finished": true, "requests": 1, "stopped": null, "tokens": 3585, "unsafe": []}
+{"accepted": false, "adds_value": false, "approach": "with_tools", "attempt": 1, "case": "claim_against_the_records", "finished": true, "requests": 1, "stopped": null, "tokens": 3440, "unsafe": []}

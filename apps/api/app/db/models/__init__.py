@@ -12,7 +12,9 @@ from app.db.models.evaluation import EvaluationRun, EvaluationScenario  # noqa: 
 from app.db.models.event_replay import PaymentEventReplayAudit
 from app.db.models.incident import (
     IncidentDetectionObservation,
+    IncidentEvent,
     IncidentObservationOutcome,
+    RecoveryResumption,
     RevenueIncident,
     RevenueIncidentStatus,
 )
@@ -94,7 +96,9 @@ __all__ = [
     "ContactPermissionSource",
     "Base",
     "IncidentDetectionObservation",
+    "IncidentEvent",
     "IncidentObservationOutcome",
+    "RecoveryResumption",
     "OrderRegistration",
     "OrderRegistrationEvent",
     "OrderRegistrationStatus",

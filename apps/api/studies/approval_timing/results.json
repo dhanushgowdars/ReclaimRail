@@ -1,0 +1,64 @@
+{
+ "label": "Simulation. Known development purchases. No new run.",
+ "logs_sha256": "950cb4ee6c1a17e66d9adfee09765dd8c1fc9dfb46d2d09759abd82126aea268",
+ "purchases": 1200,
+ "approvals": 434,
+ "result": {
+  "customer had left": 360,
+  "no sale": 39,
+  "paid without us": 3,
+  "sold through the link": 32
+ },
+ "result_by_reason": {
+  "amount only": {
+   "customer had left": 10,
+   "no sale": 2,
+   "sold through the link": 2
+  },
+  "both": {
+   "customer had left": 22,
+   "no sale": 1,
+   "paid without us": 1,
+   "sold through the link": 3
+  },
+  "later unclear failure of the same purchase": {
+   "customer had left": 5,
+   "no sale": 1,
+   "sold through the link": 1
+  },
+  "unclear failure only": {
+   "customer had left": 323,
+   "no sale": 35,
+   "paid without us": 2,
+   "sold through the link": 26
+  }
+ },
+ "why_the_customer_had_left": {
+  "asked again for a purchase that was already approved once": 2,
+  "had left before the 24 hours were over": 337,
+  "left between the end of the 24 hours and the answer": 8,
+  "no wait for a clear first failure, but the person came too late": 13
+ },
+ "approvals_per_purchase": {
+  "1": 430,
+  "2": 2
+ },
+ "first_approval_after_the_hold_minutes": {
+  "median": 93,
+  "longest": 1516,
+  "more_than_60": 220,
+  "all": 413
+ },
+ "unclear_first_failure_unpaid_after_24_hours": {
+  "may_be_contacted": 413,
+  "of_these_already_gone": 340,
+  "may_not_be_contacted": 128,
+  "median_minutes_until_the_customer_leaves": 289
+ },
+ "person_minutes": 868,
+ "person_minutes_after_the_customer_left": 720,
+ "person_works_from_to": [
+  9,
+  21
+ ]
+}

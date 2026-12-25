@@ -20,6 +20,7 @@ from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.purchase import Purchase, PurchaseStatus
 from app.db.models.recovery import RecoveryAction, RecoveryAuditActor, RecoveryCase
 from app.db.models.webhook import WebhookEvent
+from app.domain.incidents.lifecycle import DEFAULT_LIFECYCLE_POLICY, LifecyclePolicy
 from app.domain.investigation import InvestigationBudgets
 from app.domain.payments import PaymentState
 from app.domain.recovery import (
@@ -35,6 +36,7 @@ from app.services.contact_permission_service import (
     purchase_channels,
     waits_for_permission,
 )
+from app.services.outage_resumption import join_resumption
 from app.services.payment_check_service import check_purchase_payments_now
 from app.services.payment_lab_recovery_service import reschedule_active_incident_wait
 from app.services.payment_truth_reconciliation import CONTROLLED_SYNTHETIC_EVIDENCE_SOURCES
@@ -303,6 +305,7 @@ async def _claim_case(
             source_incident_id=recovery_case.source_incident_id,
             currency=recovery_case.currency,
             payment_method=recovery_case.payment_method,
+            payment_attempt_id=recovery_case.payment_attempt_id,
             as_of=claimed_at,
         )
         # Only an outage that stops links may keep the case waiting, not every small one.
@@ -337,6 +340,7 @@ async def run_failed_payment_recovery_batch(
     approval_window: timedelta = DEFAULT_APPROVAL_WINDOW,
     planner_policy: RecoveryPlannerPolicy = DEFAULT_RECOVERY_PLANNER_POLICY,
     contact_key: ContactKey | None = None,
+    lifecycle_policy: LifecyclePolicy = DEFAULT_LIFECYCLE_POLICY,
 ) -> FailedPaymentRecoveryBatchResult:
     """Open and plan recovery.
 
@@ -376,6 +380,7 @@ async def run_failed_payment_recovery_batch(
                     source_incident_id=None,
                     currency=attempt.currency,
                     payment_method=attempt.method,
+                    payment_attempt_id=attempt.id,
                     as_of=reference_time,
                 )
                 creation = await create_or_get_recovery_case(
@@ -400,6 +405,11 @@ async def run_failed_payment_recovery_batch(
         except Exception:
             LOGGER.exception("Could not open recovery for payment attempt %s", payment_attempt_id)
             failed.append(payment_attempt_id)
+
+    # Before anything is planned, so that a late case cannot jump the queue.
+    await join_resumption(
+        session_factory, recovery_case_ids=opened, now=reference_time, policy=lifecycle_policy
+    )
 
     claimed = list(opened)
     for recovery_case_id in waiting_case_ids:

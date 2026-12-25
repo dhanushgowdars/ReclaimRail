@@ -9,11 +9,13 @@ from app.core.database import (
     close_database,
     get_session_factory,
 )
+from app.domain.incidents import IncidentDetectorPolicy
 from app.services.customer_message_service import forget_expired_message_texts
 from app.services.incident_detection_batch import (
     IncidentDetectionBatchResult,
     run_incident_detection_batch,
 )
+from app.services.outage_resumption import lifecycle_policy_of
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
@@ -41,8 +43,8 @@ def log_batch_result(
 
     for failure in result.failures:
         LOGGER.warning(
-            ("Payment-method detection failed: method=%s error_type=%s error=%s"),
-            failure.payment_method,
+            ("Outage detection failed: group=%s error_type=%s error=%s"),
+            failure.group,
             failure.error_type,
             failure.error_message,
         )
@@ -87,6 +89,11 @@ async def run_incident_detection_worker(
                     reference_time=utc_now(),
                     window_size=window_size,
                     baseline_window_count=(settings.incident_baseline_window_count),
+                    settle=timedelta(seconds=settings.incident_settle_seconds),
+                    policy=IncidentDetectorPolicy(
+                        minimum_failed_purchases=settings.incident_minimum_failed_purchases,
+                    ),
+                    lifecycle_policy=lifecycle_policy_of(settings),
                 )
             except asyncio.CancelledError:
                 raise
@@ -109,6 +116,10 @@ async def run_incident_detection_worker(
                     "attempted": result.attempted,
                     "succeeded": result.succeeded,
                     "failed": result.failed,
+                    "outages_seen": sum(
+                        item.finding.is_outage for item in result.successful_results
+                    ),
+                    "stale_outages_ended": result.stale_ended,
                 },
             )
 

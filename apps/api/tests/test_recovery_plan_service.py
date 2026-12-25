@@ -237,6 +237,7 @@ async def test_medium_incident_below_threshold_does_not_require_amount_review(
     incident.severity = "medium"
     incident.scope = "payment_method"
     incident.dimension_value = "upi"
+    incident.evidence_kind = "provider_events"
     session = create_session(
         recovery_case=recovery_case,
         payment=create_payment(),
@@ -303,6 +304,7 @@ async def test_active_high_incident_schedules_wait(
     incident.severity = "high"
     incident.scope = "payment_method"
     incident.dimension_value = "upi"
+    incident.evidence_kind = "provider_events"
     session = create_session(
         recovery_case=recovery_case,
         payment=create_payment(),
@@ -336,6 +338,7 @@ async def test_new_matching_incident_blocks_recovery_without_source_incident(
     incident.severity = "critical"
     incident.scope = "payment_method"
     incident.dimension_value = "upi"
+    incident.evidence_kind = "provider_events"
     session = create_session(
         recovery_case=recovery_case,
         payment=create_payment(),

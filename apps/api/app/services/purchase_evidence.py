@@ -6,6 +6,7 @@ returned at all. Nothing is asked of Razorpay here, and nothing is locked or cha
 
 from collections import defaultdict
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 from uuid import UUID
 
@@ -43,6 +44,7 @@ from app.domain.purchase_investigation.facts import (
     PaymentRecord,
     PolicyAnswer,
     PurchaseFacts,
+    SourcedIncidentRecord,
     StatementRecord,
 )
 from app.domain.recovery import (
@@ -59,7 +61,9 @@ from app.services.purchase_service import purchase_join_pending
 from app.services.recovery_approval_service import approval_refusal, load_approval_facts
 from app.services.recovery_incident_context import (
     ACTIVE_INCIDENT_STATUSES,
+    incident_concerns,
     load_active_recovery_incident_context,
+    load_rail,
 )
 from app.services.recovery_limits import (
     build_recovery_case_snapshot,
@@ -343,6 +347,9 @@ async def _incidents(
         {payment.method.casefold() for payment in payments if payment.method is not None}
         | ({recovery_case.payment_method} if recovery_case.payment_method else set()),
     )
+    rail = await load_rail(session, payment_attempt_id=recovery_case.payment_attempt_id)
+    # A later try may have used another bank. Only the shop and the kind of payment are certain.
+    rail = replace(rail, bank=rail.bank if len(payments) == 1 else None)
     since = min((payment.created_at for payment in payments), default=as_of)
     rows = await session.scalars(
         select(RevenueIncident)
@@ -352,16 +359,14 @@ async def _incidents(
             RevenueIncident.current_window_end >= since,
             or_(
                 RevenueIncident.id == recovery_case.source_incident_id,
-                RevenueIncident.scope == "global",
-                (RevenueIncident.scope == "payment_method")
-                & RevenueIncident.dimension_value.in_(methods),
+                *(incident_concerns(rail, method=method) for method in methods or [""]),
             ),
         )
         .order_by(RevenueIncident.last_detected_at.desc(), RevenueIncident.id)
         .limit(MAXIMUM_INCIDENTS),
     )
     return tuple(
-        IncidentRecord(
+        SourcedIncidentRecord(
             incident_id=str(item.id),
             scope=item.scope,
             affects=item.dimension_value,
@@ -377,6 +382,7 @@ async def _incidents(
             ),
             first_seen_at=item.first_detected_at,
             last_seen_at=item.last_detected_at,
+            evidence_kind=item.evidence_kind,
         )
         for item in rows
     )
@@ -558,6 +564,7 @@ async def load_purchase_state(
         source_incident_id=recovery_case.source_incident_id,
         currency=recovery_case.currency,
         payment_method=recovery_case.payment_method,
+        payment_attempt_id=recovery_case.payment_attempt_id,
         as_of=as_of,
     )
     snapshot = build_recovery_case_snapshot(

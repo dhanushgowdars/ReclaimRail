@@ -243,6 +243,7 @@ async def _load_active_incident_context(
         source_incident_id=recovery_case.source_incident_id,
         currency=recovery_case.currency,
         payment_method=recovery_case.payment_method,
+        payment_attempt_id=recovery_case.payment_attempt_id,
         as_of=as_of,
     )
 

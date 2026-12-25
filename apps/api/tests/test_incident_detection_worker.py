@@ -1,11 +1,13 @@
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 
+from app.domain.incidents import IncidentDetectorPolicy
+from app.domain.incidents.lifecycle import LifecyclePolicy
 from app.services.incident_detection_batch import (
     IncidentDetectionBatchResult,
 )
@@ -35,6 +37,12 @@ def create_settings() -> SimpleNamespace:
         incident_window_minutes=5,
         incident_baseline_window_count=12,
         incident_poll_interval_seconds=60.0,
+        incident_settle_seconds=60,
+        incident_good_windows_to_resume=3,
+        incident_minimum_failed_purchases=4,
+        outage_resume_first_step_cases=2,
+        outage_resume_largest_step_cases=50,
+        outage_resume_step_minutes=15,
     )
 
 
@@ -132,6 +140,14 @@ async def test_run_once_executes_batch_and_closes_database(
             minutes=5,
         ),
         baseline_window_count=12,
+        settle=timedelta(seconds=60),
+        policy=IncidentDetectorPolicy(minimum_failed_purchases=4),
+        lifecycle_policy=LifecyclePolicy(
+            good_windows_to_resume=3,
+            first_step=2,
+            largest_step=50,
+            step_every=timedelta(minutes=15),
+        ),
     )
     close_database.assert_awaited_once_with()
     # Old message texts are deleted at each pass. A problem there never stops the detection.

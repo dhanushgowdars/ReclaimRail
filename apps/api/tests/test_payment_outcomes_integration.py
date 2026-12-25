@@ -14,7 +14,8 @@ from app.db.models.payment import (
 )
 from app.db.models.webhook import WebhookEvent
 from app.services.incident_window_aggregator import (
-    load_payment_method_window_series,
+    load_payment_outcomes,
+    plan_windows,
 )
 
 WINDOW_END = datetime(
@@ -111,7 +112,7 @@ def create_transition(
 
 
 @pytest.mark.asyncio
-async def test_aggregates_first_outcome_without_late_authorization_rewrite() -> None:
+async def test_the_first_answer_about_a_payment_counts() -> None:
     unique_suffix = uuid4().hex[:12]
     payment_method = f"upi-{unique_suffix}"
 
@@ -272,29 +273,24 @@ async def test_aggregates_first_outcome_without_late_authorization_rewrite() -> 
             session.add_all(transitions)
 
         async with session_factory() as session:
-            series = await load_payment_method_window_series(
+            outcomes = await load_payment_outcomes(
                 session,
-                payment_method=payment_method,
-                currency="INR",
-                current_window_end=WINDOW_END,
-                baseline_window_count=2,
+                payment_methods=[payment_method.upper()],
+                currency="inr",
+                plan=plan_windows(WINDOW_END, baseline_window_count=2),
             )
 
-        assert len(series.baseline_windows) == 2
-
-        assert series.baseline_windows[0].total_attempts == 0
-
-        second_baseline = series.baseline_windows[1]
-        assert second_baseline.total_attempts == 1
-        assert second_baseline.failed_attempts == 1
-        assert second_baseline.failed_amount_minor == 15_000
-
-        current = series.current_window
-        assert current.total_attempts == 2
-        assert current.failed_attempts == 1
-        assert current.total_amount_minor == 30_000
-        assert current.failed_amount_minor == 10_000
-        assert current.failure_rate == pytest.approx(0.5)
+        # The payment that succeeded a minute later still counts as failed: that is what the
+        # customer saw, and an outage must not disappear when payments arrive late.
+        assert [(item.occurred_at, item.amount_minor, item.failed) for item in outcomes] == [
+            (baseline_time, 15_000, True),
+            (captured_time, 20_000, False),
+            (failed_time, 10_000, True),
+        ]
+        assert {(item.shop, item.bank, item.simulated) for item in outcomes} == {
+            (None, None, False)
+        }
+        assert len({item.purchase for item in outcomes}) == 3
 
     finally:
         try:

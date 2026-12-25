@@ -1,0 +1,125 @@
+"""The newest migration on a database that already holds data, forwards and back again.
+
+A new database is created for this and dropped afterwards. No other database is touched.
+"""
+
+import os
+import subprocess
+import sys
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import MetaData, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+
+from app.core.config import get_settings
+
+BEFORE = "0cfdc6963c81"
+NOW = datetime(2026, 8, 24, 12, tzinfo=UTC)
+
+
+class Copy:
+    def __init__(self, engine: AsyncEngine, url: str) -> None:
+        self.engine, self.url = engine, url
+
+    def alembic(self, *command: str) -> None:
+        done = subprocess.run(  # noqa: S603
+            [sys.executable, "-m", "alembic", *command],
+            cwd=Path(__file__).resolve().parents[1],
+            env=os.environ | {"RECLAIMRAIL_DATABASE_URL": self.url},
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        assert done.returncode == 0, done.stderr[-2_000:]
+
+    async def add(self, table_name: str, **values: Any) -> UUID:
+        """One row. Required columns that the test does not care about get a harmless value."""
+        async with self.engine.begin() as connection:
+            metadata = MetaData()
+            await connection.run_sync(lambda sync: metadata.reflect(sync, only=[table_name]))
+            table = metadata.tables[table_name]
+            row: dict[str, Any] = {"id": uuid4()}
+            for column in table.columns:
+                if column.name in values:
+                    row[column.name] = values[column.name]
+                elif column.name != "id" and not column.nullable and column.server_default is None:
+                    kind = str(column.type)
+                    row[column.name] = [] if "JSON" in kind else NOW if "TIMESTAMP" in kind else 1
+            await connection.execute(table.insert().values(**row))
+        return UUID(str(row["id"]))
+
+    async def read(self, query: str) -> dict[object, object]:
+        async with self.engine.connect() as connection:
+            return {row[0]: row[1] for row in await connection.execute(text(query))}
+
+
+@pytest_asyncio.fixture
+async def copy() -> AsyncIterator[Copy]:
+    configured = get_settings().database_url
+    if configured is None or not configured.get_secret_value():
+        pytest.skip("Database URL is not configured")
+    url = make_url(configured.get_secret_value())
+    name = f"migration_{uuid4().hex}"
+    admin = create_async_engine(url, isolation_level="AUTOCOMMIT")
+    async with admin.connect() as connection:
+        await connection.execute(text(f'CREATE DATABASE "{name}"'))
+    target = url.set(database=name)
+    engine = create_async_engine(target)
+    try:
+        yield Copy(engine, target.render_as_string(hide_password=False))
+    finally:
+        await engine.dispose()
+        async with admin.connect() as connection:
+            await connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+        await admin.dispose()
+
+
+@pytest.mark.asyncio
+async def test_old_outages_survive_and_are_never_called_provider_evidence(copy: Copy) -> None:
+    copy.alembic("upgrade", BEFORE)
+    common = {
+        "scope": "payment_method",
+        "dimension_value": "upi",
+        "currency": "INR",
+        "status": "open",
+        "severity": "high",
+        "current_window_start": NOW - timedelta(minutes=5),
+        "current_window_end": NOW,
+        "evidence": {},
+    }
+    drill = await copy.add("revenue_incidents", fingerprint="test-mode-drill:1", **common)
+    old = await copy.add("revenue_incidents", fingerprint="payment_degradation:upi", **common)
+
+    copy.alembic("upgrade", "head")
+
+    kinds = "SELECT id, evidence_kind FROM revenue_incidents"
+    assert await copy.read(kinds) == {drill: "drill", old: "unverified"}
+
+    bank = await copy.add(
+        "revenue_incidents",
+        fingerprint="payment_degradation:bank",
+        evidence_kind="provider_events",
+        **common | {"scope": "bank", "dimension_value": "netbanking:hdfc"},
+    )
+    await copy.add(
+        "incident_events",
+        incident_id=bank,
+        kind="opened",
+        effect="pauses_recovery",
+        details={},
+    )
+    copy.alembic("downgrade", BEFORE)
+    # The older code cannot read "one bank" and would treat it as everybody.
+    kept = await copy.read("SELECT id, fingerprint FROM revenue_incidents")
+    assert set(kept) == {drill, old}
+
+    copy.alembic("upgrade", "head")
+    assert await copy.read(kinds) == {drill: "drill", old: "unverified"}

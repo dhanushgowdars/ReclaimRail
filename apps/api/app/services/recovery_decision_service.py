@@ -28,6 +28,7 @@ from app.db.models.purchase import Purchase, PurchaseStatus
 from app.db.models.recovery import RecoveryAction, RecoveryActionStatus, RecoveryCase
 from app.db.models.recovery_decision import RecoveryDecisionRecord
 from app.domain.customer_messages.claims import PauseKind, ReviewReason, pause_kind
+from app.domain.incidents.lifecycle import EVIDENCE_LABELS, EvidenceKind
 from app.domain.investigation import InvestigationStatus, NextStep
 from app.domain.purchase_investigation.facts import (
     ORDER_VISIBILITY,
@@ -177,6 +178,7 @@ def _times(
     return DecisionTimes(
         uncertain_until=hold,
         new_order_until=snapshot.new_order_until,
+        outage_resume_at=snapshot.outage_resume_at,
         quiet_until=(
             contact + DEFAULT_RECOVERY_POLICY.customer_quiet_period if contact is not None else None
         ),
@@ -270,6 +272,8 @@ def _verified_facts(facts: PurchaseFacts | None) -> dict[str, object]:
                 "scope": item.scope,
                 "affects": item.affects,
                 "severity": item.severity,
+                "source": item.source,
+                "label": EVIDENCE_LABELS[EvidenceKind(item.source or EvidenceKind.UNVERIFIED)],
                 "last_seen_at": _iso(item.last_seen_at),
                 "evidence_id": item.evidence_id,
             }

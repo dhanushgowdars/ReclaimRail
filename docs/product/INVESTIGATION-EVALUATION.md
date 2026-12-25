@@ -134,6 +134,8 @@ Measured offline on the real requests, one token for four characters. Without th
   has 1,120 tokens, 577 as a table.
 - **Page size stays at 10.** Larger pages would be repeated in every later request. Smaller ones cost more requests.
 - A longer draft case with seven lookups needed 32,708 tokens as built and 8,566 in the last variant. **So a higher limit is not proposed.** Today's 12,000 are enough.
+- **The short form says the same as the long one** (checked 25 December 2026, `test_compact_evidence.py`): every value can be read back, an empty cell has one
+  meaning, the IDs to cite are there, and so are the gaps that must be reported. Equal content is not equal quality of answers; only the pilot can show that.
 - The last variant exists only in the pilot. The product still sends what it did. It changes only after the pilot, with the owner's decision.
 
 ### Budget of the pilot

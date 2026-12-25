@@ -11,6 +11,7 @@ from app.api.reviewer_access import require_reviewer_access
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
 from app.domain.incidents import IncidentSeverity
+from app.domain.incidents.lifecycle import EVIDENCE_LABELS, EvidenceKind
 from app.services.incident_test_drill_service import create_test_mode_incident_drill
 from app.services.recovery_incident_feed_service import (
     MAX_ACTIVE_INCIDENTS,
@@ -63,6 +64,9 @@ class RecoveryIncidentFeedItemResponse(BaseModel):
     reason_codes: list[str]
     first_detected_at: datetime
     last_detected_at: datetime
+    # Where it comes from, and the words that a page has to show with it.
+    evidence_kind: str
+    label: str
 
 
 class TestModeIncidentDrillRequest(BaseModel):
@@ -99,6 +103,8 @@ def to_recovery_incident_feed_item_response(
         reason_codes=list(item.reason_codes),
         first_detected_at=item.first_detected_at,
         last_detected_at=item.last_detected_at,
+        evidence_kind=item.evidence_kind,
+        label=EVIDENCE_LABELS[EvidenceKind(item.evidence_kind)],
     )
 
 

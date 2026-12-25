@@ -272,6 +272,10 @@ class PaymentStateTransition(Base):
             "processed_at",
         ),
         Index(
+            "ix_payment_state_transitions_event_created",
+            "event_created_at",
+        ),
+        Index(
             "ix_payment_state_transitions_outcome_processed",
             "outcome",
             "processed_at",

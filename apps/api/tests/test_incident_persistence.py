@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.incident import (
     IncidentDetectionObservation,
+    IncidentEvent,
     RevenueIncident,
     RevenueIncidentStatus,
 )
@@ -138,6 +139,8 @@ def create_session(
 ) -> AsyncMock:
     session = AsyncMock(spec=AsyncSession)
     session.execute.side_effect = list(execute_results)
+    # No event of this outage is on record yet.
+    session.scalar.return_value = None
     return session
 
 
@@ -264,7 +267,8 @@ async def test_creates_incident_and_observation() -> None:
     }
 
     assert session.execute.await_count == 3
-    assert session.flush.await_count == 2
+    # The outage, its observation, and its first line of history.
+    assert session.flush.await_count == 3
 
 
 @pytest.mark.asyncio
@@ -340,15 +344,11 @@ async def test_updates_existing_active_incident() -> None:
     assert active_incident.current_window_end == (metrics.window_end)
     assert active_incident.revenue_at_risk_minor == 800_000
 
-    assert len(added_objects) == 1
-    observation = added_objects[0]
-    assert isinstance(
-        observation,
-        IncidentDetectionObservation,
-    )
+    observation, event = added_objects
+    assert isinstance(observation, IncidentDetectionObservation)
     assert observation.incident_id == INCIDENT_ID
-
-    session.flush.assert_awaited_once()
+    assert isinstance(event, IncidentEvent)
+    assert (event.kind, event.effect) == ("seen_again", "keeps_pausing_recovery")
 
 
 @pytest.mark.asyncio
@@ -409,6 +409,9 @@ async def test_normal_observation_links_to_active_incident() -> None:
         MagicMock(),
         create_query_result(None),
         create_query_result(active_incident),
+        MagicMock(
+            __iter__=lambda _: iter([("normal", metrics.window_start, metrics.window_end)]),
+        ),
     )
 
     result = await persist_incident_detection(
@@ -428,12 +431,10 @@ async def test_normal_observation_links_to_active_incident() -> None:
     assert result.updated_incident is False
     assert active_incident.occurrence_count == 1
 
-    assert len(added_objects) == 1
-    observation = added_objects[0]
-    assert isinstance(
-        observation,
-        IncidentDetectionObservation,
-    )
+    observation, event = added_objects
+    assert isinstance(observation, IncidentDetectionObservation)
+    assert isinstance(event, IncidentEvent)
+    assert (event.kind, event.reasons) == ("good_window", ["one_good_window_can_be_luck"])
     assert observation.incident_id == INCIDENT_ID
     assert observation.severity is None
 

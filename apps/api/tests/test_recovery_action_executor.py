@@ -388,6 +388,7 @@ async def test_new_high_rail_incident_blocks_provider_action(
     incident.severity = "high"
     incident.scope = "payment_method"
     incident.dimension_value = "upi"
+    incident.evidence_kind = "provider_events"
 
     session = AsyncMock(spec=AsyncSession)
     session.execute.side_effect = [

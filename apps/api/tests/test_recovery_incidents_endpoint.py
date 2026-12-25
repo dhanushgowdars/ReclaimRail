@@ -57,6 +57,7 @@ def build_incident() -> RecoveryIncidentFeedItem:
         rate_multiplier=11.33,
         confidence=0.98,
         occurrence_count=3,
+        evidence_kind="provider_events",
         reason_codes=("failure_rate_spike",),
         first_detected_at=NOW,
         last_detected_at=NOW,
@@ -95,6 +96,8 @@ def test_lists_pii_safe_active_incidents(
             "reason_codes": ["failure_rate_spike"],
             "first_detected_at": "2026-08-26T07:00:00Z",
             "last_detected_at": "2026-08-26T07:00:00Z",
+            "evidence_kind": "provider_events",
+            "label": "Measured from payments that Razorpay reported",
         },
     ]
     assert "email" not in response.text

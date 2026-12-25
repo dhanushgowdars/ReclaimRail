@@ -20,6 +20,7 @@ from app.services.order_registration_service import (
     OrderRegistrationCheckResult,
     check_registered_orders,
 )
+from app.services.outage_resumption import lifecycle_policy_of
 from app.services.payment_lab_provider_verification import (
     verify_payment_lab_provider_evidence_batch,
 )
@@ -241,6 +242,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                         ),
                         planner_policy=planner_policy,
                         contact_key=contact_key(settings),
+                        lifecycle_policy=lifecycle_policy_of(settings),
                     )
                     if intake.opened_case_ids or intake.planned_case_ids or intake.failed_ids:
                         LOGGER.info(

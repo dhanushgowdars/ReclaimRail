@@ -19,11 +19,13 @@ from app.services import (
     recovery_case_service,
     recovery_compensation_batch,
     recovery_compensation_service,
+    recovery_incident_context,
     recovery_message_executor,
     recovery_outcome_batch,
     recovery_outcome_reconciler,
     recovery_plan_service,
 )
+from app.services.recovery_incident_context import Rail
 from app.services.recovery_limits import PurchaseRecoveryLimits
 
 PURCHASE_LOCKING_MODULES = (
@@ -44,6 +46,7 @@ SCRIPTED_ANSWERS: tuple[tuple[Any, str, Any], ...] = (
     (recovery_plan_service, "load_purchase_recovery_limits", PurchaseRecoveryLimits()),
     (recovery_action_executor, "load_purchase_recovery_limits", PurchaseRecoveryLimits()),
     (recovery_message_executor, "load_purchase_recovery_limits", PurchaseRecoveryLimits()),
+    (recovery_incident_context, "load_rail", Rail()),
     (recovery_plan_service, "load_approval_facts", {"purchase.status": "unpaid"}),
     (recovery_action_executor, "lock_action_approval", None),
     (recovery_action_executor, "attach_recovery_link_order", None),

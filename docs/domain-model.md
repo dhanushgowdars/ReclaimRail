@@ -291,8 +291,9 @@ stateDiagram-v2
 - Active incidents can block retries for matching payment groups.
 - A closed incident is not reopened; a later degradation creates a new incident.
 - Every threshold and baseline value is stored for reproducibility.
-- As built: failures of at least 3 purchases to open, two good windows in a row to close, and an outage without news stops counting after two
-  window lengths. `docs/contracts.md`, section 30.
+- As built: one record per shop and per bank, method or everything; failures of at least 3 purchases to open, two good windows in a row to close;
+  an outage without news stops counting after two window lengths. `incident_events` keeps its history and `recovery_resumptions` the turn of
+  every case after it. `docs/contracts.md`, section 31.
 
 ## 8. RecoveryCase
 

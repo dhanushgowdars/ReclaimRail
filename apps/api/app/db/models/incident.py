@@ -51,7 +51,7 @@ class RevenueIncident(Base):
             name="ck_revenue_incidents_severity",
         ),
         CheckConstraint(
-            "scope IN ('global', 'payment_method', 'error_signature')",
+            "scope IN ('global', 'payment_method', 'error_signature', 'bank')",
             name="ck_revenue_incidents_scope",
         ),
         CheckConstraint(
@@ -102,6 +102,10 @@ class RevenueIncident(Base):
             ),
             name="ck_revenue_incidents_resolution",
         ),
+        CheckConstraint(
+            "evidence_kind IN ('provider_events', 'simulated_events', 'drill', 'unverified')",
+            name="ck_revenue_incidents_evidence_kind",
+        ),
         Index(
             "ix_revenue_incidents_active_queue",
             "status",
@@ -145,6 +149,17 @@ class RevenueIncident(Base):
         nullable=False,
         default="INR",
         server_default="INR",
+    )
+
+    # The only shop this outage concerns. None: it was seen at several shops, or at one that
+    # is not known, and concerns everybody.
+    account_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Where it comes from. A record that does not say so is never shown as provider evidence.
+    evidence_kind: Mapped[str] = mapped_column(
+        String(24),
+        nullable=False,
+        default="unverified",
+        server_default="unverified",
     )
 
     status: Mapped[str] = mapped_column(
@@ -278,7 +293,7 @@ class IncidentDetectionObservation(Base):
             name="ck_incident_observations_severity",
         ),
         CheckConstraint(
-            "scope IN ('global', 'payment_method', 'error_signature')",
+            "scope IN ('global', 'payment_method', 'error_signature', 'bank')",
             name="ck_incident_observations_scope",
         ),
         CheckConstraint(
@@ -479,3 +494,70 @@ class IncidentDetectionObservation(Base):
         nullable=False,
         server_default=func.now(),
     )
+
+
+class IncidentEvent(Base):
+    """One step in the life of an outage, and what it means for recovery. Only ever added to."""
+
+    __tablename__ = "incident_events"
+    __table_args__ = (
+        UniqueConstraint("incident_id", "sequence_number", name="uq_incident_events_sequence"),
+        CheckConstraint("sequence_number >= 1", name="ck_incident_events_sequence"),
+        CheckConstraint(
+            "kind IN ('opened', 'seen_again', 'older_window', 'good_window', 'unclear_window', "
+            "'ended', 'resumption_planned', 'joined_resumption')",
+            name="ck_incident_events_kind",
+        ),
+        CheckConstraint(
+            "effect IN ('pauses_recovery', 'keeps_pausing_recovery', "
+            "'resumes_recovery_in_steps', 'recovery_continues')",
+            name="ck_incident_events_effect",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    incident_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("revenue_incidents.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    effect: Mapped[str] = mapped_column(String(32), nullable=False)
+    reasons: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    # The observation or the counts behind it. No customer and no shop is named.
+    details: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class RecoveryResumption(Base):
+    """When one case may go on after an outage. It can only make a case wait, never act."""
+
+    __tablename__ = "recovery_resumptions"
+    __table_args__ = (
+        UniqueConstraint("incident_id", "recovery_case_id", name="uq_recovery_resumptions_case"),
+        UniqueConstraint("incident_id", "position", name="uq_recovery_resumptions_position"),
+        CheckConstraint("position >= 0", name="ck_recovery_resumptions_position"),
+        CheckConstraint("step >= 0", name="ck_recovery_resumptions_step"),
+        Index("ix_recovery_resumptions_case", "recovery_case_id", "release_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    incident_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("revenue_incidents.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    recovery_case_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("recovery_cases.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    # The place in the queue, counted from 0.
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    step: Mapped[int] = mapped_column(Integer, nullable=False)
+    release_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    planned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -110,7 +110,17 @@ Detailed trust boundaries and failure handling are documented in
 Prerequisites: Docker Desktop, Python 3.11, `uv`, Node.js, npm, and a Razorpay Test
 Mode account.
 
-Configure backend-only secrets in `apps/api/.env`:
+Copy each example file and fill in your own values. Git ignores the copies:
+
+```powershell
+Copy-Item .env.example .env
+Copy-Item apps\api\.env.example apps\api\.env
+Copy-Item apps\web\.env.example apps\web\.env.local
+```
+
+The root `.env` holds the database name, user and password for Docker Compose. The same user and
+password belong in `RECLAIMRAIL_DATABASE_URL`. `apps/api/.env.example` lists every setting with its
+default. These need a value of your own:
 
 ```dotenv
 RECLAIMRAIL_DATABASE_URL=postgresql+asyncpg://...
@@ -118,7 +128,7 @@ RECLAIMRAIL_REDIS_URL=redis://127.0.0.1:6379/0
 RECLAIMRAIL_RAZORPAY_KEY_ID=rzp_test_...
 RECLAIMRAIL_RAZORPAY_KEY_SECRET=...
 RECLAIMRAIL_RAZORPAY_WEBHOOK_SECRET=...
-RECLAIMRAIL_GEMINI_API_KEY=...
+RECLAIMRAIL_REVIEWER_ACCESS_TOKEN=...
 RECLAIMRAIL_RESEND_API_KEY=...
 RECLAIMRAIL_PAYMENT_LAB_DEMO_EMAIL_RECIPIENT=your-allowlisted-test-address
 RECLAIMRAIL_RECOVERY_APPROVAL_THRESHOLD_MINOR=1000000
@@ -127,11 +137,18 @@ RECLAIMRAIL_RECOVERY_OPERATOR_ACCESS_TOKEN=...
 RECLAIMRAIL_PAYMENT_LAB_ACCESS_TOKEN=...
 ```
 
+The start script stops with a message when `RECLAIMRAIL_REVIEWER_ACCESS_TOKEN` is missing.
+
+**Outside AI is off by default.** Without `RECLAIMRAIL_GROQ_API_KEY` nothing is sent to a model, and
+every recovery decision works without one.
+
+An approval request ends after 24 hours (`86400` seconds) and never renews itself.
+
 `RECLAIMRAIL_RESEND_API_KEY` and the demo recipient are optional and used only for the controlled
 recovery-email demonstration. The sample values above are names, never real secrets.
 
-Configure the frontend server bridge in `apps/web/.env.local`. Keep its operator token
-equal to the backend value; never expose any provider secret to browser code.
+Configure the frontend server bridge in `apps/web/.env.local`. Keep its reviewer, operator and
+Payment Lab tokens equal to the backend values; never expose any provider secret to browser code.
 
 Start or restart the complete local control plane from Windows PowerShell:
 
@@ -140,7 +157,7 @@ Start or restart the complete local control plane from Windows PowerShell:
 ```
 
 Open `http://127.0.0.1:3000`. The controller starts PostgreSQL, Redis, FastAPI,
-webhook ingress, the recovery workers, and Next.js, applies migrations, and waits for
+webhook ingress, the nine workers of `ops/local-processes.json`, and Next.js, applies migrations, and waits for
 health checks.
 
 For signed Razorpay webhooks, expose port `8001` through a tunnel and configure this
@@ -200,8 +217,13 @@ records that truth and backs off instead of fabricating a link or financial outc
 
 ```powershell
 cd apps\api
+uv sync --locked --group dev
+uv run alembic upgrade head
+uv run ruff format --check .
+uv run ruff check .
+uv run mypy app
 uv run pytest
-uv run ruff check app tests
+uv run alembic check
 
 cd ..\web
 npm run lint
@@ -233,7 +255,7 @@ ReclaimRail/
 ├── apps/api/                 FastAPI control plane, domain logic and workers
 │   ├── app/api/              HTTP and webhook routes
 │   ├── app/domain/           Payment, incident and recovery policy models
-│   ├── app/integrations/     Razorpay, Gemini and notification adapters
+│   ├── app/integrations/     Razorpay, AI and notification adapters
 │   ├── app/services/         Recovery orchestration and reconciliation
 │   ├── app/workers/          Independently supervised background workers
 │   ├── migrations/           Alembic schema history
@@ -242,7 +264,7 @@ ReclaimRail/
 ├── docs/                     Architecture, contracts, decisions and operations
 ├── ops/                      Local process manifest
 ├── scripts/                  Windows control-plane launcher
-└── docker-compose.yml        PostgreSQL and Redis dependencies
+└── compose.yaml              PostgreSQL and Redis dependencies
 ```
 
 ## Demo video

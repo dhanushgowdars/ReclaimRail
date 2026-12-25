@@ -85,7 +85,8 @@ cover an order the shop has not reported to us: that gap stays open. A shop can 
 of the "orders we know" of rule 31, proved in `test_order_registration_integration.py`.
 
 Recovery decisions change no rule here. That a paid or held purchase never gets an active suggestion, and that a model cannot change the decision,
-is proved in `test_recovery_intervention.py` and `test_recovery_decision_integration.py`; outages in `test_incident_lifecycle_integration.py`.
+is proved in `test_recovery_intervention.py` and `test_recovery_decision_integration.py`; outages in `test_incident_lifecycle_integration.py`
+and `test_outage_resumption_integration.py`. A turn after an outage only makes a purchase wait; it permits nothing.
 
 Rule 10 for customer messages, and the stop before a link (rule 27), are proved in `test_customer_message_integration.py`:
 `test_hostile_text_can_only_bring_a_person_in`, `test_the_database_refuses_a_permission_from_a_message`,

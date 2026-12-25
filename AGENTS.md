@@ -89,10 +89,28 @@ After every completed task:
 3. `WORK-LOG.md`: what was built and how it was checked.
 4. `DECISIONS.md`: every significant decision.
 5. `FUTURE-FEATURES.md`: anything deferred. `MASTER-ROADMAP.md`: only to match approved scope.
+6. The setup, for everything the task touched. See "Setup stays in step" below.
 
 All 17 features and every requirement ID stay. Never remove, downgrade, defer or replace an
 approved feature silently. Write the proposed change under "Pending decisions" in `PROGRESS.md`
 and wait for the owner.
+
+## Setup stays in step
+
+Set by the owner on 25 December 2026 (`DEC-160`). Before a milestone is called done, check each line that the
+change affects, and say in the completion report which ones were checked:
+
+| Changed | Check and correct |
+| --- | --- |
+| a setting | `apps/api/.env.example` with the same default, `apps/web/.env.example`, the root `.env.example`, the setup text in `README.md` and `docs/operations/` |
+| a worker or service | `WorkerName`, `ops/local-processes.json`, `scripts/ReclaimRail-Local.ps1`, its health and heartbeat |
+| the database | the migration up, down and up again, also with existing data; `alembic check` |
+| a dependency or image | manifest and lockfile together; `compose.yaml` and `.github/workflows/ci.yml` name the same images |
+| a new test folder or module | GitHub Actions really runs it |
+
+`test_runtime_configuration.py`, `test_runtime_startup_integration.py` and `test_migration_upgrade_integration.py` notice most of
+this. Extend them instead of checking by hand. Change a file only for a real difference, never because it is old. Never put a
+credential into an example. Outside AI stays off by default.
 
 ## Quality directive
 

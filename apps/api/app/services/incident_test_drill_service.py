@@ -7,6 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.incident import RevenueIncident, RevenueIncidentStatus
 from app.domain.incidents import IncidentSeverity
+from app.domain.incidents.lifecycle import (
+    EvidenceKind,
+    IncidentEventKind,
+    RecoveryEffect,
+)
+from app.services.outage_resumption import add_incident_event, incident_stops_recovery
 
 
 async def create_test_mode_incident_drill(
@@ -26,6 +32,7 @@ async def create_test_mode_incident_drill(
         scope="payment_method",
         dimension_value=payment_method,
         currency=currency.upper(),
+        evidence_kind=EvidenceKind.DRILL.value,
         status=RevenueIncidentStatus.OPEN.value,
         severity=severity.value,
         first_detected_at=started_at,
@@ -53,4 +60,15 @@ async def create_test_mode_incident_drill(
     )
     session.add(incident)
     await session.flush()
+    await add_incident_event(
+        session,
+        incident,
+        kind=IncidentEventKind.OPENED,
+        effect=(
+            RecoveryEffect.PAUSES if incident_stops_recovery(incident) else RecoveryEffect.CONTINUES
+        ),
+        reasons=["a_person_started_a_drill"],
+        details={"ends_at": expires_at.isoformat()},
+        occurred_at=started_at,
+    )
     return incident

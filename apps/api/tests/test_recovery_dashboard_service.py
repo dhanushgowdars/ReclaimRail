@@ -3,6 +3,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models.incident import RevenueIncident
+from app.services.outage_review_service import money_at_risk_once
 from app.services.recovery_dashboard_service import (
     load_recovery_dashboard_summary,
     normalize_dashboard_currency,
@@ -50,9 +52,14 @@ async def test_loads_currency_scoped_verified_dashboard_summary() -> None:
         build_query_result(349_900, 2),
         build_query_result(100, 1),
         build_query_result(50_000, 1),
-        build_query_result(500_000, 2),
     )
     session.scalar.return_value = 1
+    session.scalars.return_value.all = lambda: [
+        incident("upi", 300_000),
+        incident("card", 200_000),
+        # The same payments as "upi", seen as one bank. They are not added again.
+        incident("upi:hdfc", 90_000, scope="bank"),
+    ]
 
     summary = await load_recovery_dashboard_summary(
         session,
@@ -70,8 +77,8 @@ async def test_loads_currency_scoped_verified_dashboard_summary() -> None:
     assert summary.active_case_count == 4
     assert summary.recovered_case_count == 2
     assert summary.pending_outcome_count == 1
-    assert summary.open_incident_count == 2
-    assert session.execute.await_count == 5
+    assert summary.open_incident_count == 3
+    assert session.execute.await_count == 4
 
 
 @pytest.mark.asyncio
@@ -85,3 +92,42 @@ async def test_rejects_invalid_currency_before_database_access() -> None:
         )
 
     session.execute.assert_not_awaited()
+
+
+def incident(
+    affects: str,
+    amount: int,
+    *,
+    scope: str = "payment_method",
+    shop: str | None = None,
+    kind: str = "provider_events",
+) -> RevenueIncident:
+    return RevenueIncident(
+        scope=scope,
+        dimension_value=affects,
+        account_id=shop,
+        evidence_kind=kind,
+        revenue_at_risk_minor=amount,
+    )
+
+
+def test_one_payment_in_several_outages_is_counted_once() -> None:
+    bank = incident("netbanking:hdfc", 40, scope="bank", shop="a")
+    method = incident("netbanking", 100, shop="a")
+    upi = incident("upi", 30, shop="a")
+
+    assert money_at_risk_once([]) == 0
+    assert money_at_risk_once([bank]) == 40
+    assert money_at_risk_once([bank, method, upi]) == 130
+    everything = incident("all-methods", 140, scope="global", shop="a")
+    assert money_at_risk_once([bank, method, upi, everything]) == 140
+    # The shared view holds the same payments again, together with those of shop b.
+    other = incident("netbanking", 50, shop="b")
+    shared = incident("netbanking", 150)
+    assert money_at_risk_once([method, other, shared]) == 150
+    assert money_at_risk_once([method, upi, other, shared]) == 180
+
+
+@pytest.mark.parametrize("kind", ["drill", "simulated_events"])
+def test_a_drill_puts_no_money_at_risk(kind: str) -> None:
+    assert money_at_risk_once([incident("upi", 80_000, kind=kind)]) == 0

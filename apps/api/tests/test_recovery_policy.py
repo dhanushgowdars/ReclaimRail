@@ -292,6 +292,30 @@ def test_missing_consent_and_quiet_period_are_both_audited() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("minutes", "waits"),
+    [(-1, False), (0, False), (1, True)],
+)
+def test_after_an_outage_a_purchase_waits_for_its_turn_and_no_longer(
+    minutes: int, waits: bool
+) -> None:
+    case = replace(create_case(), outage_resume_at=NOW + timedelta(minutes=minutes))
+    for proposal in (create_payment_link_proposal(), create_message_proposal()):
+        decision = evaluate_recovery_proposal(case, proposal, evaluated_at=NOW)
+        assert (RecoveryGuardrail.OUTAGE_RESUMING in decision.guardrails) is waits
+        assert (decision.outcome is RecoveryPolicyOutcome.ALLOW) is not waits
+
+
+def test_its_turn_after_an_outage_opens_no_other_lock() -> None:
+    paid = replace(
+        create_case(),
+        payment_state=PaymentState.CAPTURED,
+        outage_resume_at=NOW - timedelta(minutes=1),
+    )
+    decision = evaluate_recovery_proposal(paid, create_payment_link_proposal(), evaluated_at=NOW)
+    assert decision.outcome is not RecoveryPolicyOutcome.ALLOW
+
+
 def test_wait_is_safe_during_incident_and_quiet_period() -> None:
     case = replace(
         create_case(),

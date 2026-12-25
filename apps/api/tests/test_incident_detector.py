@@ -270,3 +270,25 @@ def test_rejects_mismatched_baseline_dimension() -> None:
             card_metrics,
             baseline,
         )
+
+
+@pytest.mark.parametrize(
+    ("total", "failed", "outcome"),
+    [
+        # A rail that works has few failures. That is an answer, not a lack of data.
+        (100, 0, IncidentDetectionOutcome.NORMAL),
+        (20, 2, IncidentDetectionOutcome.NORMAL),
+        # Too few payments say nothing, and a few failures among few payments are unclear.
+        (19, 0, IncidentDetectionOutcome.INSUFFICIENT_DATA),
+        (20, 4, IncidentDetectionOutcome.INSUFFICIENT_DATA),
+    ],
+)
+def test_a_window_with_few_failures_can_show_that_the_rail_works(
+    total: int, failed: int, outcome: IncidentDetectionOutcome
+) -> None:
+    metrics = create_window(
+        20, total_attempts=total, failed_attempts=failed, failed_amount_minor=failed * 20_000
+    )
+    baseline = build_baseline_profile(create_baseline())
+
+    assert detect_payment_degradation(metrics, baseline).outcome is outcome

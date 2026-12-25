@@ -42,7 +42,7 @@ flowchart TD
 | Redis Job Queue | Moves webhook processing, incident detection and recovery work outside the request path |
 | Background Worker | Processes queued events, scheduled retries, agent runs and outcome reconciliation |
 | Payment State Engine | Maintains the canonical payment lifecycle and handles duplicate, delayed and out-of-order events |
-| Incident Detection Engine | Groups failures and detects abnormal provider, payment-method or error-category degradation |
+| Incident Detection Engine | Compares groups of payments and says who is affected: one customer, shop, bank, method or all. Keeps the history and restarts recovery in steps |
 | Recovery Orchestrator | Runs the bounded observe → investigate → plan → gate → act → observe-outcome workflow |
 | Diagnostic Tool Layer | Provides the agent with approved read-only access to payment status, retry history, incident health and merchant policy |
 | Gemini Planner | Produces one structured diagnosis and one proposed recovery action from an allow-list |

@@ -145,6 +145,7 @@ async def _load_active_incident_for_run(
         source_incident_id=None,
         currency=payment_lab_run.currency,
         payment_method=payment_lab_run.payment_method,
+        payment_attempt_id=payment_lab_run.payment_attempt_id,
     )
 
 
@@ -159,6 +160,7 @@ async def _load_active_incident_for_recovery_case(
         source_incident_id=recovery_case.source_incident_id,
         currency=recovery_case.currency,
         payment_method=recovery_case.payment_method,
+        payment_attempt_id=recovery_case.payment_attempt_id,
     )
 
 

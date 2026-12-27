@@ -110,5 +110,10 @@ async def get_commercial_measurement(
     measured = await measure_shop(session, account_id, as_of=datetime.now(UTC))
     return MeasurementResponse(
         measurement=measured.as_record(),
-        blockers=[BlockerResponse.model_validate(item) for item in learning_blockers(measured)],
+        blockers=[
+            BlockerResponse.model_validate(item)
+            for item in learning_blockers(
+                measured, lookup_enabled=settings.missing_payment_lookup_enabled
+            )
+        ],
     )

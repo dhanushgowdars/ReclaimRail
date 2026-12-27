@@ -67,7 +67,7 @@ async def alone(shop: Shop) -> AsyncIterator[None]:
     yield
 
 
-async def ask(shop: Shop, orders: Orders, minute: float) -> MissingPaymentResult:
+async def ask(shop: Shop, orders: Orders | None, minute: float) -> MissingPaymentResult:
     return await find_missing_payments(shop.sessions, provider=orders, now=at(minute))
 
 
@@ -137,6 +137,31 @@ async def test_a_payment_that_only_the_link_names_is_read_and_stored(
     assert (await row(shop)).found_at == at(16)
     await ask(shop, orders, 60 * 24 * 30)
     assert len(orders.asked) == 1
+
+
+@pytest.mark.asyncio
+async def test_with_the_switch_off_the_gap_is_noted_and_nobody_is_asked(shop: Shop) -> None:
+    order_id = await paid_link(shop)
+    assert (await ask(shop, None, 13)).noted == 1
+    # Longer than all nine tries would take. None of them is used up.
+    for minute in (16, 60, 60 * 24 * 5):
+        result = await ask(shop, None, minute)
+        assert (result.asked, result.found, result.waiting) == (0, 0, 1)
+    assert (await row(shop)).tries == 0
+    # Switched on later: the note is still there.
+    orders = Orders({order_id: [paid(shop, order_id)]})
+    assert (await ask(shop, orders, 60 * 24 * 5 + 1)).found == 1
+    assert orders.asked == [order_id]
+
+
+@pytest.mark.asyncio
+async def test_with_the_switch_off_its_own_event_still_closes_the_note(shop: Shop) -> None:
+    order_id = await paid_link(shop)
+    await ask(shop, None, 13)
+    await shop.webhook("link", "captured", 20, order_id=order_id)
+    result = await ask(shop, None, 21)
+    assert (result.found, result.waiting) == (1, 0)
+    assert (await row(shop)).found_at == at(21)
 
 
 @pytest.mark.asyncio

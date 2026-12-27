@@ -26,6 +26,7 @@ def create_settings() -> SimpleNamespace:
     return SimpleNamespace(
         contact_hours=ContactHoursPolicy(),
         original_order_recovery_enabled=False,
+        missing_payment_lookup_enabled=False,
         razorpay_account_id=" acc_ours ",
         payment_lab_recovery_batch_size=25,
         payment_lab_recovery_poll_interval_seconds=1.0,
@@ -256,7 +257,9 @@ async def test_reconciliation_settings_and_persisted_control_counts_reach_heartb
         max_attempts=5,
         failure_threshold=3,
     )
-    missing.assert_awaited_once_with(session_factory, provider=order_provider, now=NOW)
+    # Its switch is off, so it gets no way to ask Razorpay.
+    missing.assert_awaited_once_with(session_factory, provider=None, now=NOW)
+    assert settings.missing_payment_lookup_enabled is False
     metrics = heartbeat.record_success.await_args.args[0]
     assert metrics["missing_payments_failed"] is False
     assert metrics["missing_payments_waiting"] == 6

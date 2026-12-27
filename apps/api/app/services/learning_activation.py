@@ -53,16 +53,18 @@ ALWAYS: Final = (
 )
 
 
-def learning_blockers(measured: Measurement) -> tuple[Blocker, ...]:
-    """The ones that always stand, and those that the records of this shop add."""
+def learning_blockers(measured: Measurement, *, lookup_enabled: bool) -> tuple[Blocker, ...]:
+    """The ones that always stand, and those that the records of this shop add. `lookup_enabled`:
+    whether Razorpay may be asked about payments that only a link names."""
     found = list(ALWAYS)
     if missing := sum(measured.payment_missing.values()):
         found.append(
             Blocker(
                 "payments_only_a_link_names",
                 f"{missing} drawn purchases were paid by a payment that is not stored. Their "
-                "outcomes are unknown, and only contacted customers have links.",
-                WhoResolves.TIME,
+                "outcomes are unknown, and only contacted customers have links."
+                + ("" if lookup_enabled else " Looking them up at Razorpay is switched off."),
+                WhoResolves.TIME if lookup_enabled else WhoResolves.OWNER,
             )
         )
     if measured.overdue:

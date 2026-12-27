@@ -199,7 +199,11 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                         )
                     try:
                         missing = await find_missing_payments(
-                            session_factory, provider=order_provider, now=utc_now()
+                            session_factory,
+                            provider=(
+                                order_provider if settings.missing_payment_lookup_enabled else None
+                            ),
+                            now=utc_now(),
                         )
                     except Exception:
                         # It only completes our records. Recovery goes on without it.
@@ -312,6 +316,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                     "registered_orders_provider_calls": registrations.provider_calls,
                     "registered_orders_unavailable": registrations.unavailable,
                     "registered_orders_waiting_for_person": registrations.waiting_for_person,
+                    "missing_payment_lookup_enabled": settings.missing_payment_lookup_enabled,
                     "missing_payments_failed": missing_payments_failed,
                     "missing_payments_waiting": missing.waiting,
                     "missing_payments_given_up": missing.given_up_in_all,

@@ -271,7 +271,9 @@ async def test_a_part_that_fails_or_hangs_never_costs_the_plan(
         raise RuntimeError("this text could hold values of the purchase")
 
     monkeypatch.setattr(decision_intelligence, part, broken)
-    monkeypatch.setattr(decision_intelligence, "SECONDS_FOR_A_LOOK", 0.6)
+    if how == "hangs":
+        # Only here. On a busy computer a short limit makes the other parts late as well.
+        monkeypatch.setattr(decision_intelligence, "SECONDS_FOR_A_LOOK", 0.6)
     await shop.webhook("a", "failed", 0)
     await shop.allow_contact()
     started = asyncio.get_running_loop().time()

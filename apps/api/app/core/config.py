@@ -265,6 +265,9 @@ class Settings(BaseSettings):
     # been seen yet, and the owner has not switched it on. The rules stand in
     # "outage_pause_problems" below.
     provider_outage_pause_enabled: bool = False
+    # Whether a payment that only our recovery link names may be looked up at Razorpay. A new read,
+    # so it waits for the owner. Off: the gap is noted and counted, and Razorpay is not asked.
+    missing_payment_lookup_enabled: bool = False
     # Who may guess where the rules leave a cause open. No live model without an approval.
     payment_diagnosis_model: Literal["off", "recorded"] = "off"
     # Makes the draws of control group and choice repeatable. A new one changes every later draw.

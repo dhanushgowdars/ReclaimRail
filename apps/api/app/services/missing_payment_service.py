@@ -10,6 +10,9 @@ The answer goes through the code that stores every payment. That code alone deci
 Bounded: after a wait for the event itself there are nine questions within about four days, five
 rows in a round and five orders in a question. Then the row stays, given up, with the reason. A
 try is counted before Razorpay is asked, so a crash costs a try and never adds one.
+
+Without a provider (the switch is off) nothing is asked and no try is used up. The gap is noted
+all the same, so that a person sees it and nothing is lost when the switch is turned on later.
 """
 
 import logging
@@ -206,11 +209,49 @@ async def _ask(
     return "not_on_its_orders"
 
 
+async def _counted(session: AsyncSession) -> tuple[int, int]:
+    """Still open, and given up, of all time."""
+    waiting, given_up = (
+        await session.execute(
+            select(
+                func.count().filter(MissingPaymentCheck.next_try_at.is_not(None)),
+                func.count().filter(MissingPaymentCheck.given_up_at.is_not(None)),
+            )
+        )
+    ).one()
+    return waiting, given_up
+
+
+async def _only_note(session_factory: SessionFactory, now: datetime) -> MissingPaymentResult:
+    async with session_factory.begin() as session:
+        noted = await _note_missing(session, now)
+        # Its own event came after all.
+        came = await session.scalars(
+            update(MissingPaymentCheck)
+            .where(
+                MissingPaymentCheck.provider == PROVIDER,
+                MissingPaymentCheck.next_try_at.is_not(None),
+                exists().where(
+                    PaymentAttempt.provider == MissingPaymentCheck.provider,
+                    PaymentAttempt.provider_payment_id == MissingPaymentCheck.provider_payment_id,
+                ),
+            )
+            .values(next_try_at=None, found_at=now, last_problem=None)
+            .returning(MissingPaymentCheck.provider_payment_id)
+            .execution_options(synchronize_session=False)
+        )
+        found = len(came.all())
+        waiting, given_up = await _counted(session)
+    return MissingPaymentResult(noted, 0, found, 0, waiting, given_up)
+
+
 async def find_missing_payments(
-    session_factory: SessionFactory, *, provider: RazorpayOrderProvider, now: datetime
+    session_factory: SessionFactory, *, provider: RazorpayOrderProvider | None, now: datetime
 ) -> MissingPaymentResult:
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("The time must be timezone-aware")
+    if provider is None:
+        return await _only_note(session_factory, now)
     async with session_factory.begin() as session:
         noted = await _note_missing(session, now)
         due = (
@@ -280,12 +321,5 @@ async def find_missing_payments(
                 )
             break
     async with session_factory() as session:
-        waiting, all_given_up = (
-            await session.execute(
-                select(
-                    func.count().filter(MissingPaymentCheck.next_try_at.is_not(None)),
-                    func.count().filter(MissingPaymentCheck.given_up_at.is_not(None)),
-                )
-            )
-        ).one()
+        waiting, all_given_up = await _counted(session)
     return MissingPaymentResult(noted, asked, found, given_up, waiting, all_given_up)

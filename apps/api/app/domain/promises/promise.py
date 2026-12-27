@@ -1,7 +1,9 @@
 """When does a customer's "I will pay on the 1st" hold contact back, and for how long?
 
-- Three answers of one reader have to agree on the promise and on its day. Anything else waits for a
-  person, and contact waits with it.
+- A person confirms every day. Only in live mode could three agreeing answers of one reader do it
+  alone, and live needs the evaluation on independent messages that AR-14 asks for.
+- Outside live, readings have no effect on contact. What the written rules see waits for a person,
+  and contact waits with it. What only a reading sees is a proposal and holds nothing back.
 - A stop, a dispute or "I have already paid" always comes first. Then there is no promise.
 - The hold ends only after Razorpay's answer from the day itself. No answer is no "not paid".
 - A promise can only hold contact back. It never allows contact, and its end never ends the pause
@@ -49,7 +51,9 @@ class PromiseState(StrEnum):
     WAITING = "waiting"
     # The day has come. Contact still waits, for an answer about the payment from this day.
     LOOKING = "looking"
-    # --- Below, the promise holds nothing back any more. ---
+    # --- Below, the promise holds nothing back. ---
+    # Only readings without effect saw it. A person may confirm or refuse it.
+    PROPOSED = "proposed"
     PAID = "paid"
     # The day came and every known payment had failed. The other rules decide what follows.
     NOT_PAID = "not_paid"
@@ -114,6 +118,8 @@ class Agreement:
     promised: bool
     day: date | None = None
     reason: PromiseReason | None = None
+    # The written rules see it without any reading.
+    by_rules: bool = False
 
 
 _BLOCKING: Final = (
@@ -187,7 +193,7 @@ def agreement(
     suggested = next(iter(days)) if len(days) == 1 else None
 
     def person(reason: PromiseReason) -> Agreement:
-        return Agreement(True, suggested, reason)
+        return Agreement(True, suggested, reason, rules.promised)
 
     if len(different) < ANSWERS_NEEDED:
         return person(PromiseReason.TOO_FEW_READINGS)
@@ -204,7 +210,7 @@ def agreement(
     if not said.promised or (rules.promised and rules.day not in {None, said.day}):
         # The rules see a promise that the reader left out, or another day. More care, never less.
         return person(PromiseReason.READINGS_DIFFER)
-    return said
+    return replace(said, by_rules=rules.promised)
 
 
 @dataclass(frozen=True, slots=True)
@@ -259,7 +265,9 @@ class Promise:
     decided_by: str | None = None
     # When it began to count, by three readings or by a person.
     accepted_at: datetime | None = None
-    # The calls whose answers agreed.
+    # What only readings without effect saw, such as a stop. For the person, and for nobody else.
+    noticed: PromiseReason | None = None
+    # The calls whose answers were looked at.
     call_ids: tuple[str, ...] = ()
     rules_version: str = RULES_VERSION
     version: int = 1

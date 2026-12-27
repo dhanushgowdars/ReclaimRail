@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from app.domain.customer_messages.ai_modes import AIMode, AIPart, PartMode
 from app.domain.customer_messages.baseline import read_by_rules
 from app.domain.customer_messages.claims import (
     Certainty,
@@ -33,6 +34,7 @@ from app.domain.promises.promise import (
     agreement,
 )
 from app.domain.recovery.contracts import PaymentTruthState
+from app.services.customer_message_ai_modes import AIModes, ModesInMemory
 from app.services.payment_promise_service import (
     ROUNDS,
     PaymentPromises,
@@ -317,7 +319,8 @@ class Desk:
         text: str,
         answers: Sequence[ReadingAnswer] = (),
         *,
-        counts: bool = True,
+        # Live cannot be switched on. The tests of what it would do say so here.
+        mode: AIMode = AIMode.LIVE,
         sent_at: datetime = SENT,
         message_id: UUID | None = None,
     ) -> Promise | None:
@@ -325,7 +328,7 @@ class Desk:
             PromiseMessage(message_id or uuid4(), SHOP, PURCHASE, text, sent_at),
             by_rules=read_by_rules(text),
             answers=answers,
-            readings_count=counts,
+            mode=mode,
             now=sent_at + timedelta(minutes=1),
         )
 
@@ -351,8 +354,19 @@ async def accepted(desk: Desk, **changes: datetime) -> Promise:
     return promise
 
 
+async def confirm(desk: Desk, promise: Promise, *, day: date = date(2027, 1, 1)) -> Promise:
+    return await desk.service.decide(
+        promise.promise_id,
+        account_id=SHOP,
+        expected_version=promise.version,
+        day=day,
+        operator_id="asha",
+        now=promise.sent_at + timedelta(minutes=2),
+    )
+
+
 @pytest.mark.asyncio
-async def test_three_readings_that_agree_pause_contact_until_the_day(desk: Desk) -> None:
+async def test_in_live_three_readings_that_agree_pause_contact_until_the_day(desk: Desk) -> None:
     promise = await accepted(desk)
     assert promise.reason is PromiseReason.READINGS_AGREE
     assert promise.day == date(2027, 1, 1)
@@ -461,12 +475,138 @@ async def test_with_the_ai_off_a_person_confirms_the_day(desk: Desk) -> None:
     assert confirmed.decided_by == "asha"
 
 
+NO_EFFECT = (AIMode.RECORDED, AIMode.SHADOW)
+# The rules see no promise in the first one, and no stop in the second.
+ONLY_MODEL = "you get it on 1st"
+MODEL_STOP = "enough of this now, I will pay on 1st"
+
+
+@pytest.mark.parametrize("mode", NO_EFFECT)
 @pytest.mark.asyncio
-async def test_agreeing_readings_without_effect_only_suggest_the_day(desk: Desk) -> None:
-    promise = await desk.say(FIRST, three(SURE), counts=False)
+async def test_three_recorded_or_shadow_readings_only_propose_the_day(
+    desk: Desk, mode: AIMode
+) -> None:
+    promise = await desk.say(FIRST, three(SURE), mode=mode)
     assert promise is not None
     assert promise.reason is PromiseReason.AI_HAS_NO_EFFECT
     assert (promise.state, promise.day) == (PromiseState.NEEDS_PERSON, date(2027, 1, 1))
+    assert (promise.accepted_at, promise.next_look_at) == (None, None)
+    # Nothing happens on the day without a person.
+    assert await desk.run(OPENING + timedelta(days=1)) == {}
+    assert desk.payments.asked == []
+    confirmed = await confirm(desk, promise)
+    assert (confirmed.state, confirmed.due_at) == (PromiseState.WAITING, OPENING)
+
+
+@pytest.mark.parametrize("mode", [AIMode.OFF, *NO_EFFECT])
+@pytest.mark.parametrize(
+    "answers",
+    [
+        three(reading(FIRST, FIRST_WORDS)),
+        three(reading(FIRST)),
+        three(reading(FIRST, FIRST_WORDS), None, reading(FIRST)),
+        three(reading(FIRST, FIRST_WORDS, (ClaimKind.STOP_CONTACT, "Salary comes"))),
+        three(reading(FIRST, FIRST_WORDS, (ClaimKind.DISPUTE, "Salary comes"))),
+        three(reading(FIRST, FIRST_WORDS, (ClaimKind.PAYMENT_MADE, "Salary comes"))),
+    ],
+)
+@pytest.mark.asyncio
+async def test_outside_live_contact_waits_exactly_as_with_the_ai_off(
+    answers: list[ReadingAnswer], mode: AIMode
+) -> None:
+    """Also with a newer day that a person confirmed, before or after this message."""
+    for confirmed_at in (None, SENT - timedelta(hours=1), SENT + timedelta(hours=1)):
+        holds = []
+        for given, in_mode in ((answers, mode), ((), AIMode.OFF)):
+            desk = Desk()
+            message_id = uuid4()
+            await desk.say(FIRST, given, mode=in_mode, message_id=message_id)
+            if confirmed_at is not None:
+                other = await desk.say("I will pay on 5th", sent_at=confirmed_at)
+                assert other is not None
+                await confirm(desk, other, day=date(2027, 1, 5))
+            # The readings arrive again, after all that.
+            await desk.say(FIRST, given, mode=in_mode, message_id=message_id)
+            states = sorted(item.state for item in desk.store.promises.values())
+            holds.append((await desk.service.contact_hold(PURCHASE), states))
+        assert holds[0] == holds[1]
+
+
+@pytest.mark.parametrize("mode", NO_EFFECT)
+@pytest.mark.asyncio
+async def test_what_only_a_reading_sees_is_proposed_and_holds_nothing_back(
+    desk: Desk, mode: AIMode
+) -> None:
+    assert await desk.say(ONLY_MODEL, mode=mode) is None
+    promise = await desk.say(ONLY_MODEL, three(reading(ONLY_MODEL, ONLY_MODEL)), mode=mode)
+    assert promise is not None
+    assert (promise.state, promise.day) == (PromiseState.PROPOSED, date(2027, 1, 1))
+    assert await desk.service.contact_hold(PURCHASE) is None
+    assert await desk.run(OPENING + timedelta(days=1)) == {}
+    # A person can make it count.
+    await confirm(desk, promise)
+    hold = await desk.service.contact_hold(PURCHASE)
+    assert hold is not None
+    assert hold.until == OPENING
+
+
+@pytest.mark.parametrize("mode", NO_EFFECT)
+@pytest.mark.asyncio
+async def test_a_stop_that_only_a_reading_saw_is_shown_to_the_person(
+    desk: Desk, mode: AIMode
+) -> None:
+    seen = reading(MODEL_STOP, FIRST_WORDS, (ClaimKind.STOP_CONTACT, "enough of this"))
+    promise = await desk.say(MODEL_STOP, three(seen), mode=mode)
+    assert promise is not None
+    assert promise.noticed is PromiseReason.STOP_FIRST
+    assert (promise.state, promise.reason) == (
+        PromiseState.NEEDS_PERSON,
+        PromiseReason.AI_HAS_NO_EFFECT,
+    )
+
+
+@pytest.mark.parametrize("mode", NO_EFFECT)
+@pytest.mark.asyncio
+async def test_a_stop_that_the_rules_see_comes_first_in_every_mode(
+    desk: Desk, mode: AIMode
+) -> None:
+    text = "Stop messaging me. I will pay on 1st"
+    promise = await desk.say(text, three(reading(text, "I will pay on 1st")), mode=mode)
+    assert promise is not None
+    assert (promise.state, promise.reason) == (PromiseState.OVERRULED, PromiseReason.STOP_FIRST)
+
+
+@pytest.mark.asyncio
+async def test_with_the_ai_off_readings_are_not_looked_at(desk: Desk) -> None:
+    read = three(reading(ONLY_MODEL, ONLY_MODEL))
+    assert await desk.say(ONLY_MODEL, read, mode=AIMode.OFF) is None
+    promise = await desk.say(FIRST, three(SURE), mode=AIMode.OFF)
+    assert promise is not None
+    assert (promise.reason, promise.call_ids) == (PromiseReason.TOO_FEW_READINGS, ())
+
+
+@pytest.mark.asyncio
+async def test_leaving_live_does_not_end_a_hold_that_began_there(desk: Desk) -> None:
+    message_id = uuid4()
+    one = three(reading(ONLY_MODEL, ONLY_MODEL))[:1]
+    await desk.say(ONLY_MODEL, one, message_id=message_id)
+    assert await desk.service.contact_hold(PURCHASE) is not None
+    await desk.say(ONLY_MODEL, one, mode=AIMode.SHADOW, message_id=message_id)
+    assert await desk.service.contact_hold(PURCHASE) is not None
+
+
+@pytest.mark.asyncio
+async def test_today_no_stored_mode_lets_readings_accept_a_day(desk: Desk) -> None:
+    """The whole way: the real gates, and even a row that says "live"."""
+    modes = ModesInMemory()
+    part = AIPart.PROMISE_READER
+    service = AIModes(modes, ceiling=AIMode.LIVE)
+    for stored in AIMode:
+        modes.modes[SHOP, part] = PartMode(SHOP, part, stored, "v1", version=1)
+        now = await service.current(SHOP, part, reader_version="v1")
+        promise = await desk.say(FIRST, three(SURE), mode=now.mode)
+        assert promise is not None
+        assert promise.state is PromiseState.NEEDS_PERSON
 
 
 @pytest.mark.asyncio
@@ -541,7 +681,7 @@ async def test_a_stop_a_dispute_and_already_paid_come_before_the_promise(
 
 
 @pytest.mark.asyncio
-async def test_a_stop_that_only_a_model_sees_keeps_contact_waiting(desk: Desk) -> None:
+async def test_in_live_a_stop_that_only_a_model_sees_keeps_contact_waiting(desk: Desk) -> None:
     text = "enough of this na, I will pay on 1st"
     seen = reading(text, "I will pay on 1st", (ClaimKind.STOP_CONTACT, "enough of this"))
     plain = reading(text, "I will pay on 1st")

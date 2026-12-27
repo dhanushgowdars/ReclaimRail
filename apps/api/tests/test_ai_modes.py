@@ -246,8 +246,8 @@ async def test_two_people_cannot_move_it_at_once(desk: Desk) -> None:
                                   expected_version=0, by="ravi", reason="x", now=NOW)  # fmt: skip
 
 
-def test_only_recorded_and_live_answers_can_have_an_effect() -> None:
-    assert [mode for mode in AIMode if mode.answers_count] == [AIMode.RECORDED, AIMode.LIVE]
+def test_only_live_answers_can_have_an_effect() -> None:
+    assert [mode for mode in AIMode if mode.answers_count] == [AIMode.LIVE]
     assert [mode for mode in AIMode if mode.asks_a_provider] == [AIMode.SHADOW, AIMode.LIVE]
 
 
@@ -388,20 +388,16 @@ def test_what_counts_as_refused(failure: str | None, conclusions: int, fate: Ans
 
 
 @pytest.mark.asyncio
-async def test_a_lower_setting_never_gives_an_effect_back(desk: Desk) -> None:
-    """Shadow has no effect and recorded has one, so shadow below "recorded" is off."""
-    await desk.go_live()
+async def test_no_way_down_from_live_leaves_an_effect(desk: Desk) -> None:
+    began = await desk.go_live()
     for _ in range(11):
         await desk.answer(AnswerFate.REFUSED)
-    desk.ceiling = AIMode.RECORDED
-    assert await desk.mode() is AIMode.OFF
-    # Also when somebody moves it to recorded: first a person has to look.
+    for ceiling in AIMode:
+        desk.ceiling = ceiling
+        assert not (await desk.mode()).answers_count
     await desk.move(AIMode.RECORDED)
-    assert await desk.mode() is AIMode.OFF
-    stored = desk.store.modes[SHOP, READER]
-    await desk.modes.close_notice(SHOP, READER, expected_version=stored.version, by="asha", now=NOW)
-    assert await desk.mode() is AIMode.RECORDED
-    assert await desk.mode(version="v3") is AIMode.OFF
+    assert not (await desk.mode()).answers_count
+    assert not await desk.modes.may_count(SHOP, READER, reader_version=VERSION, began=began)
 
 
 @pytest.mark.asyncio

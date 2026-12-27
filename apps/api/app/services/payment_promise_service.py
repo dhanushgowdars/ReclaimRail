@@ -20,6 +20,7 @@ from app.db.models.customer_message import CustomerMessage
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_truth import PaymentTruthReconciliationState
 from app.db.models.purchase import Purchase, PurchaseStatus
+from app.domain.customer_messages.ai_modes import AIMode
 from app.domain.customer_messages.claims import MessageReading, PaymentFact, ReviewReason
 from app.domain.promises.promise import (
     FIRST_REASONS,
@@ -291,16 +292,18 @@ class PaymentPromises:
         *,
         by_rules: MessageReading,
         answers: Sequence[ReadingAnswer] = (),
-        readings_count: bool = False,
+        mode: AIMode = AIMode.OFF,
         now: datetime,
     ) -> Promise | None:
         """None: the message names no day for paying, so nothing changes.
 
-        ``readings_count`` says whether the mode of this AI part lets its answers have an effect.
-        Call it again when readings arrive: a promise that waits for a person only because there
-        were none can then count. What a person decided stays. ``PromiseConflictError`` means that
-        nothing was stored: call it again later.
+        ``mode``: what ``AIModes.current`` says about the reader of the answers. "Off" ignores them.
+        In "recorded" and "shadow" they are shown to a person, and contact is held back exactly as
+        without them. Call it again when readings arrive. What a person decided stays.
+        ``PromiseConflictError`` means that nothing was stored: call it again later.
         """
+        if mode is AIMode.OFF:
+            answers = ()
         hours = self._hours.of(message.account_id)
         # Once and not in each round: it can take a while, and nothing stored changes it.
         said = agreement(
@@ -313,7 +316,7 @@ class PaymentPromises:
         # Of messages that are judged at the same time, one gets through in each round.
         for _ in range(ROUNDS):
             stored = await self._store.of_message(message.message_id)
-            if stored is not None and not _still_open(stored, answers):
+            if stored is not None and not _still_open(stored, answers, mode):
                 return stored
             everything = await self._store.of_purchase(message.purchase_id)
             changes = await self._judge(
@@ -323,7 +326,7 @@ class PaymentPromises:
                 said=said,
                 by_rules=by_rules,
                 answers=answers,
-                readings_count=readings_count,
+                mode=mode,
                 now=now,
             )
             if not changes:
@@ -344,7 +347,7 @@ class PaymentPromises:
         said: Agreement,
         by_rules: MessageReading,
         answers: Sequence[ReadingAnswer],
-        readings_count: bool,
+        mode: AIMode,
         now: datetime,
     ) -> tuple[Promise, ...]:
         """The promise as it is now, and the older ones that it takes the place of."""
@@ -359,7 +362,8 @@ class PaymentPromises:
             else None
         )
         signals = await self._payments.signals(message.purchase_id)
-        by_model = _seen_by_model(answers)
+        noticed = _seen_by_model(answers)
+        by_model = noticed if mode.answers_count else None
         first = signals.first or comes_first({claim.kind for claim in by_rules.claims})
         accepted = sum(item.accepted_at is not None for item in others)
         if first is not None:
@@ -377,10 +381,15 @@ class PaymentPromises:
             state = PromiseState.NEEDS_PERSON
         elif problem is not None:
             state, reason = PromiseState.NEEDS_PERSON, problem
-        elif not readings_count:
+        elif not mode.answers_count:
             state, reason = PromiseState.NEEDS_PERSON, PromiseReason.AI_HAS_NO_EFFECT
         elif accepted >= self._limits.promises_per_purchase:
             state, reason = PromiseState.NEEDS_PERSON, PromiseReason.TOO_MANY
+        if state is PromiseState.NEEDS_PERSON and not (mode.answers_count or said.by_rules):
+            if stored is not None and stored.holds:
+                # It began to hold while the readings counted. Only a person ends that.
+                return ()
+            state, reason = PromiseState.PROPOSED, PromiseReason.AI_HAS_NO_EFFECT
         counts = state is PromiseState.WAITING
         promise = Promise(
             promise_id=stored.promise_id if stored is not None else uuid4(),
@@ -396,6 +405,7 @@ class PaymentPromises:
             due_at=end,
             next_look_at=end if counts else None,
             accepted_at=now if counts else None,
+            noticed=None if mode.answers_count else noticed,
             call_ids=tuple(dict.fromkeys(item.call_id for item in answers)),
             version=stored.version + 1 if stored is not None else 1,
         )
@@ -435,7 +445,10 @@ class PaymentPromises:
         promise = await self._store.get(promise_id, account_id=account_id)
         if promise is None:
             raise UnknownPromiseError("This shop has no such promise")
-        if promise.version != expected_version or promise.state is not PromiseState.NEEDS_PERSON:
+        if promise.version != expected_version or promise.state not in {
+            PromiseState.NEEDS_PERSON,
+            PromiseState.PROPOSED,
+        }:
             raise PromiseConflictError("The promise is not the one that the person saw")
         others: tuple[Promise, ...] = ()
         everything = await self._store.of_purchase(promise.purchase_id)
@@ -555,13 +568,16 @@ class PaymentPromises:
         return "no_records" if unreadable else changed.state.value
 
 
-def _still_open(stored: Promise, answers: Sequence[ReadingAnswer]) -> bool:
+def _still_open(stored: Promise, answers: Sequence[ReadingAnswer], mode: AIMode) -> bool:
     """May new readings change what is stored? What a person decided stays."""
+    if stored.state is PromiseState.PROPOSED:
+        return bool(answers)
     if stored.state is PromiseState.NEEDS_PERSON:
         return stored.reason in _READINGS_MAY_COME
     # A newer promise took its place. A stop in it still has to be seen.
     return (
-        stored.state is PromiseState.REPLACED
+        mode.answers_count
+        and stored.state is PromiseState.REPLACED
         and stored.decided_by is None
         and (_seen_by_model(answers) is not None)
     )

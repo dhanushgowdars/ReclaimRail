@@ -3,8 +3,8 @@
 | Mode | Asks a provider | Effect of an answer |
 | --- | --- | --- |
 | off | no | none. The product runs on its rules |
-| recorded | no, saved answers are played again | only what holds back, never what allows |
-| shadow | yes | none. Stored beside the answer of the rules |
+| recorded | no, saved answers are played again | none. A person sees it |
+| shadow | yes | none. A person sees it |
 | live | yes | inside the limits of the part |
 
 Each part has its own mode. A shop or part without a stored mode is off. Shadow costs money, so it
@@ -37,21 +37,15 @@ class AIMode(StrEnum):
 
     @property
     def answers_count(self) -> bool:
-        """May an answer have the effect that its part is allowed at most?"""
-        return self in {AIMode.RECORDED, AIMode.LIVE}
+        """May an answer change by itself what the product does? Only after every gate."""
+        return self is AIMode.LIVE
 
 
 _ORDER: Final = tuple(AIMode)
 
 
 def lower_of(ceiling: AIMode, stored: AIMode) -> AIMode:
-    """The setting of the installation is a ceiling. No stored mode can go above it.
-
-    Answers in shadow have no effect and recorded ones have. So a part in shadow below a ceiling of
-    "recorded" is off: lowering the setting never gives an effect back.
-    """
-    if (ceiling, stored) == (AIMode.RECORDED, AIMode.SHADOW):
-        return AIMode.OFF
+    """The setting of the installation is a ceiling. No stored mode can go above it."""
     return min(ceiling, stored, key=_ORDER.index)
 
 

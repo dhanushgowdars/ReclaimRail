@@ -20,6 +20,7 @@ from app.db.models.recovery import (
 from app.domain.incidents import IncidentSeverity
 from app.domain.recovery import (
     DEFAULT_RECOVERY_POLICY,
+    MONEY_REQUEST_ACTIONS,
     TEMPORARY_GUARDRAILS,
     RecoveryActionProposal,
     RecoveryActionType,
@@ -162,7 +163,8 @@ def build_recovery_approval_requirement(
             RecoveryActionStatus.ALLOWED.value,
             RecoveryActionStatus.APPROVAL_REQUIRED.value,
         }
-        or action.action_type != "create_payment_link"
+        # An address on the original order asks for the same money as a link (T-41).
+        or action.action_type not in MONEY_REQUEST_ACTIONS
         or action.amount_minor is None
     ):
         return None

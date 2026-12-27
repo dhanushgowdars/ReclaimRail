@@ -13,6 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.contact_permission import ContactPermission, ContactPermissionSource
 from app.db.models.customer_message import CustomerMessage
+from app.db.models.original_order import (
+    LIVE_ADDRESS_STATES,
+    DeliveryKind,
+    MerchantDelivery,
+    ResumeSession,
+)
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_truth import PaymentTruthSnapshotRecord
 from app.db.models.purchase import Purchase
@@ -111,6 +117,7 @@ class PurchaseRecoveryLimits:
     new_order_until: datetime | None = None
     payment_evidence_conflict: bool = False
     outage_resume_at: datetime | None = None
+    pay_address_live: bool = False
 
 
 async def load_purchase_recovery_limits(
@@ -166,6 +173,17 @@ async def load_purchase_recovery_limits(
             ),
         ),
     )
+    # The shop writes to its customer when it gets our message about an address. From the first
+    # try on it may have done so.
+    asked_the_shop = await session.scalar(
+        select(func.count())
+        .select_from(MerchantDelivery)
+        .where(
+            MerchantDelivery.purchase_id == purchase_id,
+            MerchantDelivery.kind == DeliveryKind.INTENT.value,
+            MerchantDelivery.attempt_count > 0,
+        ),
+    )
     policy = failure_policy_of(session)
     reported = await load_registered_orders(session, purchase_id=purchase_id)
     return PurchaseRecoveryLimits(
@@ -177,7 +195,7 @@ async def load_purchase_recovery_limits(
         ),
         failure_policy=policy,
         join_pending=bool(join_pending),
-        customer_message_count=int(messages or 0),
+        customer_message_count=int(messages or 0) + int(asked_the_shop or 0),
         dispute_reported=await _dispute_reported(session, purchase_id),
         customer_message_open=await customer_message_is_open(session, purchase_id),
         customer_asked_to_stop=await _customer_asked_to_stop(session, purchase_id),
@@ -185,6 +203,23 @@ async def load_purchase_recovery_limits(
             session, purchase_id, account_id
         ),
         outage_resume_at=await load_outage_resume_at(session, purchase_id=purchase_id),
+        pay_address_live=bool(
+            await session.scalar(
+                select(
+                    exists().where(
+                        ResumeSession.purchase_id == purchase_id,
+                        or_(
+                            ResumeSession.state.in_(LIVE_ADDRESS_STATES),
+                            # Over, but the browser reported a payment that is not settled.
+                            and_(
+                                ResumeSession.payment_reported_at.is_not(None),
+                                ResumeSession.state != "paid",
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ),
         order_registration_open=any(order.open for order in reported),
         new_order_until=max(
             (order.new_order_until for order in reported if order.new_order_until is not None),
@@ -325,6 +360,7 @@ def build_recovery_case_snapshot(
         new_order_until=limits.new_order_until,
         payment_evidence_conflict=limits.payment_evidence_conflict,
         outage_resume_at=limits.outage_resume_at,
+        pay_address_live=limits.pay_address_live,
     )
 
 

@@ -11,9 +11,11 @@ order that already has payments or cases is joined in two steps: the link is rec
 here, which pauses recovery, and ``settle_purchase_joins`` moves the rows.
 
 Lock order across the application is approval, action, case, payment attempt,
-purchase, and among purchases always from an order to the purchase it points at.
+purchase, and among purchases always from an order to the purchase it points at. An address
+on the original order and a message to the shop come after the purchase.
 """
 
+import logging
 from collections.abc import Collection
 from datetime import datetime
 from enum import StrEnum
@@ -38,7 +40,13 @@ from app.db.models.recovery import (
 )
 from app.domain.payments import STOP_RECOVERY_STATES, PaymentState
 from app.domain.recovery import RecoveryCaseStatus
+from app.services.original_order_credit import (
+    credit_address_payment,
+    find_address_payment,
+    move_credit,
+)
 
+LOGGER = logging.getLogger("reclaimrail.purchases")
 SUCCESSFUL_PAYMENT_STATE_VALUES = frozenset(state.value for state in STOP_RECOVERY_STATES)
 TERMINAL_CASE_STATUS_VALUES = frozenset(
     {
@@ -100,12 +108,15 @@ def record_purchase_success(
 
     if purchase.paid_provider_payment_id in payment_ids:
         # The same payment, reported again or by a second source. Knowing that it
-        # came through the recovery link is the more specific fact.
+        # came through our link or our address is the more specific fact.
         if (
             source is PurchasePaidSource.RECOVERY_LINK
             and purchase.paid_source != PurchasePaidSource.RECOVERY_LINK.value
+        ) or (
+            source is PurchasePaidSource.RESUMED_ORDER
+            and purchase.paid_source == PurchasePaidSource.CUSTOMER_PAYMENT.value
         ):
-            purchase.paid_source = PurchasePaidSource.RECOVERY_LINK.value
+            purchase.paid_source = source.value
             purchase.paid_recovery_case_id = recovery_case_id
             purchase.version += 1
             return True
@@ -398,9 +409,16 @@ async def lock_purchase_for_attempt(
             )
 
     if payment_attempt_succeeded(payment_attempt):
+        through_us = await find_address_payment(session, purchase=purchase, attempt=payment_attempt)
+        ours = through_us is not None and through_us.basis is not None
         record_purchase_success(
             purchase,
-            source=PurchasePaidSource.CUSTOMER_PAYMENT,
+            source=(
+                PurchasePaidSource.RESUMED_ORDER if ours else PurchasePaidSource.CUSTOMER_PAYMENT
+            ),
+            recovery_case_id=(
+                through_us.address.recovery_case_id if through_us is not None and ours else None
+            ),
             provider_payment_ids=(payment_attempt.provider_payment_id,),
             paid_at=(
                 payment_attempt.late_authorization_detected_at
@@ -408,6 +426,10 @@ async def lock_purchase_for_attempt(
             ),
             refunded=payment_attempt.current_state == PaymentState.REFUNDED.value,
         )
+        if through_us is not None:
+            await credit_address_payment(
+                session, purchase=purchase, attempt=payment_attempt, found=through_us
+            )
 
     await session.flush()
     return purchase
@@ -697,6 +719,10 @@ async def settle_purchase_join(
                 ),
                 paid_at=order.possible_double_payment_at,
             )
+    if not await move_credit(session, order=order, target=target):
+        # Two confirmed payments for one purchase. The mark "possible double payment" above
+        # already brings it to a person, who decides.
+        LOGGER.warning("Purchase %s was credited twice before it was joined", target.id)
     order.joined_at = settled_at
     order.version += 1
     target.version += 1
@@ -728,11 +754,14 @@ def purchase_blocks_recovery(
     """Whether the late-success guard must act on the purchase.
 
     A purchase paid only through a case's own recovery link is a recovery, not a late
-    success, so it is left to outcome reconciliation. Any other case on that purchase
+    success, so it is left to outcome reconciliation. The same holds for its own address on the
+    original order, also when a second payment arrives later. Any other case on that purchase
     must still be stopped.
     """
     if purchase.status != PurchaseStatus.PAID.value:
         return False
+    if purchase.paid_source == PurchasePaidSource.RESUMED_ORDER.value:
+        return purchase.paid_recovery_case_id != recovery_case_id
     if (
         purchase.paid_source != PurchasePaidSource.RECOVERY_LINK.value
         or purchase.possible_double_payment_at is not None

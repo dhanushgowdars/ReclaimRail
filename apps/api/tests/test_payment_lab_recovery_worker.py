@@ -24,6 +24,7 @@ NOW = datetime(2026, 8, 26, 18, 30, tzinfo=UTC)
 def create_settings() -> SimpleNamespace:
     return SimpleNamespace(
         contact_hours=ContactHoursPolicy(),
+        original_order_recovery_enabled=False,
         razorpay_account_id=" acc_ours ",
         payment_lab_recovery_batch_size=25,
         payment_lab_recovery_poll_interval_seconds=1.0,

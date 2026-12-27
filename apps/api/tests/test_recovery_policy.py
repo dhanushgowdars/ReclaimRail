@@ -1,4 +1,4 @@
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -66,6 +66,12 @@ def create_message_proposal() -> RecoveryActionProposal:
         action_type=RecoveryActionType.SEND_RECOVERY_MESSAGE,
         reason="Notify the customer once",
         channel=RecoveryChannel.EMAIL,
+    )
+
+
+def resume_proposal() -> RecoveryActionProposal:
+    return replace(
+        create_payment_link_proposal(), action_type=RecoveryActionType.RESUME_ORIGINAL_ORDER
     )
 
 
@@ -414,3 +420,60 @@ def test_a_dispute_goes_to_a_person(proposal: RecoveryActionProposal) -> None:
     )
     assert decision.outcome is RecoveryPolicyOutcome.ESCALATE
     assert RecoveryGuardrail.DISPUTE_REPORTED in decision.guardrails
+
+
+MONEY_SITUATIONS: tuple[dict[str, object], ...] = (
+    {},
+    {"payment_state": PaymentState.CAPTURED},
+    {"purchase_paid": True},
+    {"late_authorization_detected_at": NOW},
+    {"status": RecoveryCaseStatus.CANCELLED},
+    {"status": RecoveryCaseStatus.ESCALATED},
+    {"recovery_attempt_count": 3},
+    {"active_incident_severity": IncidentSeverity.HIGH},
+    {"outage_resume_at": NOW + timedelta(minutes=5)},
+    {"emergency_stops": ("global",)},
+    {"emergency_stops": ("account",)},
+    {"uncertain_failure_until": NOW + timedelta(hours=20)},
+    {"purchase_join_pending": True},
+    {"active_payment_link_id": "plink_existing"},
+    {"pay_address_live": True},
+    {"dispute_reported": True},
+    {"customer_message_open": True},
+    {"payment_evidence_conflict": True},
+    {"order_registration_open": True},
+    {"new_order_until": NOW + timedelta(minutes=5)},
+    {"customer_asked_to_stop": True},
+    {"amount_minor": 250_001},
+    {"currency": "USD"},
+)
+
+
+@pytest.mark.parametrize("situation", MONEY_SITUATIONS, ids=lambda item: next(iter(item), "free"))
+def test_the_original_order_is_never_easier_than_a_link(situation: dict[str, object]) -> None:
+    """Whatever stops a link stops the original order too, for the same reasons."""
+    known = {field.name for field in fields(RecoveryCaseSnapshot)}
+    assert set(situation) <= known
+    case = replace(create_case(), **situation)  # type: ignore[arg-type]
+    link = evaluate_recovery_proposal(case, create_payment_link_proposal(), evaluated_at=NOW)
+    original = evaluate_recovery_proposal(case, resume_proposal(), evaluated_at=NOW)
+
+    assert set(link.guardrails) <= set(original.guardrails)
+    assert (link.outcome, bool(situation)) == (original.outcome, bool(link.guardrails))
+
+
+@pytest.mark.parametrize(
+    ("situation", "guardrail"),
+    [
+        ({"customer_contact_allowed": False}, RecoveryGuardrail.CONTACT_CONSENT_MISSING),
+        ({"last_customer_contact_at": NOW}, RecoveryGuardrail.QUIET_PERIOD_ACTIVE),
+        ({"customer_message_count": 2}, RecoveryGuardrail.CONTACT_LIMIT_REACHED),
+    ],
+)
+def test_the_shop_writes_to_the_customer_so_the_rules_for_messages_hold(
+    situation: dict[str, object], guardrail: RecoveryGuardrail
+) -> None:
+    case = replace(create_case(), **situation)  # type: ignore[arg-type]
+    decision = evaluate_recovery_proposal(case, resume_proposal(), evaluated_at=NOW)
+    assert decision.outcome is not RecoveryPolicyOutcome.ALLOW
+    assert guardrail in decision.guardrails

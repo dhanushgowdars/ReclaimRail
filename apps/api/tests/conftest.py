@@ -78,6 +78,8 @@ SCRIPTED_ANSWERS: tuple[tuple[Any, str, Any], ...] = (
     (recovery_compensation_service, "attach_recovery_link_order", None),
     (recovery_approval_service, "_recheck_before_approving", True),
     (recovery_action_batch, "discover_due_link_search_ids", ()),
+    (recovery_action_batch, "discover_due_original_order_actions", ()),
+    (recovery_outcome_batch, "settle_original_order_credits", 0),
     (recovery_outcome_batch, "settle_recovery_refunds", 0),
     (recovery_compensation_batch, "discover_pending_purchase_joins", ()),
 )
@@ -113,7 +115,7 @@ def purchase_for_scripted_sessions(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     real_lock_purchase = purchase_service.lock_purchase_for_attempt
     real_lock_actions: Callable[..., Awaitable[None]] = (
-        recovery_compensation_service._lock_actions_before_case
+        recovery_compensation_service.lock_actions_before_case
     )
 
     async def lock_purchase(
@@ -140,7 +142,7 @@ def purchase_for_scripted_sessions(monkeypatch: pytest.MonkeyPatch) -> None:
 
     for module in PURCHASE_LOCKING_MODULES:
         monkeypatch.setattr(module, "lock_purchase_for_attempt", lock_purchase)
-    monkeypatch.setattr(recovery_compensation_service, "_lock_actions_before_case", lock_actions)
+    monkeypatch.setattr(recovery_compensation_service, "lock_actions_before_case", lock_actions)
 
     for module, name, answer in SCRIPTED_ANSWERS:
         monkeypatch.setattr(module, name, _scripted(getattr(module, name), answer))

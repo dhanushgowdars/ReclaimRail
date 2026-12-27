@@ -157,8 +157,16 @@ async def discover_compensatable_recovery_case_ids(
                 and_(
                     Purchase.status == PurchaseStatus.PAID.value,
                     or_(
-                        Purchase.paid_source != PurchasePaidSource.RECOVERY_LINK.value,
-                        Purchase.possible_double_payment_at.is_not(None),
+                        Purchase.paid_source == PurchasePaidSource.CUSTOMER_PAYMENT.value,
+                        and_(
+                            Purchase.paid_source == PurchasePaidSource.RECOVERY_LINK.value,
+                            Purchase.possible_double_payment_at.is_not(None),
+                        ),
+                        # Paid on an address that was over, while a link was open again.
+                        and_(
+                            Purchase.paid_source == PurchasePaidSource.RESUMED_ORDER.value,
+                            RecoveryCase.active_payment_link_id.is_not(None),
+                        ),
                         # Another case's link was paid for the same purchase.
                         Purchase.paid_recovery_case_id != RecoveryCase.id,
                     ),

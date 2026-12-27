@@ -21,7 +21,10 @@ from app.integrations.razorpay.payment_links import create_razorpay_payment_link
 from app.integrations.resend.recovery_email import (
     create_resend_recovery_email_provider,
 )
+from app.integrations.shop_messages import ShopMessenger
 from app.services.contact_permission_service import contact_key
+from app.services.original_order_address import AddressLookResult, look_after_addresses
+from app.services.original_order_service import original_order_rules
 from app.services.pre_contact_check import PreContactProviders
 from app.services.recovery_message_batch import (
     RecoveryMessageBatchResult,
@@ -31,6 +34,11 @@ from app.services.recovery_reminder_service import (
     RecoveryReminderBatchResult,
     ReminderProviders,
     run_recovery_reminder_batch,
+)
+from app.services.shop_delivery_service import (
+    ShopDeliveryResult,
+    ShopDeliveryTools,
+    deliver_shop_messages,
 )
 from app.services.worker_supervision_service import (
     WorkerName,
@@ -72,6 +80,25 @@ def log_batch_result(
             failure.action_id,
             failure.error_type,
             failure.retryable,
+        )
+
+
+def _log_original_order(addresses: AddressLookResult, messages: ShopDeliveryResult) -> None:
+    if addresses.closed or addresses.expired or addresses.given_to_person or addresses.failed:
+        LOGGER.info(
+            "Addresses: closed=%d expired=%d given_to_person=%d failed=%d",
+            addresses.closed,
+            addresses.expired,
+            addresses.given_to_person,
+            addresses.failed,
+        )
+    if messages.written or messages.confirmed or messages.repeated or messages.needs_person:
+        LOGGER.info(
+            "Messages to the shop: written=%d confirmed=%d repeated=%d needs_person=%d",
+            messages.written,
+            messages.confirmed,
+            messages.repeated,
+            messages.needs_person,
         )
 
 
@@ -117,6 +144,19 @@ async def run_recovery_message_worker(
     key = contact_key(settings)
     reminder_policy = DEFAULT_REMINDER_POLICY if settings.recovery_reminder_enabled else None
     payment_providers = PreContactProviders(links=link_provider, orders=order_provider)
+    original_order = original_order_rules(settings)
+    shop_tools = (
+        ShopDeliveryTools(
+            rules=original_order,
+            messenger=ShopMessenger(original_order.shop_url),
+            providers=payment_providers,
+            customers=customer_provider,
+            contact_key=key,
+            contact_hours=settings.contact_hours,
+        )
+        if original_order is not None
+        else None
+    )
     reminder_providers = ReminderProviders(
         links=link_provider,
         orders=order_provider,
@@ -171,6 +211,16 @@ async def run_recovery_message_worker(
                         contact_hours=settings.contact_hours,
                         contact_key=key,
                     )
+                # Also while the switch is off: an address made before must still end.
+                addresses = await look_after_addresses(session_factory, now=utc_now())
+                shop_messages = ShopDeliveryResult()
+                if shop_tools is not None:
+                    shop_messages = await deliver_shop_messages(
+                        session_factory,
+                        tools=shop_tools,
+                        clock=utc_now,
+                        batch_size=settings.recovery_action_batch_size,
+                    )
             except asyncio.CancelledError:
                 raise
             except Exception as error:
@@ -197,6 +247,13 @@ async def run_recovery_message_worker(
                     "reminders_sent": reminders.sent,
                     "reminders_postponed": reminders.postponed,
                     "reminders_skipped": reminders.skipped,
+                    "addresses_ended": addresses.closed + addresses.expired,
+                    "addresses_given_to_person": addresses.given_to_person,
+                    "addresses_failed": addresses.failed,
+                    "shop_messages_confirmed": shop_messages.confirmed,
+                    "shop_messages_repeated": shop_messages.repeated,
+                    "shop_messages_needs_person": shop_messages.needs_person,
+                    "shop_messages_failed": shop_messages.failed,
                 },
             )
 
@@ -212,6 +269,8 @@ async def run_recovery_message_worker(
                     reminders.skipped,
                     reminders.not_accepted,
                 )
+
+            _log_original_order(addresses, shop_messages)
 
             if run_once:
                 return

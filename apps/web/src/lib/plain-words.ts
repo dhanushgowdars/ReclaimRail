@@ -16,6 +16,7 @@ const STOP_REASONS: Record<string, string> = {
   uncertain_failure_hold: "Razorpay's failure is not final yet. The payment may still go through.",
   purchase_join_pending: "Two orders of this purchase are being joined.",
   duplicate_payment_link: "This purchase already has a payment link.",
+  pay_address_live: "The customer still has an open page to pay for this order.",
   contact_consent_missing: "The customer has not agreed to be contacted.",
   contact_limit_reached: "This customer already got the two messages we allow for a purchase.",
   dispute_reported: "The customer's bank reported a dispute. A person has to look at it.",

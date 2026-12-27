@@ -3,6 +3,9 @@
 Off by default. A failed payment made on one of our own recovery links must not
 open a second recovery, and how Razorpay marks such payments is still to be
 confirmed in Test Mode. The markers checked here are the ones we send ourselves.
+
+The switch for the original order opens a much smaller door: only orders that one shop itself
+reported and Razorpay confirmed. An order of a link of ours is never among them (M3-14).
 """
 
 import asyncio
@@ -11,10 +14,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
+from app.db.models.order_registration import OrderRegistration, OrderRegistrationStatus
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.purchase import Purchase, PurchaseStatus
@@ -37,6 +41,7 @@ from app.services.contact_permission_service import (
     purchase_channels,
     waits_for_permission,
 )
+from app.services.original_order_service import OriginalOrderRules
 from app.services.outage_resumption import join_resumption
 from app.services.payment_check_service import check_purchase_payments_now
 from app.services.payment_lab_recovery_service import reschedule_active_incident_wait
@@ -108,12 +113,28 @@ def _shop_reference_known() -> ColumnElement[bool]:
     )
 
 
+def _in_scope(only_orders_of: str | None) -> ColumnElement[bool]:
+    """Everything, or only the orders that this one shop reported and Razorpay confirmed."""
+    if only_orders_of is None:
+        return true()
+    return and_(
+        PaymentAttempt.account_id == only_orders_of,
+        exists().where(
+            OrderRegistration.provider == PaymentAttempt.provider,
+            OrderRegistration.account_id == only_orders_of,
+            OrderRegistration.provider_order_id == PaymentAttempt.provider_order_id,
+            OrderRegistration.status == OrderRegistrationStatus.VERIFIED.value,
+        ),
+    )
+
+
 async def discover_unrecovered_failed_payment_ids(
     session: AsyncSession,
     *,
     reference_time: datetime,
     batch_size: int,
     settle_delay: timedelta = DEFAULT_SETTLE_DELAY,
+    only_orders_of: str | None = None,
 ) -> tuple[UUID, ...]:
     """Failed payments that have settled and whose purchase has no case yet."""
     _require_timezone_aware(reference_time)
@@ -131,6 +152,7 @@ async def discover_unrecovered_failed_payment_ids(
             PaymentAttempt.state_event_created_at >= reference_time - MAXIMUM_FAILURE_AGE,
             Purchase.status == PurchaseStatus.UNPAID.value,
             ~exists().where(RecoveryCase.purchase_id == PaymentAttempt.purchase_id),
+            _in_scope(only_orders_of),
             ~_belongs_to_payment_lab(),
             func.lower(
                 func.coalesce(WebhookEvent.payload["reclaimrail_evidence_source"].astext, ""),
@@ -161,12 +183,17 @@ async def discover_plannable_case_ids(
     reference_time: datetime,
     batch_size: int,
     claim_timeout: timedelta = DEFAULT_CLAIM_TIMEOUT,
+    only_orders_of: str | None = None,
 ) -> tuple[UUID, ...]:
     """Cases never planned after a crash, and waits that are now due."""
     result = await session.execute(
         select(RecoveryCase.id)
         .join(PaymentAttempt, PaymentAttempt.id == RecoveryCase.payment_attempt_id)
-        .where(_is_plannable(reference_time, claim_timeout), ~_belongs_to_payment_lab())
+        .where(
+            _is_plannable(reference_time, claim_timeout),
+            ~_belongs_to_payment_lab(),
+            _in_scope(only_orders_of),
+        )
         .order_by(RecoveryCase.updated_at, RecoveryCase.id)
         .limit(batch_size),
     )
@@ -236,7 +263,11 @@ async def _wait_for_permission(
 
 
 async def _end_without_permission(
-    session_factory: SessionFactory, *, reference_time: datetime, batch_size: int
+    session_factory: SessionFactory,
+    *,
+    reference_time: datetime,
+    batch_size: int,
+    only_orders_of: str | None,
 ) -> tuple[UUID, ...]:
     ended = []
     async with session_factory.begin() as session:
@@ -247,6 +278,7 @@ async def _end_without_permission(
                 waits_for_permission(),
                 ~permission_was_given(),
                 ~_belongs_to_payment_lab(),
+                _in_scope(only_orders_of),
                 RecoveryCase.opened_at <= reference_time - PERMISSION_WAIT,
             )
             .order_by(RecoveryCase.opened_at)
@@ -345,8 +377,10 @@ async def run_failed_payment_recovery_batch(
     contact_key: ContactKey | None = None,
     lifecycle_policy: LifecyclePolicy = DEFAULT_LIFECYCLE_POLICY,
     contact_hours: ContactHoursPolicy | None = None,
+    original_order: OriginalOrderRules | None = None,
+    only_orders_of: str | None = None,
 ) -> FailedPaymentRecoveryBatchResult:
-    """Open and plan recovery.
+    """Open and plan recovery, for everyone or only for the reported orders of one shop.
 
     Only a customer with a stored yes gets a link. For everyone else the case waits up to
     a day, in case the shop or an operator records one, and then ends.
@@ -361,16 +395,21 @@ async def run_failed_payment_recovery_batch(
             reference_time=reference_time,
             batch_size=batch_size,
             settle_delay=settle_delay,
+            only_orders_of=only_orders_of,
         )
         waiting_case_ids = await discover_plannable_case_ids(
             session,
             reference_time=reference_time,
             batch_size=batch_size,
             claim_timeout=claim_timeout,
+            only_orders_of=only_orders_of,
         )
 
     ended = await _end_without_permission(
-        session_factory, reference_time=reference_time, batch_size=batch_size
+        session_factory,
+        reference_time=reference_time,
+        batch_size=batch_size,
+        only_orders_of=only_orders_of,
     )
 
     opened: list[UUID] = []
@@ -470,6 +509,7 @@ async def run_failed_payment_recovery_batch(
                 approval_threshold_minor=approval_threshold_minor,
                 approval_window=approval_window,
                 planner_policy=planner_policy,
+                original_order=original_order,
             )
             planned.append(recovery_case_id)
         except asyncio.CancelledError:

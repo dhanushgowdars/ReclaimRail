@@ -1,8 +1,7 @@
 """Finishing a purchase on its original order: addresses, credits and messages to the shop.
 
-Contract: docs/contracts.md, section 36. No running code writes these tables yet. Checks that
-compare the old with the new row, or look at another table, are triggers in migration
-5b2e7c9a4d13.
+Contract: docs/contracts.md, section 36. Checks that compare the old with the new row, or look
+at another table, are triggers in the migrations 5b2e7c9a4d13 and 8e41d0b7c2f6.
 """
 
 from datetime import datetime
@@ -29,12 +28,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
-LIVE_STATES = "state IN ('ready', 'opened', 'payment_reported')"
-
-
-# The stored word for the action. It joins RecoveryActionType with M3-03, together with the
-# approval rule for it (T-41). Until then no planner, model or worker can name it.
-RESUME_ACTION = "resume_original_order"
+LIVE_ADDRESS_STATES = ("ready", "opened", "payment_reported")
+LIVE_STATES = f"state IN {LIVE_ADDRESS_STATES}"
 
 
 class CreditRoute(StrEnum):

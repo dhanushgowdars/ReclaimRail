@@ -1,6 +1,7 @@
 """One fresh look at Razorpay before any message about a payment leaves.
 
-The first message and the reminder both use it. Razorpay is asked about our link and every
+The first message, the reminder, the message to a shop and every opening of an address on the
+original order use it. Razorpay is asked about our link or the order to pay, and about every
 order we know of, while no database lock is held. The caller then locks the purchase, reads
 its own facts again and compares: a message leaves only when nothing moved and the answer is
 still fresh. Silence, a missing payment or an unknown state never count as "not paid".
@@ -29,6 +30,7 @@ from app.integrations.razorpay.orders import (
     RazorpayOrderPaymentStatus,
     RazorpayOrderProvider,
     RazorpayOrderProviderError,
+    RazorpayOrderStatus,
 )
 from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProvider,
@@ -53,14 +55,26 @@ class PreContactProblem(StrEnum):
     PAYMENT_BEING_CHECKED = "payment_being_checked"
     RAZORPAY_UNAVAILABLE = "razorpay_unavailable"
     ANSWER_INCOMPLETE = "answer_incomplete"
+    # Only for an opening: Razorpay knows a failed try that we have not judged yet.
+    ATTEMPT_NOT_JUDGED = "attempt_not_judged"
     ANSWER_TOO_OLD = "answer_too_old"
     FACTS_CHANGED = "facts_changed"
 
 
 @dataclass(frozen=True, slots=True)
 class PreContactProviders:
-    links: RazorpayPaymentLinkProvider
+    # None where no link is involved.
+    links: RazorpayPaymentLinkProvider | None
     orders: RazorpayOrderProvider
+
+
+@dataclass(frozen=True, slots=True)
+class OrderToPay:
+    """The original order that a customer is about to pay, as the shop reported it."""
+
+    order_id: str
+    amount_minor: int
+    currency: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,12 +82,13 @@ class KnownFacts:
     """What we had stored when the question was asked. Equal means that nothing moved."""
 
     purchase_id: UUID
-    link_id: str
+    link_id: str | None
     link_expires_at: datetime | None
     # Every known order, with the payments we have seen on it and their states.
     orders: Mapping[str, tuple[tuple[str, str], ...]]
     # Payments without an order. Asking about orders can never show what became of them.
     without_order: tuple[str, ...] = ()
+    to_pay: OrderToPay | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,15 +99,24 @@ class FreshAnswer:
 
 
 async def load_known_facts(
-    session: AsyncSession, *, purchase_id: UUID, recovery_case_id: UUID, link_id: str
+    session: AsyncSession,
+    *,
+    purchase_id: UUID,
+    recovery_case_id: UUID,
+    link_id: str | None = None,
+    to_pay: OrderToPay | None = None,
 ) -> KnownFacts:
-    """Read the orders and payments of the purchase, and our own link."""
-    link = await session.scalar(
-        select(RecoveryAction).where(
-            RecoveryAction.recovery_case_id == recovery_case_id,
-            RecoveryAction.action_type == RecoveryActionType.CREATE_PAYMENT_LINK.value,
-            RecoveryAction.provider_action_id == link_id,
-        ),
+    """Read the orders and payments of the purchase, and our own link if there is one."""
+    link = (
+        await session.scalar(
+            select(RecoveryAction).where(
+                RecoveryAction.recovery_case_id == recovery_case_id,
+                RecoveryAction.action_type == RecoveryActionType.CREATE_PAYMENT_LINK.value,
+                RecoveryAction.provider_action_id == link_id,
+            ),
+        )
+        if link_id is not None
+        else None
     )
     rows = await session.execute(
         select(
@@ -107,6 +131,8 @@ async def load_known_facts(
     without_order: list[str] = []
     if link is not None and link.provider_order_id is not None:
         orders[link.provider_order_id] = []
+    if to_pay is not None:
+        orders[to_pay.order_id] = []
     # Orders the shop reported are asked about too, even before anybody tried to pay on them.
     for reported in await load_registered_orders(session, purchase_id=purchase_id):
         if reported.status == OrderRegistrationStatus.VERIFIED.value:
@@ -122,33 +148,74 @@ async def load_known_facts(
         link_expires_at=link.provider_action_expires_at if link is not None else None,
         orders={order_id: tuple(payments) for order_id, payments in sorted(orders.items())},
         without_order=tuple(without_order),
+        to_pay=to_pay,
     )
 
 
-async def _ask(providers: PreContactProviders, known: KnownFacts) -> PreContactProblem | None:
-    link = await providers.links.fetch_payment_link(known.link_id)
-    if link.payment_link_id != known.link_id:
+async def _ask_about_order(
+    provider: RazorpayOrderProvider, to_pay: OrderToPay
+) -> PreContactProblem | None:
+    order = await provider.fetch_order(to_pay.order_id)
+    if order.status is RazorpayOrderStatus.PAID or order.amount_paid_minor > 0:
+        return PreContactProblem.PAYMENT_BEING_CHECKED
+    if (order.order_id, order.amount_minor, order.currency) != (
+        to_pay.order_id,
+        to_pay.amount_minor,
+        to_pay.currency,
+    ) or order.amount_due_minor != to_pay.amount_minor:
+        return PreContactProblem.ANSWER_INCOMPLETE
+    return None
+
+
+async def _ask_about_link(
+    provider: RazorpayPaymentLinkProvider | None, link_id: str
+) -> PreContactProblem | None:
+    if provider is None:
+        raise ValueError("A link can only be checked with its provider")
+    link = await provider.fetch_payment_link(link_id)
+    if link.payment_link_id != link_id:
         return PreContactProblem.ANSWER_INCOMPLETE
     if link.status in {RazorpayPaymentLinkStatus.EXPIRED, RazorpayPaymentLinkStatus.CANCELLED}:
         return PreContactProblem.LINK_NOT_ACTIVE
     if link.status is not RazorpayPaymentLinkStatus.CREATED:
         return PreContactProblem.PAYMENT_BEING_CHECKED
+    return None
+
+
+async def _ask(providers: PreContactProviders, known: KnownFacts) -> PreContactProblem | None:
+    if known.link_id is not None:
+        problem = await _ask_about_link(providers.links, known.link_id)
+        if problem is not None:
+            return problem
+    if known.to_pay is not None:
+        problem = await _ask_about_order(providers.orders, known.to_pay)
+        if problem is not None:
+            return problem
     answers = await asyncio.gather(
         *(providers.orders.fetch_order_payments(order_id) for order_id in known.orders)
     )
     incomplete = bool(known.without_order) or not known.orders
+    unjudged = False
     for expected, payments in zip(known.orders.values(), answers, strict=True):
         # A payment that is not failed stops us, even when the rest of the answer is odd.
         if any(payment.status is not RazorpayOrderPaymentStatus.FAILED for payment in payments):
             return PreContactProblem.PAYMENT_BEING_CHECKED
-        incomplete |= not {name for name, _ in expected} <= {item.payment_id for item in payments}
-    return PreContactProblem.ANSWER_INCOMPLETE if incomplete else None
+        names = {name for name, _ in expected}
+        answered = {item.payment_id for item in payments}
+        incomplete |= not names <= answered
+        unjudged |= not answered <= names
+    if incomplete:
+        return PreContactProblem.ANSWER_INCOMPLETE
+    # The waiting time after a failure starts only when we know the failure (DEC-192).
+    if unjudged and known.to_pay is not None:
+        return PreContactProblem.ATTEMPT_NOT_JUDGED
+    return None
 
 
 async def ask_razorpay(
     providers: PreContactProviders, known: KnownFacts, *, clock: Clock
 ) -> FreshAnswer:
-    """Ask about the link and every known order. Hold no database lock while calling this."""
+    """Ask about the link or the order to pay, and every known order. Hold no database lock."""
     asked_at = clock()
     try:
         async with asyncio.timeout(EVIDENCE_MAX_AGE.total_seconds()):

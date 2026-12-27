@@ -18,6 +18,7 @@ from app.services.order_registration_service import (
     OrderRegistrationCheckResult,
     check_registered_orders,
 )
+from app.services.original_order_service import original_order_rules
 from app.services.outage_resumption import lifecycle_policy_of
 from app.services.payment_lab_provider_verification import (
     verify_payment_lab_provider_evidence_batch,
@@ -104,6 +105,13 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
         ),
     )
     investigator_budgets = investigation_budgets(settings)
+    original_order = original_order_rules(settings)
+    # The switch for the original order opens cases only for the orders its one shop reported.
+    only_orders_of = (
+        None
+        if settings.recovery_general_intake_enabled or original_order is None
+        else original_order.account_id
+    )
 
     await heartbeat.start()
     try:
@@ -217,7 +225,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                     approval_threshold_minor=settings.recovery_approval_threshold_minor,
                     contact_hours=settings.contact_hours,
                 )
-                if settings.recovery_general_intake_enabled:
+                if settings.recovery_general_intake_enabled or original_order is not None:
                     intake = await run_failed_payment_recovery_batch(
                         session_factory,
                         reference_time=utc_now(),
@@ -236,6 +244,8 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                         contact_key=contact_key(settings),
                         lifecycle_policy=lifecycle_policy_of(settings),
                         contact_hours=settings.contact_hours,
+                        original_order=original_order,
+                        only_orders_of=only_orders_of,
                     )
                     if intake.opened_case_ids or intake.planned_case_ids or intake.failed_ids:
                         LOGGER.info(

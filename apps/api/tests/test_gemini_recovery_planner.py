@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from app.core.config import Settings
 from app.domain.payments import PaymentState
@@ -494,3 +494,24 @@ async def test_no_model_is_asked_when_the_rules_allow_nothing() -> None:
 
     assert result.source is RecoveryPlannerSource.DETERMINISTIC
     assert result.fallback_reason == "no_action_is_allowed"
+
+
+@pytest.mark.parametrize("place", ["proposals", "alternatives"])
+def test_a_model_cannot_name_the_original_order(place: str) -> None:
+    """Only the rules choose it: a model never says which order may still be paid (T-41)."""
+    kind = (
+        gemini_recovery_planner.GeminiRecoveryActionPayload
+        if place == "proposals"
+        else gemini_recovery_planner.GeminiRecoveryAlternativePayload
+    )
+    values: dict[str, object] = {
+        "action_type": "create_payment_link",
+        "reason": "Let the customer finish",
+    }
+    if place == "proposals":
+        values |= {"amount_minor": 100, "currency": "INR"}
+    else:
+        values |= {"disposition": "not_selected", "evidence_references": ("a",)}
+    kind.model_validate(values)
+    with pytest.raises(ValidationError, match="cannot choose the original order"):
+        kind.model_validate(values | {"action_type": "resume_original_order"})

@@ -40,6 +40,8 @@ def build_summary(*, currency: str = "INR") -> RecoveryDashboardSummary:
         recovered_case_count=2,
         pending_outcome_count=1,
         open_incident_count=2,
+        paid_while_address_open_minor=70_000,
+        paid_while_address_open_count=1,
     )
 
 
@@ -65,6 +67,7 @@ def test_dashboard_summary_returns_verified_business_metrics(
     assert body["currency"] == "INR"
     assert body["revenue_at_risk_minor"] == 725_000
     assert body["verified_recovered_minor"] == 349_900
+    assert body["paid_while_address_open_minor"] == 70_000
     assert body["duplicate_collection_prevented_minor"] == 100
     assert body["active_incident_revenue_at_risk_minor"] == 500_000
     assert body["active_case_count"] == 4

@@ -8,11 +8,13 @@ from sqlalchemy import ColumnElement, Subquery, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.incident import RevenueIncident
+from app.db.models.original_order import RecoveryCredit
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
 from app.db.models.recovery import RecoveryCase
 from app.db.models.recovery_outcome import RecoveryOutcome, RecoveryOutcomeStatus
 from app.domain.recovery import RecoveryCaseStatus
+from app.domain.recovery.shop_messages import Credit
 from app.services.outage_review_service import money_at_risk_once
 from app.services.recovery_incident_context import incident_counts_at
 
@@ -34,6 +36,9 @@ PENDING_OUTCOME_STATUSES: Final = (
 class LedgerEntryType(StrEnum):
     AT_RISK = "at_risk"
     RECOVERED = "recovered"
+    # Paid on the original order while our address was open, but not reported by it. It is shown
+    # beside "recovered" and never inside it (DEC-203).
+    PAID_WHILE_ADDRESS_OPEN = "paid_while_address_open"
     LINK_WITHDRAWN = "link_withdrawn"
     POSSIBLE_DOUBLE_PAYMENT = "possible_double_payment"
 
@@ -63,6 +68,8 @@ class RecoveryDashboardSummary:
     active_case_count: int
     recovered_case_count: int
     pending_outcome_count: int
+    paid_while_address_open_minor: int
+    paid_while_address_open_count: int
     open_incident_count: int
 
 
@@ -137,19 +144,27 @@ def _ledger(currency: str, entry: LedgerEntryType) -> Subquery:
         )
 
     amount: ColumnElement[int]
-    if entry is LedgerEntryType.RECOVERED:
+    if entry in (LedgerEntryType.RECOVERED, LedgerEntryType.PAID_WHILE_ADDRESS_OPEN):
         amount = RecoveryOutcome.gross_recovered_minor - RecoveryOutcome.reversed_minor
-        belongs = or_(
-            Purchase.id.is_(None),
-            Purchase.paid_recovery_case_id.is_(None),
-            Purchase.paid_recovery_case_id == RecoveryCase.id,
+        only_while_open = exists().where(
+            RecoveryCredit.recovery_case_id == RecoveryCase.id,
+            RecoveryCredit.basis == Credit.PAID_WHILE_ADDRESS_OPEN.value,
+        )
+        belongs = and_(
+            or_(
+                Purchase.id.is_(None),
+                Purchase.paid_recovery_case_id.is_(None),
+                Purchase.paid_recovery_case_id == RecoveryCase.id,
+            ),
+            ~only_while_open if entry is LedgerEntryType.RECOVERED else only_while_open,
         )
     else:
         amount = RecoveryOutcome.duplicate_collection_prevented_minor.expression
         # A purchase recovered through one link is not also a withdrawn link.
         belongs = or_(
             Purchase.id.is_(None),
-            Purchase.paid_source.is_distinct_from(PurchasePaidSource.RECOVERY_LINK.value),
+            Purchase.paid_source.is_(None),
+            Purchase.paid_source == PurchasePaidSource.CUSTOMER_PAYMENT.value,
         )
     return (
         select(
@@ -238,6 +253,11 @@ async def load_recovery_dashboard_summary(
         normalized_currency,
         LedgerEntryType.RECOVERED,
     )
+    while_open_minor, while_open_count = await _total(
+        session,
+        normalized_currency,
+        LedgerEntryType.PAID_WHILE_ADDRESS_OPEN,
+    )
     link_withdrawn_minor, link_withdrawn_count = await _total(
         session,
         normalized_currency,
@@ -276,5 +296,7 @@ async def load_recovery_dashboard_summary(
         active_case_count=active_case_count,
         recovered_case_count=recovered_case_count,
         pending_outcome_count=int(pending_outcome_count or 0),
+        paid_while_address_open_minor=while_open_minor,
+        paid_while_address_open_count=while_open_count,
         open_incident_count=len(incidents),
     )

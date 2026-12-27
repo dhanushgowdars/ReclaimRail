@@ -7,6 +7,7 @@ from uuid import UUID
 
 import pytest
 
+from app.domain.recovery import ContactHoursPolicy
 from app.integrations.razorpay.payment_customers import (
     RazorpayPaymentCustomerProvider,
 )
@@ -34,6 +35,8 @@ NOW = datetime(
 
 def create_settings() -> SimpleNamespace:
     return SimpleNamespace(
+        original_order_recovery_enabled=False,
+        contact_hours=ContactHoursPolicy(),
         recovery_action_batch_size=25,
         recovery_action_poll_interval_seconds=2.0,
         recovery_action_claim_timeout_seconds=120,
@@ -172,6 +175,8 @@ async def test_run_once_executes_batch_and_closes_database(
         ),
         maximum_attempts=3,
         payment_link_lifetime=timedelta(hours=24),
+        original_order=None,
+        contact_hours=ContactHoursPolicy(),
     )
     close_database.assert_awaited_once_with()
 

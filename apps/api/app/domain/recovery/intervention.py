@@ -82,6 +82,7 @@ _GUARDRAILS: Final[Mapping[str, tuple[Intervention, HoldKind | None]]] = {
     "emergency_stop_account": (Intervention.PAUSE_RECOVERY, HoldKind.OPERATOR),
     "quiet_period_active": (Intervention.WAIT_FOR_PAYMENT, HoldKind.CONTACT_TIMING),
     "uncertain_failure_hold": (Intervention.WAIT_FOR_PAYMENT, HoldKind.MONEY_SAFETY),
+    "pay_address_live": (Intervention.WAIT_FOR_PAYMENT, HoldKind.MONEY_SAFETY),
     "new_order_started": (Intervention.WAIT_FOR_PAYMENT, HoldKind.MONEY_SAFETY),
     "order_registration_open": (Intervention.CONTINUE_RECONCILIATION, HoldKind.ORDER_EVIDENCE),
     "purchase_join_pending": (Intervention.CONTINUE_RECONCILIATION, HoldKind.ORDER_EVIDENCE),

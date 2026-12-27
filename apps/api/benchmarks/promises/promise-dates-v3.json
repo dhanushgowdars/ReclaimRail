@@ -1,0 +1,1085 @@
+{
+ "about": "Third set: 100 invented customer messages, written without sight of the date reader or of other people's sets. Labels say what a careful human reader understands. Time zone Asia/Kolkata. A bare day of month means the next such day after the message; today and tonight mean the local day of the message; 'by Friday' means Friday.",
+ "messages": [
+  {
+   "id": "f001",
+   "language": "en",
+   "sent_at": "2026-02-28T21:40:00+05:30",
+   "text": "phone is dead, new one comes monday. tomorrow im using my laptop to pay you",
+   "promise": "tomorrow im using my laptop to pay you",
+   "expected": {
+    "kind": "day",
+    "day": "2026-03-01"
+   }
+  },
+  {
+   "id": "f002",
+   "language": "en",
+   "sent_at": "2026-07-03T12:10:00+05:30",
+   "text": "Could you hold it till the 9th? That's when I'm paying.",
+   "promise": "That's when I'm paying",
+   "expected": {
+    "kind": "day",
+    "day": "2026-07-09"
+   }
+  },
+  {
+   "id": "f003",
+   "language": "en",
+   "sent_at": "2026-10-30T18:22:00+05:30",
+   "text": "Monday works. Expect the transfer before lunch",
+   "promise": "Expect the transfer before lunch",
+   "expected": {
+    "kind": "day",
+    "day": "2026-11-02"
+   }
+  },
+  {
+   "id": "f004",
+   "language": "en",
+   "sent_at": "2026-05-17T09:05:00+05:30",
+   "text": "putting the money thru on wednesday, hubby gets paid tuesday",
+   "promise": "putting the money thru on wednesday",
+   "expected": {
+    "kind": "day",
+    "day": "2026-05-20"
+   }
+  },
+  {
+   "id": "f005",
+   "language": "en",
+   "sent_at": "2026-08-24T23:12:00+05:30",
+   "text": "you'll get ur money 10 days from now, i counted lol",
+   "promise": "you'll get ur money 10 days from now",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-03"
+   }
+  },
+  {
+   "id": "f006",
+   "language": "en",
+   "sent_at": "2026-12-31T15:33:00+05:30",
+   "text": "too much party prep today 😅 settling this tmrw, first thing in 2027",
+   "promise": "settling this tmrw",
+   "expected": {
+    "kind": "day",
+    "day": "2027-01-01"
+   }
+  },
+  {
+   "id": "f007",
+   "language": "en",
+   "sent_at": "2026-03-18T01:47:00+05:30",
+   "text": "Apologies, the OTP never came. Shall complete the payment later today, after the bank opens",
+   "promise": "Shall complete the payment later today, after the bank opens",
+   "expected": {
+    "kind": "day",
+    "day": "2026-03-18"
+   }
+  },
+  {
+   "id": "f008",
+   "language": "en",
+   "sent_at": "2026-06-22T13:55:00+05:30",
+   "text": "two weeks from today my bonus is credited and that day i'll pay in full",
+   "promise": "that day i'll pay in full",
+   "expected": {
+    "kind": "day",
+    "day": "2026-07-06"
+   }
+  },
+  {
+   "id": "f009",
+   "language": "en",
+   "sent_at": "2026-09-10T17:08:00+05:30",
+   "text": "wont manage before the weekend. sunday eve i am free, paying then",
+   "promise": "paying then",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-13"
+   }
+  },
+  {
+   "id": "f010",
+   "language": "en",
+   "sent_at": "2026-11-26T10:16:00+05:30",
+   "text": "Dec 4 is when i pay, noted in my calendar",
+   "promise": "Dec 4 is when i pay",
+   "expected": {
+    "kind": "day",
+    "day": "2026-12-04"
+   }
+  },
+  {
+   "id": "f011",
+   "language": "en",
+   "sent_at": "2026-04-19T20:31:00+05:30",
+   "text": "the 17th attempt bounced, no idea why. trying again on the 22nd",
+   "promise": "trying again on the 22nd",
+   "expected": {
+    "kind": "day",
+    "day": "2026-04-22"
+   }
+  },
+  {
+   "id": "f012",
+   "language": "en",
+   "sent_at": "2026-01-08T14:44:00+05:30",
+   "text": "Planning to pay you on 12-01-2026 through netbanking.",
+   "promise": "Planning to pay you on 12-01-2026",
+   "expected": {
+    "kind": "day",
+    "day": "2026-01-12"
+   }
+  },
+  {
+   "id": "f013",
+   "language": "en",
+   "sent_at": "2025-10-14T11:29:00+05:30",
+   "text": "puja at home this week. will still pay by thursday",
+   "promise": "will still pay by thursday",
+   "expected": {
+    "kind": "day",
+    "day": "2025-10-16"
+   }
+  },
+  {
+   "id": "f014",
+   "language": "en",
+   "sent_at": "2026-08-07T19:50:00+05:30",
+   "text": "guests leave saturday morning, so sunday it is for the payment",
+   "promise": "sunday it is for the payment",
+   "expected": {
+    "kind": "day",
+    "day": "2026-08-09"
+   }
+  },
+  {
+   "id": "f015",
+   "language": "en",
+   "sent_at": "2026-02-17T08:36:00+05:30",
+   "text": "The 21st is fine with me. I'm paying by gpay that day",
+   "promise": "I'm paying by gpay that day",
+   "expected": {
+    "kind": "day",
+    "day": "2026-02-21"
+   }
+  },
+  {
+   "id": "f016",
+   "language": "en",
+   "sent_at": "2026-07-12T22:59:00+05:30",
+   "text": "parcel can come whenever, even 20th. money u get tomorrow nite",
+   "promise": "money u get tomorrow nite",
+   "expected": {
+    "kind": "day",
+    "day": "2026-07-13"
+   }
+  },
+  {
+   "id": "f017",
+   "language": "en",
+   "sent_at": "2026-05-31T16:03:00+05:30",
+   "text": "as its month end im broke haha. wednesday u get paid",
+   "promise": "wednesday u get paid",
+   "expected": {
+    "kind": "day",
+    "day": "2026-06-03"
+   }
+  },
+  {
+   "id": "f018",
+   "language": "en",
+   "sent_at": "2026-09-30T12:48:00+05:30",
+   "text": "making the payment tonight post dinner, pls dont release my slot",
+   "promise": "making the payment tonight post dinner",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-30"
+   }
+  },
+  {
+   "id": "f019",
+   "language": "en",
+   "sent_at": "2026-12-05T10:57:00+05:30",
+   "text": "Retrying the payment coming Tuesday. Thursday's failure was the bank's fault",
+   "promise": "Retrying the payment coming Tuesday",
+   "expected": {
+    "kind": "day",
+    "day": "2026-12-08"
+   }
+  },
+  {
+   "id": "f020",
+   "language": "en",
+   "sent_at": "2026-03-09T18:18:00+05:30",
+   "text": "from friday onwards i can pay",
+   "promise": "from friday onwards i can pay",
+   "expected": {
+    "kind": "person",
+    "why": "from a day on, open end"
+   }
+  },
+  {
+   "id": "f021",
+   "language": "en",
+   "sent_at": "2026-06-16T11:20:00+05:30",
+   "text": "paying on the 20th or later, cant say exactly",
+   "promise": "paying on the 20th",
+   "expected": {
+    "kind": "person",
+    "why": "or later: open end"
+   }
+  },
+  {
+   "id": "f022",
+   "language": "en",
+   "sent_at": "2026-10-08T20:26:00+05:30",
+   "text": "I should be able to pay before Diwali",
+   "promise": "I should be able to pay before Diwali",
+   "expected": {
+    "kind": "person",
+    "why": "before a festival, no single day"
+   }
+  },
+  {
+   "id": "f023",
+   "language": "en",
+   "sent_at": "2026-01-24T13:37:00+05:30",
+   "text": "expect payment between the 27th and the 30th",
+   "promise": "expect payment between the 27th and the 30th",
+   "expected": {
+    "kind": "person",
+    "why": "a range of days"
+   }
+  },
+  {
+   "id": "f024",
+   "language": "en",
+   "sent_at": "2026-11-10T16:05:00+05:30",
+   "text": "ill pay at 5",
+   "promise": "ill pay at 5",
+   "expected": {
+    "kind": "person",
+    "why": "only a clock time, the day is not said"
+   }
+  },
+  {
+   "id": "f025",
+   "language": "en",
+   "sent_at": "2026-04-07T09:41:00+05:30",
+   "text": "I don't think i'll pay on thursday, too many bills",
+   "promise": "i'll pay on thursday",
+   "expected": {
+    "kind": "person",
+    "why": "negated outside the quoted words"
+   }
+  },
+  {
+   "id": "f026",
+   "language": "en",
+   "sent_at": "2026-08-18T21:16:00+05:30",
+   "text": "only half of it, but i'll pay on friday",
+   "promise": "i'll pay on friday",
+   "expected": {
+    "kind": "person",
+    "why": "only half on that day"
+   }
+  },
+  {
+   "id": "f027",
+   "language": "en",
+   "sent_at": "2026-12-16T14:52:00+05:30",
+   "text": "if the size is exchanged first then i pay you tomorrow",
+   "promise": "i pay you tomorrow",
+   "expected": {
+    "kind": "person",
+    "why": "depends on an exchange"
+   }
+  },
+  {
+   "id": "f028",
+   "language": "en",
+   "sent_at": "2026-02-23T00:52:00+05:30",
+   "text": "payment anytime after wednesday from my side",
+   "promise": "payment anytime after wednesday",
+   "expected": {
+    "kind": "person",
+    "why": "after a day, open end"
+   }
+  },
+  {
+   "id": "f029",
+   "language": "en",
+   "sent_at": "2026-05-04T17:33:00+05:30",
+   "text": "Will be settling it around the 12th or so",
+   "promise": "Will be settling it around the 12th",
+   "expected": {
+    "kind": "person",
+    "why": "about a day, not certain"
+   }
+  },
+  {
+   "id": "f030",
+   "language": "en",
+   "sent_at": "2026-07-24T10:02:00+05:30",
+   "text": "Not before tuesday. i'll pay you for sure",
+   "promise": "i'll pay you for sure",
+   "expected": {
+    "kind": "person",
+    "why": "not before a day, open end"
+   }
+  },
+  {
+   "id": "f031",
+   "language": "en",
+   "sent_at": "2026-03-24T19:44:00+05:30",
+   "text": "honestly forgot about it 🙈 making the payment",
+   "promise": "making the payment",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f032",
+   "language": "en",
+   "sent_at": "2026-06-08T12:31:00+05:30",
+   "text": "My account was debited on Saturday and refunded now. I'll do the payment once more.",
+   "promise": "I'll do the payment once more",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f033",
+   "language": "en",
+   "sent_at": "2026-09-19T15:17:00+05:30",
+   "text": "money is not a problem, u will get it. does it come in size L",
+   "promise": "u will get it",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f034",
+   "language": "en",
+   "sent_at": "2026-01-30T07:58:00+05:30",
+   "text": "we're travelling till the 4th so deliver after that please. And yes, I'll be paying online",
+   "promise": "I'll be paying online",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f035",
+   "language": "en",
+   "sent_at": "2026-10-24T22:13:00+05:30",
+   "text": "will pay yaar dont spam me",
+   "promise": "will pay",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f036",
+   "language": "en",
+   "sent_at": "2026-11-29T04:05:00+05:30",
+   "text": "was the offer valid till friday only? still going to pay for it anyway",
+   "promise": "still going to pay for it anyway",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f037",
+   "language": "en",
+   "sent_at": "2026-04-14T11:11:00+05:30",
+   "text": "pls keep my order alive, I'll pay with phonepe",
+   "promise": "I'll pay with phonepe",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f038",
+   "language": "en",
+   "sent_at": "2026-08-30T18:39:00+05:30",
+   "text": "the app crashed yesterday while i was paying. i'll try once more",
+   "promise": "i'll try once more",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f039",
+   "language": "hi-Latn",
+   "sent_at": "2026-01-05T10:33:00+05:30",
+   "text": "bhaiya jumme ko bhej dungi paise, likh lo",
+   "promise": "jumme ko bhej dungi paise",
+   "expected": {
+    "kind": "day",
+    "day": "2026-01-09"
+   }
+  },
+  {
+   "id": "f040",
+   "language": "hi-Latn",
+   "sent_at": "2026-02-28T19:19:00+05:30",
+   "text": "kal sunday hai, ghar pe hu, kal nipta dunga ye payment",
+   "promise": "kal nipta dunga ye payment",
+   "expected": {
+    "kind": "day",
+    "day": "2026-03-01"
+   }
+  },
+  {
+   "id": "f041",
+   "language": "hi-Latn",
+   "sent_at": "2026-03-22T12:45:00+05:30",
+   "text": "27 ko FD tootegi aur 27 ko hi aapka hisaab clear",
+   "promise": "27 ko hi aapka hisaab clear",
+   "expected": {
+    "kind": "day",
+    "day": "2026-03-27"
+   }
+  },
+  {
+   "id": "f042",
+   "language": "hi-Latn",
+   "sent_at": "2026-04-30T23:36:00+05:30",
+   "text": "parso tak paisa pahunch jayega aapke paas",
+   "promise": "parso tak paisa pahunch jayega",
+   "expected": {
+    "kind": "day",
+    "day": "2026-05-02"
+   }
+  },
+  {
+   "id": "f043",
+   "language": "hi-Latn",
+   "sent_at": "2026-05-21T14:08:00+05:30",
+   "text": "mere bete ka bday 30 ko h tab tak bhej dena parcel. paise mai somwar ko daal rahi hu",
+   "promise": "paise mai somwar ko daal rahi hu",
+   "expected": {
+    "kind": "day",
+    "day": "2026-05-25"
+   }
+  },
+  {
+   "id": "f044",
+   "language": "hi-Latn",
+   "sent_at": "2026-07-01T17:29:00+05:30",
+   "text": "aath din baad milega paisa, pakki baat",
+   "promise": "aath din baad milega paisa",
+   "expected": {
+    "kind": "day",
+    "day": "2026-07-09"
+   }
+  },
+  {
+   "id": "f045",
+   "language": "hi-Latn",
+   "sent_at": "2026-08-14T20:07:00+05:30",
+   "text": "kal to 15 august ki chutti h, bank nahi khulega. monday ko jama karta hu",
+   "promise": "monday ko jama karta hu",
+   "expected": {
+    "kind": "day",
+    "day": "2026-08-17"
+   }
+  },
+  {
+   "id": "f046",
+   "language": "hi-Latn",
+   "sent_at": "2026-09-05T08:51:00+05:30",
+   "text": "server down tha kal. aaj shaam office se aake karti hu",
+   "promise": "aaj shaam office se aake karti hu",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-05"
+   }
+  },
+  {
+   "id": "f047",
+   "language": "hi-Latn",
+   "sent_at": "2026-10-20T13:24:00+05:30",
+   "text": "shanivar theek rahega mere liye, tab payment le lena",
+   "promise": "tab payment le lena",
+   "expected": {
+    "kind": "day",
+    "day": "2026-10-24"
+   }
+  },
+  {
+   "id": "f048",
+   "language": "hi-Latn",
+   "sent_at": "2026-11-15T21:58:00+05:30",
+   "text": "20/11 pakka samjho payment ka",
+   "promise": "20/11 pakka samjho payment ka",
+   "expected": {
+    "kind": "day",
+    "day": "2026-11-20"
+   }
+  },
+  {
+   "id": "f049",
+   "language": "hi-Latn",
+   "sent_at": "2026-12-30T09:47:00+05:30",
+   "text": "pehli january ko naye saal ke sath aapka payment bhi ho jayega",
+   "promise": "aapka payment bhi ho jayega",
+   "expected": {
+    "kind": "day",
+    "day": "2027-01-01"
+   }
+  },
+  {
+   "id": "f050",
+   "language": "hi-Latn",
+   "sent_at": "2026-06-14T03:28:00+05:30",
+   "text": "raat me neend khuli to yaad aaya, aaj hi subah 10 baje pay karti hu",
+   "promise": "aaj hi subah 10 baje pay karti hu",
+   "expected": {
+    "kind": "day",
+    "day": "2026-06-14"
+   }
+  },
+  {
+   "id": "f051",
+   "language": "hi-Latn",
+   "sent_at": "2026-02-10T15:50:00+05:30",
+   "text": "valentine se pehle, yani 13 feb ko, paise de dunga",
+   "promise": "paise de dunga",
+   "expected": {
+    "kind": "day",
+    "day": "2026-02-13"
+   }
+  },
+  {
+   "id": "f052",
+   "language": "hi-Latn",
+   "sent_at": "2026-03-31T18:04:00+05:30",
+   "text": "5 april se pehle nahi hoga. 5 ko hi karunga payment",
+   "promise": "5 ko hi karunga payment",
+   "expected": {
+    "kind": "day",
+    "day": "2026-04-05"
+   }
+  },
+  {
+   "id": "f053",
+   "language": "hi-Latn",
+   "sent_at": "2026-07-18T11:36:00+05:30",
+   "text": "thoda ruk jao, poore do din baad de dungi",
+   "promise": "poore do din baad de dungi",
+   "expected": {
+    "kind": "day",
+    "day": "2026-07-20"
+   }
+  },
+  {
+   "id": "f054",
+   "language": "hi-Latn",
+   "sent_at": "2026-05-13T16:40:00+05:30",
+   "text": "pichle budhvar wala payment atka tha na, wo is shukravar ko karunga firse",
+   "promise": "wo is shukravar ko karunga firse",
+   "expected": {
+    "kind": "day",
+    "day": "2026-05-15"
+   }
+  },
+  {
+   "id": "f055",
+   "language": "hi-Latn",
+   "sent_at": "2026-10-01T12:20:00+05:30",
+   "text": "naukri ka paisa 7 ko aata h. 7 ko bhej deti hu",
+   "promise": "7 ko bhej deti hu",
+   "expected": {
+    "kind": "day",
+    "day": "2026-10-07"
+   }
+  },
+  {
+   "id": "f056",
+   "language": "hi-Latn",
+   "sent_at": "2026-12-12T22:41:00+05:30",
+   "text": "kal dopahar gpay kar dunga, abhi movie me hu 🍿",
+   "promise": "kal dopahar gpay kar dunga",
+   "expected": {
+    "kind": "day",
+    "day": "2026-12-13"
+   }
+  },
+  {
+   "id": "f057",
+   "language": "hi-Latn",
+   "sent_at": "2026-08-26T19:02:00+05:30",
+   "text": "agle mahine ki 4 tarikh ko lelo paise, usse pehle mushkil",
+   "promise": "agle mahine ki 4 tarikh ko lelo paise",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-04"
+   }
+  },
+  {
+   "id": "f058",
+   "language": "hi-Latn",
+   "sent_at": "2026-01-13T20:48:00+05:30",
+   "text": "guruvar ke baad kabhi bhi kar dunga",
+   "promise": "guruvar ke baad kabhi bhi kar dunga",
+   "expected": {
+    "kind": "person",
+    "why": "after a day, open end"
+   }
+  },
+  {
+   "id": "f059",
+   "language": "hi-Latn",
+   "sent_at": "2026-04-17T13:19:00+05:30",
+   "text": "25 se pehle pehle kar dungi payment",
+   "promise": "25 se pehle pehle kar dungi payment",
+   "expected": {
+    "kind": "person",
+    "why": "before a day, no single day"
+   }
+  },
+  {
+   "id": "f060",
+   "language": "hi-Latn",
+   "sent_at": "2026-06-03T10:27:00+05:30",
+   "text": "10 tareekh se 15 ke beech me bhej dunga paise",
+   "promise": "10 tareekh se 15 ke beech me bhej dunga paise",
+   "expected": {
+    "kind": "person",
+    "why": "a range of days"
+   }
+  },
+  {
+   "id": "f061",
+   "language": "hi-Latn",
+   "sent_at": "2026-09-24T15:26:00+05:30",
+   "text": "5 baje kar dunga",
+   "promise": "5 baje kar dunga",
+   "expected": {
+    "kind": "person",
+    "why": "only a clock time, the day is not said"
+   }
+  },
+  {
+   "id": "f062",
+   "language": "hi-Latn",
+   "sent_at": "2026-11-08T15:34:00+05:30",
+   "text": "mangal ya uske baad hi hoga payment",
+   "promise": "mangal ya uske baad hi hoga payment",
+   "expected": {
+    "kind": "person",
+    "why": "a day or later, open end"
+   }
+  },
+  {
+   "id": "f063",
+   "language": "hi-Latn",
+   "sent_at": "2026-02-05T21:09:00+05:30",
+   "text": "shukravar ko payment kar dunga aisa mat samajhna, mushkil hai",
+   "promise": "shukravar ko payment kar dunga",
+   "expected": {
+    "kind": "person",
+    "why": "negated outside the quoted words"
+   }
+  },
+  {
+   "id": "f064",
+   "language": "hi-Latn",
+   "sent_at": "2026-07-07T09:13:00+05:30",
+   "text": "paisa mil gaya to hi, kal kar dungi payment",
+   "promise": "kal kar dungi payment",
+   "expected": {
+    "kind": "person",
+    "why": "depends on money arriving"
+   }
+  },
+  {
+   "id": "f065",
+   "language": "hi-Latn",
+   "sent_at": "2026-10-27T14:46:00+05:30",
+   "text": "pura nahi, sirf aadha. shanivar ko bhej dunga",
+   "promise": "shanivar ko bhej dunga",
+   "expected": {
+    "kind": "person",
+    "why": "only half on that day"
+   }
+  },
+  {
+   "id": "f066",
+   "language": "hi-Latn",
+   "sent_at": "2026-12-21T17:55:00+05:30",
+   "text": "christmas ke aas paas karta hu",
+   "promise": "christmas ke aas paas karta hu",
+   "expected": {
+    "kind": "person",
+    "why": "around a festival, no single day"
+   }
+  },
+  {
+   "id": "f067",
+   "language": "hi-Latn",
+   "sent_at": "2026-03-15T23:03:00+05:30",
+   "text": "20 se le ke kabhi bhi de sakta hu paise",
+   "promise": "20 se le ke kabhi bhi de sakta hu paise",
+   "expected": {
+    "kind": "person",
+    "why": "from a day on, open end"
+   }
+  },
+  {
+   "id": "f068",
+   "language": "hi-Latn",
+   "sent_at": "2026-08-11T00:45:00+05:30",
+   "text": "7 baje tak paise daal dunga shayad, nahi to jab time mile",
+   "promise": "7 baje tak paise daal dunga",
+   "expected": {
+    "kind": "person",
+    "why": "only a clock time, and not certain"
+   }
+  },
+  {
+   "id": "f069",
+   "language": "hi-Latn",
+   "sent_at": "2026-01-20T11:52:00+05:30",
+   "text": "arre paise kahi bhaag nahi rahe, de dungi",
+   "promise": "de dungi",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f070",
+   "language": "hi-Latn",
+   "sent_at": "2026-05-02T18:27:00+05:30",
+   "text": "budhvar ko parcel mil jayega kya? payment to kar hi raha hu",
+   "promise": "payment to kar hi raha hu",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f071",
+   "language": "hi-Latn",
+   "sent_at": "2026-06-27T14:33:00+05:30",
+   "text": "balance dalwa ke karta hu payment",
+   "promise": "balance dalwa ke karta hu payment",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f072",
+   "language": "hi-Latn",
+   "sent_at": "2026-09-16T20:38:00+05:30",
+   "text": "parso maine try kiya tha 2 baar, dono baar fail. fir se try karungi",
+   "promise": "fir se try karungi",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f073",
+   "language": "hi-Latn",
+   "sent_at": "2026-10-13T02:19:00+05:30",
+   "text": "order mera hi hai, paise bhi mai hi bharunga",
+   "promise": "paise bhi mai hi bharunga",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f074",
+   "language": "hi-Latn",
+   "sent_at": "2026-11-21T09:24:00+05:30",
+   "text": "paytm band h mera, gpay ka number do usse bhej deti hu",
+   "promise": "usse bhej deti hu",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f075",
+   "language": "hi-Latn",
+   "sent_at": "2026-12-08T16:11:00+05:30",
+   "text": "pichle mangalwar ko order dala tha, cancel mat karo pls. payment karungi",
+   "promise": "payment karungi",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f076",
+   "language": "hi",
+   "sent_at": "2026-01-25T17:46:00+05:30",
+   "text": "कल छब्बीस जनवरी की छुट्टी है, मंगलवार को बैंक जाकर पैसे जमा करूंगा",
+   "promise": "मंगलवार को बैंक जाकर पैसे जमा करूंगा",
+   "expected": {
+    "kind": "day",
+    "day": "2026-01-27"
+   }
+  },
+  {
+   "id": "f077",
+   "language": "hi",
+   "sent_at": "2026-03-11T09:20:00+05:30",
+   "text": "इस शुक्रवार आपका हिसाब चुकता कर दूंगी",
+   "promise": "इस शुक्रवार आपका हिसाब चुकता कर दूंगी",
+   "expected": {
+    "kind": "day",
+    "day": "2026-03-13"
+   }
+  },
+  {
+   "id": "f078",
+   "language": "hi",
+   "sent_at": "2026-04-24T21:33:00+05:30",
+   "text": "दो दिन बाद घर लौटूंगा, तभी भुगतान करूंगा",
+   "promise": "तभी भुगतान करूंगा",
+   "expected": {
+    "kind": "day",
+    "day": "2026-04-26"
+   }
+  },
+  {
+   "id": "f079",
+   "language": "hi",
+   "sent_at": "2026-05-27T15:02:00+05:30",
+   "text": "पेंशन 31 को मिलेगी, 31 को ही आपको भेज दूंगी",
+   "promise": "31 को ही आपको भेज दूंगी",
+   "expected": {
+    "kind": "day",
+    "day": "2026-05-31"
+   }
+  },
+  {
+   "id": "f080",
+   "language": "hi",
+   "sent_at": "2026-07-16T11:48:00+05:30",
+   "text": "ओटीपी नहीं आया था कल। आज रात को फिर से पेमेंट करता हूँ",
+   "promise": "आज रात को फिर से पेमेंट करता हूँ",
+   "expected": {
+    "kind": "day",
+    "day": "2026-07-16"
+   }
+  },
+  {
+   "id": "f081",
+   "language": "hi",
+   "sent_at": "2026-08-29T19:37:00+05:30",
+   "text": "3 सितंबर को पैसे मिल जाएंगे आपको, वादा रहा",
+   "promise": "3 सितंबर को पैसे मिल जाएंगे आपको",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-03"
+   }
+  },
+  {
+   "id": "f082",
+   "language": "hi",
+   "sent_at": "2026-10-04T13:11:00+05:30",
+   "text": "परसों दोपहर तक रकम डाल दूंगी",
+   "promise": "परसों दोपहर तक रकम डाल दूंगी",
+   "expected": {
+    "kind": "day",
+    "day": "2026-10-06"
+   }
+  },
+  {
+   "id": "f083",
+   "language": "hi",
+   "sent_at": "2026-11-13T08:29:00+05:30",
+   "text": "बच्ची का जन्मदिन 20 को है, फ्रॉक तब तक चाहिए। पैसे सोमवार को दे रही हूँ",
+   "promise": "पैसे सोमवार को दे रही हूँ",
+   "expected": {
+    "kind": "day",
+    "day": "2026-11-16"
+   }
+  },
+  {
+   "id": "f084",
+   "language": "hi",
+   "sent_at": "2026-12-31T20:54:00+05:30",
+   "text": "आज तो नहीं, कल कर दूँगा भुगतान",
+   "promise": "कल कर दूँगा भुगतान",
+   "expected": {
+    "kind": "day",
+    "day": "2027-01-01"
+   }
+  },
+  {
+   "id": "f085",
+   "language": "hi",
+   "sent_at": "2026-02-08T01:15:00+05:30",
+   "text": "अभी देर हो गई है, आज दिन में किसी समय पेमेंट कर दूंगी",
+   "promise": "आज दिन में किसी समय पेमेंट कर दूंगी",
+   "expected": {
+    "kind": "day",
+    "day": "2026-02-08"
+   }
+  },
+  {
+   "id": "f086",
+   "language": "hi",
+   "sent_at": "2026-06-18T16:58:00+05:30",
+   "text": "ठीक सात दिन बाद पूरी रकम भेजूंगा",
+   "promise": "ठीक सात दिन बाद पूरी रकम भेजूंगा",
+   "expected": {
+    "kind": "day",
+    "day": "2026-06-25"
+   }
+  },
+  {
+   "id": "f087",
+   "language": "hi",
+   "sent_at": "2026-09-27T22:24:00+05:30",
+   "text": "30/09 को पेमेंट करूंगा भाई साहब",
+   "promise": "30/09 को पेमेंट करूंगा",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-30"
+   }
+  },
+  {
+   "id": "f088",
+   "language": "hi",
+   "sent_at": "2026-01-11T14:21:00+05:30",
+   "text": "15 तारीख के बाद ही भुगतान हो पाएगा",
+   "promise": "15 तारीख के बाद ही भुगतान हो पाएगा",
+   "expected": {
+    "kind": "person",
+    "why": "after a day, open end"
+   }
+  },
+  {
+   "id": "f089",
+   "language": "hi",
+   "sent_at": "2026-03-27T19:08:00+05:30",
+   "text": "बुधवार से पहले पैसे भेज दूंगी",
+   "promise": "बुधवार से पहले पैसे भेज दूंगी",
+   "expected": {
+    "kind": "person",
+    "why": "before a day, no single day"
+   }
+  },
+  {
+   "id": "f090",
+   "language": "hi",
+   "sent_at": "2026-05-16T10:49:00+05:30",
+   "text": "20 और 25 के बीच कर दूंगा",
+   "promise": "20 और 25 के बीच कर दूंगा",
+   "expected": {
+    "kind": "person",
+    "why": "a range of days"
+   }
+  },
+  {
+   "id": "f091",
+   "language": "hi",
+   "sent_at": "2026-07-23T17:14:00+05:30",
+   "text": "6 बजे पेमेंट करूंगा",
+   "promise": "6 बजे पेमेंट करूंगा",
+   "expected": {
+    "kind": "person",
+    "why": "only a clock time, the day is not said"
+   }
+  },
+  {
+   "id": "f092",
+   "language": "hi",
+   "sent_at": "2026-09-02T12:36:00+05:30",
+   "text": "सोमवार या उसके बाद पैसे दूंगी",
+   "promise": "सोमवार या उसके बाद पैसे दूंगी",
+   "expected": {
+    "kind": "person",
+    "why": "a day or later, open end"
+   }
+  },
+  {
+   "id": "f093",
+   "language": "hi",
+   "sent_at": "2026-10-22T21:27:00+05:30",
+   "text": "रविवार को पेमेंट कर दूंगा, ऐसा पक्का नहीं कह सकता",
+   "promise": "रविवार को पेमेंट कर दूंगा",
+   "expected": {
+    "kind": "person",
+    "why": "taken back outside the quoted words"
+   }
+  },
+  {
+   "id": "f094",
+   "language": "hi",
+   "sent_at": "2026-12-03T09:59:00+05:30",
+   "text": "सिर्फ आधे पैसे दे पाऊंगी। शनिवार को भेज दूंगी",
+   "promise": "शनिवार को भेज दूंगी",
+   "expected": {
+    "kind": "person",
+    "why": "only half on that day"
+   }
+  },
+  {
+   "id": "f095",
+   "language": "hi",
+   "sent_at": "2026-06-29T23:17:00+05:30",
+   "text": "1 जुलाई से कभी भी दे सकता हूँ",
+   "promise": "1 जुलाई से कभी भी दे सकता हूँ",
+   "expected": {
+    "kind": "person",
+    "why": "from a day on, open end"
+   }
+  },
+  {
+   "id": "f096",
+   "language": "hi",
+   "sent_at": "2026-02-21T13:06:00+05:30",
+   "text": "मना थोड़ी कर रहा हूँ, पैसे मिलेंगे आपको",
+   "promise": "पैसे मिलेंगे आपको",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f097",
+   "language": "hi",
+   "sent_at": "2026-04-11T18:43:00+05:30",
+   "text": "गुरुवार से ऐप खुल नहीं रहा। दूसरे फोन से पेमेंट कर दूंगी",
+   "promise": "दूसरे फोन से पेमेंट कर दूंगी",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f098",
+   "language": "hi",
+   "sent_at": "2026-08-05T10:14:00+05:30",
+   "text": "क्यूआर कोड भेजो, पैसे डालता हूँ",
+   "promise": "पैसे डालता हूँ",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f099",
+   "language": "hi",
+   "sent_at": "2026-10-31T15:41:00+05:30",
+   "text": "पिछले रविवार को मंगवाया था ना? हाँ हाँ, भुगतान करूंगी",
+   "promise": "भुगतान करूंगी",
+   "expected": {
+    "kind": "no_day"
+   }
+  },
+  {
+   "id": "f100",
+   "language": "hi",
+   "sent_at": "2027-01-03T04:32:00+05:30",
+   "text": "सामान पसंद है, पेमेंट मेरी तरफ से हो जाएगा",
+   "promise": "पेमेंट मेरी तरफ से हो जाएगा",
+   "expected": {
+    "kind": "no_day"
+   }
+  }
+ ]
+}

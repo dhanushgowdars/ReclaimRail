@@ -87,7 +87,7 @@ def run(messages: list[dict[str, Any]]) -> dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", required=True, choices=["v1", "v2"])
+    parser.add_argument("--dataset", required=True, choices=["v1", "v2", "v3"])
     parser.add_argument("--output", type=Path)
     arguments = parser.parse_args()
     result = run(load(FOLDER / f"promise-dates-{arguments.dataset}.json"))

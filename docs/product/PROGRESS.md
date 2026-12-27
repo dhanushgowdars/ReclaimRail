@@ -11,7 +11,7 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | Item | State |
 | --- | --- |
 | Branch | `claude/awesome-cerf-4nsti4`, started again from `main` at `bd787a3`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | `bd787a3`, `main`, the merge of pull request [33](https://github.com/dhanushgowdars/ReclaimRail/pull/33) (M3-02). This branch: the M3 backend batch; commit and checks in `ENGINEERING-EVIDENCE.md` |
+| Latest verified commit | `bd787a3`, `main`, the merge of pull request [33](https://github.com/dhanushgowdars/ReclaimRail/pull/33) (M3-02). This branch: the M3 backend batch at `e456138`, pull request [34](https://github.com/dhanushgowdars/ReclaimRail/pull/34), all checks passed |
 | Completed task | **M3 backend batch (A1):** M3-03 to M3-05, M3-07 to M3-11 and M3-14 (`DEC-218`). A failed purchase of a reported order runs to one credit, a receipt and a signed result, with a **simulated** Razorpay and a stand-in shop. **Off by default.** T-41 is corrected. Waits for the owner's review. Three sessions work side by side (`DEC-217`). M1 stays **not fully accepted** |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** The time of the lock is on record: GitHub Actions run [51501060635](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51501060635) of `8dc10c3` started on 24 December 2026, 03:31:05 UTC, before the limit of 25 December, 12:00 UTC. `draw` needs exactly this time and address, and the owner's approval |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
@@ -162,7 +162,7 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 | ruff, format, mypy, `alembic check` | passed |
 | Studies, web | 56 passed in `studies`; type check and lint of the web app passed; browser tests and build in GitHub Actions |
 | Independent read of the change | an independent read of the first version (`7b4348f`) found eight defects, T-46 to T-53, five of them shown with PostgreSQL. All are corrected. Of the 11 new tests, 10 fail on the old code: eight because of its behaviour, two only because a function they replace did not exist. It found no way to pay twice and no way around the rules of links and messages |
-| GitHub Actions | see `ENGINEERING-EVIDENCE.md` |
+| GitHub Actions | on `e456138` every job of both runs passed (push [52085237131](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52085237131), pull request [52085240690](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52085240690)) |
 | Razorpay, outside AI, drand, protected data, live payment | not called, not opened |
 
 **M3-02**, 27 December 2026, on `claude/awesome-cerf-4nsti4`. TEST only.

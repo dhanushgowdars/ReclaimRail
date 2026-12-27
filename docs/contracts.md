@@ -1534,7 +1534,129 @@ Code: `app/domain/payments/diagnosis.py` (neutral) and `app/integrations/razorpa
 - `advice` is Razorpay's advice, never a permission.
 - The wait after a failure is decided by `FailurePolicy` alone, as before.
 
-## 36. References
+## 36. Finishing a purchase on its original order
+
+Since 27 December 2026 (M3-01, `DEC-213`). **This is the contract. No running code uses it yet:** no address is made, no page exists and no message is sent. Test Mode and one shop only.
+Code: `app/domain/recovery/original_order.py` (states, address, page) and `shop_messages.py` (messages, signature); settings in `app/core/config.py`.
+
+What stays as it is: the 24-hour wait, the approvals, every stop, the permission of the customer, and the payment link as fallback. An address is one more way to pay for a purchase
+that recovery may already touch. It allows nothing by itself.
+
+### States of an address
+
+One address belongs to one purchase and its original Razorpay order.
+
+| State | Means | Next |
+| --- | --- | --- |
+| `ready` | made, not opened | `opened`, `closed`, `expired` |
+| `opened` | Checkout was offered at least once | `payment_reported`, `paid`, `closed`, `expired` |
+| `payment_reported` | the browser said "paid" with a valid signature of Razorpay. **A hint, not a payment.** No new Checkout, no expiry | `paid`, `closed` |
+| `paid` | Razorpay confirmed a captured payment on this order. Final | - |
+| `closed` | ended early, see below | `paid`, only if it was opened before |
+| `expired` | its time is over | `paid`, only if it was opened before |
+
+- Only `ready` and `opened` can offer Checkout, and an ended address never can again. Every opening also needs time left, a fresh read of the order at Razorpay and no reason to stop (`DEC-192`; M3-05).
+- `closed` and `expired` can still become `paid`: a customer who already had Checkout open can finish. Whether the payment is credited to us is decided by the ledger (M3-08), not by the state.
+- A refund changes the ledger, not the state.
+
+**Why it was closed:** `purchase_paid`, `customer_stopped`, `dispute`, `newer_order`, `purchase_joined`, `needs_person`, `recovery_ended`.
+
+### The address
+
+`{our page}/r/{token}`. The token is HMAC-SHA256, with a key of its own, over a fixed word and the ID of the session: 43 characters that nobody can guess and that say nothing. The same session always gives the
+same address, so a repeat after a crash makes no second one. The database keeps only the SHA-256 of the token. The whole address never stands in a log. When it ends is stored, not written into it.
+
+### What the customer reads
+
+Every opening gives exactly one answer. The words are fixed.
+
+| Answer | Title | Text |
+| --- | --- | --- |
+| `open` | Complete your payment | We know of no confirmed payment for this order. You can pay here. If money has already left your account, please ask the shop before you pay again. |
+| `already_paid` | This order is paid | There is nothing more to pay. |
+| `being_confirmed` | Your payment is being confirmed | A payment for this order is still being confirmed. Please do not pay again. |
+| `wait` | Please wait before you pay again | We are still checking an earlier payment attempt for this order. Please do not pay again yet. |
+| `cannot_check` | We cannot check this order right now | To be safe, no payment is possible at the moment. Please try again in a few minutes. |
+| `closed` | This page is closed | You can no longer pay here. Please contact the shop if you have a question. |
+| `expired` | This page has expired | You can no longer pay here. Please contact the shop if you still want to pay. |
+| `not_found` | Page not found | Please check the address. |
+
+- Beside the words: name of the shop, the shop's own number of the purchase, amount, currency, and the mark "Test Mode". Never our name alone, a contact, or an ID of ours or Razorpay's. If the shop used an ID of Razorpay as its number, no number is shown.
+- `open` is the only answer with the data that Razorpay Checkout needs in the browser: the public Test Mode key and the order. They are not shown as text.
+- `not_found` is the same for every unknown address and shows nothing about any order.
+- A page that was closed says "paid" if it is paid. Every other reason stays with us.
+- No answer says that the customer has not paid. We know only what Razorpay told us.
+
+### Messages to the shop
+
+ReclaimRail sends two messages as `POST` to the one configured address of the shop. No redirect is followed.
+
+**`recovery.intent`:** the customer may complete the payment; the shop tells its customer.
+**`purchase.result`:** how it ended.
+
+| Field | In | Meaning |
+| --- | --- | --- |
+| `type`, `version`, `test_mode` | both | kind; form, now 1; always `true` |
+| `event_id` | both | the same for every repeat |
+| `sequence` | both | grows with each message about one purchase. An older one that arrives late is confirmed and left out |
+| `created_at` | both | when it was written |
+| `purchase_number`, `order_id` | both | as the shop reported them |
+| `amount_minor`, `currency` | both | amount of the purchase, in the smallest unit |
+| `pay_url`, `pay_until` | intent | the address and its end |
+| `result` | result | `recovered`, `stopped` or `needs_attention` |
+| `credit` | recovered only | `reported_by_address`, or `paid_while_address_open`. Only the first is "recovered through ReclaimRail" (`DEC-203`). Neither is extra money |
+| `payment_id` | recovered only | the captured payment |
+| `reason` | the other two | `stopped`: `paid_without_us`, `customer_stopped`, `no_confirmed_payment`, `ended_by_person`. `needs_attention`: `possible_double_payment`, `conflicting_evidence`, `dispute`, `other` |
+| `receipt_sha256` | result | hash of the receipt (section 33). The shop keeps it outside our database |
+
+There is no field for a name, phone number, e-mail address or an ID of ours, and unknown fields are refused.
+
+| Header | Value |
+| --- | --- |
+| `X-ReclaimRail-Account` | the shop's Razorpay account |
+| `X-ReclaimRail-Event` | `event_id` |
+| `X-ReclaimRail-Timestamp` | seconds since 1970, new for each try |
+| `X-ReclaimRail-Signature` | HMAC-SHA256 in hex, with the secret the shop already has (section 28), over `reclaimrail-to-shop.v1.` + account + `.` + event + `.` + time + `.` + exact body |
+
+The first word is the direction. A shop signs without it, so our message cannot be sent back to us as the shop's, nor the other way round.
+
+**What the shop does**
+
+1. Check the signature over the exact bytes, and that the time is at most 5 minutes old. Otherwise do nothing.
+2. Do each `event_id` once, and leave out a `sequence` that is not newer than the last one of this purchase.
+3. Fulfil **once per purchase**, and only on `recovered`. `stopped` never means "paid", also not with `paid_without_us`: then Razorpay's own event tells the shop.
+4. Answer with status 200 and `{"event_id": "…"}`. Only this confirms the message. Anything else, also another 2xx or a redirect, leads to a repeat (M3-10).
+
+**Example to test against.** Secret: 32 times `k`. Account `acc_shop`, event `11111111-2222-4333-8444-555555555555`, time `1798452000`. Body:
+
+```json
+{"amount_minor":349900,"created_at":"2026-12-28T10:00:00Z","currency":"INR","event_id":"11111111-2222-4333-8444-555555555555","order_id":"order_Abc123","pay_until":"2026-12-28T11:00:00Z","pay_url":"https://pay.example/r/7VKeRjq4tZoEic2WN_1-t6OMpX6tfXWL7YgppxJ6-M0","purchase_number":"A-1042","sequence":1,"test_mode":true,"type":"recovery.intent","version":1}
+```
+
+Signature: `50c66dfba7f88e830420b17536211a6c384f233a2cc1fbf9d3df70f2a51c2305`
+
+**Not in version 1:** money returned after `recovered`, a cancellation by the shop (M10), and what is said in production.
+
+### Settings
+
+All off or empty by default. With the switch on, one wrong or missing line stops the start and is named, without its value.
+
+| Setting (`RECLAIMRAIL_ORIGINAL_ORDER_…`) | Default | Rule |
+| --- | --- | --- |
+| `RECOVERY_ENABLED` | `false` | on needs all lines below, a Test Mode key with its secret, the key for "stop" (`CONTACT_FINGERPRINT_KEY`), and no production |
+| `EARLY_OPENING_ENABLED` | `false` | **cannot be switched on.** It waits for the owner (`DEC-200`, rule 1) |
+| `FEWER_APPROVALS_ENABLED` | `false` | **cannot be switched on.** It waits for the owner (`DEC-200`, rule 2) |
+| `ADDRESS_MINUTES` | `60` | 5 minutes to one day. A start value, not measured |
+| `ADDRESS_KEY` | empty | at least 32 characters |
+| `PAGE_URL` | empty | HTTPS without a path; HTTP only on the same computer |
+| `SHOP_ACCOUNT_ID` | empty | the account of our own key, and a shop with a secret in `MERCHANT_MESSAGE_KEYS` |
+| `SHOP_NAME` | empty | what customers read |
+| `SHOP_URL` | empty | HTTPS; HTTP only on the same computer. No sign-in data, question mark or fragment |
+
+The switch for all shops (`RECOVERY_GENERAL_INTAKE_ENABLED`) must stay off beside it. It asks for evidence that M1 did not give (T-40), and this setup is no way around it. The switch here opens no case; a narrow one
+for the reported orders of this shop comes with M3-14.
+
+## 37. References
 
 - [Razorpay — Validate and Test Webhooks](https://razorpay.com/docs/webhooks/validate-test/)
 - [Razorpay — Payments Webhook Events](https://razorpay.com/docs/webhooks/payments/)

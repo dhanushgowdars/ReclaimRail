@@ -1,10 +1,34 @@
 from functools import lru_cache
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.domain.recovery.contact_hours import DEFAULT_TIMEZONE, ContactHours, ContactHoursPolicy
+
+_THIS_COMPUTER = {"localhost", "127.0.0.1", "::1"}
+
+
+def _is_web_address(value: str | None, *, path_allowed: bool) -> bool:
+    """HTTPS, or HTTP on this computer. Without sign-in data, question mark or fragment."""
+    if not value or any(character.isspace() for character in value):
+        return False
+    try:
+        parts = urlsplit(value)
+        _ = parts.port  # Refuses a port that is no number.
+    except ValueError:
+        return False
+    return (
+        bool(parts.hostname)
+        and (
+            parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in _THIS_COMPUTER)
+        )
+        and "@" not in parts.netloc
+        and "?" not in value
+        and "#" not in value
+        and (path_allowed or parts.path in {"", "/"})
+    )
 
 
 class MerchantContactHours(BaseModel):
@@ -195,6 +219,25 @@ class Settings(BaseSettings):
     # on by accident.
     recovery_general_intake_enabled: bool = False
     recovery_general_intake_evidence_ref: str | None = Field(default=None, max_length=300)
+
+    # Finishing a purchase on its original order instead of a second one (M3, DEC-200, DEC-211).
+    # Test Mode and one shop only. No running code reads these yet. The rules for a start
+    # stand in "original_order_problems" below.
+    original_order_recovery_enabled: bool = False
+    # These two wait for a decision of the owner (DEC-200). Until then the product refuses to
+    # start with them: an original order keeps today's 24 hours and today's approvals.
+    original_order_early_opening_enabled: bool = False
+    original_order_fewer_approvals_enabled: bool = False
+    # How long a customer can use an address. A start value that nobody has measured.
+    original_order_address_minutes: int = Field(default=60, ge=5, le=24 * 60)
+    # Makes the secret part of each address. Only a hash of the result is stored.
+    original_order_address_key: SecretStr | None = Field(default=None, min_length=32)
+    # Where our page for customers is reached, without a path.
+    original_order_page_url: str | None = Field(default=None, max_length=300)
+    # The one shop: its Razorpay account, its name for customers, and where it gets our messages.
+    original_order_shop_account_id: str | None = Field(default=None, max_length=128)
+    original_order_shop_name: str | None = Field(default=None, max_length=80)
+    original_order_shop_url: str | None = Field(default=None, max_length=500)
 
     # Where a shop writes its own purchase number, so several Razorpay orders for one
     # purchase share one recovery. Razorpay says that a receipt must be unique, so a receipt
@@ -419,6 +462,8 @@ class Settings(BaseSettings):
             raise ValueError(
                 "General recovery intake needs a contact fingerprint key to honour stops",
             )
+        if problems := self.original_order_problems():
+            raise ValueError(f"Recovery on the original order cannot start: {'; '.join(problems)}")
         if any(not account.strip() for account in self.merchant_contact_hours):
             raise ValueError("Contact hours of a shop need its account")
         _ = self.contact_hours  # Refuses unknown time zones and empty ranges at the start.
@@ -468,7 +513,58 @@ class Settings(BaseSettings):
         env_prefix="RECLAIMRAIL_",
         case_sensitive=False,
         extra="ignore",
+        # A refused start is written to the log. It must not repeat the settings, which hold keys.
+        hide_input_in_errors=True,
     )
+
+    def original_order_problems(self) -> list[str]:
+        """Why these settings may not start. It names settings, never their values."""
+        waiting = [
+            f"{name} waits for a decision of the owner"
+            for name in (
+                "original_order_early_opening_enabled",
+                "original_order_fewer_approvals_enabled",
+            )
+            if getattr(self, name)
+        ]
+        if not self.original_order_recovery_enabled:
+            return waiting
+        account = self.original_order_shop_account_id
+        rules = {
+            "it is not for production": self.app_env != "production",
+            "razorpay_key_id must be a Test Mode key": (
+                self.razorpay_key_id is not None
+                and self.razorpay_key_id.get_secret_value().strip().startswith("rzp_test_")
+            ),
+            "razorpay_key_secret is missing": (
+                self.razorpay_key_secret is not None
+                and bool(self.razorpay_key_secret.get_secret_value().strip())
+            ),
+            # The switch for all shops has its own rule about evidence. M1 is not it (T-40).
+            "recovery_general_intake_enabled must stay off beside it": (
+                not self.recovery_general_intake_enabled
+            ),
+            "contact_fingerprint_key is needed to honour a stop": (
+                self.contact_fingerprint_key is not None
+            ),
+            "original_order_address_key is missing": self.original_order_address_key is not None,
+            "original_order_shop_account_id must be the account of our key": (
+                account is not None
+                and account.startswith("acc_")
+                and account == self.razorpay_account_id
+            ),
+            "merchant_message_keys has no key for this shop": account in self.merchant_message_keys,
+            "original_order_shop_name is missing": bool(
+                (self.original_order_shop_name or "").strip()
+            ),
+            "original_order_page_url must be an HTTPS address without a path": _is_web_address(
+                self.original_order_page_url, path_allowed=False
+            ),
+            "original_order_shop_url must be an HTTPS address": _is_web_address(
+                self.original_order_shop_url, path_allowed=True
+            ),
+        }
+        return waiting + [problem for problem, fulfilled in rules.items() if not fulfilled]
 
     @property
     def contact_hours(self) -> ContactHoursPolicy:

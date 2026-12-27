@@ -1,6 +1,6 @@
 """Score the date rules on a fixed set of messages and write every single answer down.
 
-    python -m app.evaluation.promises --output benchmarks/promises/results/run-1.json
+    python -m app.evaluation.promises --dataset v1 --output benchmarks/promises/results/new.json
 
 No model and no network. The messages are invented, and the words of the promise are given, as a
 perfect reader would copy them. So this measures the dates alone, not the reading.
@@ -16,14 +16,14 @@ from typing import Any, Final
 
 from app.domain.promises.dates import DateProblem, named_day
 
-DATASET: Final = Path(__file__).parents[3] / "benchmarks" / "promises" / "promise-dates-v1.json"
+FOLDER: Final = Path(__file__).parents[3] / "benchmarks" / "promises"
 
 
 class ChangedDatasetError(RuntimeError):
     pass
 
 
-def load(path: Path = DATASET) -> list[dict[str, Any]]:
+def load(path: Path) -> list[dict[str, Any]]:
     content = path.read_bytes()
     expected = path.with_suffix(".sha256").read_text("utf-8").split()[0]
     if hashlib.sha256(content).hexdigest() != expected:
@@ -87,9 +87,10 @@ def run(messages: list[dict[str, Any]]) -> dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dataset", required=True, choices=["v1", "v2"])
     parser.add_argument("--output", type=Path)
     arguments = parser.parse_args()
-    result = run(load())
+    result = run(load(FOLDER / f"promise-dates-{arguments.dataset}.json"))
     text = json.dumps(result, ensure_ascii=False, indent=1) + "\n"
     if arguments.output is not None:
         if arguments.output.exists():

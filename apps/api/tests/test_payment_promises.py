@@ -76,6 +76,10 @@ def day_of(text: str, *, promise: str | None = None, sent_at: datetime = SENT) -
         ("in 3 days", date(2026, 12, 31)),
         ("teen din baad", date(2026, 12, 31)),
         ("in two weeks", date(2027, 1, 11)),
+        ("exactly a week from today", date(2027, 1, 4)),
+        ("last day of the month", date(2026, 12, 31)),
+        ("agle mahine ki 7 ko", date(2027, 1, 7)),
+        ("पंद्रह तारीख तक", date(2027, 1, 15)),
         ("today evening", date(2026, 12, 28)),
         ("Rs 500 by 6 pm tomorrow", date(2026, 12, 29)),
     ],
@@ -101,6 +105,8 @@ def test_one_certain_day_is_found(text: str, day: date) -> None:
         ("on 30 feb", DateProblem.IMPOSSIBLE),
         ("I will pay soon", DateProblem.NO_DAY),
         ("I will pay", DateProblem.NO_DAY),
+        ("If salary comes on 1st I will pay", DateProblem.NOT_CERTAIN),
+        ("agar 1 tarikh ko salary aa gayi to kar dunga", DateProblem.NOT_CERTAIN),
         # A person may not mean the day by "sun".
         ("the sun is hot, will pay", DateProblem.NO_DAY),
     ],
@@ -118,6 +124,22 @@ def test_a_day_that_is_ruled_out_or_over_does_not_disturb() -> None:
     assert day_of(text, promise="will pay on 5th") == date(2027, 1, 5)
     text = "It failed on 25 December, will pay on 5th"
     assert day_of(text, promise="will pay on 5th") == date(2027, 1, 5)
+
+
+@pytest.mark.parametrize(
+    ("text", "promise"),
+    [
+        ("It failed on Friday. Will pay again", "Will pay again"),
+        ("kal fail ho gya tha, dobara kar dunga", "dobara kar dunga"),
+    ],
+)
+def test_the_day_of_the_failure_is_not_the_day_for_paying(text: str, promise: str) -> None:
+    assert day_of(text, promise=promise) is DateProblem.NO_DAY
+
+
+def test_a_day_that_belongs_to_something_else_is_not_taken_for_the_promise() -> None:
+    text = "Bank is closed on Friday. Will pay again"
+    assert day_of(text, promise="Will pay again") is DateProblem.NOT_CERTAIN
 
 
 def test_a_correction_in_the_next_words_is_seen() -> None:

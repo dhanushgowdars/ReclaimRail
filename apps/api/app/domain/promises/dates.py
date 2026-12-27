@@ -55,10 +55,24 @@ _NUMBERS: Final = {
     **dict.fromkeys(("ten", "das", "दस"), 10),
 }
 _NUMBER: Final = rf"\d{{1,3}}|{'|'.join(_NUMBERS)}"
+# Only before "tarikh", where nothing but a day of the month can stand.
+_DAY_WORDS: Final = {
+    **{name: number for name, number in _NUMBERS.items() if name not in {"a", "one"}},
+    **dict.fromkeys(("pehli", "पहली", "pahli"), 1),
+    **dict.fromkeys(("aath", "आठ"), 8),
+    **dict.fromkeys(("nau", "नौ"), 9),
+    **dict.fromkeys(("gyarah", "ग्यारह"), 11),
+    **dict.fromkeys(("barah", "बारह"), 12),
+    **dict.fromkeys(("pandrah", "pandra", "पंद्रह", "पन्द्रह"), 15),
+    **dict.fromkeys(("bees", "बीस"), 20),
+    **dict.fromkeys(("pachees", "pachis", "पच्चीस"), 25),
+    **dict.fromkeys(("tees", "तीस"), 30),
+}
 _DAY: Final = r"\d{1,2}"
 _ORDINAL: Final = r"(?:st|nd|rd|th)"
 _ANY_MONTH: Final = "|".join(_MONTHS)
 _ANY_WEEKDAY: Final = "|".join(_WEEKDAYS)
+_TARIKH: Final = r"tarikh|tareekh|tareek|tarik|तारीख|तारीख़"
 _DAYS: Final = r"(?:days?|din|dino|dinon|दिन|दिनों)"
 _WEEKS: Final = r"(?:weeks?|hafte|hafta|हफ्ते|हफ़्ते|सप्ताह)"
 
@@ -79,7 +93,17 @@ _NO_CERTAIN_DAY: Final = _rule(
     r"|(?:salary|pay\s?day|tankhwah|tankha|वेतन|तनख्वाह)\s+(?:ke\s+baad|के\s+बाद|aate\s+hi|आते\s+ही)"
     r"|(?:after|when|once)\s+(?:i\s+get\s+)?(?:my\s+)?(?:the\s+)?(?:salary|pay\s?day)"
 )
+_NEXT_MONTHS_DAY: Final = _rule(
+    rf"(?:agle|अगले)\s+(?:mahine|maheene|month|महीने)\s+(?:ki|ke|की|के)\s+(?P<a>\d{{1,2}})"
+    rf"(?:\s*(?:{_TARIKH}))?(?:\s+(?:ko|tak|को|तक))?"
+    rf"|(?:on\s+)?(?:the\s+)?(?P<b>\d{{1,2}})\s*{_ORDINAL}\s+(?:of\s+)?next\s+month"
+)
+_LAST_DAY: Final = _rule(
+    r"last\s+(?:day|date)\s+of\s+(?:the|this)\s+month|(?:mahine|महीने)\s+(?:ke|ki|के|की)\s+"
+    r"(?:aakhri|akhri|aakhiri|akhiri|last|आखिरी|आख़िरी)\s+(?:din|tarikh|tareekh|दिन|तारीख)"
+)
 _IN_DAYS: Final = _rule(
+    rf"(?:exactly\s+)?(?P<from>{_NUMBER})\s+(?P<from_unit>{_DAYS}|{_WEEKS})\s+from\s+(?:today|now)|"
     rf"(?:in|within|after)\s+(?P<before>{_NUMBER})\s+(?P<before_unit>{_DAYS}|{_WEEKS})(?:\s+time)?"
     rf"|(?P<later>{_NUMBER})\s+(?P<later_unit>{_DAYS}|{_WEEKS})\s*(?:baad|bad|me|mein|ke\s+baad|"
     r"ke\s+andar|later|from\s+now|बाद|में|के\s+बाद|के\s+अंदर)"
@@ -99,7 +123,7 @@ _WITH_MONTH: Final = _rule(
     rf"|(?P<month2>{_ANY_MONTH})\s+(?P<day2>{_DAY})\s*{_ORDINAL}?(?:,?\s+(?P<year2>20\d\d))?"
 )
 _DAY_OF_MONTH: Final = _rule(
-    rf"(?P<a>{_DAY})\s*{_ORDINAL}|(?P<b>{_DAY})\s*(?:tarikh|tareekh|tareek|tarik|तारीख|तारीख़)"
+    rf"(?P<a>{_DAY})\s*{_ORDINAL}|(?P<b>{_DAY}|{'|'.join(_DAY_WORDS)})\s*(?:{_TARIKH})"
     rf"|(?P<c>{_DAY})\s+(?:ko|को)|(?:on|by)\s+(?P<d>{_DAY})(?!\s*(?:rs|rupees|%|:|[ap]m))"
 )
 # "May" and "mar" are words too, and "sat" or "sun" can be. A bare short form is no weekday.
@@ -109,6 +133,19 @@ _WEEKDAY: Final = _rule(
 _NEGATED: Final = _rule(
     r"not|no|never|can't|cant|cannot|couldn't|won't|wont|don't|dont|didn't|unable|nahi+n?|nhi+|nai|mat|"
     r"na|नहीं|नही|मत|ना"
+)
+# "Failed on Monday", "kal try kiya tha": a day on which something happened.
+_HAPPENED: Final = _rule(
+    r"was|were|did|had|been|failed|tried|declined|ordered|placed|bought|got|went|came|sent|paid|said|"
+    r"debited|deducted|yesterday|tha|thi|thay|hua|hui|gaya|gya|gayi|gyi|gaye|kiya|kia|kata|kate|"
+    r"था|थी|थे|हुआ|हुई|गया|गई|गयी|गए|गये|किया|कटे|कटा"
+)
+# "If my salary comes on the 1st": the day depends on something. Nobody promised it.
+_CONDITION: Final = _rule(r"if|unless|provided|agar|agr|yadi|jab\s+bhi|अगर|यदि|जब\s+भी")
+# Words in a promise that point at a day named elsewhere.
+_POINTS_BACK: Final = _rule(
+    r"then|that\s+(?:very\s+)?(?:day|date)|same\s+(?:day|date)|(?:on|by)\s+that|tab|tabhi|tbhi|tb|"
+    r"(?:us|usi|ussi)\s+(?:din|date|tarikh)|तब|तभी|(?:उस|उसी)\s+(?:दिन|तारीख)"
 )
 _CLAUSE_END: Final = re.compile(r"[!?;\n।|]+|,(?!\d)|(?<!\d)[.]|[.](?=\s|$)")
 
@@ -206,6 +243,13 @@ def _find(text: str, today: date) -> Iterator[_Mention]:
             )
             yield match
 
+    for match in matches(_NEXT_MONTHS_DAY):
+        first = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
+        found = _on(first.year, first.month, int(match["a"] or match["b"]))
+        yield _Mention(match.start(), found, None if found else DateProblem.IMPOSSIBLE)
+    for match in matches(_LAST_DAY):
+        after = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
+        yield _Mention(match.start(), after - timedelta(days=1))
     for match in matches(_NO_CERTAIN_DAY):
         yield _Mention(match.start(), None, DateProblem.NOT_CERTAIN)
     for match in matches(_WRITTEN):
@@ -221,9 +265,9 @@ def _find(text: str, today: date) -> Iterator[_Mention]:
             yield _Mention(match.start(), found, None if found else DateProblem.IMPOSSIBLE)
     for match in matches(_IN_DAYS):
         part = match.groupdict()
-        unit = part["before_unit"] or part["later_unit"]
+        unit = part["from_unit"] or part["before_unit"] or part["later_unit"]
         each = 7 if re.fullmatch(_WEEKS, unit, re.IGNORECASE) else 1
-        count = _number(part["before"] or part["later"]) * each
+        count = _number(part["from"] or part["before"] or part["later"]) * each
         yield _Mention(match.start(), today + timedelta(days=count))
     for match in matches(_DAY_AFTER):
         yield _Mention(match.start(), today + timedelta(days=2))
@@ -233,7 +277,8 @@ def _find(text: str, today: date) -> Iterator[_Mention]:
     for match in matches(_TODAY):
         yield _Mention(match.start(), today)
     for match in matches(_DAY_OF_MONTH):
-        number = int(next(item for item in match.groups() if item is not None))
+        word = next(item for item in match.groups() if item is not None)
+        number = _DAY_WORDS.get(word.casefold()) or int(word)
         found = _next_day_of_month(number, today)
         problem = DateProblem.NOT_CERTAIN if number == today.day else DateProblem.IMPOSSIBLE
         yield _Mention(match.start(), found, None if found else problem)
@@ -281,22 +326,38 @@ def names_a_time(text: str, *, sent_at: datetime, timezone: str) -> bool:
 
 
 def named_day(text: str, *, start: int, end: int, sent_at: datetime, timezone: str) -> NamedDay:
-    """The day the promise names: the one in its own words, else the only one in the message.
+    """The day the promise names: in its own words, or where these words point to.
 
-    ``start`` and ``end`` are the copied words of the promise. A second day anywhere else that is
-    not ruled out by a "not" and not over makes the answer uncertain: people correct themselves.
+    ``start`` and ``end`` are the copied words of the promise. Another day that may still come and
+    is not ruled out makes the answer uncertain: people correct themselves, and a day can belong to
+    something else. A condition anywhere does the same.
     """
     today = local_day(sent_at, timezone)
-    everywhere = [
+    ahead = [
         mention
         for mention in _find(text, today)
-        if start <= mention.start < end
-        or not (
-            _NEGATED.search(_clause(text, mention.start))
-            or (mention.day is not None and mention.day < today)
-        )
+        if mention.day is None or mention.day >= today or start <= mention.start < end
     ]
-    own = [mention for mention in everywhere if start <= mention.start < end]
+    if ahead and _CONDITION.search(text):
+        return NamedDay(None, DateProblem.NOT_CERTAIN)
+    own = [mention for mention in ahead if start <= mention.start < end]
     if own and _NEGATED.search(text[start:end]):
         return NamedDay(None, DateProblem.NOT_CERTAIN)
-    return _one_day(everywhere)
+    others = [
+        mention
+        for mention in ahead
+        if mention not in own
+        and not _NEGATED.search(around := _clause(text, mention.start))
+        and not _HAPPENED.search(around)
+    ]
+    if not own and not others:
+        return NamedDay(None, DateProblem.NO_DAY)
+    if own:
+        return _one_day([*own, *others])
+    beside = _clause(text, start)
+    if _POINTS_BACK.search(text[start:end]) or any(
+        _clause(text, mention.start) == beside for mention in others
+    ):
+        return _one_day(others)
+    # A day is named, but nothing says that it is the day for paying.
+    return NamedDay(None, DateProblem.NOT_CERTAIN)

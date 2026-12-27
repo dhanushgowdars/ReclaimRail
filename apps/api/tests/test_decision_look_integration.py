@@ -32,6 +32,7 @@ from app.db.models.recovery import RecoveryAction, RecoveryAgentRun, RecoveryCas
 from app.db.models.recovery_decision import RecoveryDecisionRecord
 from app.domain.incidents.downtime import NoticeOrigin
 from app.integrations.razorpay.downtimes import read_downtime
+from app.integrations.razorpay.orders import RazorpayOrderPayment
 from app.services import (
     decision_intelligence,
     payment_intelligence,
@@ -43,12 +44,13 @@ from app.services import (
 )
 from app.services.decision_intelligence import DecisionIntelligence
 from app.services.failed_payment_recovery_batch import run_failed_payment_recovery_batch
+from app.services.order_registration_service import store_order_payments
 from app.services.provider_downtime_store import store_notice
 from app.services.recovery_decision_service import record_changed_cases
 from app.services.shadow_learning import record_choice
 from tests.test_payment_intelligence_integration import entity
+from tests.test_purchase_recovery_integration import AMOUNT, Shop, at, mark_orders_checked
 from tests.test_purchase_recovery_integration import KEY as CONTACT_KEY
-from tests.test_purchase_recovery_integration import Shop, at, mark_orders_checked
 from tests.test_purchase_recovery_integration import shop as shop
 
 DRAW_KEY = SecretStr("a key for draws that only these tests use")
@@ -565,6 +567,66 @@ async def test_a_payment_stored_while_the_round_runs_is_planned_with_its_bank(
     assert decision.intervention == "pause_recovery"
     assert {item.action_type for item in await of_case(shop, RecoveryAction)} == {"wait"}
     assert look.decided_for == stored_at, "no plan is dated before the facts it rests on"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("way", ["netbanking", "upi"])
+async def test_a_payment_first_read_from_the_api_keeps_its_way_to_pay(
+    shop: Shop, use: Any, way: str
+) -> None:
+    """The worker often reads a payment before its event comes. The outage holds it back too."""
+    current = use(provider_outage_pause_enabled=True)
+    affected, paid_with = {
+        "netbanking": ({"bank": "HDFC"}, {"bank": "HDFC"}),
+        "upi": ({"vpa_handle": "@okhdfc"}, {"vpa": "someone.private@okhdfc"}),
+    }[way]
+    await notice(shop, minute=28, method=way, instrument=affected)
+    listed = {
+        "id": shop.payment_id("a"),
+        "amount": AMOUNT,
+        "currency": "INR",
+        "status": "failed",
+        "order_id": shop.order_id,
+        "method": way,
+        "created_at": int(at(0).timestamp()),
+        "error_code": "BAD_REQUEST_ERROR",
+        "error_reason": "incorrect_pin",
+        **paid_with,
+    }
+    payment = RazorpayOrderPayment.model_validate(listed)
+    assert "someone" not in payment.model_dump_json()
+    assert await store_order_payments(shop.sessions, [payment], now=at(1)) == 1
+    async with shop.sessions.begin() as session:
+        # The answer names no shop. It is known from the order that the shop reported.
+        await session.execute(
+            update(Purchase)
+            .where(Purchase.provider_reference == shop.order_id)
+            .values(account_id=shop.account_id)
+        )
+    await shop.allow_contact()
+    await plan(shop, 30, current)
+
+    (look,) = await of_case(shop, DecisionLook)
+    assert (look.outage_pauses, look.strategy) == (True, "not_eligible")
+    (decision,) = await of_case(shop, RecoveryDecisionRecord)
+    assert decision.intervention == "pause_recovery"
+
+
+@pytest.mark.parametrize("odd", [None, "", 7, [], {}, "x" * 500, "@", "nobody", "@okhdfc", "name@"])
+def test_an_odd_way_to_pay_never_refuses_a_payment(odd: Any) -> None:
+    payment = RazorpayOrderPayment.model_validate(
+        {
+            "id": "pay_1",
+            "amount": 100,
+            "currency": "INR",
+            "status": "captured",
+            "order_id": "order_1",
+            "created_at": 1,
+            "bank": None if isinstance(odd, str) and len(odd) < 64 else odd,
+            "vpa": odd,
+        }
+    )
+    assert (payment.bank, payment.vpa_handle) == (None, None)
 
 
 @pytest.mark.asyncio

@@ -197,7 +197,8 @@ def rail_of_payment(
 ) -> PaymentRail:
     """Which way a payment took, from Razorpay's payment entity.
 
-    Of a UPI ID only the part behind the @ is read. The part before it belongs to the customer.
+    Of a UPI ID only the part behind the @ is read. The part before it belongs to the
+    customer. Of a payment that was read from the API only that part is stored, as `vpa_handle`.
     """
     card, upi = entity.get("card"), entity.get("upi")
     card = card if isinstance(card, dict) else {}
@@ -211,7 +212,7 @@ def rail_of_payment(
             issuer=_word(card.get("issuer")),
             network=_NETWORKS.get(network, network) if network else None,
             card_type=_word(card.get("type")),
-            vpa_handle=handle if before and at and handle else None,
+            vpa_handle=handle if before and at and handle else _word(entity.get("vpa_handle")),
             flow=_word(upi.get("flow")),
         ),
         account_id=account_id,

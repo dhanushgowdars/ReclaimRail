@@ -141,7 +141,7 @@ Longer texts: [`architecture.md`](../architecture.md), [`decisions/`](../decisio
 
 Open weaknesses and failed experiments, with root cause and next correction: [`PRODUCT-IMPROVEMENT-REGISTER.md`](PRODUCT-IMPROVEMENT-REGISTER.md), "Tracker".
 
-The most important ones up to 25 December. All are in the work log at the date given. **26 and 27 December: T-36 to T-82 in the tracker,** each with before, after, tests and commit.
+The most important ones up to 25 December. All are in the work log at the date given. **26 and 27 December: T-36 to T-83 in the tracker,** each with before, after, tests and commit.
 
 | Found | Defect | Found by |
 | --- | --- | --- |
@@ -296,7 +296,7 @@ Each by a reader (an AI helper) that had not written the code, several with tria
 | B2, two reads | 10, then 6; the second also tried to lose a payment with 36 events at once and could not | all corrected in `63cd7a5` and `57705c3`, T-69, T-70 | the first ones yes, the last ones not recorded |
 | C2 | 10 problems | corrected or bounded, T-71 to T-73 | not recorded |
 | A3 | 6 defects, 5 shown | all corrected, T-78; one proposal not taken | read again at `ec2a821`, see the next row |
-| A3, last corrections, switch of `DEC-236` and T-80 (`ec2a821`) | nothing that blocks the merge; 5 minor points, each shown | all corrected or, for one date, written down as a limit: T-80, T-81, T-82 | no |
+| A3, last corrections, switch of `DEC-236` and T-80 (`ec2a821`) | nothing that blocks the merge; 5 minor points, each shown | all corrected or, for one date, written down as a limit: T-80, T-81, T-82. It did not find T-83, which GitHub Actions showed after it | no |
 
 ## Safety results
 

@@ -1844,6 +1844,8 @@ Since A3 (`DEC-232`), `app/services/decision_intelligence.py`. The worker `payme
 - **Within 60 seconds:** each round of the worker looks for open cases whose shop and method had a notice that changed since the last decision. Only a changed state or severity counts, not a repeated notice.
 - Our own detector stays the second source. A case that a notice paused has no incident of ours as its origin.
 
+The way to pay comes from the event of the payment or from Razorpay's API, whichever is stored first (T-83). Of the API's answer we keep the bank and the part of a UPI ID behind the "@"; it names no card network or issuer, so an outage of these is "not sure" until the event comes.
+
 ### A payment that only a link names
 
 `app/services/missing_payment_service.py`, table `missing_payment_checks`. **`RECLAIMRAIL_MISSING_PAYMENT_LOOKUP_ENABLED`, off** (`DEC-236`). Off: the gap is noted, counted in the health of the worker and closed if the event comes after all; Razorpay is not asked and no try is used up. On: as follows. If the event of a payment on our link is lost, the link is `paid` and names a payment that we never stored. The worker waits 2 minutes for the event, then reads the orders of the purchase at Razorpay and stores what it finds through the same code as every payment.

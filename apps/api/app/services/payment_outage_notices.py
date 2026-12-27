@@ -81,7 +81,7 @@ def made_up(payload: Mapping[str, object]) -> bool:
 
 
 def payment_rail(attempt: PaymentAttempt, events: Sequence[WebhookEvent]) -> PaymentRail:
-    """The event that tells most. An answer of the API names no bank, so it is not enough."""
+    """The event that tells most. What was read from the API names no card."""
     rails = [
         rail_of_payment(
             payment_entity(event.payload),

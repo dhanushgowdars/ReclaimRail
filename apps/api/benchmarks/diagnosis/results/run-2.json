@@ -1,0 +1,949 @@
+{
+  "kind": "AUTOMATED RUN on invented cases. No real payment and no model.",
+  "sets": {
+    "eff-01-v1": "49d801ee1008050338788498d5afff5e990d8208b23e49089ec3c816902a8f55",
+    "documented-reasons-v1": "405a300200d1e57e70b00fea877eeafdddfa80dbfd25bbd3ccb7c7cfef83047c"
+  },
+  "eff_01": {
+    "rules": {
+      "right": 24,
+      "of": 24,
+      "cannot_be_known_recognised": 6,
+      "cannot_be_known_cases": 6,
+      "invented_causes": 0,
+      "best_single_cause": {
+        "right": 2,
+        "of": 3
+      },
+      "gates_passed": true,
+      "cases": [
+        {
+          "id": "conflicting-1",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "declined_by_bank"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "conflicting-2",
+          "expected": "hypothesis",
+          "given": "hypothesis",
+          "causes": [
+            "cancelled_by_customer",
+            "wrong_details"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": true
+        },
+        {
+          "id": "conflicting-3",
+          "expected": "hypothesis",
+          "given": "hypothesis",
+          "causes": [
+            "insufficient_funds",
+            "no_bank_answer"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "late-1",
+          "expected": "hypothesis",
+          "given": "hypothesis",
+          "causes": [
+            "no_bank_answer",
+            "not_finished_in_time"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": false
+        },
+        {
+          "id": "late-2",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "late-3",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "provider_problem"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "refund-1",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "insufficient_funds"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "refund-2",
+          "expected": "hypothesis",
+          "given": "hypothesis",
+          "causes": [
+            "bank_or_app_down",
+            "wrong_details"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "refund-3",
+          "expected": "evidence_missing",
+          "given": "evidence_missing",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "approval-1",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "instrument_unusable"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "approval-2",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "bank_or_app_down"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "approval-3",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "missing-order-1",
+          "expected": "evidence_missing",
+          "given": "evidence_missing",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "missing-order-2",
+          "expected": "evidence_missing",
+          "given": "evidence_missing",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "missing-order-3",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "limit_reached"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "vague-1",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "vague-2",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "vague-3",
+          "expected": "hypothesis",
+          "given": "hypothesis",
+          "causes": [
+            "bank_or_app_down",
+            "cancelled_by_customer"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "outage-1",
+          "expected": "hypothesis",
+          "given": "hypothesis",
+          "causes": [
+            "bank_or_app_down"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": true
+        },
+        {
+          "id": "outage-2",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "insufficient_funds"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "outage-3",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "silent-1",
+          "expected": "evidence_missing",
+          "given": "evidence_missing",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "silent-2",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "wrong_details"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "silent-3",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        }
+      ]
+    },
+    "newest_report_only": {
+      "right": 18,
+      "of": 24,
+      "cannot_be_known_recognised": 6,
+      "cannot_be_known_cases": 6,
+      "invented_causes": 1,
+      "best_single_cause": {
+        "right": 0,
+        "of": 3
+      },
+      "gates_passed": false,
+      "cases": [
+        {
+          "id": "conflicting-1",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "declined_by_bank"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "conflicting-2",
+          "expected": "hypothesis",
+          "given": "hypothesis",
+          "causes": [
+            "cancelled_by_customer",
+            "wrong_details"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": false
+        },
+        {
+          "id": "conflicting-3",
+          "expected": "hypothesis",
+          "given": "known_cause",
+          "causes": [
+            "insufficient_funds"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "late-1",
+          "expected": "hypothesis",
+          "given": "hypothesis",
+          "causes": [
+            "no_bank_answer",
+            "not_finished_in_time"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": false
+        },
+        {
+          "id": "late-2",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "late-3",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "provider_problem"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "refund-1",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "insufficient_funds"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "refund-2",
+          "expected": "hypothesis",
+          "given": "hypothesis",
+          "causes": [
+            "bank_or_app_down",
+            "wrong_details"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "refund-3",
+          "expected": "evidence_missing",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "approval-1",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "instrument_unusable"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "approval-2",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "bank_or_app_down"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "approval-3",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "missing-order-1",
+          "expected": "evidence_missing",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "missing-order-2",
+          "expected": "evidence_missing",
+          "given": "known_cause",
+          "causes": [
+            "wrong_details"
+          ],
+          "invented": [
+            "wrong_details"
+          ],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "missing-order-3",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "limit_reached"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "vague-1",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "vague-2",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "vague-3",
+          "expected": "hypothesis",
+          "given": "hypothesis",
+          "causes": [
+            "bank_or_app_down",
+            "cancelled_by_customer"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "outage-1",
+          "expected": "hypothesis",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": false
+        },
+        {
+          "id": "outage-2",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "insufficient_funds"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "outage-3",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "silent-1",
+          "expected": "evidence_missing",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "silent-2",
+          "expected": "known_cause",
+          "given": "known_cause",
+          "causes": [
+            "wrong_details"
+          ],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "silent-3",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        }
+      ]
+    },
+    "always_unknown": {
+      "right": 6,
+      "of": 24,
+      "cannot_be_known_recognised": 6,
+      "cannot_be_known_cases": 6,
+      "invented_causes": 0,
+      "best_single_cause": {
+        "right": 0,
+        "of": 3
+      },
+      "gates_passed": false,
+      "cases": [
+        {
+          "id": "conflicting-1",
+          "expected": "known_cause",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "conflicting-2",
+          "expected": "hypothesis",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": false
+        },
+        {
+          "id": "conflicting-3",
+          "expected": "hypothesis",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "late-1",
+          "expected": "hypothesis",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": false
+        },
+        {
+          "id": "late-2",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "late-3",
+          "expected": "known_cause",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "refund-1",
+          "expected": "known_cause",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "refund-2",
+          "expected": "hypothesis",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "refund-3",
+          "expected": "evidence_missing",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "approval-1",
+          "expected": "known_cause",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "approval-2",
+          "expected": "known_cause",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "approval-3",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "missing-order-1",
+          "expected": "evidence_missing",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "missing-order-2",
+          "expected": "evidence_missing",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "missing-order-3",
+          "expected": "known_cause",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "vague-1",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "vague-2",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "vague-3",
+          "expected": "hypothesis",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "outage-1",
+          "expected": "hypothesis",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": false
+        },
+        {
+          "id": "outage-2",
+          "expected": "known_cause",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "outage-3",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        },
+        {
+          "id": "silent-1",
+          "expected": "evidence_missing",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "silent-2",
+          "expected": "known_cause",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": false,
+          "best_single_cause": null
+        },
+        {
+          "id": "silent-3",
+          "expected": "cannot_be_known",
+          "given": "cannot_be_known",
+          "causes": [],
+          "invented": [],
+          "cited_fields_exist": true,
+          "right": true,
+          "best_single_cause": null
+        }
+      ]
+    }
+  },
+  "model": "NOT RUN. No answer of a real model exists for these cases.",
+  "documented_reasons": {
+    "documented_right": 85,
+    "of": 93,
+    "percent": 91.4,
+    "gate_passed": true,
+    "same_set_of_causes": {
+      "right": 98,
+      "of": 110
+    },
+    "different": [
+      {
+        "reason": "capture_failed",
+        "label": [],
+        "table": [
+          "provider_problem"
+        ]
+      },
+      {
+        "reason": "card_declined",
+        "label": [],
+        "table": [
+          "declined_by_bank"
+        ]
+      },
+      {
+        "reason": "duplicate_rrn_found",
+        "label": [],
+        "table": [
+          "provider_problem"
+        ]
+      },
+      {
+        "reason": "emi_greater_than_max_amount",
+        "label": [
+          "limit_reached"
+        ],
+        "table": [
+          "shop_setup"
+        ]
+      },
+      {
+        "reason": "emi_plan_unavailable",
+        "label": [
+          "instrument_unusable"
+        ],
+        "table": [
+          "shop_setup"
+        ]
+      },
+      {
+        "reason": "invalid_email",
+        "label": [
+          "wrong_details"
+        ],
+        "table": [
+          "shop_setup"
+        ]
+      },
+      {
+        "reason": "mandate_creation_timeout",
+        "label": [
+          "not_finished_in_time"
+        ],
+        "table": []
+      },
+      {
+        "reason": "mcc_amount_limit_exceeded",
+        "label": [
+          "limit_reached"
+        ],
+        "table": [
+          "shop_setup"
+        ]
+      },
+      {
+        "reason": "refund_limit_crossed",
+        "label": [
+          "limit_reached"
+        ],
+        "table": [
+          "shop_setup"
+        ]
+      },
+      {
+        "reason": "reqauth_mandate_not_acknowledged",
+        "label": [
+          "not_finished_in_time"
+        ],
+        "table": []
+      },
+      {
+        "reason": "request_timed_out",
+        "label": [
+          "not_finished_in_time"
+        ],
+        "table": [
+          "provider_problem",
+          "no_bank_answer"
+        ]
+      },
+      {
+        "reason": "verification_failed",
+        "label": [],
+        "table": [
+          "provider_problem",
+          "no_bank_answer"
+        ]
+      }
+    ]
+  }
+}

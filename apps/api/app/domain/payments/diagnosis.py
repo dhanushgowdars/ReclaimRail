@@ -13,10 +13,12 @@ a failure is decided by ``failures.FailurePolicy`` alone. Provider-neutral: the 
 provider lives with its integration.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from types import MappingProxyType
+from typing import Final
 
 from app.domain.payments.failures import FailureClass
 from app.domain.payments.state_machine import PaymentState
@@ -36,6 +38,25 @@ class FailureCause(StrEnum):
     PROVIDER_PROBLEM = "provider_problem"
     SHOP_SETUP = "shop_setup"
     ORDER_ALREADY_PAID = "order_already_paid"
+
+
+CAUSE_MEANINGS: Final[Mapping[FailureCause, str]] = MappingProxyType(
+    {
+        FailureCause.WRONG_DETAILS: "the customer typed or gave something wrong",
+        FailureCause.INSUFFICIENT_FUNDS: "the account or card does not have the money",
+        FailureCause.LIMIT_REACHED: "a limit of amount or number of payments was reached",
+        FailureCause.INSTRUMENT_UNUSABLE: "the card, account or app cannot be used for this",
+        FailureCause.DECLINED_BY_BANK: "the customer's bank refused, without a more exact cause",
+        FailureCause.RISK_CHECK: "refused by a check for risk or fraud",
+        FailureCause.CANCELLED_BY_CUSTOMER: "the customer stopped it",
+        FailureCause.NOT_FINISHED_IN_TIME: "the customer did not finish in time",
+        FailureCause.NO_BANK_ANSWER: "no answer came from the bank or network",
+        FailureCause.BANK_OR_APP_DOWN: "the bank, wallet or UPI app had a technical problem",
+        FailureCause.PROVIDER_PROBLEM: "a technical problem at the payment provider",
+        FailureCause.SHOP_SETUP: "the shop's request, settings or account are the problem",
+        FailureCause.ORDER_ALREADY_PAID: "the order has a successful payment already",
+    }
+)
 
 
 class CauseStatus(StrEnum):
@@ -72,6 +93,18 @@ class Gap(StrEnum):
     STEP_MISSING = "step_missing"
     STEP_NOT_DOCUMENTED_FOR_METHOD = "step_not_documented_for_method"
     METHOD_MISSING = "method_missing"
+    # Two verified reports of the same attempt say different things.
+    REPORTS_DISAGREE = "reports_disagree"
+
+
+# What providers write into a field that they leave empty.
+_NOTHING: Final = frozenset({"na", "n/a", "null", "none"})
+
+
+def stated(value: str | None) -> str:
+    """The provider's word in one spelling, or an empty text when it says nothing."""
+    word = (value or "").strip().casefold()
+    return "" if word in _NOTHING else word
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +118,12 @@ class FailedAttempt:
     error_reason: str | None = None
     error_source: str | None = None
     error_step: str | None = None
+    # When the customer tried, if that is known. A slow failure can come after a newer try.
+    tried_at: datetime | None = None
+
+    @property
+    def moment(self) -> datetime:
+        return self.tried_at or self.failed_at
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +139,12 @@ class AttemptDiagnosis:
     documents: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if (self.status is CauseStatus.DOCUMENTED) != (len(self.possible_causes) == 1):
+        one = len(self.possible_causes) == 1
+        # A single cause stays uncertain only when another report of the same try contradicts it.
+        contradicted = (
+            self.status is CauseStatus.UNCERTAIN and Gap.REPORTS_DISAGREE in self.gaps and one
+        )
+        if (self.status is CauseStatus.DOCUMENTED) != one and not contradicted:
             raise ValueError("Exactly one cause is documented, or the cause is not certain")
         if self.status is CauseStatus.DOCUMENTED and not self.documents:
             raise ValueError("A documented cause names its document")
@@ -166,7 +210,7 @@ def _history(attempts: Sequence[FailedAttempt]) -> History:
         same_failure_in_a_row=in_a_row,
         switched_method=len(methods) > 1,
         minutes_between=tuple(
-            (later.failed_at - earlier.failed_at).total_seconds() / 60
+            (later.moment - earlier.moment).total_seconds() / 60
             for earlier, later in zip(attempts, attempts[1:], strict=False)
         ),
     )
@@ -177,5 +221,5 @@ def diagnose_purchase(
 ) -> PurchaseDiagnosis:
     if not diagnoses:
         raise ValueError("Without a failed attempt there is nothing to diagnose")
-    ordered = tuple(sorted(diagnoses, key=lambda item: item.attempt.failed_at))
+    ordered = tuple(sorted(diagnoses, key=lambda item: item.attempt.moment))
     return PurchaseDiagnosis(ordered, _history([item.attempt for item in ordered]), money)

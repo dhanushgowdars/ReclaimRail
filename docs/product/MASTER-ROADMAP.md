@@ -300,7 +300,7 @@ Each milestone still starts only with the owner's approval. The days are a targe
 | **M1** | Same-order proof in Test Mode, small. [`SAME-ORDER-PROOF.md`](SAME-ORDER-PROOF.md) | AR-01 | Test Mode keys | 1 to 2 |
 | **M2** | Simulation that reacts to cause, method, hour; abandonment; refusals. Declared first. **Built, with a small smoke run (`DEC-193`); waits for review.** The run that can decide needs its own approval | AR-05, foundation of AR-02 | done: approval | 3 to 4 |
 | **M3** | Same-order recovery, link as fallback, credited once. **Begins with the thin slice below** (`DEC-211`), with the result to the shop | AR-01, AR-07, first half of AR-10, AR-15, AR-20 | **M1 works**, rule for unclear failures approved | 4 to 6 |
-| **M4** | Diagnosis: table first (**table built in M2, not connected**), model for repeated and vague cases | AR-02 | error fields from M1 | 5 to 6 |
+| **M4** | Diagnosis: table first (**built, stored before each plan in the shadow; the plan does not use it**), model for repeated and vague cases | AR-02 | error fields from M1 | 5 to 6 |
 | **M5** | Strategist and expected value inside the allowed list | AR-03, AR-04 | M2, M3, M4, AI budget | 7 to 8 |
 | **M6** | Message reader live, promise-to-pay | AR-14 | AI budget, labelled messages | 11 |
 | **M7** | A person only for exceptions | AR-06 | M2, M3, rule approved | 8 |
@@ -358,7 +358,7 @@ document in `docs/`. B and C write what they need from A, and their results for 
 | 2 | B1 and C1. **Merged**, `105d6d6` and `7a9164a` | done: every job passed on `main` at `52579cb`, [52095229001](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52095229001), with 3,114 backend tests |
 | 3 | A2: tables and hooks for B and C; pages, sample shop and the test from webhook to ledger; containers (`DEC-221`). **Merged**, `52579cb` | done; the joined check found gaps, corrected by migration `9c4e17d2b6a0` before anything was stored (T-65, T-66) |
 | 4 | The integration batch of A (`DEC-226` to `DEC-231`), then B2, then C2, both in shadow: stored and shown, decide nothing. **Merged**, `e30ee32` | done: every job passed on `main`, [52102823005](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52102823005) |
-| 5 | A3: joined decision path behind settings (`DEC-232` to `DEC-235`). **Waits for the owner's review** | **B2 and C2 checked together:** M3-13 again, with diagnosis, downtime and choice: `test_whole_intelligent_way_integration.py` |
+| 5 | A3: joined decision path behind settings (`DEC-232` to `DEC-236`). **Waits for the owner's review** | **B2 and C2 checked together:** M3-13 again, with diagnosis, downtime and choice: `test_whole_intelligent_way_integration.py` |
 | 6 | B3 and C3, first part, in any order; then the tables, settings and entries of A (A4); then their second part. See "What B3 and C3 do next" | each with a switch of its own, off; then one run of the whole way with all of them |
 
 #### Permanent rules for working side by side
@@ -375,7 +375,7 @@ Set by the owner on 27 December 2026 (`DEC-230`). They hold for every session an
 8. No open branch is deleted and no unmerged work is thrown away.
 9. No force push, rebase, squash merge or merge without the owner.
 10. After each join, status and evidence in the documents are brought in line.
-11. A3 checks B2 and C2 together after both are merged.
+11. A3 checks B2 and C2 together after both are merged. Done on 27 December 2026.
 
 #### What B3 and C3 do next
 

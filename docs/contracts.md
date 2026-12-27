@@ -1844,7 +1844,7 @@ Since A3 (`DEC-232`), `app/services/decision_intelligence.py`. The worker `payme
 
 ### A payment that only a link names
 
-`app/services/missing_payment_service.py`, table `missing_payment_checks`. If the event of a payment on our link is lost, the link is `paid` and names a payment that we never stored. The worker waits 2 minutes for the event, then reads the orders of the purchase at Razorpay and stores what it finds through the same code as every payment.
+`app/services/missing_payment_service.py`, table `missing_payment_checks`. **`RECLAIMRAIL_MISSING_PAYMENT_LOOKUP_ENABLED`, off** (`DEC-236`). Off: the gap is noted, counted in the health of the worker and closed if the event comes after all; Razorpay is not asked and no try is used up. On: as follows. If the event of a payment on our link is lost, the link is `paid` and names a payment that we never stored. The worker waits 2 minutes for the event, then reads the orders of the purchase at Razorpay and stores what it finds through the same code as every payment.
 At most 9 tries in about 4 days, 5 rows a round, 5 orders a try (the next try takes the next ones), never for an invented purchase. After "too many requests" every question rests for a minute. A fault in one row ends only its own question, and a fault in the whole look never stops the recovery after it. After that the row says why it was given up, and the health of the worker counts it. **A link that names no payment stays unknown.**
 
 ### The list of allowed options

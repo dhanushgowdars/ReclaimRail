@@ -2394,3 +2394,52 @@ M3-06, M3-12, M3-13, the start of the sample shop, AR-19 (preparation), AR-21, `
 - **Setup** (`DEC-160`): settings: one new, `RECLAIMRAIL_PROVIDER_OUTAGE_PAUSE_ENABLED`, off, in `config.py` and `apps/api/.env.example`. Database: migration up, down and up again, also with stored rows; going back is refused once a look, a choice made before a plan or a missing payment is stored. Workers: no new process; `payment-lab-recovery` does more and reports two more numbers. Dependencies, images, web, sample shop: looked at, not affected. CI: the new test files run in the parts.
 - **Checked here** on `31a4193`: 3,371 backend tests passed here in four parts (968, 713, 889, 801), 0 failed, 0 skipped; ruff, format, mypy, `alembic check` clean. In the first full run, before the independent read, 3,355 of 3,360 passed; the five are explained above. Browser tests, `studies` and containers run in GitHub Actions; the result stands in the pull request.
 - **Frontend:** none. Two new read-only answers of the API have no page yet (`DEC-133`).
+
+## 27 December 2026: notes of B1, C1, B2 and C2, brought in at the closure of A3
+
+These four batches wrote no work log; their notes stood only in their pull requests. Copied from there and from their commits, nothing was run again. Scores, baselines and raw files: `ENGINEERING-EVIDENCE.md`, "Diagnosis, learning and extra money".
+None of them called Razorpay, an outside AI or drand, and none opened protected data.
+
+**B1, why a payment failed, and notices of outages** ([36](https://github.com/dhanushgowdars/ReclaimRail/pull/36), `dc9b059`, `0ea1467`, `463e67f`; AR-02, AR-09, EFF-01).
+
+- **Built:** diagnosis of one stored purchase from its events, because a late success deletes the error of an attempt; the five events and a read-only client; a lost end is asked for by ID, at most 12 times, then a person sees it.
+- **Found by an independent read, 12 points, all corrected.** Reads: one entry that did not fit stopped the others; reads by ID had no growing pause, limit or visible end; other refusals than "does not exist" ended an outage; the record depended on the order of the notices; the severity was not the one at the time of the payment.
+  Joining with our detector: a silent notice lost its link, a plan was called "over", two shops could mix. Diagnosis: "newest try" had two meanings, a purchase without a failure "missed" evidence, an order nobody reads any more had no reason of its own, unknown words of Razorpay could go to a model.
+- **A checked citation proves that a field exists, not that the cause is right.** A test keeps two opposite guesses with valid citations that both pass the check.
+- **Left open:** eight reasons that can be read in two ways; the reasons where a model has no question to answer; our detector does not separate card networks or UPI apps; an answer of the API names no bank.
+- **Checked:** 2,862 backend tests, 56 in `studies`, [52091659203](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52091659203).
+
+**C1, control group, extra money, learned choice** ([35](https://github.com/dhanushgowdars/ReclaimRail/pull/35), `b7e9309`, `a62642d`; AR-03, AR-04, AR-11).
+
+- **Declared first, run once.** Seven faults were found by an independent read before the run: range for money too narrow when large purchases pay more often; skipping hard cases froze learning; a change of the shop over time favoured the later option; smallest visible rise too small; total wrong with two shares; goals that could not fail; one purchase could teach twice.
+- **Limits:** one planned look; a customer with several purchases can be in both groups; a payment of any size counts as paid in the share; unknown outcomes teach nothing.
+- **Checked:** 2,832 backend tests in GitHub Actions, [52091544270](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52091544270) and [52091547668](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52091547668). Before the corrections 2,812 had passed locally.
+
+**B2, diagnoses and notices stored in the shadow** ([39](https://github.com/dhanushgowdars/ReclaimRail/pull/39), `cfa7ea7`, `63cd7a5`, `57705c3`; AR-02, AR-09, EFF-01).
+
+- **First independent read, ten points,** the worst: a running job could end a payment by a deadlock (T-69). **Second, six points,** the worst: older facts as the newest diagnosis (T-70). It also sent 36 events at once on 7 purchases, three times, beside a join, two looks and two job runners: no payment was lost.
+- **Conflicts with pull request 38** were solved by keeping both sides; no correction of either was dropped.
+- **Limits:** none of its looks keeps the 60 seconds of AR-09, A3 does; with more than 50 failed purchases in two days a round takes several passes; a guess that could not be stored is not asked for again.
+- One answer for trying the path was written by hand (`benchmarks/diagnosis/stand-in-answers.jsonl`). No model wrote it and it measures none.
+- **Checked:** 3,211 backend tests, [52100270223](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52100270223).
+
+**C2, draws, outcomes and learning in the shadow** ([40](https://github.com/dhanushgowdars/ReclaimRail/pull/40), `08023cd`, `2686306`, `85a924f`, `2217756`; AR-03, AR-04, AR-11, EFF-03, EFF-04).
+
+- **Independent read, ten problems,** corrected or bounded; the four worst: a refund during an outage of more than a week was never found; so was a payment on its way during the reading; a purchase paid through a link could be stored as not paid; a slow choice took its draw along (T-71 to T-73).
+- **Own check of size:** the first query for changes took more than two minutes with 50,000 purchases, now an hour takes 0.4 seconds with 20,000 changed ones. These purchases had no payments. The report takes about 5 seconds for 50,000.
+- **Failed check:** its first check of the range gave 43%; the mistake was in the check.
+- **With B2:** 224 tests with both switches on.
+- **Checked:** 3,306 backend tests; `main` after the merge [52102823005](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52102823005).
+
+## 27 December 2026: closure of A3, documents and the switch for missing payments
+
+`DEC-236`; T-73, T-79; AR-11, AR-21. Same branch and pull request. Not run: Razorpay, outside AI, drand, protected data, live payment, and no old experiment again.
+
+- **Switch:** `RECLAIMRAIL_MISSING_PAYMENT_LOOKUP_ENABLED`, off. Off: the gap is noted, counted in the heartbeat and closed when the event comes after all. The list of reasons why learning may not decide then names the owner. The client for orders accepts Test Mode keys only, as before.
+- **Is everything there?** By script: files, tests and numbers of A1, A2, B1, B2, C1 and C2 against this branch. Nothing is missing; three files of the customer page moved. The branch `stage2/recovery-benchmark` is at `8dc10c3`.
+- **Gaps found in the documents, now closed:** no work log of B1, C1, B2 and C2; scores and baselines of C1 and B1 only in raw files and pull requests; no commands to repeat them; no list of who calls each part; built, joined, tested and accepted were not kept apart; "Final feature inventory", AR-12 and EFF-09 still said that parts were missing which A1 and A2 had built.
+- **Status changed:** AR-21 to `VERIFIED`. Its row asked for GitHub Actions and the owner's review; both happened with pull requests 37 and 38. No other status changed.
+- **Could not be recovered:** script and raw numbers of C2's check of the range, its check of size, and the trial tests of the independent reads.
+- **Two failed tests on the way:** `test_a_part_that_fails_or_hangs_never_costs_the_plan`, twice, because the test was too tight for a busy computer (T-79). Corrected, then 4 times 39 tests at once with every core busy: all passed.
+- **Checked here** on `4063e66`: the tests of the changed parts (66), the look before the plan (39), both tests of the whole way (3); ruff, format, mypy, `alembic check` clean; 256 tests that read documents, settings and the simulation. C1's saved summary still follows from its raw results (`check`; nothing was played again). The full run is left to GitHub Actions; its result stands in the pull request.
+- **Setup** (`DEC-160`): settings: one new in `config.py` and `apps/api/.env.example`, compared by `test_runtime_configuration.py`. The heartbeat has one more field. Database, workers, dependencies, images, CI, web, sample shop: looked at, not affected.

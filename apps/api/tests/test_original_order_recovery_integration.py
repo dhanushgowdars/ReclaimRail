@@ -31,6 +31,7 @@ from app.db.models.recovery import (
     RecoveryAuditEvent,
     RecoveryCase,
 )
+from app.db.models.recovery_decision import RecoveryDecisionRecord
 from app.db.models.recovery_outcome import RecoveryOutcome
 from app.db.models.recovery_receipt import RecoveryReceipt
 from app.domain.recovery import RecoveryActionType
@@ -59,6 +60,7 @@ from app.services.recovery_approval_service import (
     decide_recovery_approval,
 )
 from app.services.recovery_compensation_service import RecoveryCompensationDisposition
+from app.services.recovery_options import permitted_options
 from app.services.recovery_outcome_batch import (
     settle_original_order_credits,
     settle_recovery_refunds,
@@ -788,6 +790,40 @@ async def test_without_the_link_fallback_a_person_takes_over(world: World) -> No
     assert status == "escalated"
     assert world.shop.links.calls == []
     assert await world.rows(ResumeSession) == []
+
+
+@pytest.mark.asyncio
+async def test_the_learner_sees_the_original_order_only_where_it_may_be_used(world: World) -> None:
+    await world.intake(2)
+    attempt = await world.shop.attempt("a")
+    async with world.shop.sessions() as session:
+        decision_id = await session.scalar(
+            select(RecoveryDecisionRecord.id).where(
+                RecoveryDecisionRecord.purchase_id == attempt.purchase_id
+            )
+        )
+        assert decision_id is not None
+
+        async def allowed(rules: OriginalOrderRules | None, minute: float) -> list[str]:
+            found = await permitted_options(
+                session, decision_id=decision_id, now=at(minute), original_order=rules
+            )
+            assert found is not None
+            return [option.key for option in found.allowed]
+
+        same_order = ["original_order/none/first_allowed", "no_contact"]
+        assert await allowed(world.rules, 2) == same_order
+        # Never a second way beside an order that can still be paid.
+        assert await allowed(None, 2) == ["payment_link/none/first_allowed", "no_contact"]
+        # The order cannot be used and links are off: a person takes over, so nothing is chosen.
+        await session.execute(
+            update(OrderRegistration)
+            .where(OrderRegistration.account_id == world.shop.account_id)
+            .values(amount_minor=AMOUNT + 100)
+        )
+        assert await allowed(replace(world.rules, link_fallback=False), 2) == []
+        assert await allowed(world.rules, 2) == ["payment_link/none/first_allowed", "no_contact"]
+        await session.rollback()
 
 
 @pytest.mark.asyncio

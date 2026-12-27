@@ -166,7 +166,7 @@ Added on 27 December 2026 with the final specification. Still nothing was sent.
 
 9. How long can a payment stay `created`, does it always appear in the list of an order's payments, and can a second payment start beside it? [Not seen.]
 10. Does a cancellation by the customer (`payment_cancelled`, source `customer`) ever rule out that the bank took the money, and does it depend on the step? [We assume **no**, `DEC-200`.]
-11. Are downtime events sent in Test Mode, and can one be started from the Dashboard?
+11. Are downtime events sent in Test Mode, and can one be started from the Dashboard? [Answered by the public pages, found by B1: five events, and a simulator under Developers, Webhooks. Not tried; it needs the owner's account.]
 12. Which of the error pages is right where they disagree (T-34)?
 
 | Questions | Needed before |

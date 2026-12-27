@@ -1165,7 +1165,18 @@ To see a rise from 8% to 12% paid (range of 95%, chance of 80% to see it):
 | Left alone | Control | Contacted | Together |
 | --- | --- | --- | --- |
 | 50% | 880 | 880 | 1,760 |
-| 20% | 491 | 2,453 | about 2,950 |
+| 20% | 491 | 1,962 | about 2,450 |
 | 10% | 419 | 3,768 | about 4,190 |
 
+**Correction, 27 December 2026:** the row for 20% said 2,453 contacted and 2,950 together. C1 found it; the first number was already the sum.
+
 A simulation can show that these methods find a known truth. It never shows what a real shop earns.
+
+### How C1 works it out, and what differs from the specification
+
+- **Range:** Wilson limits with Newcombe's method for the share, and the same form for money with known prices (`DEC-228`). Resampling, as the specification says, held the truth in only 85 to 88% with about 100 purchases left alone.
+- **Weights:** a purchase counts with the inverse of its stored probability, on every level of the table.
+- **Words:** an unclear result is `difference_not_known`, never "no effect".
+- **Looks:** one planned look. Ten looks at a shop without any effect "found" one in 14.1% of the runs.
+- **Result (SIMULATION, declared in `b7e9309`, run once):** 48 of 48 checks. **Against it:** a simple rule "give the hint that fits the cause" beat the learner in one of three worlds (Rs 635 to 603 a purchase); with 8 failed purchases a day it reached 15% and 45% of the possible gain, and in one world stayed below the best single option; with 4,190 purchases and a real rise from 8% to 12% the money showed it in only 14% of the runs, the share in 73%.
+- **Chosen by us and not measured:** the order of the short list, "close" at 20% of the draws, and that an answer of the strategist gives its option the largest probability. "No contact" is on most lists, so in the state *exploring* 5% of the contacted purchases are not written to, on top of the control group.

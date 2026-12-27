@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from enum import StrEnum
+from itertools import islice
 from typing import Final
 from zoneinfo import ZoneInfo
 
@@ -363,20 +364,13 @@ def _mentions(text: str, today: date) -> Iterator[_Mention]:
         )
 
 
-def _single_spaces(text: str, *positions: int) -> tuple[str, tuple[int, ...]]:
-    """Each gap becomes one character, and the positions move with it.
-
-    The rules allow gaps in many places. In a long run of empty lines they would try every way to
-    share it out, and one message could keep a worker busy for a minute.
-    """
-    parts, moved, last = [], list(positions), 0
-    for gap in re.finditer(r"\s+", text):
-        parts += [text[last : gap.start()], "\n" if "\n" in gap[0] else " "]
-        last = gap.end()
-        for index, position in enumerate(positions):
-            if position > gap.start():
-                moved[index] -= min(position, gap.end()) - gap.start() - 1
-    return "".join([*parts, text[last:]]), tuple(moved)
+# With more days than this, no program should decide which one was meant.
+MOST_DAYS: Final = 20
+_AT_A_TIME: Final = re.compile(
+    r"(?<!\d)\d{1,2}(?:[:.]\d\d)?\s?(?:[ap]\.?m|o'?\s?clock|baje|बजे)(?!\w)"
+    r"|\b(?:at|by|before|till)\s\d{1,2}(?:[:.]\d\d)?(?![\d%])",
+    re.IGNORECASE,
+)
 
 
 def _one_day(mentions: list[_Mention]) -> NamedDay:
@@ -389,57 +383,87 @@ def _one_day(mentions: list[_Mention]) -> NamedDay:
     return NamedDay(days.pop()) if len(days) == 1 else NamedDay(None, DateProblem.SEVERAL_DAYS)
 
 
-def _clause(text: str, position: int) -> str:
-    start = 0
-    for end in _CLAUSE_END.finditer(text):
-        if end.start() >= position:
-            return text[start : end.start()]
-        start = end.end()
-    return text[start:]
-
-
 def local_day(moment: datetime, timezone: str) -> date:
     if moment.tzinfo is None or moment.utcoffset() is None:
         raise ValueError("The time must be timezone-aware")
     return moment.astimezone(ZoneInfo(timezone)).date()
 
 
-def named_day(text: str, *, start: int, end: int, sent_at: datetime, timezone: str) -> NamedDay:
-    """The day the promise names: in its own words, or where these words point to.
+class DatedText:
+    """All the days of one message, found once. One message can hold many promises and readings.
 
-    ``start`` and ``end`` are the copied words of the promise. Another day that may still come and
-    is not ruled out makes the answer uncertain: people correct themselves, and a day can belong to
-    something else. A condition anywhere does the same.
+    Each gap becomes one character first. The rules allow gaps in many places, and in a long run of
+    empty lines they would try every way to share it out.
     """
-    today = local_day(sent_at, timezone)
-    text, (start, end) = _single_spaces(text, start, end)
-    ahead = [
-        mention
-        for mention in _mentions(text, today)
-        if mention.day is None or mention.day >= today or start <= mention.start < end
-    ]
-    # The copied words can leave out the "not" before them or the "only half" behind them.
-    said = f"{_clause(text, start)} {text[start:end]} {_clause(text, max(start, end - 1))}"
-    if ahead and (any(rule.search(text) for rule in (_CONDITION, _NOT_SURE, _ONLY_A_PART))):
+
+    def __init__(self, text: str, *, sent_at: datetime, timezone: str) -> None:
+        today = local_day(sent_at, timezone)
+        self._gaps = [gap.span() for gap in re.finditer(r"\s+", text)]
+        self._text = text = re.sub(r"\s+", lambda gap: "\n" if "\n" in gap[0] else " ", text)
+        self._ends = [end.span() for end in _CLAUSE_END.finditer(text)]
+        found = list(islice(_mentions(text, today), MOST_DAYS + 1))
+        self._too_many = len(found) > MOST_DAYS
+        self._today, self._found = today, [] if self._too_many else found
+        self._unsure = any(rule.search(text) for rule in (_CONDITION, _NOT_SURE, _ONLY_A_PART))
+        self._ruled_out = {
+            mention.start
+            for mention in self._found
+            if _NEGATED.search(around := self._clause(mention.start)) or _HAPPENED.search(around)
+        }
+
+    def _moved(self, position: int) -> int:
+        return position - sum(
+            min(position, end) - start - 1 for start, end in self._gaps if start < position
+        )
+
+    def _clause(self, position: int) -> str:
+        start = 0
+        for end, following in self._ends:
+            if end >= position:
+                return self._text[start:end]
+            start = following
+        return self._text[start:]
+
+    def day(self, start: int, end: int) -> NamedDay:
+        """The day the promise names: in its own words, or where these words point to.
+
+        ``start`` and ``end`` are the copied words of the promise. Another day that may still come
+        and is not ruled out makes the answer uncertain: people correct themselves, and a day can
+        belong to something else. A condition anywhere does the same.
+        """
+        if self._too_many:
+            return NamedDay(None, DateProblem.NOT_CERTAIN)
+        start, end = self._moved(start), self._moved(end)
+        words, beside = self._text[start:end], self._clause(start)
+        ahead = [
+            mention
+            for mention in self._found
+            if mention.day is None or mention.day >= self._today or start <= mention.start < end
+        ]
+        if ahead and self._unsure:
+            return NamedDay(None, DateProblem.NOT_CERTAIN)
+        own = [mention for mention in ahead if start <= mention.start < end]
+        # The copied words can leave out the "not" before them or the "only half" behind them.
+        if own and _NEGATED.search(f"{beside} {words} {self._clause(max(start, end - 1))}"):
+            return NamedDay(None, DateProblem.NOT_CERTAIN)
+        others = [
+            mention
+            for mention in ahead
+            if mention not in own and mention.start not in self._ruled_out
+        ]
+        if own:
+            return _one_day([*own, *others])
+        if not others:
+            # "By 5.30 pm" is probably today. It is a time to wait for, and a person has to look.
+            timed = _AT_A_TIME.search(words) is not None
+            return NamedDay(None, DateProblem.NOT_CERTAIN if timed else DateProblem.NO_DAY)
+        if _POINTS_BACK.search(words) or any(
+            self._clause(mention.start) == beside for mention in others
+        ):
+            return _one_day(others)
+        # A day is named, but nothing says that it is the day for paying.
         return NamedDay(None, DateProblem.NOT_CERTAIN)
-    own = [mention for mention in ahead if start <= mention.start < end]
-    if own and _NEGATED.search(said):
-        return NamedDay(None, DateProblem.NOT_CERTAIN)
-    others = [
-        mention
-        for mention in ahead
-        if mention not in own
-        and not _NEGATED.search(around := _clause(text, mention.start))
-        and not _HAPPENED.search(around)
-    ]
-    if not own and not others:
-        return NamedDay(None, DateProblem.NO_DAY)
-    if own:
-        return _one_day([*own, *others])
-    beside = _clause(text, start)
-    if _POINTS_BACK.search(text[start:end]) or any(
-        _clause(text, mention.start) == beside for mention in others
-    ):
-        return _one_day(others)
-    # A day is named, but nothing says that it is the day for paying.
-    return NamedDay(None, DateProblem.NOT_CERTAIN)
+
+
+def named_day(text: str, *, start: int, end: int, sent_at: datetime, timezone: str) -> NamedDay:
+    return DatedText(text, sent_at=sent_at, timezone=timezone).day(start, end)

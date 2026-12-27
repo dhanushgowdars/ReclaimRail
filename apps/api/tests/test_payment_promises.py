@@ -30,9 +30,11 @@ from app.domain.promises.promise import (
     PromiseState,
     PurchaseSignals,
     ReadingAnswer,
+    agreement,
 )
 from app.domain.recovery.contracts import PaymentTruthState
 from app.services.payment_promise_service import (
+    ROUNDS,
     PaymentPromises,
     PromiseConflictError,
     PromiseMessage,
@@ -186,8 +188,8 @@ def test_a_day_with_an_open_end_is_not_that_day(text: str) -> None:
 @pytest.mark.parametrize(
     "text", ["will pay by 5.30pm", "by 5 o'clock", "5 baje kar dunga", "by 5 in the evening"]
 )
-def test_a_time_of_day_is_no_day(text: str) -> None:
-    assert not isinstance(day_of(text), date)
+def test_a_time_without_a_day_goes_to_a_person(text: str) -> None:
+    assert day_of(text) is DateProblem.NOT_CERTAIN
 
 
 @pytest.mark.parametrize(
@@ -210,6 +212,19 @@ def test_no_message_can_keep_a_worker_busy(filler: str) -> None:
     begins = time.perf_counter()
     day_of(text)
     assert time.perf_counter() - begins < 1.5
+
+
+@pytest.mark.parametrize("words", ["fri dunga ", "5th dunga, ", "fri ", "kal "])
+def test_many_promises_in_many_readings_do_not_keep_a_worker_busy(words: str) -> None:
+    text = (words * 2000)[:2000]
+    claims = [(ClaimKind.PROMISE_TO_PAY, text[: 40 + number]) for number in range(20)]
+    crowded = reading(text, None, *claims)
+    begins = time.perf_counter()
+    said = agreement(
+        three(crowded), by_rules=crowded, text=text, sent_at=SENT, timezone="Asia/Kolkata"
+    )
+    assert time.perf_counter() - begins < 1
+    assert said.reason is PromiseReason.NO_CERTAIN_DAY
 
 
 def test_positions_stay_right_when_gaps_are_closed() -> None:
@@ -680,17 +695,17 @@ async def test_a_save_is_all_or_nothing_and_never_over_a_newer_version(desk: Des
     store = desk.store
     old = await accepted(desk)
     newer = old.moved(at=OPENING, looks=1)
-    assert await store.save(newer)
+    assert await store.save(newer, purchase_id=PURCHASE)
     # Worked out from the version before.
-    assert not await store.save(old.moved(at=OPENING, looks=2))
+    assert not await store.save(old.moved(at=OPENING, looks=2), purchase_id=PURCHASE)
     # One of two does not fit, so neither is stored.
     other = replace(old, promise_id=uuid4(), message_id=uuid4(), version=1)
-    assert not await store.save(other, old.moved(at=OPENING, looks=2))
+    assert not await store.save(other, old.moved(at=OPENING, looks=2), purchase_id=PURCHASE)
     assert store.promises == {old.promise_id: newer}
     # A second promise for one message, and one that did not know of the first.
-    assert not await store.save(replace(other, message_id=old.message_id))
-    assert not await store.save(other, seen={})
-    assert await store.save(other, seen={old.promise_id: 2})
+    assert not await store.save(replace(other, message_id=old.message_id), purchase_id=PURCHASE)
+    assert not await store.save(other, seen={}, purchase_id=PURCHASE)
+    assert await store.save(other, seen={old.promise_id: 2}, purchase_id=PURCHASE)
 
 
 @pytest.mark.asyncio
@@ -711,18 +726,68 @@ async def test_messages_that_are_judged_at_the_same_time_see_each_other(desk: De
 
 
 @pytest.mark.asyncio
+async def test_six_messages_at_once_are_all_stored(desk: Desk) -> None:
+    desk.payments.pause = 0.005
+    await asyncio.gather(
+        *(
+            desk.say(
+                FIRST, three(reading(FIRST, FIRST_WORDS)), sent_at=SENT + timedelta(seconds=second)
+            )
+            for second in range(6)
+        )
+    )
+    assert len(desk.store.promises) == 6
+    assert await desk.service.contact_hold(PURCHASE) is not None
+
+
+@pytest.mark.parametrize("by_a_person", [False, True])
+@pytest.mark.asyncio
+async def test_a_promise_of_an_order_that_was_joined_later_is_replaced(
+    desk: Desk, by_a_person: bool
+) -> None:
+    """The old promise keeps the ID of its order. Both are promises of one purchase."""
+    old = await accepted(desk)
+    order = UUID(int=77)
+    desk.store.promises[old.promise_id] = replace(old, purchase_id=order)
+    desk.store.joined[order] = PURCHASE
+    words = "I will pay on 5th"
+    newer = await desk.say(
+        words,
+        () if by_a_person else three(reading(words, words)),
+        sent_at=SENT + timedelta(hours=1),
+    )
+    assert newer is not None
+    if by_a_person:
+        newer = await desk.service.decide(
+            newer.promise_id,
+            account_id=newer.account_id,
+            expected_version=newer.version,
+            day=date(2027, 1, 5),
+            operator_id="asha",
+            now=SENT + timedelta(hours=2),
+        )
+    assert newer.state is PromiseState.WAITING
+    assert desk.store.promises[old.promise_id].state is PromiseState.REPLACED
+    hold = await desk.service.contact_hold(order)
+    assert hold is not None
+    assert hold.until == datetime(2027, 1, 5, 3, 30, tzinfo=UTC)
+
+
+@pytest.mark.asyncio
 async def test_a_stop_ends_a_promise_that_a_worker_is_moving(desk: Desk) -> None:
     promise = await accepted(desk)
 
     class Racing(PromisesInMemory):
-        raced = False
+        raced = 0
 
-        async def save(self, *promises: Promise, seen: Mapping[UUID, int] | None = None) -> bool:
-            if not self.raced:
-                self.raced = True
+        async def save(
+            self, *promises: Promise, purchase_id: UUID, seen: Mapping[UUID, int] | None = None
+        ) -> bool:
+            if self.raced < ROUNDS - 1:
+                self.raced += 1
                 stored = self.promises[promise.promise_id]
                 self.promises[promise.promise_id] = stored.moved(at=SENT)
-            return await super().save(*promises, seen=seen)
+            return await super().save(*promises, purchase_id=purchase_id, seen=seen)
 
     racing = Racing()
     racing.promises = desk.store.promises

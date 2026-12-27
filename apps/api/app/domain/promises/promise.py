@@ -23,7 +23,7 @@ from app.domain.customer_messages.claims import (
     MessageReading,
     ReadingOutcome,
 )
-from app.domain.promises.dates import DateProblem, local_day, named_day
+from app.domain.promises.dates import DatedText, DateProblem, local_day
 from app.domain.recovery.contact_hours import ContactHours
 
 ANSWERS_NEEDED: Final = 3
@@ -138,15 +138,12 @@ _DATE_REASONS: Final = {
 }
 
 
-def _of_one(reading: MessageReading, *, text: str, sent_at: datetime, timezone: str) -> Agreement:
+def _of_one(reading: MessageReading, dated: DatedText) -> Agreement:
     """What one reading says. The day comes from its copied words, never from a model."""
     promises = [item for item in reading.claims if item.kind is ClaimKind.PROMISE_TO_PAY]
     if not promises:
         return Agreement(False)
-    named = [
-        named_day(text, start=item.start, end=item.end, sent_at=sent_at, timezone=timezone)
-        for item in promises
-    ]
+    named = [dated.day(item.start, item.end) for item in promises]
     if all(item.problem is DateProblem.NO_DAY for item in named):
         return Agreement(False)
     if any(item.certainty is not Certainty.STATED for item in promises):
@@ -177,8 +174,9 @@ def agreement(
     """
 
     def of(reading: MessageReading) -> Agreement:
-        return _of_one(reading, text=text, sent_at=sent_at, timezone=timezone)
+        return _of_one(reading, dated)
 
+    dated = DatedText(text, sent_at=sent_at, timezone=timezone)
     different = {item.call_id: item for item in answers}
     readings = [item.reading for item in different.values()]
     found = [of(reading) for reading in readings if reading is not None]

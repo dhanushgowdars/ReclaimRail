@@ -16,13 +16,14 @@ Each set was committed before its first run. The `.sha256` files hold the digest
 | `run-5-v2-seen` | v2 | yes | 91 | 0 | 0 | 9 |
 | `run-6-v3-first` | v3, 100 | **no** | 63 | **8** | 12 | 17 |
 | `run-7-v3-seen` | v3 | yes | 77 | 0 | 6 | 17 |
+| `run-8-v3-seen` | v3 | yes | 81 | 0 | 2 | 17 |
 
 **Only the runs 1, 3 and 6 say something about new messages.** The others show that the known faults are corrected.
 The third set asked for harder wordings on purpose, and the rules had just been corrected: 8 of 100 days were still
 accepted wrongly. So new wordings will keep getting through, and the date alone is not safe enough to act on without a
 person. Whether three readings of a model filter these cases is **not measured**: no such readings exist.
 
-"Missed" means that nothing holds contact back although the customer named a time. In `run-7` five of the six are a
-clock time without a day.
+"Missed" means that nothing holds contact back although the customer named a time. Between runs 7 and 8 a clock time
+without a day began to go to a person. With the last code, the sets 1 and 2 give the numbers of runs 4 and 5 again.
 
     uv run --frozen python -m app.evaluation.promises --dataset v3 --output new.json

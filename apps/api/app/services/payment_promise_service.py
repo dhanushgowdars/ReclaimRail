@@ -24,6 +24,7 @@ from app.domain.customer_messages.claims import MessageReading, PaymentFact, Rev
 from app.domain.promises.promise import (
     FIRST_REASONS,
     LOOK_AGAIN_AFTER,
+    Agreement,
     ContactHold,
     PaymentAnswer,
     Promise,
@@ -57,6 +58,7 @@ _PAID: Final = frozenset(
         PaymentTruthState.RECOVERY_CONFIRMED,
     }
 )
+ROUNDS: Final = 10
 # A person is asked because the readings were missing or had no effect. Readings may still come.
 _READINGS_MAY_COME: Final = frozenset(
     {
@@ -93,19 +95,26 @@ class PromiseStore(Protocol):
     async def get(self, promise_id: UUID, *, account_id: str) -> Promise | None: ...
 
     async def of_purchase(self, purchase_id: UUID) -> tuple[Promise, ...]:
-        """All of them, also those of an order that was joined into this purchase later."""
+        """All of them, also those of an order that was joined into this purchase later.
+
+        ``purchase_id`` may be such an old order, too: a promise keeps the one it was made with.
+        """
         ...
 
     async def due(self, now: datetime, *, limit: int) -> tuple[Promise, ...]:
         """Those that wait or are looked at, with ``next_look_at`` reached, the oldest first."""
         ...
 
-    async def save(self, *promises: Promise, seen: Mapping[UUID, int] | None = None) -> bool:
+    async def save(
+        self, *promises: Promise, purchase_id: UUID, seen: Mapping[UUID, int] | None = None
+    ) -> bool:
         """All of them or none. False: a stored version is not the one before, a new promise is
         about a message that has one already, or the purchase has other promises than ``seen``.
 
-        ``seen``: the version of every promise of the purchase when the change was worked out. With
-        a table this needs one lock for each purchase, from this comparison to the commit.
+        ``seen``: the version of every promise that ``of_purchase(purchase_id)`` gave when the
+        change was worked out. With a table this needs a lock on the purchase that all its orders
+        are joined into, from this comparison to the commit. Look again after locking whether it is
+        still that one.
         """
         ...
 
@@ -115,6 +124,8 @@ class PromisesInMemory:
 
     def __init__(self) -> None:
         self.promises: dict[UUID, Promise] = {}
+        # An order's purchase, and the one it was joined into.
+        self.joined: dict[UUID, UUID] = {}
 
     async def of_message(self, message_id: UUID) -> Promise | None:
         return next((p for p in self.promises.values() if p.message_id == message_id), None)
@@ -124,7 +135,12 @@ class PromisesInMemory:
         return found if found is not None and found.account_id == account_id else None
 
     async def of_purchase(self, purchase_id: UUID) -> tuple[Promise, ...]:
-        return tuple(p for p in self.promises.values() if p.purchase_id == purchase_id)
+        root = self.joined.get(purchase_id, purchase_id)
+        return tuple(
+            p
+            for p in self.promises.values()
+            if self.joined.get(p.purchase_id, p.purchase_id) == root
+        )
 
     async def due(self, now: datetime, *, limit: int) -> tuple[Promise, ...]:
         waiting = [
@@ -136,11 +152,11 @@ class PromisesInMemory:
         ]
         return tuple(sorted(waiting, key=lambda p: (p.next_look_at, p.promise_id))[:limit])
 
-    async def save(self, *promises: Promise, seen: Mapping[UUID, int] | None = None) -> bool:
-        if seen is not None:
-            (purchase_id,) = {promise.purchase_id for promise in promises}
-            if _versions(await self.of_purchase(purchase_id)) != seen:
-                return False
+    async def save(
+        self, *promises: Promise, purchase_id: UUID, seen: Mapping[UUID, int] | None = None
+    ) -> bool:
+        if seen is not None and _versions(await self.of_purchase(purchase_id)) != seen:
+            return False
         for promise in promises:
             stored = self.promises.get(promise.promise_id)
             if (stored.version if stored is not None else 0) != promise.version - 1:
@@ -242,14 +258,15 @@ class StoredPayments:
     async def answer(self, purchase_id: UUID, *, since: datetime) -> PaymentAnswer:
         async with self._sessions() as session:
             ids = await self._ids(session, purchase_id)
-            facts = await load_payment_facts(session, purchase_ids=ids)
             control = PaymentTruthReconciliationState
+            # Before the facts: a check that ends in between may not make old facts look fresh.
             asked = await session.scalars(
                 select(control.last_success_at)
                 .select_from(PaymentAttempt)
                 .outerjoin(control, control.payment_attempt_id == PaymentAttempt.id)
                 .where(PaymentAttempt.purchase_id.in_(ids))
             )
+            facts = await load_payment_facts(session, purchase_ids=ids)
             return answer_from(facts, since=since, asked=asked.all())
 
 
@@ -281,9 +298,20 @@ class PaymentPromises:
 
         ``readings_count`` says whether the mode of this AI part lets its answers have an effect.
         Call it again when readings arrive: a promise that waits for a person only because there
-        were none can then count. What a person decided stays.
+        were none can then count. What a person decided stays. ``PromiseConflictError`` means that
+        nothing was stored: call it again later.
         """
-        for _ in range(3):
+        hours = self._hours.of(message.account_id)
+        # Once and not in each round: it can take a while, and nothing stored changes it.
+        said = agreement(
+            answers,
+            by_rules=by_rules,
+            text=message.text,
+            sent_at=message.sent_at,
+            timezone=hours.timezone,
+        )
+        # Of messages that are judged at the same time, one gets through in each round.
+        for _ in range(ROUNDS):
             stored = await self._store.of_message(message.message_id)
             if stored is not None and not _still_open(stored, answers):
                 return stored
@@ -292,6 +320,7 @@ class PaymentPromises:
                 message,
                 stored,
                 [item for item in everything if item.message_id != message.message_id],
+                said=said,
                 by_rules=by_rules,
                 answers=answers,
                 readings_count=readings_count,
@@ -299,7 +328,9 @@ class PaymentPromises:
             )
             if not changes:
                 return stored
-            if await self._store.save(*changes, seen=_versions(everything)):
+            if await self._store.save(
+                *changes, purchase_id=message.purchase_id, seen=_versions(everything)
+            ):
                 return changes[0]
             # Somebody saved in between, so everything is read and judged again.
         raise PromiseConflictError("The promises of this purchase keep changing")
@@ -310,6 +341,7 @@ class PaymentPromises:
         stored: Promise | None,
         others: Sequence[Promise],
         *,
+        said: Agreement,
         by_rules: MessageReading,
         answers: Sequence[ReadingAnswer],
         readings_count: bool,
@@ -317,13 +349,6 @@ class PaymentPromises:
     ) -> tuple[Promise, ...]:
         """The promise as it is now, and the older ones that it takes the place of."""
         hours = self._hours.of(message.account_id)
-        said = agreement(
-            answers,
-            by_rules=by_rules,
-            text=message.text,
-            sent_at=message.sent_at,
-            timezone=hours.timezone,
-        )
         if not said.promised:
             return ()
         state, reason = PromiseState.WAITING, said.reason or PromiseReason.READINGS_AGREE
@@ -452,7 +477,9 @@ class PaymentPromises:
                 [item for item in everything if item.promise_id != promise_id],
                 at=now,
             )
-        if not await self._store.save(changed, *others, seen=_versions(everything)):
+        if not await self._store.save(
+            changed, *others, purchase_id=promise.purchase_id, seen=_versions(everything)
+        ):
             raise PromiseConflictError("The promise is not the one that the person saw")
         return changed
 
@@ -468,12 +495,12 @@ class PaymentPromises:
         if ended is None:
             return 0
         done: set[UUID] = set()
-        for _ in range(5):
+        for left in range(ROUNDS, -1, -1):
             holding = [p for p in await self._store.of_purchase(purchase_id) if p.holds]
             if not holding:
                 return len(done)
-            for promise in holding:
-                if await self._store.save(_ended(promise, ended, at=now)):
+            for promise in holding if left else ():
+                if await self._store.save(_ended(promise, ended, at=now), purchase_id=purchase_id):
                     done.add(promise.promise_id)
         raise PromiseConflictError("The promises of this purchase keep changing")
 
@@ -514,7 +541,7 @@ class PaymentPromises:
             )
         else:
             changed = after_look(promise, answer, at=now)
-        if not await self._store.save(changed):
+        if not await self._store.save(changed, purchase_id=promise.purchase_id):
             return "changed_meanwhile"
         if changed.state is PromiseState.LOOKING:
             # Asked after it is stored: a crash here costs one look and never a question.

@@ -4,22 +4,22 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 
 - Current stage: **2, Proof** and **3, AI**, in parallel on separate branches (`DEC-094`). Order of the work: "Remaining priorities" in the roadmap. The benchmark for 2.6 is
   **locked** and waits. 2.6 itself is not approved
-- Last updated: 25 December 2026
+- Last updated: 27 December 2026
 
 ## Current session handoff
 
 | Item | State |
 | --- | --- |
-| Branch | `m1/same-order-evidence`, from `main` at `c02611f`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | `c02611f`, `main`, the merge of pull request 29. This branch adds documents and evidence only: [30](https://github.com/dhanushgowdars/ReclaimRail/pull/30), `f9bc6f2` |
-| Completed task | **M1, initial run** on the owner's computer (`DEC-191`). In Razorpay Test Mode a failed order was paid later on the same order, from another browser and with another method; a paid order took no more; an authorised payment stayed uncaptured. **M1 is not fully accepted:** delayed test pending, Payment Link inconclusive |
+| Branch | `claude/awesome-cerf-4nsti4`, from `main` at `c1dcddc`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
+| Latest verified commit | `c1dcddc`, `main`, the merge of pull request [30](https://github.com/dhanushgowdars/ReclaimRail/pull/30). This branch: M2 at `9e7e466` and `4fb3f25`, eight checks passed on both; after them the adoption of the specification, `9fbfd46` (documents only): seven of eight checks passed, one was stopped by a time limit (T-44). Pull request [31](https://github.com/dhanushgowdars/ReclaimRail/pull/31): open, no conflicts, no review, **not merged** |
+| Completed task | **The final specification is adopted and the research phase is closed** (`DEC-198` to `DEC-211`). Both documents of 27 December stand unchanged in `research/`; ten corrections of the owner win over them. Order: four passes. Feature inventory, checklist for M3, conditions, questions and decisions are recorded. No code, simulation or provider call. Before it: **M2**, built, waits for the owner's review; **M1**, initial result, **not fully accepted** |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** The time of the lock is on record: GitHub Actions run [51501060635](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51501060635) of `8dc10c3` started on 24 December 2026, 03:31:05 UTC, before the limit of 25 December, 12:00 UTC. `draw` needs exactly this time and address, and the owner's approval |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | **Finish M1 with order d**, on the owner's computer only: look 1 not before 18:37:31 UTC on 25 December 2026, **without paying**; look 2 not before 16:37:31 UTC on 26 December. Steps: `SAME-ORDER-PROOF.md`, "Delayed reopening". Then write the final verdict and stop. The next milestone proposed is **M2, declaration only**, which does not depend on M1. M3 needs the end of M1 and its own approval |
-| Not approved | the 20-purchase run of same-order recovery, any change of the 24-hour wait or account capture settings, the numbers of `AR-01` to `AR-14` and EFF-01 to EFF-10, starting M2 or any later milestone, the new scope of RR-13 beyond `AR-10` and `AR-12`, switching on an outside AI, running the second pilot, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, paid use, messages to real customers, a page redesign, another 2.5 round |
+| Next exact task | **M3-01, contract and settings of the thin slice** (`MASTER-ROADMAP.md`, "M3, thin slice: checklist"). It is next in the adopted order and **starts only after three answers of the owner:** (1) pull request 31 reviewed and merged; (2) M1 finished, or building allowed on its initial result; (3) start of M3 approved. Beside it, owner only: M0, and look 2 of M1 on the owner's computer (`SAME-ORDER-PROOF.md`, "Delayed reopening") |
+| Not approved | the 20-purchase run of same-order recovery, any change of the 24-hour wait or account capture settings, the numbers of `AR-01` to `AR-14` and EFF-01 to EFF-10, a simulation run larger than the smoke run of M2, the waiting rule `proposed` that exists only in the simulation, starting M3 or any later milestone, opening the original order early or without a person (conditional, Test Mode only, exact rules open), a control group in a shop, any AI switched to live, the new scope of RR-13 beyond `AR-10` and `AR-12`, switching on an outside AI, running the second pilot, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, paid use, messages to real customers, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). Registration closes this **only for orders the shop reports**. Not measured again in the simulation. See "Open points" |
-| Blockers | The delayed test needs the time to pass, and the folder `ReclaimRail-M1` on the owner's computer with its keys and private order IDs. A cloud session cannot do it |
+| Blockers | **Start of M3:** the three answers above. **Technically: none.** Test Mode run of M3: rules 1 and 2, keys, public address, budget, delayed look. Production: answers of Razorpay and more, see the table in the checklist. The delayed look needs the folder `ReclaimRail-M1` on the owner's computer; its times have passed and no result is in the repository |
 | Test results | see "Latest checks" |
 | Uncommitted work | none at this commit |
 | Other branches | the older `stage2/` and `stage3/` branches except the locked one are in `main`; all branches on GitHub are kept |
@@ -51,13 +51,18 @@ Pending decisions for the owner:
 17. **Start values** of `DEC-145`, `DEC-146` and `DEC-152`: two good windows and 3 purchases are accepted as provisional. Two window lengths, the steps after an outage and
     the 60 seconds before a window is judged are ours. None is measured with real traffic.
 18. **Check your own `apps/api/.env`:** if it was copied from the old example, `RECLAIMRAIL_RECOVERY_APPROVAL_TTL_SECONDS` is 900 and approvals end after 15 minutes. The rule is 86400.
-19. **Receipts:** should a shop get the hash of each receipt sent, so that it is kept outside our database? Today it can ask for it. Cases older than 7 days get no receipt.
+19. **Receipts:** decided, the hash goes to the shop with each result (M3-11). Today it can ask for it. Cases older than 7 days get no receipt.
 20. **Gates EFF-01 to EFF-10** (`DEC-183`): approve, or change the numbers, before the first run that uses them.
-21. **Order of work**: decided by `DEC-186`, "Execution plan M0 to M14". Each milestone still needs a start approval. Open: may M2 begin with its declaration?
+21. **Order of work**: decided by `DEC-199`, "Final order: four passes". Next is M3, thin slice. Each milestone still needs a start approval.
 22. **Sample shop** (RR-13): result back to the shop, purchase no longer valid and setup are now approved scope (`AR-10`, `AR-12`). Setup by somebody outside the project is still open.
-23. **Questions for Razorpay**, `SAME-ORDER-PROOF.md`, now eight: may they be sent, and by whom? They include whether submissions are still open (M0).
+23. **Questions for Razorpay**, `SAME-ORDER-PROOF.md`, now twelve: may they be sent, and by whom? They include whether submissions are still open (M0).
 24. **README and evaluation page** claim too much or show old totals (T-29). Correct them in M0?
 25. **Older evidence on the owner's computer** (`ENGINEERING-EVIDENCE.md`, "What is missing"): what of it may be cleaned and brought in? It may answer T-07.
+26. **Larger commercial simulation** (T-35): roughly 20 to 60 new sets of 40 checkouts, no AI and no Razorpay. May it be declared? First needed: a rule for "better", and your view of the assumptions in `MEASUREMENT-PLAN.md`, above all how long customers wait and how many respond. The specification advises against it; deferred.
+27. **Start M3?** The three answers under "Next exact task".
+28. **Rules 1 and 2 of the checklist**, Test Mode only: when the original order may open, and when a person is asked. Needed before the Test Mode run, not before the start.
+29. **Still open from the specification** (`DECISIONS.md`, "The 19 decisions"): submissions, AI budget, pages before Stage 4, Stage 2.6.
+30. **Start values before M5 and M9:** control group 10%, seven days, floor 5%, 30 and 100 outcomes (`MEASUREMENT-PLAN.md`).
 
 ## Stages
 
@@ -146,6 +151,30 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 | 1.11 Exit gate | done | DEC-057, DEC-058 |
 
 ## Latest checks
+
+**Adoption of the specification**, 27 December 2026. Documents only, on `claude/awesome-cerf-4nsti4`.
+
+| Check | Result |
+| --- | --- |
+| The two documents of 27 December | byte for byte as handed over; the review of 25 December unchanged (`ced0f9fd…`). SHA-256: `WORK-LOG.md` |
+| Changed files | Markdown only: no code, test, setting, migration, image or CI job |
+| IDs and rows | no ID, row or status removed or changed; `DECISIONS.md` and `WORK-LOG.md` only added to; Part 1 of the register `ab7692fd…`; no broken link |
+| Tests that read documents | 93 passed (`test_simulation.py`, `test_commercial_simulation.py`, `test_runtime_configuration.py`) |
+| Full test run | not run here. GitHub Actions on `9fbfd46`: all four checks of the pull request run passed. In the push run three passed and the backend job was stopped by its limit of 15 minutes, without a failed test (T-44) |
+| Razorpay API, AI provider, drand, protected data, simulation | not called, not opened, not run |
+
+**`claude/awesome-cerf-4nsti4`**, 25 December 2026. Linux, PostgreSQL 16, Redis.
+
+| Check | Result |
+| --- | --- |
+| Backend tests | 2,427 passed, 0 failed, 0 skipped, in four parts. 62 are new. In the first pass the test that compares the documents with the assumptions failed, because the document was not written yet; it passed after that |
+| Tests in `studies` | 56 passed, in four parts |
+| Ruff, format, mypy (`app`), `alembic check` | passed; no migration |
+| Commercial smoke run | played once after its declaration; saved numbers rebuilt from the logs; 0 errors of an approach |
+| Older saved runs (tuning, versions, timing, diagnosis, classification) | rebuilt, unchanged |
+| Setup (`DEC-160`) | no setting, worker, migration, dependency, image or CI job changed. GitHub Actions runs the new tests with `pytest` |
+| Browser and frontend tests | not run here, no page changed. In GitHub Actions all eight checks passed on `9e7e466` |
+| Razorpay API, AI provider, drand, protected data | not called, not opened. Only public pages of Razorpay's documentation were read |
 
 **`m1/same-order-evidence`**, 25 December 2026. Windows, the owner's computer.
 

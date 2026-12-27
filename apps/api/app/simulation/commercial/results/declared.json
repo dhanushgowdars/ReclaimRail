@@ -1,0 +1,111 @@
+{
+ "arms": {
+  "historical_reclaimrail": "The real services: links, 24 hours, approvals, AI off",
+  "no_outreach": "Nobody writes",
+  "rules_links_basic": "Same link message for everybody",
+  "rules_order_basic": "Same message, original order",
+  "rules_order_proposed": "Same message, original order",
+  "rules_order_today": "Same message, original order",
+  "value_basic": "Best expected gain",
+  "value_proposed": "Best expected gain",
+  "value_today": "Best expected gain"
+ },
+ "assumptions_sha256": "a10fe3e6e53339f702299a224cdc7d3c0a24b6ae3b8d50ce0d894620c47de5d2",
+ "checkouts_per_set": 40,
+ "checkouts_sha256": {
+  "m2-smoke-1": "2dc85c8b296c6b2243726a03ca4055f73014304137dd3a9aa48e932f27331f35",
+  "m2-smoke-2": "1d97272779274463c92f16baccccbe4e3c35d22219299f0a592886df6439deb4",
+  "m2-smoke-3": "8e953739245195d94b953dd6f6194e844037f85a27da796e8e70f076d5025219"
+ },
+ "code_sha256": {
+  "assumptions.py": "69f75477d71065a39aa67e9fe4ad1fd5f891c33d98f78af5f8ace2870809b969",
+  "commercial/__init__.py": "04900fae7026e540e398b890d93c4eca1f4ba8e49fa75a96cfb728e4e52e34c4",
+  "commercial/__main__.py": "ccd1d2f7f5f931a65a82f46f716a6b0a34a4d3009b4c25e31d35348d10d3ab63",
+  "commercial/assumptions.py": "012f11e9e7bfe9f4dc021f2a4ae6d61413614b9c3155da36b7eff35eae9b4666",
+  "commercial/guardrails.py": "f24c7e8c2b5d530e826a86d2333ab5b3c38747f45e9a44cc50356d3b63cda9b9",
+  "commercial/historical.py": "0dbc7e55cb2c25486110d10d8e2c68c2458e3bedabfa1842649e5818dd9f2fde",
+  "commercial/purchases.py": "48178246616590a296930c6cfc2d89994fc2fc6a12d374cea8b5edb546743d86",
+  "commercial/runner.py": "afc7ff8cfa28b1f7b1e9ccc393646bb429f66f2e9fad292e705997b0ca5a2326",
+  "commercial/scoring.py": "f372718c6a4b50446c98ad49acbaada0dd8acc7b778d1af8d9ae1844d3773a61",
+  "commercial/strategies.py": "63f512949ef8a4ff1c14b1b3db4383b0eb48566214fe687e878c4d398f1e274f",
+  "commercial/tools.py": "c0f26d635f03a5271d16d9ae997aebf3265e5cfde590ce5dd81547fc67dd27ac",
+  "commercial/value.py": "41ac0ed09a7888a62855dfd72c7ccf1aa2463c2dd707e91849d60eaaef919294",
+  "commercial/world.py": "69aa9d5d01d901cb51d6513d09fa318d162d0c299777f5e271489f7f8ae58737",
+  "luck.py": "72ea7111500a42d3d62c5700baac344e3b1265679623b69d8bf34502321cd669",
+  "purchases.py": "ee69deb5214f1b37cb66d64a53efa266bceeaaad1e76cc27441586add33effd3",
+  "reclaimrail.py": "ed01703439046c500849c0a2d9760bcfbc13639a94e035943d47f52ecc051b38",
+  "tools.py": "b3cd1d2183976911f5c82bb8960a79a4fea200da9ccf86b4b2c94c6af35c66e0",
+  "world.py": "aecb56f65018d1b7cfec1bb39d8407a143ed31cd1ca33b36d45c7af49e7c8430"
+ },
+ "guards": {
+  "basic": {
+   "hours": [
+    9,
+    21
+   ],
+   "max_messages": 2,
+   "name": "basic",
+   "person_from_minor": null,
+   "person_if_unclear": false,
+   "reminder_after": 1200.0,
+   "status": "a shop without ReclaimRail",
+   "wait_after_clear": 180,
+   "wait_after_leaving": 1440.0,
+   "wait_after_unclear": {
+    "original_order": 180,
+    "payment_link": 180
+   }
+  },
+  "proposed": {
+   "hours": [
+    9,
+    21
+   ],
+   "max_messages": 2,
+   "name": "proposed",
+   "person_from_minor": 1000000,
+   "person_if_unclear": false,
+   "reminder_after": 1200.0,
+   "status": "hypothetical: not approved, not in the product",
+   "wait_after_clear": 15,
+   "wait_after_leaving": 1440.0,
+   "wait_after_unclear": {
+    "original_order": 15,
+    "payment_link": 1440.0
+   }
+  },
+  "today": {
+   "hours": [
+    9,
+    21
+   ],
+   "max_messages": 2,
+   "name": "today",
+   "person_from_minor": 1000000,
+   "person_if_unclear": true,
+   "reminder_after": 1200.0,
+   "status": "the rules of the product",
+   "wait_after_clear": 1,
+   "wait_after_leaving": 1440.0,
+   "wait_after_unclear": {
+    "original_order": 1440.0,
+    "payment_link": 1440.0
+   }
+  }
+ },
+ "label": "SIMULATION, small smoke run. It decides nothing.",
+ "libraries_sha256": "2a7eb82f21652e4f819c1813eaadd9e5f0ff5fe7af32ef4f7f025d9702f18bfd",
+ "not_run": {
+  "ai_recovery_strategist": "NOT RUN: the strategist does not exist yet. No result is shown for it."
+ },
+ "purpose": "Show that the simulator, the comparison and the rebuild from logs work",
+ "python": "3.11.18",
+ "seeds": [
+  "m2-smoke-1",
+  "m2-smoke-2",
+  "m2-smoke-3"
+ ],
+ "training_checkouts": 600,
+ "training_seed": "m2-training-1",
+ "whole_product_sha256": "7730ab69b52ae09230b8580fa8788e88a686c7630447fe439d6d31dc6e364f26"
+}

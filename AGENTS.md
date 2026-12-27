@@ -52,6 +52,8 @@ Each document has one job. Do not record the same fact in two of them.
 | `docs/product/MESSAGE-EVALUATION.md` | how readers of customer messages are compared: messages, labels, scores and the protected set |
 | `docs/product/PRODUCT-IMPROVEMENT-REGISTER.md` | the owner's improvement list RR-01 to RR-18 (Part 1, never edited), its mapping, and the tracker of weaknesses and failed experiments. It decides no status of a requirement and no order |
 | `docs/product/research/INDEPENDENT-PRODUCT-REVIEW-2026-12-25.md` | the independent review the direction comes from. Never edited; additions stand at its end. It approves nothing |
+| `docs/product/research/INDEPENDENT-PRODUCT-REVIEW-2026-12-27.md` | the second independent review. Never edited. It approves nothing |
+| `docs/product/research/RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md` | the final specification, adopted as reference for implementation (`DEC-198`). Never edited. **Always read it with its corrections `DEC-200` to `DEC-209`, which win** |
 | `docs/product/SAME-ORDER-PROOF.md` | plan, limits and result of the same-order proof (M1), and the open questions for Razorpay |
 | `docs/product/ENGINEERING-EVIDENCE.md` | the index of all evidence since Phase 1: results, failed experiments, commits, pull requests, CI runs, raw files. It plans nothing and decides no status |
 
@@ -71,8 +73,12 @@ Phase 17B stays `PARTIAL`, and its unmet model-quality thresholds move to Stage 
 
 The order of the open work is the list "Remaining priorities" in `MASTER-ROADMAP.md` (`DEC-125`). It maps
 each priority to its features, requirement IDs and stage. It removes nothing. Inside it,
-"Execution plan M0 to M14" (`DEC-186`) is the current order. The branch
-`stage2/recovery-benchmark` is frozen at `8dc10c3`: never commit to it, merge into it or move it.
+"Execution plan M0 to M14" (`DEC-186`) names the milestones and "Final order: four passes" (`DEC-199`) is the current order.
+
+**The research phase is closed** (`DEC-198`). Follow the adopted specification and the roadmap. Investigate only a concrete blocker of the task in hand; never
+reopen the whole product, and never write another roadmap.
+
+The branch `stage2/recovery-benchmark` is frozen at `8dc10c3`: never commit to it, merge into it or move it.
 
 ## Session continuity
 
@@ -80,7 +86,8 @@ These documents are the project's memory. Chat history is not.
 
 At the start of every session, before any change:
 
-1. Read `AGENTS.md`, `docs/INVARIANTS.md`, the independent review in `docs/product/research/`,
+1. Read `AGENTS.md`, `docs/INVARIANTS.md`, the final specification in `docs/product/research/`
+   with its corrections (`DEC-198` to `DEC-211`), the two independent reviews beside it where the task touches them,
    `PRODUCT-IMPROVEMENT-REGISTER.md` with its tracker of unresolved defects, `MASTER-ROADMAP.md`,
    `PROGRESS.md`, the affected rows of `ACCEPTANCE-MATRIX.md`, `DECISIONS.md` and the latest
    `WORK-LOG.md` entries.
@@ -101,7 +108,7 @@ After every completed task:
    experiments are tracked" below.
 8. The setup, for everything the task touched. See "Setup stays in step" below.
 
-9. The exact next task, and the target days in "Execution plan M0 to M14".
+9. The exact next task, and its place in "Final order: four passes".
 
 **Nothing is forgotten between sessions** (`DEC-190`). Every research finding, proposed feature,
 architectural correction and accepted improvement has a requirement ID, priority, dependencies, status,

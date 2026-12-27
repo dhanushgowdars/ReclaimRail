@@ -2259,3 +2259,37 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Setup** (`DEC-160`): no code, setting, worker, migration, dependency, image or CI job changed.
 - **Kept private and not committed:** `.env`, the full order IDs in `.local/`, screenshots, and the older evidence of the owner's computer.
 - **Not done:** the delayed test, the link order, a live payment, any product change, a full test run, README, any AI or drand call.
+
+## 25 December 2026: commercial simulation and foundation of diagnosis
+
+`DEC-193` to `DEC-197`. M2, `AR-05`, foundation of `AR-02`; places for `AR-03` and `AR-04`; F-07, F-19, F-30, F-31; T-11, T-18, T-19, T-22, new T-34, T-35. Branch `claude/awesome-cerf-4nsti4` from `main` at `c1dcddc`.
+
+- **Before:** `main` is the merge of pull request 30, eight checks passed on its head; `stage2/recovery-benchmark` is at `8dc10c3`.
+- **Read:** public pages of Razorpay on errors, late authorisation, orders and automatic refunds. No API call.
+- **Built, diagnosis:** `domain/payments/diagnosis.py`, `integrations/razorpay/error_catalog.py`. All 110 reasons of the list page. Not connected to any decision.
+- **Built, simulation:** `app/simulation/commercial/`: assumptions (JSON file for own values), checkouts, world, gate, strategies, value table, the real services, scores, runner. The old files are unchanged.
+- **Commands**, in `apps/api`: `uv run python -m app.simulation.commercial assumptions | declare | smoke | check | sensitivity`.
+- **Smoke run:** declared, then played once, 66 seconds. Before the declaration, two sets of 40 checkouts with other seeds (`m2-dev-1`, `m2-dev-2`) were played twice to find errors in the program; nothing was tuned on them and they are not kept.
+- **Result:** no approach is shown to be better. Full table and limits: `MEASUREMENT-PLAN.md`, "Commercial simulation".
+- **Found by the new tests and corrected before the declaration:** (1) simulated UPI failures used the step `payment_authorization`, which Razorpay does not list for UPI; (2) the strategies booked 2 minutes for every approval and ignored the configured value. The world now sets the time for everybody; (3) an approach that failed while choosing was treated as if it had chosen.
+- **Checked:** 2,427 backend tests passed, 62 new; `studies`: 56 passed, in four parts; ruff, format, mypy, `alembic check`; older saved runs rebuilt; Part 1 of the register (`ab7692fd…`).
+- **Setup** (`DEC-160`): settings, workers, database, dependencies, images and CI jobs looked at; none is affected.
+- **Not done:** a run large enough to decide, connecting the diagnosis, the strategist, any product change, a page, browser tests here, any AI, Razorpay or drand call, protected data.
+
+## 27 December 2026: final specification adopted, research phase closed
+
+`DEC-198` to `DEC-211`. All milestones; new rows AR-15 to AR-21, new T-36 to T-43. Branch `claude/awesome-cerf-4nsti4`, after `4fb3f25`. Documents only.
+
+- **State found:** pull request 31 open, no conflicts, eight checks passed on `9e7e466` and on `4fb3f25`, no review, not merged. `main` at `c1dcddc`, `stage2/recovery-benchmark` at `8dc10c3`.
+- **Continuity of the documents:** the rule is `DEC-190` with `AGENTS.md`, "Session continuity". No branch, pull request or commit of a separate task for it exists on GitHub. The handoff agreed with the repository except for the passed dates of M1.
+- **M1:** order d could be looked at from 18:37:31 UTC on 25 December and 16:37:31 UTC on 26 December. The last saved line is of 25 December, 16:37:58 UTC. **No delayed result exists here.**
+- **Kept unchanged** (SHA-256):
+  - `INDEPENDENT-PRODUCT-REVIEW-2026-12-25.md`: `ced0f9fd609a88f7d721b7ee852dad9cb5913a3c9bf9608dfce1c2e8351b6022`
+  - `INDEPENDENT-PRODUCT-REVIEW-2026-12-27.md`: `ee2e352e81b6e7d5462d9b3d47a437ec840425daec8b075461b88a59f29afe41`. Taken from the owner's message, from its title to its last line. Three progress lines of the chat before the title are not part of it.
+  - `RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md`: `6bd5c55e46b3df7f05ff2f749dc47f0bdf802a30edda7cfbc2800ebb0ef5d46a`
+- **Read in the code for the checklist:** policy, approval, executor, purchase, ledger, compensation, check before contact, receipts, order registration, workers, start test, sign-in of the web app. This gave T-36 to T-41 and T-43, and the order of the tasks in M3.
+- **Worked out by hand:** 49 options at 5% each are 245%; sizes of control groups with the usual formula for two shares (range 95%, chance 80%).
+- **Checked:** both files byte for byte; no ID, row or status of the matrix lost or changed; decisions and work log only added to; links and tables; Part 1 of the register (`ab7692fd…`); no key, e-mail address, phone number or full Razorpay ID in the two new files; 93 tests that read documents, settings and the simulation. The full run is left to GitHub Actions.
+- **Setup** (`DEC-160`): settings, workers, database, dependencies, images and CI looked at; none is affected.
+- **Not done:** any code, test, simulation, research on the web, call to Razorpay or an AI, random number, protected data, README, merge.
+- **GitHub Actions** on `9fbfd46`: pull request run 52050283129, all four checks passed. Push run 52050279460: three passed, the backend job was stopped after 15 minutes, 2,382 of 2,427 tests had passed and none had failed. New T-44; the workflow was not changed.

@@ -291,16 +291,16 @@ Priority 8 is not "least important": the frozen benchmark (2.6), the receipts, T
 
 ## Execution plan M0 to M14
 
-**Direction approved in principle on 25 December 2026 (`DEC-185`, `DEC-186`).** The current order of work. It sits inside the priorities above; requirements and acceptance: `ACCEPTANCE-MATRIX.md`, "Accepted direction".
+**Direction approved in principle on 25 December 2026 (`DEC-185`, `DEC-186`).** The milestones and what each needs. **Their order is now "Final order: four passes" below (`DEC-199`).** They sit inside the priorities above; requirements and acceptance: `ACCEPTANCE-MATRIX.md`, "Accepted direction".
 Each milestone still starts only with the owner's approval. The days are a target, 25 December 2026 to 8 January 2027, and move when an approval, a key or a proof is late.
 
 | Milestone | Work | Requirements | Needs first | Target day |
 | --- | --- | --- | --- | --- |
 | **M0** | Ask whether submissions are open; correct README and evaluation page | T-29 | owner | 1 |
 | **M1** | Same-order proof in Test Mode, small. [`SAME-ORDER-PROOF.md`](SAME-ORDER-PROOF.md) | AR-01 | Test Mode keys | 1 to 2 |
-| **M2** | Simulation that reacts to cause, method, hour; abandonment; refusals. Declared first | AR-05 | approval of the declaration. Independent of M1 except for its original-order arm | 3 to 4 |
-| **M3** | Same-order recovery, link as fallback, credited once | AR-01, AR-07 | **M1 works**, rule for unclear failures approved | 4 to 6 |
-| **M4** | Diagnosis: table first, model for repeated and vague cases | AR-02 | error fields from M1 | 5 to 6 |
+| **M2** | Simulation that reacts to cause, method, hour; abandonment; refusals. Declared first. **Built, with a small smoke run (`DEC-193`); waits for review.** The run that can decide needs its own approval | AR-05, foundation of AR-02 | done: approval | 3 to 4 |
+| **M3** | Same-order recovery, link as fallback, credited once. **Begins with the thin slice below** (`DEC-211`), with the result to the shop | AR-01, AR-07, first half of AR-10, AR-15, AR-20 | **M1 works**, rule for unclear failures approved | 4 to 6 |
+| **M4** | Diagnosis: table first (**table built in M2, not connected**), model for repeated and vague cases | AR-02 | error fields from M1 | 5 to 6 |
 | **M5** | Strategist and expected value inside the allowed list | AR-03, AR-04 | M2, M3, M4, AI budget | 7 to 8 |
 | **M6** | Message reader live, promise-to-pay | AR-14 | AI budget, labelled messages | 11 |
 | **M7** | A person only for exceptions | AR-06 | M2, M3, rule approved | 8 |
@@ -313,14 +313,86 @@ Each milestone still starts only with the owner's approval. The days are a targe
 | **M14** | Full Test Mode run, fresh purchases, hosting, video, submission (Stages 5 and 6) | AR-12, RR-17 | all above, approvals | 14 to 15 |
 
 **If M1 fails:** no M3. The 24 hours and links stay, and the owner decides about the capture window (architecture A of the review).
-**If time runs out:** drop M12 first, then M6. Never evidence, safety tests or honest labels.
+**If time runs out** (replaced by `DEC-199`; first version kept): drop M12 first, then M6. Never evidence, safety tests or honest labels.
 **Optional:** OP-06, OP-07, the second pilot (own approval). **Beside it:** Stage 2.6 from its locked branch, with its own approval.
 
 **Where the older proposed steps went (`DEC-184`):** 1 to M2 and M7; 2 to optional; 3 to M1; 4 to M4 and M5; 5 to M3 and M7; 6 to M10; 7 to M6 and M14; 8 to M13; 9 to M14.
 
+## Final order: four passes
+
+**Adopted by the owner on 27 December 2026 (`DEC-198`, `DEC-199`).** This is the order of work now. It sorts M0 to M14 and adds no milestone; the table above keeps their work, requirements and conditions.
+Details of design: [`research/RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md`](research/RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md), read together with the corrections `DEC-200` to `DEC-209`. Every feature with its place: `ACCEPTANCE-MATRIX.md`, "Final feature inventory".
+
+| Pass | Milestones, in this order | Ends when |
+| --- | --- | --- |
+| **1. It works for one shop** | M0; M1 (delayed looks); M2 (review); **M3 thin slice**, then the rest of M3: Test Mode run, containers and start on Linux (AR-19), first hosted run | a failed purchase of the sample shop is finished on its original order, counted once and fulfilled |
+| **2. Intelligence in the path** | M4 and M11 side by side; M7 with the notice (AR-16); M9 together with M5 (value table first, adjudicator last) | every decision shows diagnosis, allowed options, choice and who chose; extra money is measured or called "not enough data" |
+| **3. AI live and open to others** | M6 with the four modes (AR-17); M12; the brief for exceptions | the reader works inside its limits, another agent can ask us, and all of it can be switched off |
+| **4. Experience and proof** | M10 (cancellation, whole sample shop); M8 thin; leak brief (AR-18); M13; M14 | the definition of done in section 14 of the specification |
+
+**Time:** three to five weeks by the specification's own estimate. It is an estimate, not a promise. The day targets above are kept as history.
+**If time is short**, this goes behind the line, in this order: M8, AR-18, the adjudicator of M5, M12. The rest of passes 1 and 2, M6, four pages and M14 stay in front.
+**Every milestone still needs its own start approval.** A finished one does not start the next.
+
+## M3, thin slice: checklist
+
+`AR-01`, `AR-07` (Test Mode only), first half of `AR-10`, `AR-15`; F-05, F-25 to F-29, features 1, 2, 10, 11, 12, 14; T-20, T-27, T-28, T-33, T-37, T-40, T-41. `DEC-192`, `DEC-200`, `DEC-211`. **Not started.**
+
+**Goal:** one failed purchase of a small sample shop is finished on its **original** Razorpay order, through the real processes, counted once, and fulfilled by the shop. Everything is behind settings that are off by default. Payment links stay as they are.
+
+### What stops the start, and what does not
+
+| Condition | Stops | State on 27 December 2026 |
+| --- | --- | --- |
+| Start approval for M3 (`DEC-186`, `DEC-191`) | **start of M3** | open, owner |
+| M1: finish it, or allow building on the initial result. `DEC-191` asks for the end of M1 | **start of M3** | open, owner. No task below depends on it technically |
+| Review and merge of pull request 31, so that M3 starts from an approved base | **start of M3** | open, owner |
+| Exact rules 1 and 2 below | tasks M3-05 (early opening only) and the Test Mode run | open, owner |
+| Delayed looks at order d | the Test Mode run with an address older than a few minutes; **with today's 24-hour wait an address opens only after a day, and exactly that is unproven** | no result in the repository |
+| Test Mode keys, a public HTTPS address, a budget for calls and orders (Razorpay answered 429 after four orders) | Test Mode run | the keys are on the owner's computer only; the run needs its own approval |
+| M0 (submissions, README, evaluation page) | nothing in M3 | open, owner; should come first because it decides the goal |
+| Written answers of Razorpay, questions 1 to 3, 9 and 10 | **production only** | not sent |
+| A real late success seen and handled; money taken twice for a while understood | **production only** | cannot be produced in Test Mode |
+| A change of rule 30 or of the 24 hours outside Test Mode | **production only** | not proposed |
+| Live keys (refused by our code), capture setting of the account, privacy and consent, security of a public host (`DEC-029`), a pilot shop | **production only** | open |
+
+**No technical blocker stops the start.** All tasks except the Test Mode run can be built and tested with a simulated Razorpay.
+
+### Two rules for the owner, Test Mode only
+
+1. **When may the original order open?** Proposed: from 15 minutes after the last failed attempt, for every reason alike, and only if a fresh read shows the order unpaid, no payment authorised or captured, and none still in progress or in an unknown state. The reason of the failure is no evidence about money. Without a yes, the address opens after today's 24 hours.
+2. **When is a person asked?** Proposed: for an original order under rule 1 only from Rs 10,000, and for a conflict, a possible double payment, a dispute or an open customer message. Without a yes, today's rule holds: also after every unclear failure.
+
+### Tasks, in order
+
+| Task | Build | Reuses | Done when |
+| --- | --- | --- | --- |
+| **M3-01** Contract and settings | new section in `docs/contracts.md`: states of an address, both signed messages, words of the page. Settings: original order on or off (off), early opening on or off (off), lifetime of an address, address of the shop, allowed account. Refused with other than Test Mode keys | `config.py`, `test_runtime_configuration.py` | defaults are off; wrong combinations stop the start; examples match |
+| **M3-02** Database | `resume_sessions`, `recovery_credits` (one per purchase and one per payment), `merchant_deliveries`. New values beside the old ones: action `resume_original_order`, source of payment `resumed_order`, attribution `original_order` | models, migration tests | up, down, up, also with stored data; old rows unchanged |
+| **M3-03** Policy and approval first | add the new action to the policy **and to the approval rule**, which today returns "no approval" for every action that is not a link (T-41). Same limits, stops, permission, outage and single-recovery rules as for a link | `policy.py`, `recovery_approval_service.py`, `recovery_plan_service.py`, `recovery_limits.py` | each of today's refusals has the same test for the new action; from Rs 10,000 and after an unclear failure a person is asked |
+| **M3-04** Session | choose the original order if the setting is on and the order is known, unpaid and ours to use; otherwise the link. Save the action, the session and the intent in one transaction. The address is signed, short-lived and for one purchase; only its hash is stored; a repeat builds the same address again. Never in a log | `planner.py`, `recovery_action_executor.py`, single recovery slot | a crash at every step leaves one session and one intent; two workers make one; no Razorpay object is created |
+| **M3-05** Fresh check before opening | read the order and its payments at Razorpay at **every** opening, then compare with the stored facts under lock. Paid, authorised, in progress, unknown, silent, 429, expired, stopped or joined to another purchase: no Checkout, and a plain sentence why. Rule 1 only if approved | `pre_contact_check.py`, `fetch_order_payments` | a test for each state (`DEC-192`, T-33); silence never counts as unpaid; reads are limited for each address |
+| **M3-06** Page of the customer | `/r/{token}` opens Checkout on the original order. Shop name, order reference, amount; never an internal ID (AR-20). The page must be reachable without the reviewer's sign-in, and nothing else may become so | `payment-lab-launcher.tsx`, `proxy.ts` | browser test with a stand-in for Checkout; every other page still needs the sign-in |
+| **M3-07** Answer of the browser | check Razorpay's signature, store it as a hint. Only a captured payment from an event or a read counts | webhook projection | a forged, repeated or missing answer changes no money |
+| **M3-08** Credit once | sale and credit in one transaction. The credit stores its basis: *reported by the address and confirmed*, or *made on this order while the address was open*. Only the first counts as recovered through ReclaimRail; the second is shown beside it. Never called extra money (`DEC-203`) | `record_purchase_success`, `recovery_outcomes`, refund job | T-28's test now expects one credit; repeats, wrong order of events and a refund keep the sum right |
+| **M3-09** Everything that ends it | payment on any order of the purchase, stop, dispute, newer order or expiry closes the address and unsent intents. A second captured payment goes to a person. A late first payment keeps the mark "possible double payment" until Razorpay reports the return | `recovery_compensation_service.py`, `purchase_service.py` | replays of late success, second order and two tabs: one sale, one credit |
+| **M3-10** Intent to the shop | signed, with event ID and time, repeated with growing pauses until confirmed, a person after the last try. Direction is part of the signature, so our message cannot be sent back to us as the shop's. Only the configured address, no redirects. No contact data. Sent by the recovery message worker, no new process | `message_signature`, outbox pattern | shop down, slow, wrong answer, lost confirmation, crash: one effect in the shop |
+| **M3-11** Result to the shop | `purchase.result`: recovered, stopped or needs attention, with the hash of the receipt | receipts, M3-10 | the shop holds the hash outside our database (T-13) |
+| **M3-12** Sample shop | small and separate: makes an order with purchase number and permission, reports it, shows "complete payment" from the intent, marks the order fulfilled **once**, after checking the signature. It uses only our public contract, never our database | signed entry `POST /merchant/orders` | a repeated result fulfils once; a wrong signature does nothing |
+| **M3-13** Test from webhook to ledger | real processes, PostgreSQL and Redis: a signed `payment.failed` over HTTP, case, intent, fresh check, `payment.captured`, ledger, receipt, result, fulfilment. Simulated Razorpay through a start script that exists only for tests; **no setting that redirects Razorpay** in the product. One worker is killed on the way | `test_runtime_startup_integration.py`; `FakeOrders` and `FakePaymentLinks` of `test_purchase_recovery_integration.py` | passes in CI, also with repeated and swapped events; label TEST. CI is split first, because it is close to its time limit (T-44) |
+| **M3-14** Own Test Mode configuration | separate example settings and database; one allowed account; a narrow switch that opens cases only for reported orders of the sample shop, with links off in this setup. The general switch and its evidence rule stay untouched (T-40) | `.env.example`, `ops/`, `docs/operations/` | starts only with Test Mode keys; an order of anybody else opens no case |
+| **M3-15** Fallback kept | nothing about links is removed or loosened | all tests of links | with the setting off, the complete old test run passes unchanged; with it on, an order that cannot be used gets the link with its 24 hours |
+| **M3-16** Evidence and documents | matrix, tracker, contracts, evidence index, setup table of `AGENTS.md` | - | all checks pass; owner reviews |
+
+**Then, with a separate approval:** a few Test Mode purchases through the sample shop on the owner's computer, with a limit for orders and calls. Kept masked as TEST MODE. After it the 20 purchases of `AR-01`.
+
+**Not in the slice:** hosting, containers, cancellation by the shop, e-mail by us, diagnosis in decisions, control group, any AI, a design for pages.
+
+**The slice is done when** M3-01 to M3-16 are done, M3-13 passes in CI, no old test was weakened, and the owner has reviewed it. That makes `AR-01` `PARTIAL`, not `VERIFIED`: this needs Test Mode.
+
 ## Execution sequence
 
-**Replaced as the order of work by "Execution plan M0 to M14" (`DEC-186`). Kept as history; its gates and conditions stay valid.**
+**Replaced as the order of work by "Execution plan M0 to M14" (`DEC-186`), then by "Final order: four passes" (`DEC-199`). Kept as history; its gates and conditions stay valid.**
 
 **Proposed on 25 December 2026 (`DEC-184`), waits for the owner.** It orders the open work by what costs the most today and what blocks other work. It stays inside the priorities above and removes none of them.
 Each step needs its own approval; nothing starts by itself. Gates: `ACCEPTANCE-MATRIX.md`, "Effectiveness gates".
@@ -381,7 +453,7 @@ Stages 0-6 replace the Gate and Phase 17B-23 order. No requirement is removed.
 | 5 | F-38, F-45 to F-49; P21-04, P21-11; P23-07, P23-08; DEMO-01 to DEMO-07; open G1 and BASE provider rows |
 | 6 | F-50; P23-09 to P23-12 |
 | 3, 5 (effect) | EFF-01 to EFF-10, on top of the rows above |
-| 3, 4, 5 (accepted direction) | AR-01 to AR-14, OP-01 to OP-07 |
+| 3, 4, 5 (accepted direction) | AR-01 to AR-21, OP-01 to OP-07 |
 | [Future](FUTURE-FEATURES.md) | F-35; P19-09; OP-08 to OP-12. F-19 and P18-10 to P18-12 are active again behind EFF-04 (`DEC-188`) |
 
 The original wording of the P-numbered requirements is kept in

@@ -65,3 +65,17 @@ A message during the wait, an early end of the wait and the original order are *
 | A model that predicts who will pay | no real payment data to train it on |
 | Subscriptions and business invoices | separate problems that weaken the main idea |
 | Automatic refunds | a double payment always goes to a person |
+
+## Deferred by the final specification
+
+27 December 2026, `DEC-198`. None is dropped.
+
+| Item | ID | Comes back when |
+| --- | --- | --- |
+| Early opening and fewer approvals outside Test Mode | AR-06, AR-07 | Razorpay has answered in writing and the owner changes rule 30 |
+| Larger commercial simulation | AR-05, T-35 | a rule for "better" and the owner's approval. The specification advises against it |
+| Third pilot of the investigator, more layers of proof for receipts | EFF-02, T-13 | a new reason |
+| Handing the intent to the shop's WhatsApp tool | AR-10 | the sample shop works |
+| Several shops with sign-in through Razorpay | F-49 | one shop works from end to end and Razorpay gives partner access |
+| General recovery switched on for every shop | T-40 | a failed payment on our own link was seen in Test Mode |
+| Removing Gemini and Mistral code | `DEC-208` | a replacement is verified |

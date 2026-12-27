@@ -126,6 +126,8 @@ Uses order `d`, no new order. It failed at 16:37:31 UTC on 25 December 2026 (22:
 | 1, after at least 2 hours | 18:37:31 UTC on 25 December (00:07:31 IST on 26 December) | `read d`, open order d, look whether methods are offered, close **without paying**, `read d`, note | pending |
 | 2, after at least 24 hours | 16:37:31 UTC on 26 December (22:07:31 IST) | the same. Then, as the last step, pay it once and `read d` | pending |
 
+**State on 27 December 2026: both times have passed and the repository holds no result of a look.** Whether one was made is not known here. If look 1 was not made before the time of look 2, it cannot be made up for: only look 2 is done, with its real time, and the row of look 1 says "missed".
+
 Only on the owner's computer, in the folder `ReclaimRail-M1`: the full order IDs lie in `.local/`, which Git ignores. Do not delete that folder before look 2. The tool stores the real times. No time is ever filled in by hand.
 
 ## What this can never show
@@ -159,3 +161,20 @@ Written answers wanted. Nothing was sent. The run answers none of them for live 
 6. Are submissions to the Buildathon still open, and until when?
 7. Which stable code tells us that an order is already paid, or already has an authorised payment? [Seen: only "Something went wrong", and `input_validation_failed`.]
 8. How long can an unpaid order be opened again? [Pending: order d.]
+
+Added on 27 December 2026 with the final specification. Still nothing was sent.
+
+9. How long can a payment stay `created`, does it always appear in the list of an order's payments, and can a second payment start beside it? [Not seen.]
+10. Does a cancellation by the customer (`payment_cancelled`, source `customer`) ever rule out that the bank took the money, and does it depend on the step? [We assume **no**, `DEC-200`.]
+11. Are downtime events sent in Test Mode, and can one be started from the Dashboard?
+12. Which of the error pages is right where they disagree (T-34)?
+
+| Questions | Needed before |
+| --- | --- |
+| 1, 2, 3, 9, 10 | production, and any change of the 24 hours outside Test Mode |
+| 4, 7, 8 | a longer life of an address; until then it is short, and we read the order ourselves |
+| 5 | the 20 purchases of `AR-01`, and T-32 |
+| 6 | M0 |
+| 11, 12 | M11 in Test Mode; M4 |
+
+None of them stops building M3.

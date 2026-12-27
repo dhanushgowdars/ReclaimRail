@@ -5,8 +5,8 @@ open record is missing from Razorpay's list of active downtimes; it is then aske
 A read that fails changes nothing: silence never means that an outage is over. It does not keep
 an outage alive either, because a record that nobody confirms stops counting after 15 minutes.
 
-Nothing here is started by a worker yet, and nothing here pauses or releases a recovery. The store
-is a contract: the tables behind it belong to the shared database.
+Nothing here pauses or releases a recovery. ``provider_downtime_store`` keeps the records. The
+worker reads Razorpay's list only when the owner allows it (``downtime_reads_enabled``).
 """
 
 from collections.abc import Sequence

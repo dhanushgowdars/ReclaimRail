@@ -3,8 +3,10 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
 from app.core.cache import close_redis
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.database import (
     close_database,
     get_session_factory,
@@ -16,6 +18,12 @@ from app.services.incident_detection_batch import (
     run_incident_detection_batch,
 )
 from app.services.outage_resumption import lifecycle_policy_of
+from app.services.payment_intelligence import (
+    DiagnosisSweep,
+    count_outages,
+    reader_of,
+    reconcile_downtimes,
+)
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
@@ -24,6 +32,8 @@ from app.services.worker_supervision_service import (
 LOGGER = logging.getLogger(
     "reclaimrail.incident-detection-worker",
 )
+# One read of the list and ten by ID, each with its own limit, fit into this.
+SECONDS_FOR_A_STEP = 150
 
 
 def utc_now() -> datetime:
@@ -48,6 +58,55 @@ def log_batch_result(
             failure.error_type,
             failure.error_message,
         )
+
+
+class IntelligenceSteps:
+    """In the shadow, and only with its switch: look at failed purchases again, and keep the
+    downtimes right. This is the frequent look; the one of each hour is only a safety net.
+
+    It never stops the detection, and each step runs without the others. What it returns stands in
+    the health of this worker. A problem there does not call the detection itself unhealthy.
+    """
+
+    def __init__(
+        self, session_factory: async_sessionmaker[AsyncSession], settings: Settings
+    ) -> None:
+        self._sessions, self._settings = session_factory, settings
+        self._sweep = DiagnosisSweep(session_factory, reader=reader_of(settings))
+        self._problems_in_a_row = 0
+
+    async def look_again(self) -> tuple[dict[str, int], bool]:
+        result = await self._sweep.run(now=utc_now())
+        found = {"diagnoses_stored": result.stored, "diagnoses_failed": result.failed}
+        return found, result.failed > 0
+
+    async def read_list(self) -> tuple[dict[str, int], bool]:
+        report = await reconcile_downtimes(self._sessions, self._settings, now=utc_now())
+        needs_person = report is not None and report.needs_person
+        return {"downtime_reads_need_person": int(needs_person)}, needs_person
+
+    async def compare(self) -> tuple[dict[str, int], bool]:
+        return await count_outages(self._sessions, now=utc_now()), False
+
+    async def run(self) -> dict[str, int]:
+        if not self._settings.shadow_diagnosis_enabled:
+            return {}
+        metrics: dict[str, int] = {}
+        problem = False
+        for step in (self.look_again, self.read_list, self.compare):
+            try:
+                async with asyncio.timeout(SECONDS_FOR_A_STEP):
+                    found, needs_attention = await step()
+            except Exception:
+                problem = True
+                LOGGER.exception("A step in the shadow failed: %s", step.__name__)
+            else:
+                metrics |= found
+                problem = problem or needs_attention
+        self._problems_in_a_row = self._problems_in_a_row + 1 if problem else 0
+        if problem:
+            LOGGER.error("Problems in the shadow, passes in a row: %d", self._problems_in_a_row)
+        return metrics | {"shadow_problems_in_a_row": self._problems_in_a_row}
 
 
 async def run_incident_detection_worker(
@@ -78,6 +137,8 @@ async def run_incident_detection_worker(
         "once" if run_once else "continuous",
     )
 
+    intelligence = IntelligenceSteps(session_factory, settings)
+
     await heartbeat.start()
     try:
         while True:
@@ -106,11 +167,13 @@ async def run_incident_detection_worker(
                 if run_once:
                     raise
 
+                await intelligence.run()
                 await asyncio.sleep(
                     settings.incident_poll_interval_seconds,
                 )
                 continue
 
+            in_the_shadow = await intelligence.run()
             await heartbeat.record_success(
                 {
                     "attempted": result.attempted,
@@ -120,6 +183,7 @@ async def run_incident_detection_worker(
                         item.finding.is_outage for item in result.successful_results
                     ),
                     "stale_outages_ended": result.stale_ended,
+                    **in_the_shadow,
                 },
             )
 

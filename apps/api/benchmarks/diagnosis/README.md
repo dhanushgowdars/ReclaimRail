@@ -16,3 +16,9 @@ reader then answered them, and `missing-order-1`, again. Now 24 of 24 are the sa
 
 **What this cannot show.** Cases, rules and product have the same author. A good result means that the product does
 what the rules say. It says nothing about real purchases, and nothing about a model: that is scored apart.
+
+## `stand-in-answers.jsonl`
+
+One answer that we wrote by hand for one invented purchase, so that the path with
+`RECLAIMRAIL_SHADOW_DIAGNOSIS_ENABLED=true` and `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL=recorded` can be tried. **No model wrote it, and it measures none.** It belongs to
+no case of EFF-01. For every other purchase there is no answer, and the rules alone speak. Added on 27 December 2026.

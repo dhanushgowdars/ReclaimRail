@@ -11,6 +11,8 @@ from app.domain.incidents.lifecycle import LifecyclePolicy
 from app.services.incident_detection_batch import (
     IncidentDetectionBatchResult,
 )
+from app.services.payment_intelligence import SweepResult
+from app.services.worker_supervision_service import NoopWorkerHeartbeatReporter
 from app.workers import incident_detection_worker
 from app.workers.incident_detection_worker import (
     parse_run_once,
@@ -43,6 +45,8 @@ def create_settings() -> SimpleNamespace:
         outage_resume_first_step_cases=2,
         outage_resume_largest_step_cases=50,
         outage_resume_step_minutes=15,
+        payment_diagnosis_model="off",
+        shadow_diagnosis_enabled=True,
     )
 
 
@@ -92,6 +96,8 @@ async def test_run_once_executes_batch_and_closes_database(
 ) -> None:
     forget = AsyncMock(side_effect=[deletion])
     monkeypatch.setattr(incident_detection_worker, "forget_expired_message_texts", forget)
+    in_the_shadow = AsyncMock(return_value={"shadow_problems_in_a_row": 0})
+    monkeypatch.setattr(incident_detection_worker.IntelligenceSteps, "run", in_the_shadow)
     caplog.set_level("INFO")
     settings = create_settings()
     session_factory = MagicMock()
@@ -131,6 +137,7 @@ async def test_run_once_executes_batch_and_closes_database(
         run_once=True,
     )
 
+    in_the_shadow.assert_awaited_once()
     run_batch.assert_awaited_once_with(
         session_factory,
         payment_methods=("upi", "card"),
@@ -205,3 +212,67 @@ async def test_run_once_closes_database_after_failure(
         )
 
     close_database.assert_awaited_once_with()
+
+
+@pytest.mark.asyncio
+async def test_a_fault_in_the_shadow_stops_nothing_and_is_counted(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    look = AsyncMock(side_effect=[SweepResult(5, 0, 5), RuntimeError("first"), SweepResult(5, 1)])
+    reads = AsyncMock(side_effect=[None, ConnectionError("second"), None])
+    compare = AsyncMock(return_value={"outages_both": 1})
+    monkeypatch.setattr(incident_detection_worker.DiagnosisSweep, "run", look)
+    monkeypatch.setattr(incident_detection_worker, "reconcile_downtimes", reads)
+    monkeypatch.setattr(incident_detection_worker, "count_outages", compare)
+    steps = incident_detection_worker.IntelligenceSteps(
+        MagicMock(),
+        create_settings(),  # type: ignore[arg-type]
+    )
+
+    first = await steps.run()
+    assert (first["diagnoses_failed"], first["shadow_problems_in_a_row"]) == (5, 1)
+    second = await steps.run()
+    assert second == {"outages_both": 1, "shadow_problems_in_a_row": 2}
+    assert "look_again" in caplog.text and "read_list" in caplog.text
+    third = await steps.run()
+    assert (third["diagnoses_stored"], third["shadow_problems_in_a_row"]) == (1, 0)
+
+
+@pytest.mark.asyncio
+async def test_without_the_switch_nothing_runs_in_the_shadow() -> None:
+    settings = create_settings()
+    settings.shadow_diagnosis_enabled = False
+    sessions = MagicMock()
+    steps = incident_detection_worker.IntelligenceSteps(
+        sessions,
+        settings,  # type: ignore[arg-type]
+    )
+    assert await steps.run() == {}
+    assert sessions.mock_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_detection_that_fails_does_not_stop_the_look(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Stopped(Exception):
+        pass
+
+    look = AsyncMock(return_value={})
+    batch = AsyncMock(side_effect=RuntimeError("no detection"))
+    settings = create_settings()
+    monkeypatch.setattr(incident_detection_worker, "get_settings", lambda: settings)
+    monkeypatch.setattr(incident_detection_worker, "get_session_factory", MagicMock())
+    monkeypatch.setattr(incident_detection_worker, "run_incident_detection_batch", batch)
+    monkeypatch.setattr(incident_detection_worker.IntelligenceSteps, "run", look)
+    monkeypatch.setattr(incident_detection_worker, "close_database", AsyncMock())
+    monkeypatch.setattr(incident_detection_worker, "close_redis", AsyncMock())
+    monkeypatch.setattr(
+        incident_detection_worker,
+        "create_worker_heartbeat_reporter",
+        lambda *_, **__: NoopWorkerHeartbeatReporter(),
+    )
+    monkeypatch.setattr(incident_detection_worker.asyncio, "sleep", AsyncMock(side_effect=Stopped))
+    with pytest.raises(Stopped):
+        await run_incident_detection_worker()
+    look.assert_awaited_once()

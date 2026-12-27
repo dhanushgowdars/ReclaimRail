@@ -20,6 +20,7 @@ from app.domain.payments import (
     decide_payment_transition,
 )
 from app.domain.recovery.contracts import PaymentEvidenceSource, PaymentTruthState
+from app.services.original_order_credit import lock_recovery_of_order
 from app.services.payment_truth_service import record_webhook_transition_truth
 from app.services.purchase_service import (
     PurchaseConflictError,
@@ -342,6 +343,7 @@ async def project_payment_lifecycle_event(
             duplicate=True,
         )
 
+    await lock_recovery_of_order(session, provider=event.provider, provider_order_id=event.order_id)
     await create_payment_attempt_if_missing(
         session,
         event,

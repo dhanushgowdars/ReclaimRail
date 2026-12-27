@@ -43,6 +43,7 @@ class Reason(StrEnum):
     NO_CONFIRMED_PAYMENT = "no_confirmed_payment"
     ENDED_BY_PERSON = "ended_by_person"
     POSSIBLE_DOUBLE_PAYMENT = "possible_double_payment"
+    PAYMENT_RETURNED = "payment_returned"
     CONFLICTING_EVIDENCE = "conflicting_evidence"
     DISPUTE = "dispute"
     OTHER = "other"
@@ -61,6 +62,7 @@ _REASONS = {
     Result.NEEDS_ATTENTION: frozenset[Reason | None](
         {
             Reason.POSSIBLE_DOUBLE_PAYMENT,
+            Reason.PAYMENT_RETURNED,
             Reason.CONFLICTING_EVIDENCE,
             Reason.DISPUTE,
             Reason.OTHER,

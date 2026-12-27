@@ -5,7 +5,9 @@ credit or a credit without its sale. A credit says how the customer paid. It doe
 they would not have paid without us (DEC-203).
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
+from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models.original_order import CreditRoute, RecoveryCredit, ResumeSession
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase
-from app.db.models.recovery import RecoveryCase
+from app.db.models.recovery import RecoveryAction, RecoveryCase
 from app.domain.payments import PaymentState
 from app.domain.recovery.original_order import AddressState
 from app.domain.recovery.shop_messages import Credit
@@ -29,6 +31,44 @@ class AddressPayment:
     address: ResumeSession
     # None: it was started after the end of the address, and no browser reported it.
     basis: Credit | None
+
+
+async def lock_cases_with_actions(session: AsyncSession, case_ids: Collection[UUID]) -> None:
+    """Action, then case: the order in which the whole application takes its locks."""
+    await session.execute(
+        select(RecoveryAction.id)
+        .where(RecoveryAction.recovery_case_id.in_(case_ids))
+        .order_by(RecoveryAction.id)
+        .with_for_update(key_share=True)
+    )
+    await session.execute(
+        select(RecoveryCase.id)
+        .where(RecoveryCase.id.in_(case_ids))
+        .order_by(RecoveryCase.id)
+        .with_for_update()
+    )
+
+
+async def lock_recovery_of_order(
+    session: AsyncSession, *, provider: str, provider_order_id: str | None
+) -> None:
+    """Call this before a payment is locked. A payment on an order with an address writes a
+    credit, which points at the case. Taking the case only then would block an opening of the
+    page that holds the case and waits for the purchase."""
+    if provider_order_id is None:
+        return
+    case_ids = (
+        await session.scalars(
+            select(ResumeSession.recovery_case_id)
+            .where(
+                ResumeSession.provider == provider,
+                ResumeSession.provider_order_id == provider_order_id,
+            )
+            .distinct()
+        )
+    ).all()
+    if case_ids:
+        await lock_cases_with_actions(session, case_ids)
 
 
 async def find_address_payment(

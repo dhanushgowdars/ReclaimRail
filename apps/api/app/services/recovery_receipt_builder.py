@@ -16,6 +16,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.customer_message import CustomerMessage, CustomerMessageReading
+from app.db.models.original_order import RecoveryCredit
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.payment_truth import PaymentEvidenceRecord, PaymentTruthSnapshotRecord
@@ -41,6 +42,7 @@ from app.domain.purchase_investigation.facts import (
 )
 from app.domain.purchase_investigation.gaps import find_gaps
 from app.domain.recovery.intervention import CLOSED, Intervention
+from app.domain.recovery.shop_messages import Credit
 from app.services.investigation_record_service import InvestigationRecord, load_investigations
 from app.services.purchase_evidence import (
     PurchaseTooLargeError,
@@ -658,9 +660,12 @@ def _kind(
     approvals: Sequence[RecoveryApproval],
     outcome: str | None,
     facts: PurchaseFacts,
+    credit: RecoveryCredit | None,
 ) -> ReceiptKind:
     # The ledger claims nothing either while the customer may have paid twice.
     if outcome == RecoveryOutcomeStatus.RECOVERED.value and not facts.double_payment_open:
+        if credit is not None and credit.basis == Credit.PAID_WHILE_ADDRESS_OPEN.value:
+            return ReceiptKind.PAID_WHILE_ADDRESS_OPEN
         return ReceiptKind.RECOVERED
     if outcome == RecoveryOutcomeStatus.REVERSED.value:
         return ReceiptKind.RECOVERY_REVERSED
@@ -765,6 +770,25 @@ async def prepare_case_receipt(
     outcome, ledger_status = await _outcome(
         session, recovery_case, purchase, facts, missing, sources
     )
+    credit = (
+        await session.scalar(
+            select(RecoveryCredit)
+            .where(
+                RecoveryCredit.purchase_id == purchase.id,
+                RecoveryCredit.recovery_case_id == recovery_case.id,
+            )
+            .execution_options(populate_existing=True)
+        )
+        if purchase is not None
+        else None
+    )
+    if credit is not None:
+        outcome["credit"] = {
+            "route": credit.route,
+            "basis": credit.basis,
+            "payment_id": credit.provider_payment_id,
+            "note": "How the customer paid. It does not say that they would not have paid alone.",
+        }
     approved = _approvals(approvals, facts, missing, sources)
     sections: dict[str, Section] = {
         "subject": {
@@ -796,7 +820,11 @@ async def prepare_case_receipt(
         account_id=account_id,
         purchase_id=purchase.id if purchase is not None else None,
         content=_content(
-            _kind(newest, approvals, ledger_status, facts), stage, missing, sections, sources
+            _kind(newest, approvals, ledger_status, facts, credit),
+            stage,
+            missing,
+            sections,
+            sources,
         ),
         anchor=anchor,
         seen_purchase_version=purchase.version if purchase is not None else None,

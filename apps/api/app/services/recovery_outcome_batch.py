@@ -1,6 +1,8 @@
 import asyncio
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select
@@ -53,7 +55,10 @@ from app.services.recovery_outcome_reconciler import (
 from app.services.recovery_outcome_service import persist_recovery_outcome_proof
 
 SessionFactory = async_sessionmaker[AsyncSession]
+LOGGER = logging.getLogger("reclaimrail.recovery-outcome")
 ORIGINAL_ORDER_RECOVERED = "original_order_recovered"
+# Settling a credit asks nobody outside, so it does not follow the small batches of links.
+CREDITS_AT_ONCE: Final = 50
 
 RECONCILABLE_OUTCOME_STATUSES = frozenset(
     {
@@ -320,7 +325,7 @@ async def settle_original_order_credits(
     session_factory: SessionFactory,
     *,
     reference_time: datetime,
-    batch_size: int,
+    batch_size: int = CREDITS_AT_ONCE,
 ) -> int:
     """Close the case of each credited payment and show the payment in the ledger, once."""
     async with session_factory() as session:
@@ -329,85 +334,93 @@ async def settle_original_order_credits(
         )
     settled = 0
     for credit_id in credit_ids:
-        async with session_factory.begin() as session:
-            credit = await session.get_one(RecoveryCredit, credit_id)
-            await lock_actions_before_case(session, credit.recovery_case_id)
-            recovery_case = await session.get_one(
-                RecoveryCase, credit.recovery_case_id, with_for_update=True
-            )
-            if not (
-                await session.execute(
-                    _credits_without_outcome().where(RecoveryCredit.id == credit_id)
-                )
-            ).first():
-                continue
-            actions = tuple(
-                await session.scalars(
-                    select(RecoveryAction)
-                    .where(RecoveryAction.recovery_case_id == recovery_case.id)
-                    .order_by(RecoveryAction.id)
-                )
-            )
-            cancelled = await cancel_pending_actions(
-                session,
-                actions=actions,
-                keep_action_id=None,
-                recovery_case_id=recovery_case.id,
-                cancelled_at=reference_time,
-                purchase_paid=True,
-            )
-            attempt = await session.get_one(PaymentAttempt, recovery_case.payment_attempt_id)
-            earlier = await session.scalar(
-                select(RecoveryOutcome.occurred_at).where(
-                    RecoveryOutcome.recovery_case_id == recovery_case.id
-                )
-            )
-            await persist_recovery_outcome_proof(
-                session,
-                proof=RecoveryOutcomeProof(
-                    recovery_case_id=recovery_case.id,
-                    payment_attempt_id=attempt.id,
-                    provider_payment_id=attempt.provider_payment_id,
-                    recovery_action_id=credit.recovery_action_id,
-                    provider_outcome_id=credit.provider_payment_id,
-                    status=RecoveryOutcomeStatus.RECOVERED,
-                    attribution=RecoveryOutcomeAttribution.ORIGINAL_ORDER,
-                    original_amount_minor=recovery_case.amount_minor,
-                    currency=credit.currency,
-                    gross_recovered_minor=credit.amount_minor,
-                    evidence_event_ids=(f"razorpay:payment:{credit.provider_payment_id}:captured",),
-                    # An older result, for example of a link that ran out, is replaced by this one.
-                    occurred_at=(
-                        credit.credited_at
-                        if earlier is None or earlier < credit.credited_at
-                        else max(reference_time, earlier + timedelta(microseconds=1))
-                    ),
-                ),
-            )
-            recovery_case.status = RecoveryCaseStatus.RECOVERED.value
-            recovery_case.recovered_at = credit.credited_at
-            recovery_case.closed_at = max(credit.credited_at, recovery_case.opened_at)
-            recovery_case.close_reason = ORIGINAL_ORDER_RECOVERED
-            recovery_case.next_action_at = None
-            recovery_case.version += 1
-            await append_recovery_audit_event(
-                session,
-                recovery_case_id=recovery_case.id,
-                request=RecoveryAuditAppendRequest(
-                    event_type="outcome.original_order_recovered",
-                    actor_type=RecoveryAuditActor.RAZORPAY,
-                    recovery_action_id=credit.recovery_action_id,
-                    event_data={
-                        "provider_payment_id": credit.provider_payment_id,
-                        "basis": credit.basis,
-                        "recovered_minor": credit.amount_minor,
-                        "cancelled_action_ids": cancelled,
-                    },
-                    occurred_at=reference_time,
-                ),
-            )
-            settled += 1
+        try:
+            async with session_factory.begin() as session:
+                settled += await _settle_credit(session, credit_id, reference_time=reference_time)
+        except Exception:
+            # The next run tries again. One credit must not hold back the others or the refunds.
+            LOGGER.exception("Could not settle credit %s", credit_id)
     return settled
+
+
+async def _settle_credit(
+    session: AsyncSession, credit_id: UUID, *, reference_time: datetime
+) -> bool:
+    credit = await session.get_one(RecoveryCredit, credit_id)
+    await lock_actions_before_case(session, credit.recovery_case_id)
+    recovery_case = await session.get_one(
+        RecoveryCase, credit.recovery_case_id, with_for_update=True
+    )
+    if not (
+        await session.execute(_credits_without_outcome().where(RecoveryCredit.id == credit_id))
+    ).first():
+        return False
+    actions = tuple(
+        await session.scalars(
+            select(RecoveryAction)
+            .where(RecoveryAction.recovery_case_id == recovery_case.id)
+            .order_by(RecoveryAction.id)
+        )
+    )
+    cancelled = await cancel_pending_actions(
+        session,
+        actions=actions,
+        keep_action_id=None,
+        recovery_case_id=recovery_case.id,
+        cancelled_at=reference_time,
+        purchase_paid=True,
+    )
+    attempt = await session.get_one(PaymentAttempt, recovery_case.payment_attempt_id)
+    earlier = await session.scalar(
+        select(RecoveryOutcome.occurred_at).where(
+            RecoveryOutcome.recovery_case_id == recovery_case.id
+        )
+    )
+    await persist_recovery_outcome_proof(
+        session,
+        proof=RecoveryOutcomeProof(
+            recovery_case_id=recovery_case.id,
+            payment_attempt_id=attempt.id,
+            provider_payment_id=attempt.provider_payment_id,
+            recovery_action_id=credit.recovery_action_id,
+            provider_outcome_id=credit.provider_payment_id,
+            status=RecoveryOutcomeStatus.RECOVERED,
+            attribution=RecoveryOutcomeAttribution.ORIGINAL_ORDER,
+            original_amount_minor=recovery_case.amount_minor,
+            currency=credit.currency,
+            gross_recovered_minor=credit.amount_minor,
+            evidence_event_ids=(f"razorpay:payment:{credit.provider_payment_id}:captured",),
+            # An older result, for example of a link that ran out, is replaced by this one.
+            occurred_at=(
+                credit.credited_at
+                if earlier is None or earlier < credit.credited_at
+                else max(reference_time, earlier + timedelta(microseconds=1))
+            ),
+        ),
+    )
+    recovery_case.status = RecoveryCaseStatus.RECOVERED.value
+    recovery_case.recovered_at = credit.credited_at
+    recovery_case.closed_at = max(credit.credited_at, recovery_case.opened_at)
+    recovery_case.close_reason = ORIGINAL_ORDER_RECOVERED
+    recovery_case.next_action_at = None
+    recovery_case.version += 1
+    await append_recovery_audit_event(
+        session,
+        recovery_case_id=recovery_case.id,
+        request=RecoveryAuditAppendRequest(
+            event_type="outcome.original_order_recovered",
+            actor_type=RecoveryAuditActor.RAZORPAY,
+            recovery_action_id=credit.recovery_action_id,
+            event_data={
+                "provider_payment_id": credit.provider_payment_id,
+                "basis": credit.basis,
+                "recovered_minor": credit.amount_minor,
+                "cancelled_action_ids": cancelled,
+            },
+            occurred_at=reference_time,
+        ),
+    )
+    return True
 
 
 DOUBLE_PAYMENT_FOUND = "purchase.double_payment_found"
@@ -573,11 +586,7 @@ async def run_recovery_outcome_batch(
             )
 
     # Before the refunds, which take back only what was counted.
-    await settle_original_order_credits(
-        session_factory,
-        reference_time=reference_time,
-        batch_size=batch_size,
-    )
+    await settle_original_order_credits(session_factory, reference_time=reference_time)
     await settle_recovery_refunds(
         session_factory,
         reference_time=reference_time,

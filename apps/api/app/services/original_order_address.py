@@ -54,7 +54,11 @@ from app.services.order_registration_facts import (
     check_registered_orders_soon,
     load_registered_orders,
 )
-from app.services.original_order_credit import MONEY_TAKEN
+from app.services.original_order_credit import (
+    MONEY_TAKEN,
+    lock_cases_with_actions,
+    lock_recovery_of_order,
+)
 from app.services.original_order_service import OriginalOrderRules
 from app.services.pre_contact_check import (
     Clock,
@@ -119,6 +123,7 @@ async def lock_address(
     )
     if case_id is None:
         return None
+    await lock_cases_with_actions(session, (case_id,))
     recovery_case = await session.get_one(
         RecoveryCase, case_id, with_for_update=True, populate_existing=True
     )
@@ -198,22 +203,31 @@ def _next_step_of_case(
     recovery_case, limits = found.recovery_case, found.limits
     if (
         recovery_case.status != RecoveryCaseStatus.WAITING.value
+        or recovery_case.link_withdrawal_reason is not None
         or found.purchase.status == PurchaseStatus.PAID.value
         or reason in {CloseReason.NEEDS_PERSON, CloseReason.RECOVERY_ENDED}
         # A payment may be on its way. Nobody is asked again before that is settled.
         or found.address.payment_reported_at is not None
     ):
         return {}
-    if reason is None and (
+    if reason is CloseReason.DISPUTE:
+        give_to_person(found)
+        return {"case": "needs_person"}
+    # A look that every rule refuses for good would leave the case waiting without an end.
+    ended: tuple[RecoveryCaseStatus, str] | None = None
+    if reason is CloseReason.CUSTOMER_STOPPED:
+        ended = RecoveryCaseStatus.CANCELLED, reason.value
+    elif (
         limits.recovery_attempt_count >= DEFAULT_RECOVERY_POLICY.maximum_recovery_attempts
         or limits.customer_message_count >= DEFAULT_RECOVERY_POLICY.maximum_customer_messages
     ):
-        recovery_case.status = RecoveryCaseStatus.EXHAUSTED.value
+        ended = RecoveryCaseStatus.EXHAUSTED, ADDRESS_ENDED_REASON
+    if ended is not None:
+        recovery_case.status, recovery_case.close_reason = ended[0].value, ended[1]
         recovery_case.closed_at = now
-        recovery_case.close_reason = ADDRESS_ENDED_REASON
         recovery_case.next_action_at = None
         recovery_case.version += 1
-        return {"case": "ended", "case_close_reason": ADDRESS_ENDED_REASON}
+        return {"case": "ended", "case_close_reason": ended[1]}
     again = now
     if limits.last_customer_contact_at is not None:
         again = max(
@@ -445,6 +459,11 @@ class AddressDesk:
         self, session: AsyncSession, address_id: UUID, *, payment_id: str, now: datetime
     ) -> PageAnswer:
         first = await session.get_one(ResumeSession, address_id)
+        # Razorpay's event about this payment takes the same locks in the same order. So either
+        # it is stored and seen here, or it comes later and sees this report.
+        await lock_recovery_of_order(
+            session, provider=first.provider, provider_order_id=first.provider_order_id
+        )
         attempt = await session.scalar(
             select(PaymentAttempt)
             .where(
@@ -453,7 +472,12 @@ class AddressDesk:
             )
             .with_for_update()
         )
-        recovery_case = await session.get_one(RecoveryCase, first.recovery_case_id)
+        recovery_case = await session.get_one(
+            RecoveryCase, first.recovery_case_id, populate_existing=True
+        )
+        if attempt is not None:
+            # Order first, then the purchase it was joined into.
+            await lock_purchase_for_attempt(session, attempt, observed_at=now)
         purchase = await session.get_one(
             Purchase, recovery_case.purchase_id, with_for_update=True, populate_existing=True
         )
@@ -461,6 +485,8 @@ class AddressDesk:
             ResumeSession, address_id, with_for_update=True, populate_existing=True
         )
         if address.payment_reported_at is None:
+            # A report can come after the case is over. Receipt and result then follow it.
+            recovery_case.version += 1
             address.payment_reported_at = now
             address.reported_payment_id = payment_id
             if address.state == AddressState.OPENED.value:

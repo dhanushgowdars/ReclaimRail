@@ -29,6 +29,8 @@ class ReceiptKind(StrEnum):
     """What the receipt is about. Only a ledger entry with provider evidence makes a recovery."""
 
     RECOVERED = "recovered"
+    # Paid on the original order while our address was open, without the page's report (DEC-203).
+    PAID_WHILE_ADDRESS_OPEN = "paid_while_address_open"
     RECOVERY_REVERSED = "recovery_reversed"
     ALREADY_PAID = "already_paid"
     # The purchase was paid without us, so no case was opened.

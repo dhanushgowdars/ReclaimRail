@@ -23,6 +23,15 @@ function totals(summary: RecoveryDashboardSummary): Array<{
       count: summary.recovered_case_count,
       note: "Paid through our link and confirmed by Razorpay, minus refunds",
     },
+    ...(summary.paid_while_address_open_count > 0
+      ? [{
+          entry: "paid_while_address_open" as const,
+          label: "Paid while address open",
+          amount: summary.paid_while_address_open_minor,
+          count: summary.paid_while_address_open_count,
+          note: "Paid on the original order while our address was open. Our page did not report it, so it is not recovered through us",
+        }]
+      : []),
     {
       entry: "at_risk",
       label: "Still unpaid",

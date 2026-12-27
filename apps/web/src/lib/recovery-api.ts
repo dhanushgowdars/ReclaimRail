@@ -251,6 +251,7 @@ export type RecoveryStop = {
 export const LEDGER_ENTRIES = [
   "at_risk",
   "recovered",
+  "paid_while_address_open",
   "link_withdrawn",
   "possible_double_payment",
 ] as const;

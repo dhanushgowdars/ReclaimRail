@@ -12,6 +12,7 @@ from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
 from app.services import (
     payment_projector,
+    payment_truth_reconciliation,
     purchase_service,
     recovery_action_batch,
     recovery_action_executor,
@@ -67,6 +68,8 @@ PURCHASE_LOCKING_MODULES = (
 # unit tests get the answer for an ordinary, unrestricted purchase. Their real behaviour
 # is proven against PostgreSQL in the integration tests.
 SCRIPTED_ANSWERS: tuple[tuple[Any, str, Any], ...] = (
+    (payment_projector, "lock_recovery_of_order", None),
+    (payment_truth_reconciliation, "lock_recovery_of_order", None),
     (recovery_plan_service, "load_purchase_recovery_limits", PurchaseRecoveryLimits()),
     (recovery_action_executor, "load_purchase_recovery_limits", PurchaseRecoveryLimits()),
     (recovery_message_executor, "load_purchase_recovery_limits", PurchaseRecoveryLimits()),

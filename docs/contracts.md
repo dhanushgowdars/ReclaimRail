@@ -1452,7 +1452,7 @@ A receipt says what is known about one recovery and names every record behind it
 | `uncertainty`, `missing` | what nobody knows yet, and which parts were not recorded |
 | `sources` | every bound record: kind, ID, version, hash |
 
-**Kinds:** `recovered`, `recovery_reversed`, `already_paid`, `no_action_needed`, `action_rejected`, `escalated`, `contact_stopped`, `waiting`, `recovery_in_progress`,
+**Kinds:** `recovered`, `paid_while_address_open` (section 36), `recovery_reversed`, `already_paid`, `no_action_needed`, `action_rejected`, `escalated`, `contact_stopped`, `waiting`, `recovery_in_progress`,
 `closed_without_payment`, `undecided`. **Stage:** `in_progress` or `closed`. Closed is not the last word: a late payment leads to a new receipt.
 
 **When:** at the end of each pass of the recovery worker, only if the content changed. The older receipt stays as it is; the new one names its hash. A purchase that was paid
@@ -1613,7 +1613,7 @@ Every opening gives exactly one answer. The words are fixed.
 ### When an address ends
 
 One function gives the reason, and the opening, every try to send and the regular look use it: paid without this address, the customer's stop, a dispute, a newer order of the shop, joined purchase, a person has the case, recovery is over. The unsent message is taken back.
-After the end the case gets its next step: four hours after the last contact, or its end when the limits of 3 tries or 2 messages are reached. A payment that the browser reported, or that was only authorised, and that Razorpay does not confirm within 60 minutes (a start value) goes to a person.
+After the end the case gets its next step: four hours after the last contact, or its end when the customer said stop or the limits of 3 tries or 2 messages are reached. A dispute goes to a person. A payment that the browser reported, or that was only authorised, and that Razorpay does not confirm within 60 minutes (a start value) goes to a person.
 The regular look also runs with the switch off, so an address made before still ends.
 
 ### Which payments count as ours
@@ -1624,14 +1624,14 @@ The regular look also runs with the switch off, so an address made before still 
 | began after the opening and before the end, without that report | `paid_while_address_open`, shown beside "recovered" and never inside it |
 | began before the opening, or after the end without a report | none. It is the customer's own payment |
 
-Razorpay's event is often faster than the browser. When the report comes later, the credit goes from the second kind to the first, never back. "Recovered" is written into the Outcome Ledger once for each credit; a refund takes it back there.
+Razorpay's event is often faster than the browser. When the report comes later, the credit goes from the second kind to the first, never back. The receipt has its own kind for the second one, `paid_while_address_open`, and names the basis of both. "Recovered" is written into the Outcome Ledger once for each credit; a refund takes it back there.
 
 ### Messages to the shop
 
 ReclaimRail sends two messages as `POST` to the one configured address of the shop. No redirect is followed.
 
 **`recovery.intent`:** the customer may complete the payment; the shop tells its customer.
-**`purchase.result`:** how it ended. It is written when the case is over or with a person, its receipt is up to date, and it says something new. A later change, such as a late confirmation or a second payment, leads to a new message with a higher `sequence`.
+**`purchase.result`:** how it ended. It is written when the case is over or with a person, its receipt is up to date, and it says something new. A later change, such as a late confirmation or a second payment, leads to a new message with a higher `sequence`. Before every try the message is compared with what is true now; one that is no longer true is taken back and the new one follows.
 
 **Before `recovery.intent` leaves**, everything of an opening is checked again, and also: the customer's yes, a "stop" of the same person on any other purchase, and contact hours. From the first try on, it counts as one contact with the customer.
 **Repeats:** each try is counted before it leaves. Pauses after a try without confirmation: 1, 3, 5, 10, 15 minutes for the intent; 1, 5, 15, 60, 240, 720 minutes for the result. Then a person takes over. Start values, not measured.
@@ -1648,7 +1648,7 @@ ReclaimRail sends two messages as `POST` to the one configured address of the sh
 | `result` | result | `recovered`, `stopped` or `needs_attention` |
 | `credit` | recovered only | `reported_by_address`, `paid_on_link` (the separate link), or `paid_while_address_open`. The last is not "recovered through ReclaimRail" (`DEC-203`). None is extra money |
 | `payment_id` | recovered only | the captured payment |
-| `reason` | the other two | `stopped`: `paid_without_us`, `customer_stopped`, `no_confirmed_payment`, `ended_by_person`. `needs_attention`: `possible_double_payment`, `conflicting_evidence`, `dispute`, `other` |
+| `reason` | the other two | `stopped`: `paid_without_us`, `customer_stopped`, `no_confirmed_payment`, `ended_by_person`. `needs_attention`: `possible_double_payment`, `payment_returned` (the payment that counted was refunded in full), `conflicting_evidence`, `dispute`, `other` |
 | `receipt_sha256` | result | hash of the receipt (section 33). The shop keeps it outside our database |
 
 There is no field for a name, phone number, e-mail address or an ID of ours, and unknown fields are refused.

@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, and_, exists, or_, select
+from sqlalchemy import ColumnElement, and_, exists, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.order_registration import OrderRegistration, OrderRegistrationStatus
@@ -215,6 +215,22 @@ async def _claim(
         # The last try ended with a crash, so nobody knows whether it arrived.
         _give_up(delivery, problem="no_confirmation")
         return "needs_person"
+    if delivery.kind == DeliveryKind.RESULT.value:
+        still_true = await _is_still_true(session, delivery)
+        if still_true is None:
+            delivery.status = DeliveryStatus.WAITING.value
+            delivery.next_attempt_at = now + LOOK_AGAIN
+            delivery.claim_token = None
+            delivery.claim_expires_at = None
+            return "held_back"
+        if not still_true:
+            # A shop may hand out goods because of an old message. The new one follows.
+            delivery.status = DeliveryStatus.CANCELLED.value
+            delivery.problem = "no_longer_true"
+            delivery.next_attempt_at = None
+            delivery.claim_token = None
+            delivery.claim_expires_at = None
+            return "held_back"
     pay_url = (
         tools.rules.pay_url(delivery.resume_session_id)
         if delivery.kind == DeliveryKind.INTENT.value and delivery.resume_session_id is not None
@@ -462,56 +478,98 @@ async def write_due_results(
     session_factory: SessionFactory, *, rules: OriginalOrderRules, now: datetime, batch_size: int
 ) -> int:
     """One result for each ended case of a reported order, and a new one when it changes."""
-    order = OrderRegistration
-    async with session_factory() as session:
-        case_ids = tuple(
-            await session.scalars(
-                select(RecoveryCase.id)
-                .join(PaymentAttempt, PaymentAttempt.id == RecoveryCase.payment_attempt_id)
-                .join(
-                    RecoveryReceipt,
-                    and_(
-                        RecoveryReceipt.recovery_case_id == RecoveryCase.id,
-                        RecoveryReceipt.superseded_at.is_(None),
-                        # The receipt already says what the case says now.
-                        RecoveryReceipt.seen_case_version == RecoveryCase.version,
-                    ),
-                )
-                .where(
-                    RecoveryCase.status.in_(
-                        (*TERMINAL_CASE_STATUS_VALUES, RecoveryCaseStatus.ESCALATED.value)
-                    ),
-                    RecoveryCase.updated_at >= now - RESULT_LOOK_BACK,
-                    PaymentAttempt.account_id == rules.account_id,
-                    exists().where(
-                        order.provider == PaymentAttempt.provider,
-                        order.account_id == rules.account_id,
-                        order.provider_order_id == PaymentAttempt.provider_order_id,
-                        order.status == OrderRegistrationStatus.VERIFIED.value,
-                    ),
-                    # A newer message than the receipt means that nothing changed since.
-                    ~exists().where(
-                        MerchantDelivery.purchase_id == RecoveryCase.purchase_id,
-                        MerchantDelivery.kind == DeliveryKind.RESULT.value,
-                        MerchantDelivery.message["receipt_sha256"].astext
-                        == RecoveryReceipt.document_sha256,
-                    ),
-                )
-                # The newest first: a case that has nothing new to say never blocks the others.
-                .order_by(RecoveryCase.updated_at.desc(), RecoveryCase.id)
-                .limit(batch_size)
-            )
-        )
     written = 0
-    for case_id in case_ids:
-        try:
-            async with session_factory.begin() as session:
-                written += await _write_result(session, case_id, rules=rules, now=now)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            LOGGER.exception("Could not write the result of case %s", case_id)
+    after: tuple[datetime, UUID] | None = None
+    # A case that has nothing new to say writes nothing, so it never uses up the batch.
+    while written < batch_size:
+        async with session_factory() as session:
+            page = await _cases_with_news(
+                session, rules=rules, now=now, after=after, page_size=batch_size
+            )
+        for case_id, _ in page:
+            try:
+                async with session_factory.begin() as session:
+                    written += await _write_result(session, case_id, rules=rules, now=now)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                LOGGER.exception("Could not write the result of case %s", case_id)
+        if len(page) < batch_size:
+            break
+        after = (page[-1][1], page[-1][0])
     return written
+
+
+async def _cases_with_news(
+    session: AsyncSession,
+    *,
+    rules: OriginalOrderRules,
+    now: datetime,
+    after: tuple[datetime, UUID] | None,
+    page_size: int,
+) -> list[tuple[UUID, datetime]]:
+    """Ended cases whose receipt no message has named yet, the newest first."""
+    order = OrderRegistration
+    found = await session.execute(
+        select(RecoveryCase.id, RecoveryCase.updated_at)
+        .join(PaymentAttempt, PaymentAttempt.id == RecoveryCase.payment_attempt_id)
+        .join(
+            RecoveryReceipt,
+            and_(
+                RecoveryReceipt.recovery_case_id == RecoveryCase.id,
+                RecoveryReceipt.superseded_at.is_(None),
+                # The receipt already says what the case says now.
+                RecoveryReceipt.seen_case_version == RecoveryCase.version,
+            ),
+        )
+        .where(
+            RecoveryCase.status.in_(
+                (*TERMINAL_CASE_STATUS_VALUES, RecoveryCaseStatus.ESCALATED.value)
+            ),
+            RecoveryCase.updated_at >= now - RESULT_LOOK_BACK,
+            PaymentAttempt.account_id == rules.account_id,
+            exists().where(
+                order.provider == PaymentAttempt.provider,
+                order.account_id == rules.account_id,
+                order.provider_order_id == PaymentAttempt.provider_order_id,
+                order.status == OrderRegistrationStatus.VERIFIED.value,
+            ),
+            # A newer message than the receipt means that nothing changed since.
+            ~exists().where(
+                MerchantDelivery.purchase_id == RecoveryCase.purchase_id,
+                MerchantDelivery.kind == DeliveryKind.RESULT.value,
+                MerchantDelivery.message["receipt_sha256"].astext
+                == RecoveryReceipt.document_sha256,
+            ),
+        )
+        .where(
+            or_(
+                RecoveryCase.updated_at < after[0],
+                and_(RecoveryCase.updated_at == after[0], RecoveryCase.id > after[1]),
+            )
+            if after is not None
+            else true()
+        )
+        .order_by(RecoveryCase.updated_at.desc(), RecoveryCase.id)
+        .limit(page_size)
+    )
+    return list(found.tuples())
+
+
+async def _is_still_true(session: AsyncSession, delivery: MerchantDelivery) -> bool | None:
+    """Whether a result that waits still says what happened. None: too early to say."""
+    case_id = await session.scalar(
+        select(RecoveryReceipt.recovery_case_id).where(
+            RecoveryReceipt.document_sha256 == delivery.message["receipt_sha256"]
+        )
+    )
+    if case_id is None:
+        # Receipts are kept, so this does not happen. Without its proof nothing is claimed.
+        return False
+    recovery_case = await session.get_one(RecoveryCase, case_id, populate_existing=True)
+    purchase = await session.get_one(Purchase, recovery_case.purchase_id, populate_existing=True)
+    said = await _what_happened(session, recovery_case, purchase)
+    return None if said is None else said.same_as(delivery.message)
 
 
 async def _write_result(
@@ -537,6 +595,8 @@ async def _write_result(
         .where(
             MerchantDelivery.purchase_id == purchase.id,
             MerchantDelivery.kind == DeliveryKind.RESULT.value,
+            # One that was taken back never told the shop anything.
+            MerchantDelivery.status != DeliveryStatus.CANCELLED.value,
         )
         .order_by(MerchantDelivery.sequence.desc())
         .limit(1)
@@ -627,6 +687,11 @@ async def _what_happened(
         credit = await session.scalar(
             select(RecoveryCredit).where(RecoveryCredit.purchase_id == purchase.id)
         )
+        if (
+            purchase.paid_provider_payment_id if credit is None else credit.provider_payment_id
+        ) in (returned):
+            # The money went back. The shop must not hand out goods for it.
+            return _Said(Result.NEEDS_ATTENTION, reason=Reason.PAYMENT_RETURNED)
         if credit is None and purchase.paid_source == PurchasePaidSource.RECOVERY_LINK.value:
             # The Outcome Ledger holds the evidence of a link. It keeps no row for its credit.
             return _Said(

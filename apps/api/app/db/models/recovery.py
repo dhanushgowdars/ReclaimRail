@@ -445,6 +445,8 @@ class RecoveryAction(Base):
             name="uq_recovery_actions_idempotency_key",
         ),
         UniqueConstraint("reminder_of_action_id", name="uq_recovery_actions_reminder_of"),
+        # Lets other tables name an action together with its case.
+        UniqueConstraint("id", "recovery_case_id", name="uq_recovery_actions_id_case"),
         ForeignKeyConstraint(
             ["reminder_of_action_id"],
             ["recovery_actions.id"],
@@ -462,7 +464,7 @@ class RecoveryAction(Base):
         CheckConstraint(
             (
                 "action_type IN "
-                "('create_payment_link', 'send_recovery_message', "
+                "('create_payment_link', 'resume_original_order', 'send_recovery_message', "
                 "'offer_alternate_method', 'wait', "
                 "'escalate_human', 'stop_recovery')"
             ),
@@ -495,12 +497,19 @@ class RecoveryAction(Base):
         ),
         CheckConstraint(
             (
-                "(action_type = 'create_payment_link' "
+                "(action_type IN ('create_payment_link', 'resume_original_order') "
                 "AND amount_minor IS NOT NULL "
                 "AND currency IS NOT NULL) "
-                "OR action_type <> 'create_payment_link'"
+                "OR action_type NOT IN ('create_payment_link', 'resume_original_order')"
             ),
             name="ck_recovery_actions_payment_link_shape",
+        ),
+        # Until M3-03 the approval rule knows only links (T-41), so an action on the original
+        # order can be refused but never carried out. M3-03 removes this with the correction.
+        CheckConstraint(
+            "action_type <> 'resume_original_order' "
+            "OR status IN ('blocked', 'escalated', 'stopped')",
+            name="ck_recovery_actions_original_order_locked",
         ),
         CheckConstraint(
             (

@@ -46,6 +46,8 @@ class PurchaseStatus(StrEnum):
 class PurchasePaidSource(StrEnum):
     CUSTOMER_PAYMENT = "customer_payment"
     RECOVERY_LINK = "recovery_link"
+    # On the original order, through an address of ours. Nothing writes it yet.
+    RESUMED_ORDER = "resumed_order"
 
 
 class Purchase(Base):
@@ -67,7 +69,8 @@ class Purchase(Base):
             name="ck_purchases_status",
         ),
         CheckConstraint(
-            "paid_source IS NULL OR paid_source IN ('customer_payment', 'recovery_link')",
+            "paid_source IS NULL OR paid_source IN "
+            "('customer_payment', 'recovery_link', 'resumed_order')",
             name="ck_purchases_paid_source",
         ),
         CheckConstraint(
@@ -95,7 +98,7 @@ class Purchase(Base):
             name="ck_purchases_join",
         ),
         CheckConstraint(
-            "paid_recovery_case_id IS NULL OR paid_source = 'recovery_link'",
+            "paid_recovery_case_id IS NULL OR paid_source IN ('recovery_link', 'resumed_order')",
             name="ck_purchases_paid_recovery_case",
         ),
         Index(

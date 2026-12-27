@@ -33,6 +33,7 @@ class RecoveryOutcomeStatus(StrEnum):
 
 class RecoveryOutcomeAttribution(StrEnum):
     DIRECT_PAYMENT_LINK = "direct_payment_link"
+    ORIGINAL_ORDER = "original_order"
     LATE_AUTHORIZATION_SAFETY = "late_authorization_safety"
     NONE = "none"
 
@@ -66,7 +67,10 @@ class RecoveryOutcome(Base):
             name="ck_recovery_outcomes_status",
         ),
         CheckConstraint(
-            ("attribution IN ('direct_payment_link', 'late_authorization_safety', 'none')"),
+            (
+                "attribution IN ('direct_payment_link', 'original_order', "
+                "'late_authorization_safety', 'none')"
+            ),
             name="ck_recovery_outcomes_attribution",
         ),
         CheckConstraint(
@@ -101,15 +105,15 @@ class RecoveryOutcome(Base):
             (
                 "(status = 'recovered' "
                 "AND gross_recovered_minor > 0 "
-                "AND attribution = 'direct_payment_link' "
                 "AND recovery_action_id IS NOT NULL "
-                "AND payment_link_id IS NOT NULL) "
+                "AND ((attribution = 'direct_payment_link' AND payment_link_id IS NOT NULL) "
+                "OR (attribution = 'original_order' AND payment_link_id IS NULL))) "
                 "OR (status = 'reversed' "
                 "AND gross_recovered_minor > 0 "
                 "AND reversed_minor > 0 "
-                "AND attribution = 'direct_payment_link' "
                 "AND recovery_action_id IS NOT NULL "
-                "AND payment_link_id IS NOT NULL) "
+                "AND ((attribution = 'direct_payment_link' AND payment_link_id IS NOT NULL) "
+                "OR (attribution = 'original_order' AND payment_link_id IS NULL))) "
                 "OR (status = 'duplicate_collection_prevented' "
                 "AND gross_recovered_minor = 0 "
                 "AND reversed_minor = 0 "
@@ -295,7 +299,10 @@ class RecoveryOutcomeObservation(Base):
             name="ck_recovery_outcome_observations_status",
         ),
         CheckConstraint(
-            ("attribution IN ('direct_payment_link', 'late_authorization_safety', 'none')"),
+            (
+                "attribution IN ('direct_payment_link', 'original_order', "
+                "'late_authorization_safety', 'none')"
+            ),
             name="ck_recovery_outcome_observations_attribution",
         ),
         CheckConstraint(

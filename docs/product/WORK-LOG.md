@@ -2308,3 +2308,19 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Setup** (`DEC-160`): settings: `apps/api/.env.example` has all nine, compared by a test; the root and web examples, README and `docs/operations/` need none of them until M3-14. Workers, database, dependencies and images: not touched. CI: new test files run in the parts.
 - **GitHub Actions:** on `7fd3a35` every job of both runs passed (push [52075202254](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52075202254), pull request [52075224802](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52075224802)). Longest backend part 3:47 and 4:41, before up to 12:51 and once stopped; the slowest job is now "Saved studies and replays" with 5:06
 - **Not run:** Razorpay, outside AI, simulation studies beyond the test suite, drand, protected data, live payment.
+
+## 27 December 2026: M3-02, tables for the original order
+
+`DEC-215`, `DEC-216`. AR-01, AR-10; T-27, T-28, T-41. Branch `claude/awesome-cerf-4nsti4`, started again from `main` at `6309e92`.
+
+- **Checkpoint:** pull request 32 is merged; the content of `main` equals `205330b`, on which all checks had passed. `stage2/recovery-benchmark` at `8dc10c3`.
+- **Built:** `app/db/models/original_order.py` with `resume_sessions`, `recovery_credits`, `merchant_deliveries`; migration `5b2e7c9a4d13` with their checks and three triggers; new values beside the old ones; `stored_message` and `body_again` in `shop_messages.py`.
+- **Corrected in the contract:** M3-01 said that the exact bytes of a message are stored. They hold the token, so now the message is stored without the address, with the hash of its bytes.
+- **Seen while building:** the new word for the action takes away what protected T-41 so far ("the database refuses an unknown action"). A check replaces it: such an action can be stored only as refused. The word is not in `RecoveryActionType`, because that list is also in the form Gemini fills in.
+- **Tests:** `test_original_order_storage_integration.py`, 60 tests with PostgreSQL: every change of state compared with `may_change`; two workers at the same time for addresses, credits and messages; an address while a payment is being stored; a crash before the end; a dead worker; the same bytes again;
+  no token in any row; an expired address changes neither purchase, case nor order. `test_migration_upgrade_integration.py`, two more.
+- **Checked here:** all 2,580 backend tests in the four parts, about 4 minutes together; 56 in `studies`; ruff, format, mypy, `alembic check`.
+- **Setup** (`DEC-160`): database: migration as above. Settings, workers, dependencies, images, CI jobs: looked at, none is affected. The new test file runs in the parts.
+- **Not built, on purpose:** nothing writes the tables. No address, page or message, no change of a money rule. What M3-03, M3-08 and M3-11 must do with them stands in their rows of the checklist.
+- **Not run:** Razorpay, outside AI, drand, protected data, live payment.
+- **GitHub Actions:** on `a50b75a` every job of both runs passed (push [52078200365](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52078200365), pull request [52078203589](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52078203589)). Longest backend part 3:50, slowest job "Saved studies and replays" with 5:16.

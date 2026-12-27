@@ -32,6 +32,14 @@ from app.db.models.order_registration import (
     OrderRegistrationEvent,
     OrderRegistrationStatus,
 )
+from app.db.models.original_order import (
+    CreditRoute,
+    DeliveryKind,
+    DeliveryStatus,
+    MerchantDelivery,
+    RecoveryCredit,
+    ResumeSession,
+)
 from app.db.models.outbox import (
     OutboxMessage,
     OutboxMessageStatus,
@@ -103,6 +111,12 @@ __all__ = [
     "OrderRegistration",
     "OrderRegistrationEvent",
     "OrderRegistrationStatus",
+    "CreditRoute",
+    "DeliveryKind",
+    "DeliveryStatus",
+    "MerchantDelivery",
+    "RecoveryCredit",
+    "ResumeSession",
     "OutboxMessage",
     "OutboxMessageStatus",
     "PaymentAttempt",

@@ -17,6 +17,8 @@ class RecoveryOutcomeStatus(StrEnum):
 
 class RecoveryOutcomeAttribution(StrEnum):
     DIRECT_PAYMENT_LINK = "direct_payment_link"
+    # Stored since M3-02. The proof below accepts it only from M3-08 on.
+    ORIGINAL_ORDER = "original_order"
     LATE_AUTHORIZATION_SAFETY = "late_authorization_safety"
     NONE = "none"
 

@@ -28,7 +28,7 @@ class Copy:
     def __init__(self, engine: AsyncEngine, url: str) -> None:
         self.engine, self.url = engine, url
 
-    def alembic(self, *command: str) -> None:
+    def alembic(self, *command: str, refused_with: str | None = None) -> None:
         done = subprocess.run(  # noqa: S603
             [sys.executable, "-m", "alembic", *command],
             cwd=Path(__file__).resolve().parents[1],
@@ -38,6 +38,10 @@ class Copy:
             timeout=120,
             check=False,
         )
+        if refused_with is not None:
+            assert done.returncode != 0
+            assert refused_with in done.stderr
+            return
         assert done.returncode == 0, done.stderr[-2_000:]
 
     async def add(self, table_name: str, **values: Any) -> UUID:
@@ -200,3 +204,108 @@ async def test_receipts_start_empty_and_leave_the_cases_alone(copy: Copy) -> Non
     copy.alembic("downgrade", before_receipts)
     copy.alembic("upgrade", "head")
     assert set(await copy.read("SELECT id, currency FROM recovery_cases")) == {case}
+
+
+@pytest.mark.asyncio
+async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
+    copy: Copy,
+) -> None:
+    before = "7bdc34f4c31c"
+    copy.alembic("upgrade", before)
+    event = await copy.add("webhook_events", processing_status="received")
+    money = {"currency": "INR", "amount_minor": 500}
+    purchase = {"status": "paid", "reference_type": "order", "paid_at": NOW, **money}
+    direct = await copy.add("purchases", paid_source="customer_payment", **purchase)
+    attempt = await copy.add(
+        "payment_attempts", state_webhook_event_id=event, purchase_id=direct, **money
+    )
+    case = await copy.add("recovery_cases", payment_attempt_id=attempt, **money)
+    await copy.add("purchases", paid_source="recovery_link", paid_recovery_case_id=case, **purchase)
+    run = await copy.add(
+        "recovery_agent_runs",
+        recovery_case_id=case,
+        status="succeeded",
+        planner_provider="deterministic",
+        completed_at=NOW,
+    )
+    allowed = {
+        "recovery_case_id": case,
+        "agent_run_id": run,
+        "status": "allowed",
+        "policy_outcome": "allow",
+    }
+    link = await copy.add("recovery_actions", action_type="create_payment_link", **allowed, **money)
+    await copy.add(
+        "recovery_actions", action_type="stop_recovery", **allowed | {"sequence_number": 2}
+    )
+    outcome = await copy.add(
+        "recovery_outcomes",
+        recovery_case_id=case,
+        payment_attempt_id=attempt,
+        recovery_action_id=link,
+        payment_link_id="plink_1",
+        status="recovered",
+        attribution="direct_payment_link",
+        original_amount_minor=500,
+        gross_recovered_minor=500,
+        outcome_fingerprint="a" * 64,
+        currency="INR",
+    )
+    await copy.add(
+        "recovery_outcome_observations",
+        recovery_outcome_id=outcome,
+        status="recovered",
+        attribution="direct_payment_link",
+        gross_recovered_minor=500,
+        observation_fingerprint="b" * 64,
+    )
+
+    async def rows() -> list[dict[object, object]]:
+        return [
+            await copy.read(f"SELECT id, to_jsonb(t) FROM {table} AS t")  # noqa: S608
+            for table in (
+                "purchases",
+                "payment_attempts",
+                "recovery_cases",
+                "recovery_actions",
+                "recovery_outcomes",
+                "recovery_outcome_observations",
+            )
+        ]
+
+    async def guards() -> dict[object, object]:
+        return await copy.read("SELECT proname, 1 FROM pg_proc WHERE proname LIKE 'guard_%'")
+
+    old = await rows()
+    assert [len(table) for table in old] == [2, 1, 1, 2, 1, 1]
+    copy.alembic("upgrade", "head")
+    assert await rows() == old
+    assert set(await guards()) == {
+        "guard_resume_sessions",
+        "guard_recovery_credits",
+        "guard_merchant_deliveries",
+    }
+    # Nothing is guessed afterwards for recoveries from before.
+    for table in ("resume_sessions", "recovery_credits", "merchant_deliveries"):
+        assert await copy.read(f"SELECT id, 1 FROM {table}") == {}  # noqa: S608
+
+    copy.alembic("downgrade", before)
+    assert (await rows(), await guards()) == (old, {})
+    copy.alembic("upgrade", "head")
+    assert await rows() == old
+
+    # The older version has no word for this sale. Going back would lose where the money came from.
+    resumed = await copy.add("purchases", paid_source="resumed_order", **purchase)
+    copy.alembic("downgrade", before, refused_with="purchases paid on a resumed order")
+    sources = await copy.read("SELECT id, paid_source FROM purchases")
+    assert sources[resumed] == "resumed_order"
+    assert len(await guards()) == 3
+
+
+@pytest.mark.asyncio
+async def test_a_new_database_goes_up_down_and_up(copy: Copy) -> None:
+    copy.alembic("upgrade", "head")
+    copy.alembic("check")
+    copy.alembic("downgrade", "7bdc34f4c31c")
+    copy.alembic("upgrade", "head")
+    copy.alembic("check")

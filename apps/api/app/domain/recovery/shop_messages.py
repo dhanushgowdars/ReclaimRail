@@ -9,7 +9,7 @@ import hmac
 import json
 from datetime import datetime
 from enum import StrEnum
-from typing import Literal, Self
+from typing import Any, Literal, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
@@ -120,10 +120,27 @@ class PurchaseResult(ShopMessage):
 
 
 def message_body(message: RecoveryIntent | PurchaseResult) -> bytes:
-    """The exact bytes that are stored, signed and sent. Every repeat uses the same ones."""
-    return json.dumps(
-        message.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode()
+    """The exact bytes that are signed and sent. Every repeat uses the same ones."""
+    return _bytes(message.model_dump(mode="json"))
+
+
+def _bytes(content: dict[str, Any]) -> bytes:
+    return json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def stored_message(message: RecoveryIntent | PurchaseResult) -> tuple[dict[str, Any], str]:
+    """What the database keeps: no secret address, but the hash of the bytes that held it."""
+    content = message.model_dump(mode="json")
+    content.pop("pay_url", None)
+    return content, hashlib.sha256(message_body(message)).hexdigest()
+
+
+def body_again(content: dict[str, Any], sha256: str, *, pay_url: str | None = None) -> bytes:
+    """The same bytes as the first time. Refuses if the address or anything else has changed."""
+    body = _bytes(content if pay_url is None else content | {"pay_url": pay_url})
+    if hashlib.sha256(body).hexdigest() != sha256:
+        raise ValueError("The message is not the one that was stored")
+    return body
 
 
 def shop_message_signature(

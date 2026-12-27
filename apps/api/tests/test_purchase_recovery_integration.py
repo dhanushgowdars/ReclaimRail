@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.config import get_settings
 from app.db.models.contact_permission import ContactPermission
 from app.db.models.order_registration import OrderRegistration
+from app.db.models.original_order import MerchantDelivery, RecoveryCredit, ResumeSession
 from app.db.models.payment import PaymentAttempt, PaymentStateTransition
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.purchase import Purchase
@@ -422,7 +423,16 @@ class Shop:
                 Purchase.provider_reference.contains(self.order_id[-20:]),
             )
             outcomes = select(RecoveryOutcome.id).where(RecoveryOutcome.recovery_case_id.in_(cases))
+            sessions = select(ResumeSession.id).where(ResumeSession.recovery_case_id.in_(cases))
             for statement in (
+                delete(MerchantDelivery).where(
+                    or_(
+                        MerchantDelivery.account_id == self.account_id,
+                        MerchantDelivery.resume_session_id.in_(sessions),
+                    )
+                ),
+                delete(RecoveryCredit).where(RecoveryCredit.recovery_case_id.in_(cases)),
+                delete(ResumeSession).where(ResumeSession.recovery_case_id.in_(cases)),
                 delete(ContactPermission).where(ContactPermission.account_id == self.account_id),
                 delete(PaymentLabRun).where(PaymentLabRun.provider_order_id == self.order_id),
                 delete(RecoveryOutcomeObservation).where(

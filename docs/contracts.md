@@ -1536,8 +1536,8 @@ Code: `app/domain/payments/diagnosis.py` (neutral) and `app/integrations/razorpa
 
 ## 36. Finishing a purchase on its original order
 
-Since 27 December 2026 (M3-01, `DEC-213`). **This is the contract. No running code uses it yet:** no address is made, no page exists and no message is sent. Test Mode and one shop only.
-Code: `app/domain/recovery/original_order.py` (states, address, page) and `shop_messages.py` (messages, signature); settings in `app/core/config.py`.
+Since 27 December 2026 (M3-01, `DEC-213`; tables M3-02, `DEC-216`). **This is the contract. No running code uses it yet:** no address is made, no page exists, no message is sent and the tables stay empty. Test Mode and one shop only.
+Code: `app/domain/recovery/original_order.py` (states, address, page) and `shop_messages.py` (messages, signature); settings in `app/core/config.py`; tables in `app/db/models/original_order.py`, migration `5b2e7c9a4d13`.
 
 What stays as it is: the 24-hour wait, the approvals, every stop, the permission of the customer, and the payment link as fallback. An address is one more way to pay for a purchase
 that recovery may already touch. It allows nothing by itself.
@@ -1637,6 +1637,42 @@ Signature: `50c66dfba7f88e830420b17536211a6c384f233a2cc1fbf9d3df70f2a51c2305`
 
 **Not in version 1:** money returned after `recovered`, a cancellation by the shop (M10), and what is said in production.
 
+### What is stored
+
+Three tables. The rules below are kept by PostgreSQL itself, so a mistake in the code above them is refused.
+
+| Table | One row is | The database refuses |
+| --- | --- | --- |
+| `resume_sessions` | one address, with the SHA-256 of its token | a second address for the same action; a second live address for the same purchase or order; an order that the shop did not report, that is not confirmed and checked, or that has another amount; a purchase that is already paid; every change of state that is not in the table above; a later change of purchase, order, amount or end |
+| `recovery_credits` | one payment that came back by one of our routes | a second credit for the same purchase, payment or action; a payment that Razorpay has not captured, or with another amount; an address that was never opened; `reported_by_address` for a payment the browser did not report; any later change. Only the purchase may change, when two purchases are joined |
+| `merchant_deliveries` | one message to the shop, with its tries | the same message twice, a second intent for an address, a used `sequence`; a stored address; a changed message; a try that is not counted; "confirmed" without a try |
+
+**Three times that never decide for each other**
+
+| Time | Where | When it is over |
+| --- | --- | --- |
+| End of an address (60 minutes, a first value for Test Mode) | `resume_sessions.expires_at` | this address offers no Checkout. **Nothing else:** the purchase stays unpaid and open, the order stays as it is at Razorpay, and a new address may be made |
+| Wait after a failed payment (24 hours) | case and policy, as before | recovery may take its next step, if every other rule allows it |
+| Validity of the order | only Razorpay knows it, and it is read fresh at each opening | Razorpay takes no payment on it. We store no guess about it |
+
+**Credit is not extra money.** A credit says how the customer paid. Whether they would have paid without us is estimated only with a control group (`DEC-203`), and the table has no field for it. Refunds stay in the ledger.
+
+**The message without its secret.** `pay_url` holds the token, so it is not stored. The other fields are, with the SHA-256 of the exact bytes. Before each try the address is made again from the session, and the bytes are sent
+only if they give the same hash. A changed key or page address therefore stops a repeat instead of sending something else under the same `event_id`.
+
+| State of a message | Means | Next |
+| --- | --- | --- |
+| `waiting` | due at `next_attempt_at` | `sending`, `needs_person`, `cancelled` |
+| `sending` | one worker holds it for a limited time. The shop may have it already | `confirmed`, `waiting`, `needs_person`, `cancelled` |
+| `confirmed` | the shop answered as described above. Final | - |
+| `needs_person` | no confirmation after the last try | `waiting`, `cancelled` |
+| `cancelled` | no longer true, for example its address was closed. Final | - |
+
+If a worker dies, its time runs out and another one takes the message; the late answer of the first changes nothing.
+
+**Locked until M3-03.** The action `resume_original_order` can be stored only as refused (`blocked`, `escalated`, `stopped`). The approval rule still knows only links (T-41), so the database lets no such action wait, run or succeed.
+No planner and no model can name it. **Going back** to the older version is refused while one of the new tables or values holds a row.
+
 ### Settings
 
 All off or empty by default. With the switch on, one wrong or missing line stops the start and is named, without its value.
@@ -1646,7 +1682,7 @@ All off or empty by default. With the switch on, one wrong or missing line stops
 | `RECOVERY_ENABLED` | `false` | on needs all lines below, a Test Mode key with its secret, the key for "stop" (`CONTACT_FINGERPRINT_KEY`), and no production |
 | `EARLY_OPENING_ENABLED` | `false` | **cannot be switched on.** It waits for the owner (`DEC-200`, rule 1) |
 | `FEWER_APPROVALS_ENABLED` | `false` | **cannot be switched on.** It waits for the owner (`DEC-200`, rule 2) |
-| `ADDRESS_MINUTES` | `60` | 5 minutes to one day. A start value, not measured |
+| `ADDRESS_MINUTES` | `60` | 5 minutes to one day. Approved as first value for Test Mode, not as the best one (`DEC-215`) |
 | `ADDRESS_KEY` | empty | at least 32 characters |
 | `PAGE_URL` | empty | HTTPS without a path; HTTP only on the same computer |
 | `SHOP_ACCOUNT_ID` | empty | the account of our own key, and a shop with a secret in `MERCHANT_MESSAGE_KEYS` |

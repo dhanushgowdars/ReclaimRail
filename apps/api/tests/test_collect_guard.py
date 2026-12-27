@@ -142,6 +142,8 @@ def test_what_is_denied(facts: GuardFacts, reason: GuardReason, action: Intended
         (replace(OPEN, guardrails=("pay_address_live",)), GuardReason.ALREADY_RUNNING),
         (replace(OPEN, case_open=False), GuardReason.RULES_SAY_WAIT),
         (replace(OPEN, rules_allow=False), GuardReason.RULES_SAY_WAIT),
+        (replace(OPEN, own_step_open=True), GuardReason.ALREADY_RUNNING),
+        (replace(OPEN, needs_approval=("amount",)), GuardReason.NEEDS_APPROVAL),
     ],
 )
 def test_what_has_to_wait(facts: GuardFacts, reason: GuardReason, action: IntendedAction) -> None:
@@ -149,6 +151,12 @@ def test_what_has_to_wait(facts: GuardFacts, reason: GuardReason, action: Intend
     assert (answer.verdict, answer.reason, answer.route) == (Verdict.WAIT, reason, None)
     assert answer.try_again_at is not None
     assert answer.try_again_at > NOW
+
+
+def test_an_agent_is_not_sent_back_every_few_minutes_when_a_person_has_to_act() -> None:
+    for facts in (replace(OPEN, message_waits=True), replace(OPEN, rules_allow=False)):
+        assert ask(facts).try_again_at == NOW + timedelta(hours=1)
+    assert ask(paid_with(PaymentStatus.PENDING)).try_again_at == NOW + timedelta(minutes=10)
 
 
 def test_paid_wins_over_everything_else() -> None:
@@ -200,7 +208,32 @@ def test_two_agents_are_not_allowed_in_the_same_two_minutes() -> None:
     answer = ask(earlier=(just,))
     assert answer.reason is GuardReason.JUST_ALLOWED
     assert answer.try_again_at == just.at + VALID_FOR
-    assert ask(earlier=(EarlierAllow(CHARGE, NOW - VALID_FOR),)).verdict is Verdict.ALLOW
+
+
+def test_after_a_charge_nobody_charges_until_the_payments_were_checked_again() -> None:
+    before = EarlierAllow(CHARGE, NOW - VALID_FOR)
+    # The last check is a minute old, and the first agent could charge until just now.
+    assert ask(earlier=(before,)).reason is GuardReason.JUST_ALLOWED
+    checked = replace(OPEN, payments=(replace(FAILED, last_verified_at=NOW),))
+    assert ask(checked, earlier=(before,)).verdict is Verdict.ALLOW
+    three = tuple(EarlierAllow(CHARGE, NOW - timedelta(hours=hour)) for hour in (1, 2, 3))
+    assert ask(checked, earlier=three).reason is GuardReason.CHARGE_LIMIT
+
+
+def test_a_refund_is_named_although_the_purchase_keeps_its_mark() -> None:
+    refunded = replace(paid_with(PaymentStatus.REFUNDED), marked_paid=True)
+    assert ask(refunded).reason is GuardReason.REFUNDED
+
+
+def test_the_answer_says_that_a_stop_elsewhere_stays_unseen() -> None:
+    assert ask(action=REMIND).details == ("a_stop_on_another_purchase_cannot_be_seen",)
+    assert ask(replace(OPEN, person_known=True), REMIND).details == ()
+
+
+def test_the_digest_of_an_answer_covers_all_that_it_rests_on() -> None:
+    earlier = (EarlierAllow(CHARGE, NOW - timedelta(hours=1)),)
+    answers = [ask(), ask(action=REMIND), ask(earlier=earlier)]
+    assert len({item.evidence_digest for item in answers}) == 3
 
 
 def test_the_digest_changes_with_the_facts_and_not_with_the_moment() -> None:
@@ -345,6 +378,35 @@ async def test_a_repeated_question_gets_the_same_answer_and_no_second_allow(desk
 
 
 @pytest.mark.asyncio
+async def test_a_repeated_allow_is_taken_back_when_the_purchase_was_paid(desk: Desk) -> None:
+    assert (await desk.guard.ask(question(question_id="q1"))).verdict is Verdict.ALLOW
+    desk.source.facts = replace(OPEN, marked_paid=True)
+    desk.now += timedelta(seconds=30)
+    again = await desk.guard.ask(question(question_id="q1"))
+    assert (again.verdict, again.reason) == (Verdict.DENY, GuardReason.ALREADY_PAID)
+
+
+@pytest.mark.asyncio
+async def test_an_answer_that_is_over_is_not_repeated(desk: Desk) -> None:
+    await desk.guard.ask(question(question_id="q1"))
+    desk.now += VALID_FOR
+    over = await desk.guard.ask(question(question_id="q1"))
+    assert (over.verdict, over.reason) == (Verdict.WAIT, GuardReason.ANSWER_ENDED)
+
+
+@pytest.mark.asyncio
+async def test_a_store_that_hangs_means_wait(desk: Desk) -> None:
+    class Hanging(QuestionsInMemory):
+        async def add(self, asked: AskedQuestion) -> bool:
+            await asyncio.sleep(5)
+            return True
+
+    desk.questions = Hanging()
+    async with asyncio.timeout(1):
+        assert (await desk.guard.ask(question())).reason is GuardReason.NOT_RECORDED
+
+
+@pytest.mark.asyncio
 async def test_slow_records_count_as_older(desk: Desk) -> None:
     """The age is counted from after the reading, not from before it."""
 
@@ -400,7 +462,8 @@ def test_the_address_answers_with_everything_an_agent_needs(client: TestClient) 
     [
         (b"{}", "agent"),
         (BODY.replace(b"charge", b"send_reminder"), "body"),
-        (BODY.replace(b'"agent"', b'"phone":"98765 43210","agent"'), "phone"),
+        (BODY.replace(b'"agent"', b'"phone":"98765 43210","agent"'), "unknown_field"),
+        (BODY.replace(b'"agent"', b'"98765 43210":1,"agent"'), "unknown_field"),
     ],
 )
 def test_a_wrong_question_is_refused_without_repeating_it(
@@ -474,12 +537,14 @@ async def test_the_truth_never_says_simply_not_paid(tools: GuardTools, desk: Des
     [
         ("pay_now", {}, "no_such_tool"),
         ("get_purchase_truth", {"order_id": "order_none"}, "purchase_not_known"),
-        ("get_purchase_truth", {"account_id": "x"}, "not_a_valid_question: account_id"),
+        ("get_purchase_truth", {"account_id": "x"}, "not_a_valid_question: unknown_field"),
+        ("get_purchase_truth", None, "not_a_valid_question: body"),
+        ("get_purchase_truth", ["x"], "not_a_valid_question: body"),
         ("explain_failure", {"order_id": ORDER}, "records_cannot_be_read"),
     ],
 )
 @pytest.mark.asyncio
 async def test_a_tool_says_that_it_does_not_know(
-    tools: GuardTools, name: str, arguments: dict[str, object], reason: str
+    tools: GuardTools, name: str, arguments: Any, reason: str
 ) -> None:
     assert await tools.call(name, arguments) == {"available": False, "reason": reason}

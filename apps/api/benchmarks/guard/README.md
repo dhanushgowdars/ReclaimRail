@@ -40,3 +40,21 @@ the guard's records cannot be read in 1 % of the questions.
 
 **Not in it:** our own recovery works beside the agent; more than one agent; a person who decides about waiting
 messages; refunds. The naive agent is worse than a careful one would be, so its numbers show no typical agent.
+
+## Second run, declared after the first
+
+Run 1 stays as it is. It missed C2, C3 and C5, and it showed a fault of the guard: "wait" sent an agent back every ten
+minutes even when a person had to act first, which made a million questions. An independent review then found faults in
+the guard and in this comparison. Run 2 uses the same seeds, purchases and criteria, so it is **no unseen test**.
+
+Changed in the comparison, each time against the guard or in favour of the others:
+
+1. New way `naive_on_the_order`: the naive agent charges on the order that failed. In run 1 it always made a new order,
+   and most of its double payments came from that alone. `looks_at_paid_mark` charges on the order now, too.
+2. Every agent stops after its own successful charge.
+3. For one purchase in ten the product does not understand a stop, dispute or day. In run 1 it understood all of them, so
+   C4 and C5 could fail only in the seconds between answer and action. We expect both to fail now.
+4. Rates of a hundred beside the counts, because the guarded agent acts less often.
+
+Changed in the guard: after a charge it waits for a check from after that time, allows three charges at most, and
+names one hour instead of ten minutes when a person has to act. Our own steps and approvals do not occur here.

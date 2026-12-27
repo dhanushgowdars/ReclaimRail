@@ -385,3 +385,41 @@ async def test_another_worker_that_was_faster_does_not_break_it(desk: Desk) -> N
 )
 def test_what_counts_as_refused(failure: str | None, conclusions: int, fate: AnswerFate) -> None:
     assert fate_of(failure, refused_conclusions=conclusions) is fate
+
+
+@pytest.mark.asyncio
+async def test_a_lower_setting_never_gives_an_effect_back(desk: Desk) -> None:
+    """Shadow has no effect and recorded has one, so shadow below "recorded" is off."""
+    await desk.go_live()
+    for _ in range(11):
+        await desk.answer(AnswerFate.REFUSED)
+    desk.ceiling = AIMode.RECORDED
+    assert await desk.mode() is AIMode.OFF
+    # Also when somebody moves it to recorded: first a person has to look.
+    await desk.move(AIMode.RECORDED)
+    assert await desk.mode() is AIMode.OFF
+    stored = desk.store.modes[SHOP, READER]
+    await desk.modes.close_notice(SHOP, READER, expected_version=stored.version, by="asha", now=NOW)
+    assert await desk.mode() is AIMode.RECORDED
+    assert await desk.mode(version="v3") is AIMode.OFF
+
+
+@pytest.mark.asyncio
+async def test_a_crash_after_the_last_refused_answer_does_not_leave_it_live(desk: Desk) -> None:
+    began = await desk.go_live()
+    for number in range(11):
+        # Stored, and then the worker died before it looked at the rule.
+        await desk.store.add_answer(
+            AnswerRecord(
+                f"call-{number}",
+                SHOP,
+                READER,
+                began.mode,
+                began.version,
+                AnswerFate.REFUSED,
+                None,
+                NOW,
+            )
+        )
+    assert await desk.answer(AnswerFate.REFUSED, call_id="call-10") is not None
+    assert await desk.mode() is AIMode.SHADOW

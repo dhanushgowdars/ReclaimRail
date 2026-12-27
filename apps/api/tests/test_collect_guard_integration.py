@@ -1,15 +1,18 @@
 """The guard and the promises on the real records in PostgreSQL. Every payment here is made up."""
 
 import json
+from contextlib import suppress
 from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import func, select, text, update
+from sqlalchemy import select, text, update
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import Base
+from app.db.models.contact_permission import ContactPermission
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_truth import PaymentTruthReconciliationState
 from app.db.models.purchase import Purchase
@@ -29,6 +32,7 @@ from app.services.collect_guard_service import (
     find_purchase_id,
     read_only,
 )
+from app.services.payment_intelligence import diagnose_and_store
 from app.services.payment_promise_service import (
     PaymentPromises,
     PromiseMessage,
@@ -36,6 +40,7 @@ from app.services.payment_promise_service import (
     StoredPayments,
 )
 from app.services.payment_truth_reconciliation import FINISHED_REASON
+from app.services.recovery_action_executor import RecoveryActionProviderFailure
 from tests.test_customer_message_integration import say
 from tests.test_purchase_recovery_integration import KEY, Shop, at
 from tests.test_purchase_recovery_integration import shop as shop
@@ -77,9 +82,9 @@ async def ask(
     )
 
 
-async def ready(shop: Shop) -> UUID:
+async def ready(shop: Shop, *, extra: dict[str, Any] | None = None) -> UUID:
     """One failed payment, an open case, and a customer who agreed to be written to."""
-    await shop.webhook("a", "failed", 0)
+    await shop.webhook("a", "failed", 0, extra=extra)
     case = (await shop.open_case("a", 1)).recovery_case
     assert case is not None
     await shop.allow_contact()
@@ -206,12 +211,12 @@ async def test_what_the_customer_wrote_holds_other_agents_back_too(
 
 
 @pytest.mark.asyncio
-async def test_a_payment_that_is_only_authorised_waits(shop: Shop) -> None:
+async def test_an_authorised_payment_counts_as_paid(shop: Shop) -> None:
     await ready(shop)
     await shop.webhook("b", "authorized", 2.5)
+    # The bank has said yes. For the product that is paid.
     answer = await ask(shop)
-    assert answer.verdict is not Verdict.ALLOW
-    assert answer.reason in {GuardReason.ALREADY_PAID, GuardReason.PAYMENT_IN_PROGRESS}
+    assert (answer.verdict, answer.reason) == (Verdict.DENY, GuardReason.ALREADY_PAID)
 
 
 @pytest.mark.asyncio
@@ -264,7 +269,123 @@ async def test_the_tools_answer_in_plain_json_and_do_not_give_an_old_reason(shop
     assert truth["purchase"] == "every_known_payment_failed"
 
 
+@pytest.mark.asyncio
+async def test_a_diagnosis_is_told_only_while_its_facts_hold(shop: Shop) -> None:
+    await ready(shop)
+    clock = Clock()
+    tools = GuardTools(
+        shop.account_id,
+        guard=guard_of(shop, clock),
+        facts=facts_of(shop, clock),
+        session_factory=shop.sessions,
+        clock=clock,
+    )
+    named = {"order_id": shop.order_id}
+    async with shop.sessions.begin() as session:
+        purchase_id = (await shop.purchase()).id
+        await diagnose_and_store(session, purchase_id=purchase_id, as_of=at(3), reader=None)
+    told = await tools.call("explain_failure", named)
+    assert told["available"] is True
+    assert json.loads(json.dumps(told)) == told
+    await shop.webhook("b", "captured", 4)
+    clock.minute = 5
+    assert await tools.call("explain_failure", named) == {
+        "available": False,
+        "reason": "facts_changed_since_the_last_diagnosis",
+    }
+
+
+# --- What the product itself is doing. ----------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_link_of_ours_that_is_planned_or_perhaps_made_holds_others_back(
+    shop: Shop,
+) -> None:
+    case_id = await ready(shop)
+    action_id = await shop.plan(case_id)
+    assert (await ask(shop)).reason is GuardReason.ALREADY_RUNNING
+    # Razorpay makes the link and its answer is lost. The case does not name the link then.
+    shop.links.lose_next_create_answer = True
+    with suppress(RecoveryActionProviderFailure):
+        await shop.send_link(action_id)
+    assert (await shop.action(action_id)).status == "needs_check"
+    assert (await shop.case(case_id)).active_payment_link_id is None
+    assert len(shop.links.links) == 1
+    for minute in (3.5, 14):
+        assert (await ask(shop, minute)).reason is GuardReason.ALREADY_RUNNING
+
+
+@pytest.mark.asyncio
+async def test_what_needs_an_approval_here_is_not_allowed_there(shop: Shop) -> None:
+    uncertain = {"error_code": "GATEWAY_ERROR", "error_reason": "payment_timed_out"}
+    await ready(shop, extra=uncertain)
+    later = 25 * 60.0
+    attempt = await shop.attempt("a")
+    async with shop.sessions.begin() as session:
+        session.add(
+            PaymentTruthReconciliationState(
+                payment_attempt_id=attempt.id,
+                payment_state_version=attempt.state_version,
+                last_attempt_at=at(later - 1),
+                last_success_at=at(later - 1),
+            )
+        )
+    for action in (CHARGE, REMIND):
+        answer = await ask(shop, later, action)
+        assert (answer.verdict, answer.reason) == (Verdict.WAIT, GuardReason.NEEDS_APPROVAL)
+
+
+@pytest.mark.asyncio
+async def test_a_stop_of_the_same_person_or_under_an_old_key_holds_messages_back(
+    shop: Shop,
+) -> None:
+    await ready(shop)
+    assert (await ask(shop, action=REMIND)).verdict is Verdict.ALLOW
+    async with shop.sessions.begin() as session:
+        session.add(
+            ContactPermission(
+                account_id=shop.account_id,
+                contact_fingerprint="f" * 64,
+                fingerprint_key_id="an-older-key",
+                channel=None,
+                decision="withdrawn",
+                source="operator",
+                evidence="a test",
+                recorded_by="a test",
+                recorded_at=at(2),
+            )
+        )
+    answer = await ask(shop, action=REMIND)
+    assert (answer.verdict, answer.reason) == (Verdict.DENY, GuardReason.NO_PERMISSION)
+
+
 # --- Promises on the same records. --------------------------------------------------------------
+
+
+def hold_from(service: PaymentPromises) -> Any:
+    async def hold(_: AsyncSession, purchase_id: UUID) -> Any:
+        return await service.contact_hold(purchase_id)
+
+    return hold
+
+
+@pytest.mark.asyncio
+async def test_the_promise_is_read_in_the_same_picture_as_the_payments(shop: Shop) -> None:
+    """The customer pays while the guard reads. Facts and promise come from one moment."""
+    await ready(shop)
+    seen: list[object] = []
+
+    async def hold(session: AsyncSession, purchase_id: UUID) -> None:
+        await shop.webhook("b", "captured", 2.9)
+        seen.append(await session.scalar(text("SHOW transaction_isolation")))
+        seen.append(await session.scalar(select(Purchase.status).where(Purchase.id == purchase_id)))
+
+    await guard_of(shop, Clock(), promise_hold=hold).ask(
+        Question(shop.account_id, "naive", PurchaseName(shop.order_id), CHARGE)
+    )
+    assert seen[0] == "repeatable read"
+    assert seen[1] != "paid"
 
 
 async def promised(shop: Shop, words: str, minute: float = 2) -> tuple[PaymentPromises, Any]:
@@ -302,7 +423,7 @@ async def test_a_promise_holds_another_agent_back_and_ends_after_a_fresh_answer(
         now=at(3),
     )
     clock = Clock()
-    guard = guard_of(shop, clock, promise_hold=service.contact_hold)
+    guard = guard_of(shop, clock, promise_hold=hold_from(service))
     question = Question(shop.account_id, "naive", PurchaseName(shop.order_id), CHARGE)
     answer = await guard.ask(question)
     assert (answer.reason, answer.try_again_at) == (GuardReason.PROMISED, promise.due_at)
@@ -349,8 +470,17 @@ async def test_a_stop_in_our_records_comes_before_a_promise(shop: Shop) -> None:
 async def test_a_stored_failure_counts_only_when_it_is_newer_than_the_question(shop: Shop) -> None:
     await ready(shop)
     payments = StoredPayments(shop.sessions)
-    purchase = await shop.purchase()
-    assert await payments.answer(purchase.id, since=at(0)) is PaymentAnswer.NOT_PAID
-    assert await payments.answer(purchase.id, since=at(1)) is PaymentAnswer.UNKNOWN
-    async with shop.sessions() as session:
-        assert await session.scalar(select(func.count()).select_from(Purchase)) is not None
+    purchase, attempt = await shop.purchase(), await shop.attempt("a")
+    # Only a notice so far. It could be about an old failure and arrive after the question.
+    assert await payments.answer(purchase.id, since=at(0)) is PaymentAnswer.UNKNOWN
+    async with shop.sessions.begin() as session:
+        session.add(
+            PaymentTruthReconciliationState(
+                payment_attempt_id=attempt.id,
+                payment_state_version=attempt.state_version,
+                last_attempt_at=at(5),
+                last_success_at=at(5),
+            )
+        )
+    assert await payments.answer(purchase.id, since=at(5)) is PaymentAnswer.NOT_PAID
+    assert await payments.answer(purchase.id, since=at(6)) is PaymentAnswer.UNKNOWN

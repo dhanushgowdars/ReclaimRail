@@ -45,7 +45,13 @@ _ORDER: Final = tuple(AIMode)
 
 
 def lower_of(ceiling: AIMode, stored: AIMode) -> AIMode:
-    """The setting of the installation is a ceiling. No stored mode can go above it."""
+    """The setting of the installation is a ceiling. No stored mode can go above it.
+
+    Answers in shadow have no effect and recorded ones have. So a part in shadow below a ceiling of
+    "recorded" is off: lowering the setting never gives an effect back.
+    """
+    if (ceiling, stored) == (AIMode.RECORDED, AIMode.SHADOW):
+        return AIMode.OFF
     return min(ceiling, stored, key=_ORDER.index)
 
 

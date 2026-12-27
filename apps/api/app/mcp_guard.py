@@ -15,7 +15,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.api.routes.collect_guard import CollectAnswer, CollectQuestion
+from app.api.routes.collect_guard import CollectAnswer, CollectQuestion, wrong_fields
 from app.domain.purchase_investigation.facts import ORDER_VISIBILITY, PaymentStatus
 from app.services.collect_guard_service import (
     Clock,
@@ -77,7 +77,8 @@ TOOLS: Final = (
         "may_i_collect",
         "Ask before you charge a customer or send a payment link or reminder. The answer is allow, "
         "wait or deny and ends after 120 seconds. Act only on allow, before valid_until, and only "
-        "on the order in safe_route. On wait ask again at try_again_at. On deny do nothing.",
+        "on the order in safe_route. On wait ask again at try_again_at. On deny do nothing. The "
+        "same question_id repeats an answer until valid_until; every new question needs a new one.",
         CollectQuestion,
     ),
     ToolDescription(
@@ -122,16 +123,15 @@ class GuardTools:
         self._account_id, self._guard, self._facts = account_id, guard, facts
         self._sessions, self._clock = session_factory, clock
 
-    async def call(self, name: str, arguments: Mapping[str, object]) -> Result:
+    async def call(self, name: str, arguments: Mapping[str, object] | None = None) -> Result:
         """The one entry for a server. It answers in plain JSON values."""
         tool = next((item for item in TOOLS if item.name == name), None)
         if tool is None:
             return _unavailable("no_such_tool")
         try:
-            asked = tool.arguments.model_validate(dict(arguments))
+            asked = tool.arguments.model_validate({} if arguments is None else arguments)
         except ValidationError as error:
-            fields = sorted({".".join(map(str, item["loc"])) or "form" for item in error.errors()})
-            return _unavailable(f"not_a_valid_question: {', '.join(fields)}"[:300])
+            return _unavailable(f"not_a_valid_question: {wrong_fields(error, tool.arguments)}")
         try:
             if isinstance(asked, CollectQuestion):
                 return await self.may_i_collect(asked)
@@ -156,10 +156,10 @@ class GuardTools:
     async def get_purchase_truth(self, asked: PurchaseArguments) -> Result:
         facts = await self._facts.load(self._account_id, asked.name, channel=None)
         states = {item.status for item in facts.payments}
-        if facts.marked_paid or PaymentStatus.CAPTURED in states:
-            says = "paid"
-        elif PaymentStatus.REFUNDED in states:
+        if PaymentStatus.REFUNDED in states and PaymentStatus.CAPTURED not in states:
             says = "refunded"
+        elif facts.marked_paid or PaymentStatus.CAPTURED in states:
+            says = "paid"
         elif states == {PaymentStatus.FAILED}:
             # Never "not paid": the customer may have paid on an order that we do not know.
             says = "every_known_payment_failed"
@@ -169,7 +169,7 @@ class GuardTools:
             "available": True,
             "purchase": says,
             "truth_version": facts.truth_version,
-            "evidence_digest": facts.digest,
+            "facts_digest": facts.digest,
             "read_at": _iso(facts.as_of),
             "visibility": ORDER_VISIBILITY,
             "amount_minor": facts.amount_minor,

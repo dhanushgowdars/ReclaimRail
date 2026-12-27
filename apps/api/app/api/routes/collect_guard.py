@@ -100,6 +100,13 @@ class CollectAnswer(BaseModel):
         )
 
 
+def wrong_fields(error: ValidationError, form: type[BaseModel]) -> str:
+    """Names of our own fields only. An unknown name was written by the caller, like a value."""
+    found = {str(item["loc"][0]) if item["loc"] else "body" for item in error.errors()}
+    known = {*form.model_fields, "body"}
+    return ", ".join(sorted({name if name in known else "unknown_field" for name in found}))
+
+
 def get_collect_guard() -> CollectGuard:
     raise HTTPException(
         status.HTTP_503_SERVICE_UNAVAILABLE, "The question about collecting is switched off"
@@ -119,11 +126,9 @@ async def may_i_collect(
     try:
         asked = CollectQuestion.model_validate_json(body)
     except ValidationError as error:
-        # Pydantic repeats the input in its errors. Only the field names are given back.
-        fields = sorted({".".join(map(str, item["loc"])) or "body" for item in error.errors()})
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            f"Not a valid question: {', '.join(fields)}"[:300],
+            f"Not a valid question: {wrong_fields(error, CollectQuestion)}",
         ) from None
     try:
         return CollectAnswer.of(await guard.ask(asked.of(account_id)))

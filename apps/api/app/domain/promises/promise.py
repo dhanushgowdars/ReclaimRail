@@ -53,7 +53,7 @@ class PromiseState(StrEnum):
     PAID = "paid"
     # The day came and every known payment had failed. The other rules decide what follows.
     NOT_PAID = "not_paid"
-    # A stop, a dispute or "already paid" came first. Those hold contact back themselves.
+    # The customer said stop. That is final and holds contact back itself.
     OVERRULED = "overruled"
     REPLACED = "replaced"
     # A person read it: no day to wait for.
@@ -127,6 +127,9 @@ def comes_first(kinds: Collection[ClaimKind]) -> PromiseReason | None:
     """What a promise in the same message has to give way to. An unsure "stop" counts as well."""
     return next((reason for blocking, reason in _BLOCKING if blocking & set(kinds)), None)
 
+
+# A person has to look at these, whatever the customer promises beside them or later.
+FIRST_REASONS: Final = frozenset(reason for _, reason in _BLOCKING)
 
 _DATE_REASONS: Final = {
     DateProblem.NOT_CERTAIN: PromiseReason.NO_CERTAIN_DAY,
@@ -218,17 +221,20 @@ class PurchaseSignals:
 
     @property
     def ends_a_promise(self) -> PromiseReason | None:
-        """ "I have paid" is not here: until that is checked, the day still holds contact back."""
+        """What is final. A dispute and "I have paid" are not: they hold contact back themselves,
+        and when a person settles them, the day the customer named still counts."""
         if self.paid:
             return PromiseReason.PURCHASE_PAID
-        if self.asked_to_stop:
-            return PromiseReason.STOP_FIRST
-        return PromiseReason.DISPUTE_FIRST if self.disputed else None
+        return PromiseReason.STOP_FIRST if self.asked_to_stop else None
 
     @property
     def first(self) -> PromiseReason | None:
         """What a new promise has to give way to."""
-        return self.ends_a_promise or (PromiseReason.SAYS_PAID_FIRST if self.says_paid else None)
+        if (final := self.ends_a_promise) is not None:
+            return final
+        if self.disputed:
+            return PromiseReason.DISPUTE_FIRST
+        return PromiseReason.SAYS_PAID_FIRST if self.says_paid else None
 
 
 @dataclass(frozen=True, slots=True)

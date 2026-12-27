@@ -4,7 +4,8 @@ The readings are written by hand. No model is called, and nothing here says how 
 """
 
 import asyncio
-from collections.abc import Sequence
+import time
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
@@ -148,6 +149,61 @@ def test_a_day_that_belongs_to_something_else_is_not_taken_for_the_promise() -> 
     assert day_of(text, promise="Will pay again") is DateProblem.NOT_CERTAIN
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "after 5 jan",
+        "15 january ke baad",
+        "15 जनवरी के बाद",
+        "after 15/01",
+        "5 tareek ke baad",
+        "friday ke baad",
+        "kal ke baad",
+        "after tomorrow",
+        "from 5th onwards",
+        "friday or later",
+        "5 or 6 jan",
+        "5-7 jan",
+        "5 ya 7 tarikh",
+        # The 5th, or five o'clock.
+        "will pay by 5",
+        # Letters that only look like ours.
+        "fıve days later",
+    ],
+)
+def test_a_day_with_an_open_end_is_not_that_day(text: str) -> None:
+    assert day_of(text) is DateProblem.NOT_CERTAIN
+
+
+@pytest.mark.parametrize(
+    "text", ["will pay by 5.30pm", "by 5 o'clock", "5 baje kar dunga", "by 5 in the evening"]
+)
+def test_a_time_of_day_is_no_day(text: str) -> None:
+    assert not isinstance(day_of(text), date)
+
+
+@pytest.mark.parametrize(
+    ("text", "promise"),
+    [("I cannot pay on 5th", "pay on 5th"), ("will pay on 5th but only half", "will pay on 5th")],
+)
+def test_copied_words_cannot_leave_out_the_not_beside_them(text: str, promise: str) -> None:
+    assert day_of(text, promise=promise) is DateProblem.NOT_CERTAIN
+
+
+@pytest.mark.parametrize("filler", ["\n", " ", "\n \t", "5 ", "5th ", "a ", "ko ", "kal ", "5-"])
+def test_no_message_can_keep_a_worker_busy(filler: str) -> None:
+    text = f"I will pay 5{(filler * 2000)[:1980]}x"
+    begins = time.perf_counter()
+    day_of(text)
+    assert time.perf_counter() - begins < 1.5
+
+
+def test_positions_stay_right_when_gaps_are_closed() -> None:
+    text = "ok  \n\n   fine.\n\n I  will   pay \n on   Friday   thanks"
+    words = "I  will   pay \n on   Friday"
+    assert day_of(text, promise=words) == date(2027, 1, 1)
+
+
 def test_a_correction_in_the_next_words_is_seen() -> None:
     text = "will pay on 1st. No wait, on 5th"
     assert day_of(text, promise="will pay on 1st") is DateProblem.SEVERAL_DAYS
@@ -199,11 +255,15 @@ class Payments:
     says: PaymentAnswer = PaymentAnswer.UNKNOWN
     asked: list[datetime] = field(default_factory=list)
     broken: bool = False
+    # So that others get their turn in between, as with a real database.
+    pause: float = 0
     since: list[datetime] = field(default_factory=list)
 
     async def signals(self, purchase_id: UUID) -> PurchaseSignals:
         if self.broken:
             raise ConnectionError("down")
+        if self.pause:
+            await asyncio.sleep(self.pause)
         return self.now
 
     async def ask(self, purchase_id: UUID, *, at: datetime) -> None:
@@ -445,7 +505,10 @@ async def test_a_stop_a_dispute_and_already_paid_come_before_the_promise(
     # The readers see only the promise. The rules see the other sentence, and that is enough.
     promise = await desk.say(text, three(reading(text, "I will pay on 1st")))
     assert promise is not None
-    assert (promise.state, promise.reason) == (PromiseState.OVERRULED, reason)
+    # A stop is final. The two others hold contact back here too, until a person has settled them.
+    final = reason is PromiseReason.STOP_FIRST
+    state = PromiseState.OVERRULED if final else PromiseState.NEEDS_PERSON
+    assert (promise.state, promise.reason) == (state, reason)
 
 
 @pytest.mark.asyncio
@@ -464,7 +527,6 @@ async def test_a_stop_that_only_a_model_sees_keeps_contact_waiting(desk: Desk) -
     ("signals", "state", "reason"),
     [
         (PurchaseSignals(asked_to_stop=True), PromiseState.OVERRULED, PromiseReason.STOP_FIRST),
-        (PurchaseSignals(disputed=True), PromiseState.OVERRULED, PromiseReason.DISPUTE_FIRST),
         (PurchaseSignals(paid=True), PromiseState.PAID, PromiseReason.PURCHASE_PAID),
     ],
 )
@@ -479,10 +541,16 @@ async def test_what_comes_later_ends_the_promise_at_once(
     assert (ended.state, ended.reason) == (state, reason)
 
 
+@pytest.mark.parametrize(
+    "signals", [PurchaseSignals(says_paid=True), PurchaseSignals(disputed=True)]
+)
 @pytest.mark.asyncio
-async def test_already_paid_later_keeps_the_pause_until_it_is_checked(desk: Desk) -> None:
+async def test_what_a_person_can_settle_later_does_not_end_the_pause(
+    desk: Desk, signals: PurchaseSignals
+) -> None:
+    """The dispute stops contact by itself. If it was a mistake, the promised day still counts."""
     await accepted(desk)
-    desk.payments.now = PurchaseSignals(says_paid=True)
+    desk.payments.now = signals
     assert await desk.service.give_way(PURCHASE, now=SENT + timedelta(hours=2)) == 0
     assert await desk.service.contact_hold(PURCHASE) is not None
 
@@ -587,12 +655,100 @@ async def test_without_an_answer_the_looks_end_with_a_person(desk: Desk, broken:
 @pytest.mark.asyncio
 async def test_two_workers_look_once(desk: Desk) -> None:
     await accepted(desk)
+    desk.payments.pause = 0.01
     rounds = await asyncio.gather(desk.run(OPENING), desk.run(OPENING))
-    assert sorted(key for item in rounds for key in item) in (
-        ["changed_meanwhile", "looking"],
-        ["looking"],
-    )
+    assert sorted(key for item in rounds for key in item) == ["changed_meanwhile", "looking"]
     assert len(desk.payments.asked) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_save_is_all_or_nothing_and_never_over_a_newer_version(desk: Desk) -> None:
+    store = desk.store
+    old = await accepted(desk)
+    newer = old.moved(at=OPENING, looks=1)
+    assert await store.save(newer)
+    # Worked out from the version before.
+    assert not await store.save(old.moved(at=OPENING, looks=2))
+    # One of two does not fit, so neither is stored.
+    other = replace(old, promise_id=uuid4(), message_id=uuid4(), version=1)
+    assert not await store.save(other, old.moved(at=OPENING, looks=2))
+    assert store.promises == {old.promise_id: newer}
+    # A second promise for one message, and one that did not know of the first.
+    assert not await store.save(replace(other, message_id=old.message_id))
+    assert not await store.save(other, seen={})
+    assert await store.save(other, seen={old.promise_id: 2})
+
+
+@pytest.mark.asyncio
+async def test_messages_that_are_judged_at_the_same_time_see_each_other(desk: Desk) -> None:
+    desk.payments.pause = 0.01
+    older, newer = "I will pay on 5th", "I will pay on 30th"
+    await asyncio.gather(
+        desk.say(older, three(reading(older, older))),
+        desk.say(newer, three(reading(newer, newer)), sent_at=SENT + timedelta(seconds=5)),
+    )
+    assert sorted(item.state for item in desk.store.promises.values()) == [
+        PromiseState.REPLACED,
+        PromiseState.WAITING,
+    ]
+    hold = await desk.service.contact_hold(PURCHASE)
+    assert hold is not None
+    assert hold.until == datetime(2026, 12, 30, 3, 30, tzinfo=UTC)
+
+
+@pytest.mark.asyncio
+async def test_a_stop_ends_a_promise_that_a_worker_is_moving(desk: Desk) -> None:
+    promise = await accepted(desk)
+
+    class Racing(PromisesInMemory):
+        raced = False
+
+        async def save(self, *promises: Promise, seen: Mapping[UUID, int] | None = None) -> bool:
+            if not self.raced:
+                self.raced = True
+                stored = self.promises[promise.promise_id]
+                self.promises[promise.promise_id] = stored.moved(at=SENT)
+            return await super().save(*promises, seen=seen)
+
+    racing = Racing()
+    racing.promises = desk.store.promises
+    desk.store = racing
+    desk.payments.now = PurchaseSignals(asked_to_stop=True)
+    assert await desk.service.give_way(PURCHASE, now=SENT) == 1
+    assert racing.promises[promise.promise_id].state is PromiseState.OVERRULED
+
+
+STOPPING = "enough of this now, I will pay on 1st"
+STOP_SEEN = reading(STOPPING, FIRST_WORDS, (ClaimKind.STOP_CONTACT, "enough of this"))
+
+
+@pytest.mark.parametrize("stop_is_older", [True, False])
+@pytest.mark.asyncio
+async def test_a_stop_that_only_a_model_saw_survives_other_promises(
+    desk: Desk, stop_is_older: bool
+) -> None:
+    async def stop(sent_at: datetime = SENT) -> Promise | None:
+        return await desk.say(STOPPING, three(STOP_SEEN), sent_at=sent_at)
+
+    if stop_is_older:
+        await stop()
+        await accepted(desk, sent_at=SENT + timedelta(hours=1))
+    else:
+        await accepted(desk, sent_at=SENT + timedelta(hours=1))
+        await stop()
+    hold = await desk.service.contact_hold(PURCHASE)
+    assert hold is not None
+    assert (hold.reason, hold.until) == (PromiseState.NEEDS_PERSON, None)
+
+
+@pytest.mark.asyncio
+async def test_late_readings_of_a_replaced_promise_can_still_show_a_stop(desk: Desk) -> None:
+    message_id = uuid4()
+    await desk.say(STOPPING, message_id=message_id)
+    await accepted(desk, sent_at=SENT + timedelta(hours=1))
+    late = await desk.say(STOPPING, three(STOP_SEEN), message_id=message_id)
+    assert late is not None
+    assert (late.state, late.reason) == (PromiseState.NEEDS_PERSON, PromiseReason.STOP_FIRST)
 
 
 FACT = PaymentFact(("e1",), SHOP, PURCHASE, "pay_1", PaymentTruthState.PAYMENT_FAILED, 100, OPENING)
@@ -615,4 +771,9 @@ FACT = PaymentFact(("e1",), SHOP, PURCHASE, "pay_1", PaymentTruthState.PAYMENT_F
 def test_only_new_evidence_of_every_payment_says_not_paid(
     facts: tuple[PaymentFact, ...], answer: PaymentAnswer
 ) -> None:
-    assert answer_from(facts, since=OPENING) is answer
+    assert answer_from(facts, since=OPENING, asked=[OPENING] * len(facts)) is answer
+
+
+@pytest.mark.parametrize("asked", [[], [None], [OPENING - timedelta(seconds=1)]])
+def test_a_late_notice_about_an_old_failure_is_no_answer(asked: list[datetime | None]) -> None:
+    assert answer_from((FACT,), since=OPENING, asked=asked) is PaymentAnswer.UNKNOWN

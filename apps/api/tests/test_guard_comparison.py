@@ -32,6 +32,7 @@ def purchase(**changes: Any) -> InventedPurchase:
         "charge_works": (True,) * STEPS,
         "acts_after": (timedelta(seconds=10),) * 200,
         "guard_is_down": (False,) * 200,
+        "words_are_missed": False,
     }
     return replace(BASE, **{**quiet, **changes})
 
@@ -42,6 +43,9 @@ async def test_a_payment_on_the_known_order_ends_the_guarded_work_only() -> None
     naive, guarded = await tell(paid, Way.NAIVE), await tell(paid, Way.GUARDED)
     assert naive.counts["messages_after_payment"] == 4
     assert naive.counts["paid_twice"] == 2
+    on_order = await tell(paid, Way.NAIVE_ON_THE_ORDER)
+    assert on_order.counts["charges_refused_by_the_paid_order"] == 2
+    assert on_order.counts["paid_twice"] == 0
     assert (guarded.messages, guarded.charges) == (0, 0)
 
 
@@ -52,6 +56,14 @@ async def test_a_payment_that_nobody_told_us_about_is_counted_against_the_guard(
     assert guarded.counts["messages_after_payment"] > 0
     assert guarded.counts["paid_twice"] > 0
     assert guarded.counts["messages_after_known_payment"] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_stop_that_the_product_did_not_understand_is_counted_against_the_guard() -> None:
+    stop = purchase(stops_at=BASE.failed_at + timedelta(minutes=5), charge_works=(False,) * STEPS)
+    assert (await tell(stop, Way.GUARDED)).messages == 0
+    missed = await tell(replace(stop, words_are_missed=True), Way.GUARDED)
+    assert missed.counts["messages_after_stop_or_dispute"] > 0
 
 
 @pytest.mark.asyncio

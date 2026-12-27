@@ -6,10 +6,12 @@ python -m app.evaluation.guard --output benchmarks/guard/results/new.json
 import argparse
 import asyncio
 import json
+import logging
+from collections import Counter
 from pathlib import Path
 from typing import Any, Final
 
-from app.evaluation.guard.run import COUNTED, Way, compare
+from app.evaluation.guard.run import COUNTED, Way, compare, rates
 from app.evaluation.guard.world import invent
 
 SEEDS: Final = tuple(range(1, 11))
@@ -43,7 +45,8 @@ async def run(seeds: tuple[int, ...] = SEEDS, purchases: int = PURCHASES) -> dic
                 answers[name] = answers.get(name, 0) + count
         total[way.value] = {
             "purchases": sum(part["purchases"] for part in parts),
-            **{name: sum(part[name] for part in parts) for name in COUNTED},
+            **(sums := {name: sum(part[name] for part in parts) for name in COUNTED}),
+            **rates(Counter(sums)),
             "answers": dict(sorted(answers.items())),
         }
     return {
@@ -60,6 +63,8 @@ def main() -> None:
     arguments = parser.parse_args()
     if arguments.output is not None and arguments.output.exists():
         raise SystemExit("This result exists already. A run is never written over")
+    # The invented outages would fill the screen. They are counted in the answers.
+    logging.getLogger("reclaimrail.collect-guard").setLevel(logging.CRITICAL)
     result = asyncio.run(run())
     if arguments.output is not None:
         arguments.output.write_text(json.dumps(result, indent=1) + "\n", "utf-8")

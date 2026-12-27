@@ -7,18 +7,18 @@ with its answer, in a ``QuestionStore`` of its own, so that two agents are not b
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import Final, Protocol
+from typing import Final, Protocol, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, text
+from sqlalchemy import exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase, PurchaseReferenceType
-from app.db.models.recovery import RecoveryCase
+from app.db.models.recovery import RecoveryAction, RecoveryActionStatus, RecoveryCase
 from app.domain.guard.verdict import (
     EarlierAllow,
     GuardAnswer,
@@ -34,17 +34,25 @@ from app.domain.guard.verdict import (
 from app.domain.promises.promise import ContactHold
 from app.domain.purchase_investigation.facts import PurchaseFacts
 from app.domain.recovery.contact_hours import ContactHoursPolicy
-from app.domain.recovery.models import RecoveryChannel
-from app.services.contact_permission_service import ContactKey, current_contact_refusal
+from app.domain.recovery.models import RecoveryActionType, RecoveryChannel
+from app.services.contact_permission_service import (
+    ContactKey,
+    Recipient,
+    current_contact_refusal,
+    person_refusal,
+)
 from app.services.original_order_service import OriginalOrderRules
 from app.services.payment_promise_service import load_signals
 from app.services.purchase_evidence import load_facts_without_case, load_purchase_facts
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, merchant_purchase_reference
+from app.services.recovery_decision_service import make_decision
 from app.services.recovery_options import options_of_case
 
 LOGGER = logging.getLogger("reclaimrail.collect-guard")
 Clock = Callable[[], datetime]
-PromiseHold = Callable[[UUID], Awaitable[ContactHold | None]]
+# It reads in the session of the facts. Read a moment later, a promise that has just ended because
+# the customer paid would look like nothing at all beside facts that do not show the payment yet.
+PromiseHold = Callable[[AsyncSession, UUID], Awaitable[ContactHold | None]]
 
 # Slower than this is "cannot be read". The agent waits; it is never told to go on.
 READ_LIMIT: Final = timedelta(seconds=3)
@@ -162,7 +170,7 @@ class CollectGuard:
         """An allow is given only when it is stored. Anything that goes wrong is "wait"."""
         for _ in range(3):
             try:
-                async with asyncio.timeout(self._read_limit.total_seconds()):
+                async with self._in_time():
                     known = await self._known(question)
                     if known is not None:
                         return known
@@ -177,13 +185,17 @@ class CollectGuard:
                 answer = without_facts(GuardReason.TRUTH_UNAVAILABLE, now=self._clock())
                 number = None
             try:
-                if await self._questions.add(AskedQuestion(uuid4(), question, answer, number)):
-                    return answer
+                async with self._in_time():
+                    if await self._questions.add(AskedQuestion(uuid4(), question, answer, number)):
+                        return answer
             except Exception as error:
                 LOGGER.error("A question cannot be stored: %s", type(error).__name__)
                 return self._not_recorded(answer)
             # Another question of this purchase was allowed in between. It counts now.
         return self._not_recorded(answer)
+
+    def _in_time(self) -> asyncio.Timeout:
+        return asyncio.timeout(self._read_limit.total_seconds())
 
     def _not_recorded(self, answer: GuardAnswer) -> GuardAnswer:
         """ "Wait" and "deny" hold without a record. An allow nobody knows of would not count."""
@@ -206,14 +218,29 @@ class CollectGuard:
             return None
         if asked.question != question:
             raise QuestionConflictError("This question ID was already used for another question")
-        # Also after its end: ``valid_until`` says so, and a new question needs a new ID.
-        return asked.answer
+        stored = asked.answer
+        if self._clock() >= stored.valid_until:
+            return replace(
+                without_facts(GuardReason.ANSWER_ENDED, now=self._clock()),
+                try_again_at=self._clock(),
+            )
+        if stored.verdict is not Verdict.ALLOW:
+            return stored
+        # An allow is repeated only while nothing new speaks against it. The customer may have paid
+        # or said stop since.
+        answer, _ = await self._judge(question, without=stored)
+        return stored if answer.verdict is Verdict.ALLOW else answer
 
-    async def _judge(self, question: Question) -> tuple[GuardAnswer, int | None]:
+    async def _judge(
+        self, question: Question, *, without: GuardAnswer | None = None
+    ) -> tuple[GuardAnswer, int | None]:
         facts = await self._facts.load(
             question.account_id, question.purchase, channel=question.channel
         )
         earlier = await self._questions.allows(facts.purchase_ids)
+        if without is not None:
+            own = EarlierAllow(question.action, without.answered_at)
+            earlier = tuple(item for item in earlier if item != own)
         answer = judge(
             facts,
             question.action,
@@ -258,6 +285,46 @@ async def read_only(session: AsyncSession, *, limit: timedelta = READ_LIMIT) -> 
     await session.execute(text(f"SET LOCAL statement_timeout = {milliseconds}"))
 
 
+_OWN_STEPS: Final = (
+    RecoveryActionType.CREATE_PAYMENT_LINK.value,
+    RecoveryActionType.RESUME_ORIGINAL_ORDER.value,
+    RecoveryActionType.SEND_RECOVERY_MESSAGE.value,
+    RecoveryActionType.OFFER_ALTERNATE_METHOD.value,
+)
+_OPEN_STEP: Final = (
+    RecoveryActionStatus.ALLOWED.value,
+    RecoveryActionStatus.APPROVAL_REQUIRED.value,
+    RecoveryActionStatus.SCHEDULED.value,
+    RecoveryActionStatus.EXECUTING.value,
+    RecoveryActionStatus.NEEDS_CHECK.value,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _Person:
+    """Who got our messages about this purchase: fingerprints only. It stands in for a recipient."""
+
+    known: tuple[str, ...]
+
+    def fingerprints(self, _: ContactKey) -> tuple[str, ...]:
+        # With nobody known, the shop's stops under another key are still looked for.
+        return self.known or ("nobody-known",)
+
+
+async def _known_person(
+    session: AsyncSession, *, cases: Sequence[RecoveryCase], key: ContactKey | None
+) -> _Person:
+    if key is None:
+        return _Person(())
+    rows = await session.scalars(
+        select(RecoveryAction.recipient_fingerprints).where(
+            RecoveryAction.recovery_case_id.in_([item.id for item in cases]),
+            RecoveryAction.recipient_key_id == key.key_id,
+        )
+    )
+    return _Person(tuple(sorted({item for row in rows for item in row or ()})))
+
+
 async def load_guard_facts(
     session: AsyncSession,
     *,
@@ -267,7 +334,7 @@ async def load_guard_facts(
     now: datetime,
     contact_key: ContactKey | None,
     original_order: OriginalOrderRules | None,
-    promise: ContactHold | None = None,
+    promise_hold: PromiseHold | None = None,
 ) -> GuardFacts:
     """The same facts and rules that the product uses for its own steps. Read only."""
     ids = frozenset(
@@ -312,6 +379,31 @@ async def load_guard_facts(
             key=contact_key,
         )
         refusal = found.value if found is not None else None
+    person = await _known_person(session, cases=cases, key=contact_key)
+    if channel is not None and refusal is None:
+        # The product asks this right before it sends. The other agent has no such step.
+        stopped = await person_refusal(
+            session,
+            recipient=cast(Recipient, person),
+            account_id=account_id,
+            channel=channel,
+            key=contact_key,
+        )
+        refusal = stopped.value if stopped is not None else None
+    draft = (
+        await make_decision(session, recovery_case_id=case.id, as_of=now)
+        if case is not None and options is not None
+        else None
+    )
+    own_step = await session.scalar(
+        select(
+            exists().where(
+                RecoveryAction.recovery_case_id.in_([item.id for item in cases]),
+                RecoveryAction.action_type.in_(_OWN_STEPS),
+                RecoveryAction.status.in_(_OPEN_STEP),
+            )
+        )
+    )
     signals = await load_signals(session, purchase_id=purchase_id)
     contact = facts.contact
     return GuardFacts(
@@ -345,7 +437,10 @@ async def load_guard_facts(
         contact_refusal=refusal,
         messages_sent=contact.messages_sent if contact is not None else 0,
         last_contact_at=contact.last_contact_at if contact is not None else None,
-        promise=promise,
+        promise=await promise_hold(session, purchase_id) if promise_hold is not None else None,
+        needs_approval=draft.decision.required_approval if draft is not None else (),
+        own_step_open=bool(own_step),
+        person_known=bool(person.known),
         rules_allow=options is not None and bool(options.allowed),
         guardrails=(
             (*options.guardrails, *(() if options.allowed else (options.product_would,)))
@@ -378,7 +473,7 @@ class StoredFacts:
         async with self._sessions() as session:
             await read_only(session)
             purchase_id = await find_purchase_id(session, account_id=account_id, purchase=purchase)
-            facts = await load_guard_facts(
+            return await load_guard_facts(
                 session,
                 purchase_id=purchase_id,
                 account_id=account_id,
@@ -386,7 +481,5 @@ class StoredFacts:
                 now=now,
                 contact_key=self._key,
                 original_order=self._original_order,
+                promise_hold=self._promise_hold,
             )
-        if self._promise_hold is None:
-            return facts
-        return replace(facts, promise=await self._promise_hold(purchase_id))

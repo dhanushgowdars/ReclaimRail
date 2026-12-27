@@ -63,6 +63,8 @@ class InventedPurchase:
     charge_works: tuple[bool, ...]
     acts_after: tuple[timedelta, ...]
     guard_is_down: tuple[bool, ...]
+    # The product reads stops, disputes and days from words. It misses some of them.
+    words_are_missed: bool = False
 
     @property
     def order_id(self) -> str:
@@ -131,4 +133,6 @@ def invent(seed: int, number: int) -> InventedPurchase:
             for _ in range(200)
         ),
         guard_is_down=tuple(draw.random() < 0.01 for _ in range(200)),
+        # Drawn apart, so that every other draw stays the one of the first run.
+        words_are_missed=random.Random(f"collect-guard-v2:{seed}:{number}").random() < 0.1,
     )

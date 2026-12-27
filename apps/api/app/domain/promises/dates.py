@@ -7,7 +7,7 @@ can mean two days, or no certain day, give no day, and a person looks.
 
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Final
@@ -73,6 +73,9 @@ _ORDINAL: Final = r"(?:st|nd|rd|th)"
 _ANY_MONTH: Final = "|".join(_MONTHS)
 _ANY_WEEKDAY: Final = "|".join(_WEEKDAYS)
 _TARIKH: Final = r"tarikh|tareekh|tareek|tarik|तारीख|तारीख़"
+_CLOCK: Final = (
+    r"[ap]\.?m|o'?\s?clock|baje|बजे|in\s+the\s+(?:morning|afternoon|evening)|hrs|rs|rupees|%"
+)
 _DAYS: Final = r"(?:days?|din|dino|dinon|दिन|दिनों)"
 _WEEKS: Final = r"(?:weeks?|hafte|hafta|हफ्ते|हफ़्ते|सप्ताह)"
 
@@ -81,7 +84,9 @@ _WEEKS: Final = r"(?:weeks?|hafte|hafta|हफ्ते|हफ़्ते|स�
 _NO_CERTAIN_DAY: Final = _rule(
     rf"(?:{_NUMBER})\s*(?:-|–|to|or|se|ya|से|या)\s*(?:{_NUMBER})\s*(?:{_DAYS}|{_WEEKS})"
     rf"|(?:after|before|baad|pehle)\s+(?:the\s+)?{_DAY}{_ORDINAL}(?:\s+(?:of\s+)?(?:{_ANY_MONTH}))?"
-    rf"|{_DAY}\s*{_ORDINAL}?\s*(?:tarikh|tareekh|तारीख|तारीख़)?\s*(?:ke|के)\s+(?:baad|pehle|बाद|पहले)"
+    # "By 5" can be the 5th or five o'clock.
+    rf"|by\s+{_DAY}(?![\d/-]|[.:]\d|\s*(?:{_ORDINAL}|{_TARIKH}|{_ANY_MONTH}|{_CLOCK})(?!\w))"
+    rf"|{_DAY}(?:\s?{_ORDINAL})?(?:\s?(?:{_TARIKH}))?\s(?:ke|के)\s(?:baad|pehle|बाद|पहले)"
     rf"|(?:after|before)\s+(?:{_ANY_WEEKDAY})"
     rf"|(?:next|agle|agla|coming\s+week|अगले)\s+(?:{_ANY_WEEKDAY}|week|month|hafte|mahine|maheene|"
     r"हफ्ते|हफ़्ते|महीने)"
@@ -132,7 +137,7 @@ _WITH_MONTH: Final = _rule(
 )
 _DAY_OF_MONTH: Final = _rule(
     rf"(?P<a>{_DAY})\s*{_ORDINAL}|(?P<b>{_DAY}|{'|'.join(_DAY_WORDS)})\s*(?:{_TARIKH})"
-    rf"|(?P<c>{_DAY})\s+(?:ko|को)|(?:on|by)\s+(?P<d>{_DAY})(?!\s*(?:rs|rupees|%|:|[ap]m))"
+    rf"|(?P<c>{_DAY})\s+(?:ko|को)|on\s+(?P<d>{_DAY})(?!\d|[.:]\d|\s*(?:{_CLOCK}|{_ANY_MONTH})(?!\w))"
 )
 # "May" and "mar" are words too, and "sat" or "sun" can be. A bare short form is not certain.
 _WEEKDAY: Final = _rule(
@@ -185,13 +190,17 @@ class NamedDay:
 @dataclass(frozen=True, slots=True)
 class _Mention:
     start: int
+    # Where its words end.
+    end: int
     # None: these words are about a time, but name no certain day.
     day: date | None
     problem: DateProblem | None = None
 
 
-def _number(text: str) -> int:
-    return _NUMBERS.get(text.casefold()) or int(text)
+def _number(text: str) -> int | None:
+    """None: letters that only look like one of our words, such as an "i" without its dot."""
+    word = text.casefold()
+    return _NUMBERS.get(word) or _DAY_WORDS.get(word) or (int(word) if word.isdecimal() else None)
 
 
 def _index(names: tuple[str, ...], text: str) -> int:
@@ -225,22 +234,22 @@ def _written(match: re.Match[str], today: date) -> _Mention:
         first, second = int(part["d2"] or part["d3"]), int(part["m2"] or part["m3"])
         if first != second and first <= 12 and second <= 12:
             # 5/1 is the 5th of January here and the 1st of May elsewhere.
-            return _Mention(match.start(), None, DateProblem.NOT_CERTAIN)
+            return _Mention(match.start(), match.end(), None, DateProblem.NOT_CERTAIN)
         month, day = (second, first) if second <= 12 else (first, second)
         if part["y2"] is None:
-            return _without_year(match.start(), month, day, today)
+            return _without_year(match, month, day, today)
         year = int(part["y2"])
         found = _on(year + 2000 if year < 100 else year, month, day)
-    return _Mention(match.start(), found, None if found else DateProblem.IMPOSSIBLE)
+    return _Mention(match.start(), match.end(), found, None if found else DateProblem.IMPOSSIBLE)
 
 
-def _without_year(start: int, month: int, day: int, today: date) -> _Mention:
+def _without_year(match: re.Match[str], month: int, day: int, today: date) -> _Mention:
     found = _on(today.year, month, day)
     if found is not None and found < today:
         # Said in December, "5 January" is the next one. Said on the 7th, "5 January" is over.
         later = _on(today.year + 1, month, day)
         found = later if later is not None and (today - found).days > 180 else found
-    return _Mention(start, found, None if found else DateProblem.IMPOSSIBLE)
+    return _Mention(match.start(), match.end(), found, None if found else DateProblem.IMPOSSIBLE)
 
 
 def _find(text: str, today: date) -> Iterator[_Mention]:
@@ -258,12 +267,12 @@ def _find(text: str, today: date) -> Iterator[_Mention]:
     for match in matches(_NEXT_MONTHS_DAY):
         first = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
         found = _on(first.year, first.month, int(match["a"] or match["b"]))
-        yield _Mention(match.start(), found, None if found else DateProblem.IMPOSSIBLE)
+        yield _Mention(match.start(), match.end(), found, None if found else DateProblem.IMPOSSIBLE)
     for match in matches(_LAST_DAY):
         after = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
-        yield _Mention(match.start(), after - timedelta(days=1))
+        yield _Mention(match.start(), match.end(), after - timedelta(days=1))
     for match in matches(_NO_CERTAIN_DAY):
-        yield _Mention(match.start(), None, DateProblem.NOT_CERTAIN)
+        yield _Mention(match.start(), match.end(), None, DateProblem.NOT_CERTAIN)
     for match in matches(_WRITTEN):
         yield _written(match, today)
     for match in matches(_WITH_MONTH):
@@ -271,44 +280,94 @@ def _find(text: str, today: date) -> Iterator[_Mention]:
         month = _index(_MONTHS, part["month"] or part["month2"]) + 1
         day, year = int(part["day"] or part["day2"]), part["year"] or part["year2"]
         if year is None:
-            yield _without_year(match.start(), month, day, today)
+            yield _without_year(match, month, day, today)
         else:
             found = _on(int(year), month, day)
-            yield _Mention(match.start(), found, None if found else DateProblem.IMPOSSIBLE)
+            yield _Mention(
+                match.start(), match.end(), found, None if found else DateProblem.IMPOSSIBLE
+            )
     for match in matches(_IN_DAYS):
         part = match.groupdict()
         way = next(name for name in ("given", "from", "before", "later") if part[name])
         unit = part[f"{way}_unit"]
         each = 7 if re.fullmatch(_WEEKS, unit, re.IGNORECASE) else 1
-        count = _number(part[way]) * each
-        yield _Mention(match.start(), today + timedelta(days=count))
+        count = _number(part[way])
+        yield (
+            _Mention(match.start(), match.end(), today + timedelta(days=count * each))
+            if count is not None
+            else _Mention(match.start(), match.end(), None, DateProblem.NOT_CERTAIN)
+        )
     for match in matches(_DAY_AFTER):
-        yield _Mention(match.start(), today + timedelta(days=2))
+        yield _Mention(match.start(), match.end(), today + timedelta(days=2))
     # "Kal" is also yesterday. In a promise it can only be tomorrow.
     for match in matches(_TOMORROW):
-        yield _Mention(match.start(), today + timedelta(days=1))
+        yield _Mention(match.start(), match.end(), today + timedelta(days=1))
     for match in matches(_TODAY):
-        yield _Mention(match.start(), today)
+        yield _Mention(match.start(), match.end(), today)
     for match in matches(_DAY_OF_MONTH):
-        word = next(item for item in match.groups() if item is not None)
-        number = _DAY_WORDS.get(word.casefold()) or int(word)
+        number = _number(next(item for item in match.groups() if item is not None))
+        if number is None:
+            yield _Mention(match.start(), match.end(), None, DateProblem.NOT_CERTAIN)
+            continue
         found = _next_day_of_month(number, today)
         problem = DateProblem.NOT_CERTAIN if number == today.day else DateProblem.IMPOSSIBLE
-        yield _Mention(match.start(), found, None if found else problem)
+        yield _Mention(match.start(), match.end(), found, None if found else problem)
     for match in matches(_WEEKDAY):
         name = match["name"]
         if match[0] == name and name.casefold() in {"sat", "sun"}:
             continue  # The sun, and "sun" is "listen" in Hindi.
         if match[0] == name and name.casefold() in {"mon", "wed"}:
-            yield _Mention(match.start(), None, DateProblem.NOT_CERTAIN)
+            yield _Mention(match.start(), match.end(), None, DateProblem.NOT_CERTAIN)
             continue
         ahead = (_index(_WEEKDAYS, name) - today.weekday()) % 7
         # Said on a Friday, "Friday" is today or in a week.
         yield (
-            _Mention(match.start(), today + timedelta(days=ahead))
+            _Mention(match.start(), match.end(), today + timedelta(days=ahead))
             if ahead
-            else _Mention(match.start(), None, DateProblem.NOT_CERTAIN)
+            else _Mention(match.start(), match.end(), None, DateProblem.NOT_CERTAIN)
         )
+
+
+# "After the 15th", "5 or 6 January", "Friday or later": the day beside these words is not the day.
+_OPEN_BEFORE: Final = re.compile(
+    r"(?:\b(?:after|from|post|past|before|since)\s(?:the\s)?|"
+    r"(?<!\d)\d{1,2}(?:st|nd|rd|th)?\s?(?:-|–|/|,|&|\bto\b|\bor\b|\band\b|\bya\b|\bse\b|\baur\b|या|से|और)\s?"
+    r"(?:the\s)?)$",
+    re.IGNORECASE,
+)
+_OPEN_AFTER: Final = re.compile(
+    r"\s?(?:(?:ko|को)\s)?(?:(?:ke|k|के|se|से)\s)?(?:baad|bad|pehle|pahle|बाद|पहले|onwards?|(?:or|ya|या)\s"
+    r"(?:later|after|before|baad|uske|बाद|उसके))(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def _mentions(text: str, today: date) -> Iterator[_Mention]:
+    for item in _find(text, today):
+        open_end = _OPEN_BEFORE.search(text[max(0, item.start - 20) : item.start]) or (
+            _OPEN_AFTER.match(text, item.end)
+        )
+        yield (
+            replace(item, day=None, problem=DateProblem.NOT_CERTAIN)
+            if item.day is not None and open_end
+            else item
+        )
+
+
+def _single_spaces(text: str, *positions: int) -> tuple[str, tuple[int, ...]]:
+    """Each gap becomes one character, and the positions move with it.
+
+    The rules allow gaps in many places. In a long run of empty lines they would try every way to
+    share it out, and one message could keep a worker busy for a minute.
+    """
+    parts, moved, last = [], list(positions), 0
+    for gap in re.finditer(r"\s+", text):
+        parts += [text[last : gap.start()], "\n" if "\n" in gap[0] else " "]
+        last = gap.end()
+        for index, position in enumerate(positions):
+            if position > gap.start():
+                moved[index] -= min(position, gap.end()) - gap.start() - 1
+    return "".join([*parts, text[last:]]), tuple(moved)
 
 
 def _one_day(mentions: list[_Mention]) -> NamedDay:
@@ -344,15 +403,18 @@ def named_day(text: str, *, start: int, end: int, sent_at: datetime, timezone: s
     something else. A condition anywhere does the same.
     """
     today = local_day(sent_at, timezone)
+    text, (start, end) = _single_spaces(text, start, end)
     ahead = [
         mention
-        for mention in _find(text, today)
+        for mention in _mentions(text, today)
         if mention.day is None or mention.day >= today or start <= mention.start < end
     ]
-    if ahead and (_CONDITION.search(text) or _ONLY_A_PART.search(text[start:end])):
+    # The copied words can leave out the "not" before them or the "only half" behind them.
+    said = f"{_clause(text, start)} {text[start:end]} {_clause(text, max(start, end - 1))}"
+    if ahead and (_CONDITION.search(text) or _ONLY_A_PART.search(said)):
         return NamedDay(None, DateProblem.NOT_CERTAIN)
     own = [mention for mention in ahead if start <= mention.start < end]
-    if own and _NEGATED.search(text[start:end]):
+    if own and _NEGATED.search(said):
         return NamedDay(None, DateProblem.NOT_CERTAIN)
     others = [
         mention

@@ -44,6 +44,9 @@ class AnswerRecord:
 
 
 class ModeStore(Protocol):
+    """With a table: one transaction that locks the row of the mode, from ``add_answer`` to
+    ``save``. Else two workers that each add a refused answer may not see each other's."""
+
     async def get(self, account_id: str, part: AIPart) -> PartMode | None: ...
 
     async def save(self, mode: PartMode) -> bool:
@@ -138,9 +141,11 @@ class AIModes:
         if stored is None:
             return PartMode(account_id, part)
         mode = lower_of(self._ceiling, stored.mode)
-        if mode.asks_a_provider and (
+        if mode is not AIMode.OFF and (
             stored.reader_version != reader_version
             # Asked again each time: a gate that was taken back ends the mode with it.
+            # What was sent back has no effect, in no mode, until a person has looked.
+            or (mode.answers_count and stored.open_notice is not None)
             or missing_gates(
                 mode, part=part, reader_version=reader_version, passed=self._gates(part)
             )
@@ -204,9 +209,12 @@ class AIModes:
         return changed
 
     async def answered(self, answer: AnswerRecord) -> PartMode | None:
-        """Keep what became of an answer. Returns the new mode when the part went back to shadow."""
-        if not await self._store.add_answer(answer) or answer.fate is not AnswerFate.REFUSED:
-            return None
+        """Keep what became of an answer. Returns the new mode when the part went back to shadow.
+
+        The rule is looked at after every answer, also one that is recorded already: a crash after
+        the last refused one must not leave the part in live.
+        """
+        await self._store.add_answer(answer)
         for _ in range(3):
             stored = await self._store.get(answer.account_id, answer.part)
             if stored is None or stored.mode is not AIMode.LIVE:

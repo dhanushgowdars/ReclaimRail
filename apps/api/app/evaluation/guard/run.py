@@ -1,4 +1,4 @@
-"""Let the same invented agent work through the same purchases in three ways.
+"""Let the same invented agent work through the same purchases in four ways.
 
 Only the product's own rules answer for the guard: ``CollectGuard`` and ``judge``, unchanged. What
 is invented is the world around them and the records that they read.
@@ -51,15 +51,18 @@ _THIS_STEP_ONLY: Final = frozenset({GuardReason.CONTACT_LIMIT, GuardReason.NO_PE
 
 
 class Way(StrEnum):
+    # Makes a new order for each charge.
     NAIVE = "naive"
-    # Looks at the paid mark in the shop's own system, which is set by notices alone.
+    # The same agent, but it charges on the order that failed.
+    NAIVE_ON_THE_ORDER = "naive_on_the_order"
+    # On the order as well, and it looks at the paid mark in the shop, which notices alone set.
     LOOKS_AT_PAID_MARK = "looks_at_paid_mark"
     GUARDED = "guarded"
 
 
 @dataclass
 class Story:
-    """What has happened to one purchase so far, in one of the three ways."""
+    """What has happened to one purchase so far, in one of the ways."""
 
     purchase: InventedPurchase
     pays_at: datetime | None = None
@@ -68,6 +71,7 @@ class Story:
     says_paid_at: datetime | None = None
     messages: int = 0
     charges: int = 0
+    charged_by_the_agent: bool = False
     counts: Counter[str] = field(default_factory=Counter)
 
     def __post_init__(self) -> None:
@@ -174,6 +178,7 @@ class Story:
                 self.counts["paid_twice"] += 1
         elif works:
             self.pays_at, self.place = now, Place.KNOWN_ORDER
+            self.charged_by_the_agent = True
 
 
 class Records:
@@ -190,6 +195,7 @@ class Records:
         story, now = self._story, self._clock()
         item = story.purchase
         paid, checked = story.paid, story.checked_at(now)
+        heard = not item.words_are_missed
         first = KnownPayment(
             "pay_1",
             item.order_id,
@@ -222,11 +228,11 @@ class Records:
             marked_paid=story.is_known(now),
             payments=tuple(payments),
             order_ids=(item.order_id,),
-            asked_to_stop=story.stops_at is not None and story.stops_at <= now,
-            disputed=item.disputes_at is not None and item.disputes_at <= now,
+            asked_to_stop=heard and story.stops_at is not None and story.stops_at <= now,
+            disputed=heard and item.disputes_at is not None and item.disputes_at <= now,
             message_waits=story.says_paid_at is not None and story.says_paid_at <= now,
             contact_refusal=None if item.may_be_contacted or channel is None else "not_given",
-            promise=story.promise_hold(now),
+            promise=story.promise_hold(now) if heard else None,
             # Without a permission the product itself holds back every step.
             rules_allow=item.may_be_contacted,
             guardrails=() if item.may_be_contacted else ("pause_recovery",),
@@ -243,11 +249,13 @@ async def tell(purchase: InventedPurchase, way: Way) -> Story:
     asked = 0
     for action, after in PLAN:
         now = max(now, purchase.failed_at + after)
+        if story.charged_by_the_agent:
+            break  # Every agent knows its own success.
         if way is not Way.GUARDED:
             if way is Way.LOOKS_AT_PAID_MARK and story.has_paid_mark(now):
                 break
             if action is IntendedAction.CHARGE:
-                story.charge(now, on_known_order=False)
+                story.charge(now, on_known_order=way is not Way.NAIVE)
             else:
                 story.message(now, hours)
             continue
@@ -293,6 +301,18 @@ async def tell(purchase: InventedPurchase, way: Way) -> Story:
     return story
 
 
+def rates(total: Counter[str]) -> dict[str, float]:
+    """Of a hundred. An agent that acts less often should not look better by that alone."""
+    return {
+        "of_100_messages_after_payment": round(
+            100 * total["messages_after_payment"] / max(total["messages"], 1), 2
+        ),
+        "of_100_charges_of_a_paid_purchase": round(
+            100 * total["charges_of_a_paid_purchase"] / max(total["charges"], 1), 2
+        ),
+    }
+
+
 async def compare(purchases: list[InventedPurchase]) -> dict[str, dict[str, object]]:
     result: dict[str, dict[str, object]] = {}
     for way in Way:
@@ -308,6 +328,7 @@ async def compare(purchases: list[InventedPurchase]) -> dict[str, dict[str, obje
         result[way.value] = {
             "purchases": len(stories),
             **{name: total[name] for name in COUNTED},
+            **rates(total),
             "median_hours_until_paid": round(median(waited), 2) if waited else None,
             "answers": {
                 name.removeprefix("answer:"): count

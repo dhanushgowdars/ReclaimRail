@@ -24,6 +24,8 @@ from app.domain.recovery.policy import DEFAULT_RECOVERY_POLICY
 VALID_FOR: Final = timedelta(seconds=120)
 RULES_VERSION: Final = "collect-guard-v1"
 TRY_AGAIN_AFTER: Final = timedelta(minutes=10)
+# When a person or the customer has to do something first. Asking every few minutes changes nothing.
+TRY_LATER_AFTER: Final = timedelta(hours=1)
 
 
 class IntendedAction(StrEnum):
@@ -55,6 +57,7 @@ class GuardReason(StrEnum):
     DISPUTE = "customer_disputes"
     NO_PERMISSION = "no_permission_to_contact"
     CONTACT_LIMIT = "contact_limit_reached"
+    CHARGE_LIMIT = "charge_limit_reached"
     RECOVERY_ENDED = "recovery_has_ended"
     # wait
     NOT_KNOWN = "purchase_not_known"
@@ -73,6 +76,9 @@ class GuardReason(StrEnum):
     OUTSIDE_HOURS = "outside_contact_hours"
     STOPPED_BY_OPERATOR = "recovery_is_stopped_by_an_operator"
     RULES_SAY_WAIT = "recovery_rules_say_wait"
+    NEEDS_APPROVAL = "a_person_has_to_approve_first"
+    # This question ID has an answer that is over. A new question needs a new ID.
+    ANSWER_ENDED = "this_answer_is_over_ask_with_a_new_question_id"
     NOT_RECORDED = "question_could_not_be_recorded"
 
 
@@ -84,6 +90,8 @@ class GuardPolicy:
     truth_max_age: timedelta = timedelta(minutes=15)
     quiet_period: timedelta = DEFAULT_RECOVERY_POLICY.customer_quiet_period
     maximum_messages: int = DEFAULT_RECOVERY_POLICY.maximum_customer_messages
+    # A charge has no quiet period: each one waits until the payments were checked after it.
+    maximum_charges: int = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,7 +131,14 @@ class GuardFacts:
     # What the recovery rules say about a step now. False: they hold back, and the names say why.
     rules_allow: bool = False
     guardrails: tuple[str, ...] = ()
+    # Why the product itself would ask a person before this step.
+    needs_approval: tuple[str, ...] = ()
     case_open: bool = False
+    # A link, address or message of ours is planned, waits for approval, is being made or was
+    # perhaps made. The case names a link only after Razorpay has answered.
+    own_step_open: bool = False
+    # False: we do not know who the customer is, so a stop on another purchase stays unseen.
+    person_known: bool = False
 
     @property
     def truth_version(self) -> int | None:
@@ -134,12 +149,39 @@ class GuardFacts:
     @property
     def digest(self) -> str:
         """The same digest means: the same facts. The moment of reading is no fact."""
+        return _hash(self._content())
+
+    def _content(self) -> dict[str, object]:
         content = asdict(self)
         del content["as_of"]
         content["purchase_ids"] = sorted(map(str, self.purchase_ids))
-        return hashlib.sha256(
-            json.dumps(content, sort_keys=True, default=_text, separators=(",", ":")).encode()
-        ).hexdigest()
+        return content
+
+    def judged_digest(
+        self,
+        action: "IntendedAction",
+        *,
+        earlier: "Sequence[EarlierAllow]",
+        hours: ContactHours,
+        policy: GuardPolicy,
+    ) -> str:
+        """Of everything but the clock that an answer rests on."""
+        return _hash(
+            {
+                "facts": self._content(),
+                "action": action.value,
+                "earlier": sorted((item.at.isoformat(), item.action.value) for item in earlier),
+                "hours": asdict(hours),
+                "policy": asdict(policy),
+                "rules": RULES_VERSION,
+            }
+        )
+
+
+def _hash(content: object) -> str:
+    return hashlib.sha256(
+        json.dumps(content, sort_keys=True, default=_text, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
 def _text(value: object) -> str:
@@ -216,6 +258,19 @@ _LIMIT: Final = frozenset(
 )
 _ENDED: Final = frozenset({RecoveryGuardrail.CASE_TERMINAL.value})
 
+_NEEDS_SOMEBODY: Final = frozenset(
+    {
+        GuardReason.POSSIBLE_DOUBLE_PAYMENT,
+        GuardReason.ORDERS_NOT_CLEAR,
+        GuardReason.MESSAGE_WAITS,
+        GuardReason.PROMISED,
+        GuardReason.STOPPED_BY_OPERATOR,
+        GuardReason.ALREADY_RUNNING,
+        GuardReason.RULES_SAY_WAIT,
+        GuardReason.NEEDS_APPROVAL,
+    }
+)
+
 
 def judge(
     facts: GuardFacts,
@@ -228,6 +283,7 @@ def judge(
 ) -> GuardAnswer:
     """The first rule that applies answers. What speaks most strongly against it comes first."""
     policy = policy or GuardPolicy()
+    digest = facts.judged_digest(action, earlier=earlier, hours=hours, policy=policy)
 
     def answer(
         verdict: Verdict,
@@ -242,7 +298,7 @@ def judge(
             reason,
             now,
             facts.truth_version,
-            facts.digest,
+            digest,
             tuple(details),
             again if again is None or again > now else now + TRY_AGAIN_AFTER,
             route,
@@ -253,13 +309,15 @@ def judge(
         return answer(Verdict.DENY, reason, details=details)
 
     def wait(reason: GuardReason, *details: str, until: datetime | None = None) -> GuardAnswer:
-        return answer(Verdict.WAIT, reason, details=details, again=until or now + TRY_AGAIN_AFTER)
+        pause = TRY_LATER_AFTER if reason in _NEEDS_SOMEBODY else TRY_AGAIN_AFTER
+        return answer(Verdict.WAIT, reason, details=details, again=until or now + pause)
 
     states = {item.status for item in facts.payments}
+    if PaymentStatus.REFUNDED in states and PaymentStatus.CAPTURED not in states:
+        # The purchase keeps its mark "paid" after a refund.
+        return deny(GuardReason.REFUNDED)
     if facts.marked_paid or PaymentStatus.CAPTURED in states:
         return deny(GuardReason.ALREADY_PAID)
-    if PaymentStatus.REFUNDED in states:
-        return deny(GuardReason.REFUNDED)
     if facts.asked_to_stop:
         return deny(GuardReason.ASKED_TO_STOP)
     if facts.disputed:
@@ -293,6 +351,8 @@ def judge(
     named = set(facts.guardrails)
     if named & _STOPPED:
         return wait(GuardReason.STOPPED_BY_OPERATOR)
+    if facts.own_step_open or named & _RUNNING:
+        return wait(GuardReason.ALREADY_RUNNING)
     if not facts.case_open or named & _ENDED:
         # No case yet, or it was closed. The customer may still be paying by themselves.
         return (
@@ -300,8 +360,6 @@ def judge(
             if named & _ENDED
             else wait(GuardReason.RULES_SAY_WAIT, "no_open_recovery_case")
         )
-    if named & _RUNNING:
-        return wait(GuardReason.ALREADY_RUNNING)
     if action.reaches_the_customer:
         if facts.contact_refusal is not None:
             return deny(GuardReason.NO_PERMISSION, facts.contact_refusal)
@@ -319,6 +377,14 @@ def judge(
     if any(now < item.at + VALID_FOR for item in earlier):
         last_allow = max(item.at for item in earlier)
         return wait(GuardReason.JUST_ALLOWED, until=last_allow + VALID_FOR)
+    charges = [item.at for item in earlier if item.action is IntendedAction.CHARGE]
+    if charges and oldest < max(charges) + VALID_FOR:
+        # The agent may have charged. Only a check from after that time can show it.
+        return wait(GuardReason.JUST_ALLOWED, until=now + VALID_FOR)
+    if action is IntendedAction.CHARGE and len(charges) >= policy.maximum_charges:
+        return deny(GuardReason.CHARGE_LIMIT)
+    if facts.needs_approval:
+        return wait(GuardReason.NEEDS_APPROVAL, *facts.needs_approval)
     if not facts.rules_allow:
         return wait(GuardReason.RULES_SAY_WAIT, *facts.guardrails)
     if action.reaches_the_customer and not (hours.is_open(now) and hours.is_open(now + VALID_FOR)):
@@ -326,7 +392,12 @@ def judge(
         opening = hours.next_open(now + VALID_FOR)
         return wait(GuardReason.OUTSIDE_HOURS, until=opening)
     return answer(
-        Verdict.ALLOW, GuardReason.NOTHING_AGAINST_IT, route=SafeRoute(facts.order_ids[0])
+        Verdict.ALLOW,
+        GuardReason.NOTHING_AGAINST_IT,
+        details=()
+        if facts.person_known or not action.reaches_the_customer
+        else ("a_stop_on_another_purchase_cannot_be_seen",),
+        route=SafeRoute(facts.order_ids[0]),
     )
 
 

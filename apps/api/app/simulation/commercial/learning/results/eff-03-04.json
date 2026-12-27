@@ -1,0 +1,39 @@
+{
+ "EFF-03": {
+  "met": false,
+  "whole_range_above_zero": false,
+  "why": "3 of 10 sets, and the declared run on today's product with outages does not exist. It needs the owner's approval"
+ },
+ "EFF-04": {
+  "answer": "no",
+  "why": "EFF-03 is not met. Halving and doubling every assumed chance was not played either; the saved worlds use other ends"
+ },
+ "changed_worlds": 51,
+ "changed_worlds_value_against_fixed_rules": {
+  "less": 1,
+  "more": 50,
+  "same": 0
+ },
+ "sets": 3,
+ "source": "saved smoke run of M2; nothing was played again",
+ "value_against_fixed_rules_minor": [
+  200,
+  250,
+  150
+ ],
+ "value_against_fixed_rules_range_minor": {
+  "average_per_set": 200,
+  "high": 324,
+  "low": 76
+ },
+ "value_against_todays_product_minor": [
+  4550,
+  43005,
+  2050
+ ],
+ "value_against_todays_product_range_minor": {
+  "average_per_set": 16535,
+  "high": 73570,
+  "low": -40500
+ }
+}

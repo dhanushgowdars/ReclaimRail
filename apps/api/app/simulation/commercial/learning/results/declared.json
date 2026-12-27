@@ -1,0 +1,71 @@
+{
+ "code_sha256": {
+  "domain/experiments/__init__.py": "e8a0ed9b82f3672a770fc44c52c7f94e0b14174b1e5fb6e3e1a246f4d7a3e530",
+  "domain/experiments/assignment.py": "0145c52b1c91ed0f7e36f4b33549f17ddb371747afbd83b79f5d0c46067fccb6",
+  "domain/experiments/draws.py": "73c548c3fc273b83cf28ab4fe07efeb11719798d9caf76b51ac0a04f814610ec",
+  "domain/experiments/estimate.py": "9189bc3b0d3ca0e85ece6bc15fb612425bd872c34f962159e05f4cf3b304eae3",
+  "domain/experiments/outcomes.py": "30be4349cf4c3c9fcb9134873d1e235504743e23f6232e15710df2a3053984d8",
+  "domain/experiments/ranges.py": "12ae8ef3a18f25d40782c61b06b0a856cd68ddc435d2b6971f960ecaa7dd303f",
+  "domain/experiments/through_us.py": "92edeabbafe62b2def145831966dc07e16e897ded8c76b817a8fe57c3b9b1be1",
+  "domain/strategy/__init__.py": "5596287187fe2488eafa808846a9bcfa16a03707cabc23d7057da8922b2de151",
+  "domain/strategy/beliefs.py": "d056c2690a8137d9c4a69cc9e71bea8944e9af908851feb845d24f83d2f8d4ae",
+  "domain/strategy/options.py": "56ea027ecf0f91b03169147f0b7d18abe91fa53d535c2871b9d6949e3afd4bb1",
+  "domain/strategy/selection.py": "4a3ee414a538879049f96cb61eddc54253b750d40f2e9f305aa1079b25d66103",
+  "domain/strategy/states.py": "f328b5b60bc075504d60e6efc1e3b7326bf4fd99c6879e8cf270e5559dc32e74",
+  "domain/strategy/strategist.py": "60cd6c5204e9b655667f4b583a6abe46b06f5a8f5bcdd7932869464846c04386",
+  "domain/strategy/table.py": "ea8ad1383a4db4da215434d7765c6e636f6d8816f2934d2e3e7010596c636988",
+  "domain/strategy/value.py": "ee99c22a333ca49a9bd176276dc13fa497672de3fd483bafb4f5db58738eea1e",
+  "simulation/commercial/learning/__init__.py": "39fe22edbc647313a7c035e2c5713c8acb34ff91e961ee50f2aa5cb88ed9276e",
+  "simulation/commercial/learning/__main__.py": "6fd5f160276c98d1654b10bae68da3b221c2ce733033f162a9fc2e47b5200261",
+  "simulation/commercial/learning/bridge.py": "9bc7fd8a43e61bab4f59475863471250e0457b559800c3c7f4f61504af1418f6",
+  "simulation/commercial/learning/intervals.py": "3c08d618fd768454b15d44ba03cfd36abee879271bea44a9921555fa8b9c8da8",
+  "simulation/commercial/learning/learner.py": "4ae5c083162da8a847f43d208bb28db12ec294d2be9ed62d1cf7b6a7c4e13bfc",
+  "simulation/commercial/learning/saved.py": "8ac6a5c7fe79953c5208f127670534e0feef894a3b33a74a3597dc0c8855a4a8",
+  "simulation/commercial/learning/study.py": "755b4a5ea08ab1660538c17c9554e805b36944951881d655f462942f9bd11b9e",
+  "simulation/commercial/learning/worlds.py": "b15c830dc6a3e5ecff86baa349b0c39dc51f151aef5cda78334417bb1f78d191"
+ },
+ "frequency_purchases": 200000,
+ "interval_repetitions": 2000,
+ "label": "SIMULATION of methods against a known truth. No real customer, no real money.",
+ "learner_repetitions": {
+  "causes_differ": 40,
+  "no_effect": 400,
+  "wrong_starting_belief": 40
+ },
+ "look_repetitions": 1000,
+ "must": {
+  "against_best_single_option_at_least": 0.95,
+  "coverage_at_least": 0.93,
+  "misses_at_most": "5% and three standard errors of the number of repetitions",
+  "runs_better_than_fixed_rule_at_least": 0.9,
+  "share_of_possible_gain_at_least": 0.5
+ },
+ "reported_without_a_goal": [
+  "the usual resampling",
+  "ten looks",
+  "the small shop",
+  "how often a real rise is seen",
+  "a rule that gives the hint that fits the cause",
+  "the loss when nothing has an effect: at most the price of the messages"
+ ],
+ "scenarios": {
+  "harm": "2,000 purchases, 25% left alone, 12% to 8%",
+  "planned_10": "4,190 purchases, 10% left alone, 8% to 12%",
+  "planned_50": "1,760 purchases, 50% left alone, 8% to 12%",
+  "rare_none": "the same, only 2% pay, no effect",
+  "small_none": "1,000 purchases, 10% left alone, no effect",
+  "small_rise": "1,000 purchases, 10% left alone, 8% to 12%",
+  "steep_none": "1,000 purchases, 10% left alone, no effect; large purchases are paid more often",
+  "steep_rise": "2,000 purchases, 20% left alone, 8% to 12%; large purchases are paid more often",
+  "two_shares": "no effect; the control share goes from 10% to 40% while more people pay anyway",
+  "unknown": "8% to 12%, but the state of some payments stays unknown, more often after contact"
+ },
+ "seed": "m9-m5-declared-1",
+ "seen_before": "development runs with other seeds chose the method of the range, and an independent read of the code led to corrections and to the scenarios `steep`",
+ "small_shop_repetitions": 20,
+ "worlds": {
+  "causes_differ": "Each cause has another best step",
+  "no_effect": "Nothing we do changes whether somebody pays",
+  "wrong_starting_belief": "The fixed rule is worse than no contact, and what the large group teaches is wrong for the small one"
+ }
+}

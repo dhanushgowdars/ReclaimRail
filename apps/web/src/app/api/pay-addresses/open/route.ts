@@ -1,5 +1,7 @@
+import type { NextRequest } from "next/server";
+
 import { forwardPayAddress } from "@/lib/pay-address-proxy";
 
-export async function POST(request: Request): Promise<Response> {
-  return forwardPayAddress(request, "open", ["token"]);
+export async function POST(request: NextRequest): Promise<Response> {
+  return forwardPayAddress(request, "open", []);
 }

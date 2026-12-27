@@ -6,7 +6,11 @@ it. The columns follow the types of the parts themselves: `domain/payments/seque
 here as text, because those files are built apart.
 
 Records of what was known, drawn or answered are added and never rewritten. A downtime, the pace
-of its reads, a table of beliefs and a job have a current state. The guards are in 3d5a9e71c84b.
+of its reads, a table of beliefs and a job have a current state. The guards are in 3d5a9e71c84b and
+9c4e17d2b6a0.
+
+No table here has a foreign key to a table of the product. Such a key would hold the row of a
+purchase while a part works, and a payment for it would have to wait.
 """
 
 from datetime import datetime
@@ -50,6 +54,11 @@ def _belongs_to(column: str) -> Mapped[UUID]:
     )
 
 
+def _named() -> Mapped[UUID]:
+    """The ID of a row of the product, without a foreign key."""
+    return mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+
+
 def _moment() -> Mapped[datetime]:
     return mapped_column(DateTime(timezone=True), nullable=False)
 
@@ -78,18 +87,16 @@ def _list() -> Mapped[list[Any]]:
 
 
 class FailureDiagnosis(Base):
-    """The answer of the rules for one purchase at one time. About words, not about money."""
+    """The answer of the rules for one purchase at one time. About words, not about money.
+
+    A new row for each change of the facts or the rules, not for each look. The database refuses
+    one that repeats the newest, but facts may come back to what they were before.
+    """
 
     __tablename__ = "failure_diagnoses"
     __table_args__ = (
-        # One row for each change of the facts or the rules, not for each look.
-        UniqueConstraint(
-            "purchase_id",
-            "rules_version",
-            "table_version",
-            "facts_sha256",
-            name="uq_failure_diagnoses_same_facts",
-        ),
+        UniqueConstraint("purchase_id", "number", name="uq_failure_diagnoses_number"),
+        CheckConstraint("number >= 1", name="ck_failure_diagnoses_number"),
         CheckConstraint(
             "answer IN ('known_cause', 'hypothesis', 'evidence_missing', 'cannot_be_known', "
             "'nothing_failed')",
@@ -105,6 +112,7 @@ class FailureDiagnosis(Base):
             "CASE answer WHEN 'known_cause' THEN jsonb_array_length(causes) = 1 "
             "AND jsonb_array_length(cited_facts) >= 1 "
             "WHEN 'hypothesis' THEN jsonb_array_length(causes) >= 1 "
+            "AND jsonb_array_length(cited_facts) >= 1 "
             "ELSE jsonb_array_length(causes) = 0 END",
             name="ck_failure_diagnoses_certainty",
         ),
@@ -117,7 +125,9 @@ class FailureDiagnosis(Base):
     )
 
     id: Mapped[UUID] = _id()
-    purchase_id: Mapped[UUID] = _belongs_to("purchases.id")
+    purchase_id: Mapped[UUID] = _named()
+    # 1, 2, 3 and so on for each purchase.
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
     as_of: Mapped[datetime] = _moment()
     rules_version: Mapped[str] = _word(64)
     # The version of the table of Razorpay's published reasons.
@@ -139,7 +149,11 @@ class FailureDiagnosis(Base):
 
 
 class FailureHypothesis(Base):
-    """What a model answered to one diagnosis. Kept apart, so that nobody takes it for a fact."""
+    """What a model answered to one diagnosis. Kept apart, so that nobody takes it for a fact.
+
+    A question that was not needed or not sent has no row. The guard compares the cause with those
+    that the diagnosis left open.
+    """
 
     __tablename__ = "failure_hypotheses"
     __table_args__ = (
@@ -224,7 +238,7 @@ class ProviderDowntimeRecord(Base):
     account_id: Mapped[str] = _word(128)
     origin: Mapped[str] = _word(24)
     downtime_id: Mapped[str] = _word(128)
-    method: Mapped[str] = _word(32)
+    method: Mapped[str] = _word(64)
     # Bank, network, app and so on, only what the notice names.
     instrument: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False)
     unknown_fields: Mapped[list[str]] = _list()
@@ -263,7 +277,7 @@ class ProviderDowntimeNotice(Base):
     )
 
     id: Mapped[UUID] = _id()
-    webhook_event_id: Mapped[UUID] = _belongs_to("webhook_events.id")
+    webhook_event_id: Mapped[UUID] = _named()
     provider_downtime_id: Mapped[UUID] = _belongs_to("provider_downtimes.id")
     effect: Mapped[str] = _word(16)
     handled_at: Mapped[datetime] = _moment()
@@ -324,7 +338,8 @@ class LearningSetting(Base):
     account_id: Mapped[str] = _word(128)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     control_ppm: Mapped[int] = _count()
-    # Grows with every change of the share: a new share is a new calculation.
+    # Grows with every change of the share: a new share is a new calculation. 1 is a shop without
+    # any row: nobody is left alone.
     generation: Mapped[int] = mapped_column(Integer, nullable=False)
     state: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'fixed'"))
     floor_ppm: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("50000"))
@@ -356,7 +371,7 @@ class ExperimentAssignment(Base):
     )
 
     id: Mapped[UUID] = _id()
-    purchase_id: Mapped[UUID] = _belongs_to("purchases.id")
+    purchase_id: Mapped[UUID] = _named()
     account_id: Mapped[str] = _word(128)
     generation: Mapped[int] = mapped_column(Integer, nullable=False)
     arm: Mapped[str] = _word(16)
@@ -371,7 +386,10 @@ class ExperimentAssignment(Base):
 
 
 class PurchaseOutcome(Base):
-    """What became of an assigned purchase after its waiting time. A later return is a new row."""
+    """What became of an assigned purchase after its waiting time. A later return is a new row.
+
+    The guard compares amount, currency and wait with the assignment, and versions with each other.
+    """
 
     __tablename__ = "purchase_outcomes"
     __table_args__ = (
@@ -412,10 +430,11 @@ class StrategyChoice(Base):
         CheckConstraint(
             "state IN ('fixed', 'exploring', 'learned')", name="ck_strategy_choices_state"
         ),
-        # The guard also looks into the options. See the migration.
+        # The guard also looks into the options, at the draw and at the assignment.
         CheckConstraint(
-            "jsonb_typeof(options) = 'object' AND jsonb_typeof(beliefs) = 'object' "
-            "AND jsonb_typeof(wins) = 'array' AND amount_minor > 0",
+            "jsonb_typeof(options) = 'array' AND jsonb_typeof(settings_used) = 'object' "
+            "AND jsonb_typeof(beliefs) = 'object' AND jsonb_typeof(wins) = 'array' "
+            "AND amount_minor > 0",
             name="ck_strategy_choices_forms",
         ),
         CheckConstraint(
@@ -429,9 +448,9 @@ class StrategyChoice(Base):
     )
 
     id: Mapped[UUID] = _id()
-    purchase_id: Mapped[UUID] = _belongs_to("purchases.id")
+    purchase_id: Mapped[UUID] = _named()
     # What the product really decided, to compare.
-    recovery_decision_id: Mapped[UUID] = _belongs_to("recovery_decisions.id")
+    recovery_decision_id: Mapped[UUID] = _named()
     account_id: Mapped[str] = _word(128)
     version: Mapped[str] = _word(64)
     arm: Mapped[str] = _word(16)
@@ -439,8 +458,11 @@ class StrategyChoice(Base):
     why_fixed: Mapped[str | None] = _maybe_word(48)
     cause: Mapped[str] = _word(32)
     amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    # Each option with its probability in a million. Empty: left alone, or nothing was allowed.
-    options: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False)
+    # [option, probability in a million] in the order of the draw. PostgreSQL sorts the keys of an
+    # object, so a list. `wins` has the same order. Empty: left alone, or nothing was allowed.
+    options: Mapped[list[list[Any]]] = _list()
+    # Floor, costs, version of the settings: what is needed to work the probabilities out again.
+    settings_used: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     fixed_option: Mapped[str | None] = _maybe_word(128)
     drawn: Mapped[str | None] = _maybe_word(128)
     drawn_ppm: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -488,11 +510,12 @@ class ShadowJob(Base):
 
     __tablename__ = "shadow_jobs"
     __table_args__ = (
-        UniqueConstraint("part", "subject_id", name="uq_shadow_jobs_subject"),
+        # The same thing may happen again later, for example a second report about one attempt.
+        UniqueConstraint("part", "subject_id", "happened_at", name="uq_shadow_jobs_subject"),
         Index("ix_shadow_jobs_waiting", "next_try_at", postgresql_where=text("done_at IS NULL")),
         CheckConstraint(
             "part IN ('after_failed_payment', 'after_decision', 'after_downtime_event', "
-            "'every_hour')",
+            "'diagnosis_every_hour', 'learning_every_hour')",
             name="ck_shadow_jobs_part",
         ),
     )

@@ -253,8 +253,12 @@ class Settings(BaseSettings):
     original_order_shop_account_id: str | None = Field(default=None, max_length=128)
     original_order_shop_name: str | None = Field(default=None, max_length=80)
     original_order_shop_url: str | None = Field(default=None, max_length=500)
-    # Diagnosis, downtimes and learning run in the shadow (contracts, section 37). Asking Razorpay
-    # for its list of downtimes waits for the owner. Its signed events need no such call.
+    # Diagnosis, downtimes and learning run in the shadow (contracts, section 37), each with its own
+    # switch. On means: worked out and stored. Nothing decides with it either way.
+    shadow_diagnosis_enabled: bool = False
+    shadow_learning_enabled: bool = False
+    # Asking Razorpay for its list of downtimes waits for the owner. Its signed events need no such
+    # call.
     downtime_reads_enabled: bool = False
     # Who may guess where the rules leave a cause open. No live model without an approval.
     payment_diagnosis_model: Literal["off", "recorded"] = "off"

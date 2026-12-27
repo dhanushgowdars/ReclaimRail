@@ -1,0 +1,120 @@
+"""What the policy lets the product do for one purchase now, in the words of the learner.
+
+The list and the second question before an action (contracts, section 37) come from here and from
+nowhere else, so that the learner can never see a step that the policy refused. It reads and
+answers. It plans nothing, stores nothing and allows nothing: planning, approval and execution ask
+the policy themselves.
+
+Only what the product can really carry out today is on the list: today's step, or no contact. A
+hint, a later time and the other route follow when they are built. Until then a choice among them
+would be a choice that nobody carries out.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models.payment import PaymentAttempt
+from app.db.models.purchase import Purchase
+from app.db.models.recovery import RecoveryCase
+from app.db.models.recovery_decision import RecoveryDecisionRecord
+from app.domain.purchase_investigation.facts import ForeignEvidenceError
+from app.domain.recovery import (
+    RecoveryActionProposal,
+    RecoveryActionType,
+    RecoveryPolicyOutcome,
+    evaluate_recovery_proposal,
+)
+from app.domain.strategy.options import NO_CONTACT, RecoveryOption, Route
+from app.services.original_order_service import OriginalOrderRules, payable_original_order
+from app.services.purchase_evidence import PurchaseTooLargeError, load_purchase_state
+
+
+@dataclass(frozen=True, slots=True)
+class PermittedOptions:
+    """`allowed` is empty when the policy refuses today's step. Then nothing is chosen."""
+
+    purchase_id: UUID
+    account_id: str
+    amount_minor: int
+    currency: str
+    fixed: RecoveryOption
+    allowed: tuple[RecoveryOption, ...]
+    # The answer of the policy about today's step, and why.
+    policy_answer: str
+    guardrails: tuple[str, ...]
+
+
+async def permitted_options(
+    session: AsyncSession,
+    *,
+    decision_id: UUID,
+    now: datetime,
+    original_order: OriginalOrderRules | None,
+) -> PermittedOptions | None:
+    """None: there is no purchase, or its records cannot be judged. Then today's behaviour holds."""
+    decision = await session.get(RecoveryDecisionRecord, decision_id)
+    if decision is None or decision.purchase_id is None:
+        return None
+    case = await session.get_one(RecoveryCase, decision.recovery_case_id)
+    try:
+        _, snapshot = await load_purchase_state(session, recovery_case_id=case.id, as_of=now)
+    except (ForeignEvidenceError, PurchaseTooLargeError):
+        return None
+    attempt = await session.get_one(PaymentAttempt, case.payment_attempt_id)
+    # An order may have been joined to another purchase since the decision.
+    purchase = await session.get_one(Purchase, case.purchase_id or decision.purchase_id)
+    account_id = purchase.account_id or attempt.account_id
+    if account_id is None:
+        return None
+    order_id = await payable_original_order(
+        session, recovery_case=case, attempt=attempt, purchase=purchase, rules=original_order
+    )
+    fixed = RecoveryOption(Route.ORIGINAL_ORDER if order_id else Route.PAYMENT_LINK)
+    answer = evaluate_recovery_proposal(
+        snapshot,
+        RecoveryActionProposal(
+            action_type=(
+                RecoveryActionType.RESUME_ORIGINAL_ORDER
+                if order_id
+                else RecoveryActionType.CREATE_PAYMENT_LINK
+            ),
+            reason="Ask what is allowed now",
+            amount_minor=snapshot.amount_minor,
+            currency=snapshot.currency,
+        ),
+        evaluated_at=now,
+    )
+    allowed = answer.outcome is RecoveryPolicyOutcome.ALLOW and (
+        order_id is not None
+        or original_order is None
+        # In the setup with links switched off a person takes over instead.
+        or original_order.link_allowed_for(account_id)
+    )
+    return PermittedOptions(
+        purchase_id=purchase.id,
+        account_id=account_id,
+        amount_minor=snapshot.amount_minor,
+        currency=snapshot.currency,
+        fixed=fixed,
+        allowed=(fixed, NO_CONTACT) if allowed else (),
+        policy_answer=answer.outcome.value,
+        guardrails=tuple(item.value for item in answer.guardrails),
+    )
+
+
+async def policy_still_allows(
+    session: AsyncSession,
+    option: RecoveryOption,
+    *,
+    decision_id: UUID,
+    now: datetime,
+    original_order: OriginalOrderRules | None,
+) -> bool:
+    """The question again after a choice. A refusal draws nothing new."""
+    found = await permitted_options(
+        session, decision_id=decision_id, now=now, original_order=original_order
+    )
+    return option == NO_CONTACT or (found is not None and option in found.allowed)

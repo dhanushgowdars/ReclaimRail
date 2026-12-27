@@ -32,8 +32,9 @@ LOGGER = logging.getLogger(
 # The ledger is brought up to date this often. That asks nobody outside.
 LEDGER_PAUSE = 10.0
 # Whatever the settings say: at most one link in this many seconds, because Razorpay Test Mode is
-# shared and answers "too many requests" (T-36). A careful start value, not measured.
-SECONDS_PER_LINK = 30.0
+# shared and answers "too many requests" (T-36). This is the pace that was always used. A shorter
+# pause means more questions at Razorpay, and that waits for the owner (DEC-227).
+SECONDS_PER_LINK = 120.0
 LONGEST_PAUSE = 3600.0
 
 
@@ -168,7 +169,10 @@ async def run_recovery_outcome_worker(
                 await asyncio.sleep(LEDGER_PAUSE)
                 continue
 
-            await run_shadow_jobs(session_factory, now=utc_now())
+            try:
+                await run_shadow_jobs(session_factory, now=utc_now())
+            except Exception:
+                LOGGER.exception("The shadow parts could not run. The ledger goes on without them")
             await heartbeat.record_success(
                 {
                     "discovered": result.discovered,

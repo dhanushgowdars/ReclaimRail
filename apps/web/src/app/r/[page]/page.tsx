@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function PayAddressPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
-  return <PayPage token={token} />;
+export default async function PayAddressPage({ params }: { params: Promise<{ page: string }> }) {
+  const { page } = await params;
+  return <PayPage page={page} />;
 }

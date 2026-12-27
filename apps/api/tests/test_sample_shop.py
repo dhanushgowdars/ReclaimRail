@@ -360,6 +360,90 @@ def test_an_answer_that_is_not_http_holds_back_no_order(tmp_path: Path, razorpay
     assert [row["report_tries"] for row in rows(shop, "orders")] == [2, 2]
 
 
+EVENTS = "w" * 32
+
+
+@pytest.fixture
+def listening(tmp_path: Path, razorpay: Razorpay) -> Iterator[tuple[Any, httpx2.Client]]:
+    """A shop with a webhook of its own at Razorpay."""
+    shop = shop_module.Shop(config(tmp_path, webhook_secret=EVENTS))
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), type("Entry", (shop_module.Handler,), {"shop": shop})
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    address = f"http://127.0.0.1:{server.server_address[1]}"
+    with httpx2.Client(base_url=address, trust_env=False) as client:
+        yield shop, client
+    server.shutdown()
+    server.server_close()
+
+
+def notify(client: httpx2.Client, notice: tuple[dict[str, str], bytes]) -> int:
+    return client.post("/razorpay/events", headers=notice[0], content=notice[1]).status_code
+
+
+def test_a_payment_counts_when_the_customer_closed_the_browser(
+    listening: tuple[Any, httpx2.Client], razorpay: Razorpay
+) -> None:
+    shop, client = listening
+    order = shop.buy(may_be_contacted=False)
+    paid = razorpay.pay(order["razorpay_order_id"], "captured")
+    notice = razorpay.notice(paid, "captured", ACCOUNT, EVENTS)
+    # Nobody called "/paid", and nobody opens the page again.
+    assert [notify(client, notice) for _ in range(3)] == [200, 200, 200]
+    (delivered,) = rows(shop, "fulfilments")
+    assert (delivered["order_id"], delivered["payment_id"]) == (order["id"], paid["id"])
+    # The result of ReclaimRail for the same order delivers nothing a second time.
+    send(shop, message(order, 1, payment_id=paid["id"]))
+    assert rows(shop, "fulfilments") == [delivered]
+
+
+def test_an_event_that_proves_nothing_delivers_nothing(
+    listening: tuple[Any, httpx2.Client], razorpay: Razorpay
+) -> None:
+    shop, client = listening
+    order = shop.buy(may_be_contacted=False)
+    failed = razorpay.pay(order["razorpay_order_id"], "failed")
+    assert notify(client, razorpay.notice(failed, "failed", ACCOUNT, EVENTS)) == 200
+    assert offers_payment(shop, order["page_key"]), "a failed try may be repeated"
+    paid = razorpay.pay(order["razorpay_order_id"], "captured")
+    for notice, status in (
+        (razorpay.notice(paid, "captured", ACCOUNT, "x" * 32), 401),
+        (razorpay.notice(paid, "captured", "acc_other", EVENTS), 200),
+        (razorpay.notice(paid | {"order_id": "order_other"}, "captured", ACCOUNT, EVENTS), 200),
+    ):
+        assert notify(client, notice) == status
+    # A true event, but the money was given back since.
+    paid["amount_refunded"] = paid["amount"]
+    assert notify(client, razorpay.notice(paid, "captured", ACCOUNT, EVENTS)) == 200
+    assert rows(shop, "fulfilments") == []
+    assert not offers_payment(shop, order["page_key"])
+
+
+def test_an_event_is_sent_again_while_razorpay_cannot_be_asked(
+    listening: tuple[Any, httpx2.Client], razorpay: Razorpay, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shop, client = listening
+    order = shop.buy(may_be_contacted=False)
+    notice = razorpay.notice(
+        razorpay.pay(order["razorpay_order_id"], "captured"), "captured", ACCOUNT, EVENTS
+    )
+    with monkeypatch.context() as patched:
+        patched.setattr(shop_module, "RAZORPAY", "http://127.0.0.1:9")
+        assert notify(client, notice) == 503
+        assert not offers_payment(shop, order["page_key"])
+    assert notify(client, notice) == 200
+    assert len(rows(shop, "fulfilments")) == 1
+
+
+def test_without_a_secret_no_event_is_taken(shop: Any, razorpay: Razorpay) -> None:
+    order = shop.buy(may_be_contacted=False)
+    paid = razorpay.pay(order["razorpay_order_id"], "captured")
+    headers, body = razorpay.notice(paid, "captured", ACCOUNT, "")
+    with pytest.raises(shop_module.NotGenuine):
+        shop.razorpay_event(headers, body)
+
+
 def test_its_entry_answers_as_the_contract_asks(shop: Any) -> None:
     server = ThreadingHTTPServer(
         ("127.0.0.1", 0), type("Handler", (shop_module.Handler,), {"shop": shop})

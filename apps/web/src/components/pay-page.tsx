@@ -33,6 +33,13 @@ const BEING_CONFIRMED: Shown = {
   title: "Your payment is being confirmed",
   text: "A payment for this order is still being confirmed. Please do not pay again.",
 };
+const OPEN_THE_LINK_AGAIN: Page = {
+  answer: "not_found",
+  title: "Please open the link again",
+  text: "Use the link that the shop gave you. This browser must accept cookies for this page.",
+  order: null,
+  checkout: null,
+};
 // A page that stands open for longer asks again before Checkout opens.
 const ANSWER_GOOD_FOR_MILLISECONDS = 20_000;
 const REPORT_TRIES = 3;
@@ -46,13 +53,15 @@ async function ask(path: "open" | "report", body: object): Promise<Page | null> 
       body: JSON.stringify(body),
       cache: "no-store",
     });
+    // The secret of the address is gone, for example because the browser keeps no cookies.
+    if (response.status === 401) return OPEN_THE_LINK_AGAIN;
     return response.ok ? ((await response.json()) as Page) : null;
   } catch {
     return null;
   }
 }
 
-export function PayPage({ token }: { token: string }) {
+export function PayPage({ page: name }: { page: string }) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [order, setOrder] = useState<Page["order"]>(null);
   const [busy, setBusy] = useState(false);
@@ -69,7 +78,7 @@ export function PayPage({ token }: { token: string }) {
   // Only a press asks. A robot that previews the address opens nothing.
   async function check(): Promise<Page | null> {
     setBusy(true);
-    const page = await ask("open", { token });
+    const page = await ask("open", { page: name });
     show(page);
     setBusy(false);
     return page;
@@ -82,7 +91,7 @@ export function PayPage({ token }: { token: string }) {
     for (let attempt = 0; page === null && attempt < REPORT_TRIES; attempt += 1) {
       if (attempt > 0) await new Promise((done) => setTimeout(done, attempt * 2000));
       page = await ask("report", {
-        token,
+        page: name,
         razorpay_payment_id: answer.razorpay_payment_id,
         razorpay_signature: answer.razorpay_signature,
       });

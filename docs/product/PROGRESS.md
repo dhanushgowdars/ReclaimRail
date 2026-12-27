@@ -11,7 +11,7 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | Item | State |
 | --- | --- |
 | Branch | `claude/awesome-cerf-4nsti4`, from `main` at `c1dcddc`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | `c1dcddc`, `main`, the merge of pull request [30](https://github.com/dhanushgowdars/ReclaimRail/pull/30). This branch: M2 at `9e7e466` and `4fb3f25`, eight checks passed on both; after them the adoption of the specification (documents only). Pull request [31](https://github.com/dhanushgowdars/ReclaimRail/pull/31): open, no conflicts, no review, **not merged** |
+| Latest verified commit | `c1dcddc`, `main`, the merge of pull request [30](https://github.com/dhanushgowdars/ReclaimRail/pull/30). This branch: M2 at `9e7e466` and `4fb3f25`, eight checks passed on both; after them the adoption of the specification, `9fbfd46` (documents only): seven of eight checks passed, one was stopped by a time limit (T-44). Pull request [31](https://github.com/dhanushgowdars/ReclaimRail/pull/31): open, no conflicts, no review, **not merged** |
 | Completed task | **The final specification is adopted and the research phase is closed** (`DEC-198` to `DEC-211`). Both documents of 27 December stand unchanged in `research/`; ten corrections of the owner win over them. Order: four passes. Feature inventory, checklist for M3, conditions, questions and decisions are recorded. No code, simulation or provider call. Before it: **M2**, built, waits for the owner's review; **M1**, initial result, **not fully accepted** |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** The time of the lock is on record: GitHub Actions run [51501060635](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51501060635) of `8dc10c3` started on 24 December 2026, 03:31:05 UTC, before the limit of 25 December, 12:00 UTC. `draw` needs exactly this time and address, and the owner's approval |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
@@ -160,7 +160,7 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 | Changed files | Markdown only: no code, test, setting, migration, image or CI job |
 | IDs and rows | no ID, row or status removed or changed; `DECISIONS.md` and `WORK-LOG.md` only added to; Part 1 of the register `ab7692fd…`; no broken link |
 | Tests that read documents | 93 passed (`test_simulation.py`, `test_commercial_simulation.py`, `test_runtime_configuration.py`) |
-| Full test run | not run here. GitHub Actions runs it on the push |
+| Full test run | not run here. GitHub Actions on `9fbfd46`: all four checks of the pull request run passed. In the push run three passed and the backend job was stopped by its limit of 15 minutes, without a failed test (T-44) |
 | Razorpay API, AI provider, drand, protected data, simulation | not called, not opened, not run |
 
 **`claude/awesome-cerf-4nsti4`**, 25 December 2026. Linux, PostgreSQL 16, Redis.

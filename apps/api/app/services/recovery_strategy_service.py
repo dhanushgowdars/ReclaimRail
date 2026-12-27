@@ -12,7 +12,7 @@ import asyncio
 import hashlib
 import json
 import logging
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Final
@@ -134,15 +134,35 @@ def observation_of(
         return None
     if outcome.purchase_id != decision.purchase_id:
         raise ValueError("The outcome belongs to another purchase")
-    return Observation(
-        purchase_id=decision.purchase_id,
-        cause=cause,
-        band=amount_band(amount_minor),
+    return observed(
         probabilities_ppm=decision.choice.by_key(),
         drawn=decision.choice.drawn.key,
+        half=decision.half,
+        cause=cause,
+        amount_minor=amount_minor,
+        outcome=outcome,
+    )
+
+
+def observed(
+    *,
+    probabilities_ppm: Mapping[str, int],
+    drawn: str,
+    half: DecidedBy | None,
+    cause: str,
+    amount_minor: int,
+    outcome: Outcome,
+) -> Observation:
+    """The same from stored plain values. The caller answers for the choice having been in force."""
+    return Observation(
+        purchase_id=outcome.purchase_id,
+        cause=cause,
+        band=amount_band(amount_minor),
+        probabilities_ppm=probabilities_ppm,
+        drawn=drawn,
         success=None if outcome.result is Result.UNKNOWN else outcome.success,
-        table_ppm=ONE if decision.half is None else ONE // 2,
-        by_strategist=decision.half is DecidedBy.STRATEGIST,
+        table_ppm=ONE if half is None else ONE // 2,
+        by_strategist=half is DecidedBy.STRATEGIST,
     )
 
 
@@ -223,7 +243,9 @@ async def _by_what_was_learned(
     strategist: Strategist | None,
 ) -> StrategyDecision:
     assignment, floor = request.assignment, settings.learning.floor_ppm
-    table = learn(
+    # It never waits, so a time limit could not end it in the loop of the worker.
+    table = await asyncio.to_thread(
+        learn,
         observations,
         options,
         cause=request.cause,

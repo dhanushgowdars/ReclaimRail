@@ -34,6 +34,7 @@ from app.domain.recovery import (
     RecoveryPlannerPolicy,
 )
 from app.integrations.gemini import EvidenceInvestigatorProvider, GeminiRecoveryPlanProvider
+from app.services.assigned_purchases import purchase_groups
 from app.services.contact_permission_service import (
     PERMISSION_WAIT,
     ContactKey,
@@ -369,12 +370,15 @@ async def _moment_to_plan(
 
     A payment can be stored while a round runs, and the round still finds it. Dated with the
     beginning of the round, its plan would know the payment but not its bank, because every
-    reader leaves out what was stored after the moment it is asked about.
+    reader leaves out what was stored after the moment it is asked about. Orders whose join is
+    still on its way count too. What is stored after this question is seen by the plan itself,
+    which reads the state of the purchase under its lock.
     """
+    group = (await purchase_groups(session, [purchase_id])).get(purchase_id)
     newest = await session.scalar(
         select(func.max(PaymentStateTransition.processed_at))
         .join(PaymentAttempt, PaymentAttempt.id == PaymentStateTransition.payment_attempt_id)
-        .where(PaymentAttempt.purchase_id == purchase_id)
+        .where(PaymentAttempt.purchase_id.in_(group.ids if group is not None else [purchase_id]))
     )
     return max(round_began_at, newest) if newest is not None else round_began_at
 

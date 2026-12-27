@@ -21,6 +21,7 @@ from app.integrations.razorpay.orders import (
     RazorpayOrderPayment,
     RazorpayOrderProviderError,
     RazorpayProviderFailureKind,
+    _status_failure_kind,
 )
 from app.services import missing_payment_service
 from app.services.missing_payment_service import (
@@ -43,14 +44,19 @@ class Orders:
     payments: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     error: RazorpayProviderFailureKind | None = None
     asked: list[str] = field(default_factory=list)
+    refused: dict[str, RazorpayProviderFailureKind] = field(default_factory=dict)
+    status_code: int | None = None
 
     async def fetch_order(self, order_id: str) -> Any:
         raise AssertionError("only payments are read")
 
     async def fetch_order_payments(self, order_id: str) -> tuple[RazorpayOrderPayment, ...]:
         self.asked.append(order_id)
-        if self.error is not None:
-            raise RazorpayOrderProviderError("no answer", retryable=True, kind=self.error)
+        kind = self.refused.get(order_id, self.error)
+        if kind is not None:
+            raise RazorpayOrderProviderError(
+                "no answer", retryable=True, status_code=self.status_code, kind=kind
+            )
         return tuple(
             RazorpayOrderPayment.model_validate(item) for item in self.payments.get(order_id, [])
         )
@@ -67,8 +73,12 @@ async def alone(shop: Shop) -> AsyncIterator[None]:
     yield
 
 
-async def ask(shop: Shop, orders: Orders | None, minute: float) -> MissingPaymentResult:
-    return await find_missing_payments(shop.sessions, provider=orders, now=at(minute))
+async def ask(
+    shop: Shop, orders: Orders | None, minute: float, *, own: str | None = None
+) -> MissingPaymentResult:
+    return await find_missing_payments(
+        shop.sessions, provider=orders, own_account_id=own or shop.account_id, now=at(minute)
+    )
 
 
 async def row(shop: Shop) -> MissingPaymentCheck:
@@ -245,6 +255,72 @@ async def test_an_answer_that_does_not_fit_stores_nothing(shop: Shop) -> None:
             )
             is None
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("why", ["validation_rejected", "malformed_response", "another_order"])
+async def test_one_order_without_a_good_answer_does_not_hide_the_next(shop: Shop, why: str) -> None:
+    link_order = await paid_link(shop)
+    orders = Orders({shop.order_id: [paid(shop, shop.order_id)]})
+    if why == "another_order":
+        orders.payments[link_order] = [paid(shop, "order_of_somebody_else", id="pay_foreign")]
+    else:
+        orders.refused[link_order] = RazorpayProviderFailureKind(why)
+    await ask(shop, orders, 13)
+    assert (await ask(shop, orders, 16)).found == 1
+    assert orders.asked == [link_order, shop.order_id]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [401, 403, 429])
+async def test_an_answer_about_our_key_ends_the_question(shop: Shop, status: int) -> None:
+    link_order = await paid_link(shop)
+    orders = Orders({shop.order_id: [paid(shop, shop.order_id)]})
+    orders.refused[link_order] = _status_failure_kind(status)
+    orders.status_code = status
+    await ask(shop, orders, 13)
+    assert (await ask(shop, orders, 16)).found == 0
+    assert orders.asked == [link_order]
+
+
+@pytest.mark.asyncio
+async def test_a_purchase_of_another_shop_is_never_asked_about(shop: Shop) -> None:
+    await paid_link(shop)
+    orders = Orders()
+    await ask(shop, orders, 13, own="acc_of_our_key")
+    assert (await ask(shop, orders, 16, own="acc_of_our_key")).given_up == 1
+    assert orders.asked == []
+    assert (await row(shop)).last_problem == "another_account"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tries", [0, len(PAUSES) - 1])
+@pytest.mark.parametrize("closed_by_another", [False, True])
+async def test_an_event_during_a_question_closes_it_as_found(
+    shop: Shop, tries: int, closed_by_another: bool
+) -> None:
+    """Also during the last try, and also if a process with the switch off closed it first."""
+    order_id = await paid_link(shop)
+    orders = Orders()
+    await ask(shop, orders, 13)
+    async with shop.sessions.begin() as session:
+        await session.execute(
+            update(MissingPaymentCheck)
+            .where(MissingPaymentCheck.provider_payment_id == shop.payment_id("link"))
+            .values(tries=tries)
+        )
+
+    async def meanwhile(order: str) -> tuple[RazorpayOrderPayment, ...]:
+        if order == order_id:
+            await shop.webhook("link", "captured", 15.5, order_id=order_id)
+            if closed_by_another:
+                await ask(shop, None, 16)
+        return ()
+
+    orders.fetch_order_payments = meanwhile  # type: ignore[method-assign]
+    assert (await ask(shop, orders, 16)).given_up == 0
+    known = await row(shop)
+    assert (known.found_at, known.given_up_at, known.last_problem) == (at(16), None, None)
 
 
 @pytest.mark.asyncio

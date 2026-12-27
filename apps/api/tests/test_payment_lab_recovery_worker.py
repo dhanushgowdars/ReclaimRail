@@ -258,7 +258,9 @@ async def test_reconciliation_settings_and_persisted_control_counts_reach_heartb
         failure_threshold=3,
     )
     # Its switch is off, so it gets no way to ask Razorpay.
-    missing.assert_awaited_once_with(session_factory, provider=None, now=NOW)
+    missing.assert_awaited_once_with(
+        session_factory, provider=None, own_account_id="acc_ours", now=NOW
+    )
     assert settings.missing_payment_lookup_enabled is False
     metrics = heartbeat.record_success.await_args.args[0]
     assert metrics["missing_payments_failed"] is False

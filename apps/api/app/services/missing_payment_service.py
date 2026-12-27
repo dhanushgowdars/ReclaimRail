@@ -13,6 +13,8 @@ try is counted before Razorpay is asked, so a crash costs a try and never adds o
 
 Without a provider (the switch is off) nothing is asked and no try is used up. The gap is noted
 all the same, so that a person sees it and nothing is lost when the switch is turned on later.
+
+Our key opens one shop. A purchase that names another one is given up without a question.
 """
 
 import logging
@@ -54,6 +56,15 @@ FAILURES_IN_A_ROW: Final = 3
 RATE_LIMIT_REST: Final = timedelta(minutes=1)
 # What was paid longer ago was noted long ago.
 LOOK_BACK: Final = timedelta(days=2)
+# It is about this one order. The next order may still have the payment.
+ONLY_THIS_ORDER: Final = frozenset(
+    {
+        RazorpayProviderFailureKind.VALIDATION_REJECTED,
+        RazorpayProviderFailureKind.MALFORMED_RESPONSE,
+    }
+)
+# These come as "validation rejected" too, but they are about our key.
+KEY_REFUSED: Final = frozenset({401, 403})
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,7 +161,9 @@ def _close(row: MissingPaymentCheck, now: datetime, problem: str | None = None) 
         row.given_up_at, row.last_problem = now, problem
 
 
-async def _claim(session: AsyncSession, payment_id: str, now: datetime) -> _Question | bool | None:
+async def _claim(
+    session: AsyncSession, payment_id: str, now: datetime, own_account_id: str | None
+) -> _Question | bool | None:
     """The question to ask, True if the payment is here by now, False if it was given up."""
     row = await session.scalar(
         select(MissingPaymentCheck)
@@ -173,6 +186,10 @@ async def _claim(session: AsyncSession, payment_id: str, now: datetime) -> _Ques
     group = (await purchase_groups(session, [row.purchase_id])).get(row.purchase_id)
     if group is None or await _is_invented(session, sorted(group.ids)):
         _close(row, now, "purchase_is_gone" if group is None else "controlled_synthetic")
+        return False
+    shops = {item.account_id for item in group.members} - {None}
+    if own_account_id is not None and shops - {own_account_id}:
+        _close(row, now, "another_account")
         return False
     orders = [
         item.provider_reference
@@ -197,16 +214,24 @@ async def _ask(
     """None: it is stored now. Otherwise why not."""
     if not question.orders:
         return "order_not_known"
+    problem = "not_on_its_orders"
     for order_id in question.orders:
-        payments = await provider.fetch_order_payments(order_id)
+        try:
+            payments = await provider.fetch_order_payments(order_id)
+        except RazorpayOrderProviderError as error:
+            if error.kind not in ONLY_THIS_ORDER or error.status_code in KEY_REFUSED:
+                raise
+            problem = error.kind.value
+            continue
         if any(item.order_id != order_id for item in payments):
-            return "payments_of_another_order"
+            problem = "payments_of_another_order"
+            continue
         if all(item.payment_id != question.payment_id for item in payments):
             continue
         await store_order_payments(session_factory, payments, now=now)
         async with session_factory() as session:
             return None if await _is_stored(session, question.payment_id) else "not_stored"
-    return "not_on_its_orders"
+    return problem
 
 
 async def _counted(session: AsyncSession) -> tuple[int, int]:
@@ -246,8 +271,13 @@ async def _only_note(session_factory: SessionFactory, now: datetime) -> MissingP
 
 
 async def find_missing_payments(
-    session_factory: SessionFactory, *, provider: RazorpayOrderProvider | None, now: datetime
+    session_factory: SessionFactory,
+    *,
+    provider: RazorpayOrderProvider | None,
+    own_account_id: str | None,
+    now: datetime,
 ) -> MissingPaymentResult:
+    """``own_account_id`` is the shop of our key. Without it no purchase can be told apart."""
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("The time must be timezone-aware")
     if provider is None:
@@ -270,7 +300,7 @@ async def find_missing_payments(
         if failures >= FAILURES_IN_A_ROW:
             break
         async with session_factory.begin() as session:
-            claimed = await _claim(session, payment_id, now)
+            claimed = await _claim(session, payment_id, now, own_account_id)
         if claimed is None:
             continue
         if isinstance(claimed, bool):
@@ -299,7 +329,11 @@ async def find_missing_payments(
             row = await session.get_one(
                 MissingPaymentCheck, (PROVIDER, payment_id), with_for_update=True
             )
-            if problem is None:
+            if row.next_try_at is None:
+                # Closed by another process while Razorpay was asked. That stands.
+                pass
+            elif problem is None or await _is_stored(session, payment_id):
+                # Its own event may have come during the question.
                 _close(row, now)
                 found += 1
             elif claimed.last:

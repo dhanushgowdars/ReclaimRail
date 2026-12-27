@@ -2445,3 +2445,14 @@ None of them called Razorpay, an outside AI or drand, and none opened protected 
 - **Setup** (`DEC-160`): settings: one new in `config.py` and `apps/api/.env.example`, compared by `test_runtime_configuration.py`. The heartbeat has one more field. Database, workers, dependencies, images, CI, web, sample shop: looked at, not affected.
 - **GitHub Actions failed on `a326e52`,** run [52114470282](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52114470282), "Backend tests (2 of 4)": 1 failed, 712 passed. `test_an_outage_holds_the_step_back_and_its_end_lets_it_go` found a plan that knew of no outage. It was no accident of the test: a payment stored while a round runs was planned without its bank (T-80). It was forced on demand first, then corrected in `failed_payment_recovery_batch.py`. The switch of `DEC-236` had no part in it; the runs on `db82846` and the push run of `a326e52`, [52114465871](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52114465871), did not meet this moment.
 - **After it:** 3,375 backend tests here in four parts (970, 714, 890, 801), 0 failed, `alembic check`, ruff, format and mypy clean. No setting, migration, worker or dependency changed.
+
+## 27 December 2026: independent read of the last A3 corrections
+
+Asked for by the owner: one focused read of `ec2a821` by a reader (an AI helper) that had not written the code. T-80 to T-82; AR-09, AR-11. Same branch and pull request. Not run: Razorpay, outside AI, drand, protected data.
+
+- **Result:** nothing blocks the merge. With default settings no payment, plan or credit is lost, nothing is sent wrongly and Razorpay is not asked in a new way. The corrections of T-78 were read again and are in the code.
+- **Five minor points,** shown with trial tests. Three in the lookup and one about its shops (T-81), one about a round that began earlier (T-82), and the limit of T-80. Corrected, except that a plan can still carry a date slightly before a payment that is stored while it is being made; the plan sees that payment, and the text now says so.
+- **Added while correcting:** a refused key (401, 403) comes with the same kind of error as a refused order, so it is told apart and still ends the question.
+- **Checked:** 13 new test cases. On the old code 10 of them fail; the other three keep a behaviour that was right. Here 133 tests of the changed parts passed; ruff, format and mypy clean. The full run is left to GitHub Actions; its result stands in the pull request.
+- **Not checked by the reader:** Razorpay itself, load, forced deadlocks, clocks that differ between machines.
+- **Setup** (`DEC-160`): no setting, migration, worker or dependency changed. The worker now hands the existing `RECLAIMRAIL_RAZORPAY_ACCOUNT_ID` to the lookup.

@@ -1832,7 +1832,7 @@ Since A3 (`DEC-232`), `app/services/decision_intelligence.py`. The worker `payme
 - A decision without a look uses a stored diagnosis only if it is from before the decision and about the very facts of that moment. A payment, a joined order, an answer or a notice since then makes the cause `unclear`.
 - `GET /recovery/dashboard/cases/{id}/looks` shows the looks of a case. `GET /recovery/dashboard/commercial-measurement` shows the counts of the shop **and every reason why no choice may decide yet** (`app/services/learning_activation.py`). Both are for people with the reviewer's token and only read.
 
-**The moment of a plan** is the beginning of the round, or the time at which the newest payment fact of the purchase was stored, if that is later (`failed_payment_recovery_batch.py`, T-80). Look, plan and decision use the same moment.
+**The moment of a plan** is the beginning of the round, or the time at which the newest payment fact of the purchase was stored, if that is later (`failed_payment_recovery_batch.py`, T-80). Orders whose join is on its way count too. A payment stored after this moment was taken is still seen by the plan, which reads the purchase under its lock; then the date of the plan is a little earlier than this payment. A round never replaces a decision that was confirmed after the round began (T-82). Look, plan and decision use the same moment.
 
 ### An outage that Razorpay announces
 
@@ -1848,6 +1848,8 @@ Since A3 (`DEC-232`), `app/services/decision_intelligence.py`. The worker `payme
 
 `app/services/missing_payment_service.py`, table `missing_payment_checks`. **`RECLAIMRAIL_MISSING_PAYMENT_LOOKUP_ENABLED`, off** (`DEC-236`). Off: the gap is noted, counted in the health of the worker and closed if the event comes after all; Razorpay is not asked and no try is used up. On: as follows. If the event of a payment on our link is lost, the link is `paid` and names a payment that we never stored. The worker waits 2 minutes for the event, then reads the orders of the purchase at Razorpay and stores what it finds through the same code as every payment.
 At most 9 tries in about 4 days, 5 rows a round, 5 orders a try (the next try takes the next ones), never for an invented purchase. After "too many requests" every question rests for a minute. A fault in one row ends only its own question, and a fault in the whole look never stops the recovery after it. After that the row says why it was given up, and the health of the worker counts it. **A link that names no payment stays unknown.**
+
+An order that Razorpay refuses or answers wrongly does not end a question; the next order is asked. An answer about our key (401, 403, 429), a timeout or a server error ends it. A purchase that names another shop than `RECLAIMRAIL_RAZORPAY_ACCOUNT_ID` is given up as `another_account` without a question. If the event of the payment comes during a question, the row is closed as found.
 
 ### The list of allowed options
 

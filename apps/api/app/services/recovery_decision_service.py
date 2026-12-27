@@ -663,6 +663,10 @@ async def record_changed_cases(
                 )
                 if recovery_case is None:
                     continue
+                current = await current_decision(session, recovery_case_id)
+                if current is not None and current.last_confirmed_at > reference_time:
+                    # Judged with newer facts since this round began. The next round looks again.
+                    continue
                 draft = await make_decision(
                     session,
                     recovery_case_id=recovery_case_id,

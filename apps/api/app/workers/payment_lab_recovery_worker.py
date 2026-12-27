@@ -203,6 +203,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                             provider=(
                                 order_provider if settings.missing_payment_lookup_enabled else None
                             ),
+                            own_account_id=(settings.razorpay_account_id or "").strip() or None,
                             now=utc_now(),
                         )
                     except Exception:

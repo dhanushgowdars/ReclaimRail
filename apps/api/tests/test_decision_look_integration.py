@@ -568,6 +568,63 @@ async def test_a_payment_stored_while_the_round_runs_is_planned_with_its_bank(
 
 
 @pytest.mark.asyncio
+async def test_a_round_that_began_earlier_does_not_undo_a_newer_decision(
+    shop: Shop, use: Any
+) -> None:
+    current = use(provider_outage_pause_enabled=True)
+    await told_at(shop, await notice(shop, minute=28), 28)
+    await failed_netbanking(shop)
+    stored_at = at(30) + timedelta(milliseconds=50)
+    attempt_id = (await shop.attempt("a")).id
+    async with shop.sessions.begin() as session:
+        await session.execute(
+            update(PaymentStateTransition)
+            .where(PaymentStateTransition.payment_attempt_id == attempt_id)
+            .values(processed_at=stored_at)
+        )
+    await plan(shop, 30, current)
+    (paused,) = await of_case(shop, RecoveryDecisionRecord)
+    async with shop.sessions.begin() as session:
+        await session.execute(
+            update(RecoveryCase)
+            .where(RecoveryCase.id == paused.recovery_case_id)
+            .values(version=RecoveryCase.version + 1)
+        )
+    # Another worker, whose round began before the payment was stored. Its bank is unknown there.
+    await record_changed_cases(shop.sessions, reference_time=at(30), batch_size=100)
+    (still,) = await of_case(shop, RecoveryDecisionRecord)
+    assert (still.intervention, still.confirmed_count) == ("pause_recovery", paused.confirmed_count)
+    # The next round looks at the change.
+    await record_changed_cases(shop.sessions, reference_time=at(31), batch_size=100)
+    (still,) = await of_case(shop, RecoveryDecisionRecord)
+    assert (still.intervention, still.last_confirmed_at) == ("pause_recovery", at(31))
+
+
+@pytest.mark.asyncio
+async def test_the_moment_of_a_plan_counts_an_order_whose_join_is_on_its_way(
+    shop: Shop, use: Any
+) -> None:
+    current = use()
+    await failed_netbanking(shop)
+    other = f"order_b_{shop.order_id[-20:]}"
+    await shop.webhook("b", "failed", 1, order_id=other)
+    root, attempt_id = (await shop.purchase()).id, (await shop.attempt("b")).id
+    stored_at = at(30) + timedelta(milliseconds=50)
+    async with shop.sessions.begin() as session:
+        await session.execute(
+            update(Purchase).where(Purchase.provider_reference == other).values(joined_into_id=root)
+        )
+        await session.execute(
+            update(PaymentStateTransition)
+            .where(PaymentStateTransition.payment_attempt_id == attempt_id)
+            .values(processed_at=stored_at)
+        )
+    await plan(shop, 30, current)
+    (look,) = await of_case(shop, DecisionLook)
+    assert look.decided_for == stored_at
+
+
+@pytest.mark.asyncio
 async def test_a_notice_changes_a_decision_that_stands_already(shop: Shop, use: Any) -> None:
     current = use(provider_outage_pause_enabled=True)
     await failed_netbanking(shop)

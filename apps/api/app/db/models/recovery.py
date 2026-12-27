@@ -718,6 +718,11 @@ class RecoveryAction(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    # When Razorpay was last asked about this link. The one that waited longest is next.
+    outcome_checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
     # The first message this one reminds of.
     reminder_of_action_id: Mapped[UUID | None] = mapped_column(
         PostgreSQLUUID(as_uuid=True),

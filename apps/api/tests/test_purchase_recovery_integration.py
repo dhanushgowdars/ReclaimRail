@@ -18,6 +18,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import get_settings
 from app.db.models.contact_permission import ContactPermission
+from app.db.models.intelligence import (
+    ExperimentAssignment,
+    FailureDiagnosis,
+    FailureHypothesis,
+    PurchaseOutcome,
+    ShadowJob,
+    StrategyChoice,
+)
 from app.db.models.order_registration import OrderRegistration
 from app.db.models.original_order import MerchantDelivery, RecoveryCredit, ResumeSession
 from app.db.models.payment import PaymentAttempt, PaymentStateTransition
@@ -31,6 +39,7 @@ from app.db.models.recovery import (
     RecoveryAuditEvent,
     RecoveryCase,
 )
+from app.db.models.recovery_decision import RecoveryDecisionRecord
 from app.db.models.recovery_outcome import RecoveryOutcome, RecoveryOutcomeObservation
 from app.db.models.recovery_stop import RecoveryStop
 from app.db.models.webhook import WebhookEvent
@@ -424,7 +433,29 @@ class Shop:
             )
             outcomes = select(RecoveryOutcome.id).where(RecoveryOutcome.recovery_case_id.in_(cases))
             sessions = select(ResumeSession.id).where(ResumeSession.recovery_case_id.in_(cases))
+            ours = select(Purchase.id).where(purchases)
             for statement in (
+                delete(ShadowJob).where(
+                    or_(
+                        ShadowJob.subject_id.in_(attempts),
+                        ShadowJob.subject_id.in_(
+                            select(RecoveryDecisionRecord.id).where(
+                                RecoveryDecisionRecord.recovery_case_id.in_(cases)
+                            )
+                        ),
+                    )
+                ),
+                delete(StrategyChoice).where(
+                    StrategyChoice.purchase_id.in_(select(Purchase.id).where(purchases))
+                ),
+                delete(PurchaseOutcome).where(PurchaseOutcome.purchase_id.in_(ours)),
+                delete(ExperimentAssignment).where(ExperimentAssignment.purchase_id.in_(ours)),
+                delete(FailureHypothesis).where(
+                    FailureHypothesis.diagnosis_id.in_(
+                        select(FailureDiagnosis.id).where(FailureDiagnosis.purchase_id.in_(ours))
+                    )
+                ),
+                delete(FailureDiagnosis).where(FailureDiagnosis.purchase_id.in_(ours)),
                 delete(MerchantDelivery).where(
                     or_(
                         MerchantDelivery.account_id == self.account_id,

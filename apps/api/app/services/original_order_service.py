@@ -50,6 +50,37 @@ from app.services.recovery_audit_store import (
 SessionFactory = async_sessionmaker[AsyncSession]
 
 
+def _minutes(values: Sequence[int]) -> tuple[timedelta, ...]:
+    return tuple(timedelta(minutes=value) for value in values)
+
+
+@dataclass(frozen=True, slots=True)
+class OriginalOrderLimits:
+    """Start values for Test Mode, not measured (DEC-218). They come from the settings."""
+
+    # One address may make us ask Razorpay this often, and not faster than this.
+    reads_per_address: int = 30
+    read_pause: timedelta = timedelta(seconds=3)
+    # A payment that was reported or authorised, and that Razorpay does not confirm for this
+    # long, goes to a person.
+    confirmation_wait: timedelta = timedelta(minutes=60)
+    # The pause after each try without a confirmation of the shop. After the last one a person
+    # takes over. The message about an address has no use after its end, so it repeats sooner.
+    intent_pauses: tuple[timedelta, ...] = _minutes((1, 3, 5, 10, 15))
+    result_pauses: tuple[timedelta, ...] = _minutes((1, 5, 15, 60, 240, 720))
+
+
+def original_order_limits(settings: Settings) -> OriginalOrderLimits:
+    """Also while the switch is off: addresses from before are still looked after."""
+    return OriginalOrderLimits(
+        reads_per_address=settings.original_order_reads_per_address,
+        read_pause=timedelta(seconds=settings.original_order_read_pause_seconds),
+        confirmation_wait=timedelta(minutes=settings.original_order_confirmation_wait_minutes),
+        intent_pauses=_minutes(settings.original_order_intent_pauses_minutes),
+        result_pauses=_minutes(settings.original_order_result_pauses_minutes),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class OriginalOrderRules:
     """The one shop that may use it, from settings that were checked at the start."""
@@ -63,6 +94,7 @@ class OriginalOrderRules:
     link_fallback: bool
     address_key: str = field(repr=False)
     shop_secret: str = field(repr=False)
+    limits: OriginalOrderLimits = OriginalOrderLimits()
 
     def pay_url(self, session_id: UUID) -> str:
         return f"{self.page_url.rstrip('/')}/r/{address_token(self.address_key, session_id)}"
@@ -93,6 +125,7 @@ def original_order_rules(settings: Settings) -> OriginalOrderRules | None:
         link_fallback=settings.original_order_link_fallback_enabled,
         address_key=key.get_secret_value(),
         shop_secret=settings.merchant_message_keys[account].get_secret_value(),
+        limits=original_order_limits(settings),
     )
 
 

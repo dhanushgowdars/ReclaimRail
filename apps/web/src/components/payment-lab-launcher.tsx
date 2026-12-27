@@ -10,6 +10,7 @@ import {
   usePaymentLabLiveRun,
 } from "@/hooks/use-payment-lab-live-run";
 import { formatMoney } from "@/lib/presentation";
+import { CHECKOUT_SCRIPT } from "@/lib/razorpay-checkout";
 
 type PaymentLabMode = "guided" | "custom";
 type DemoTrack = "auto" | "review" | "custom";
@@ -44,32 +45,6 @@ type PaymentLabResponse = {
     prefill_email: string | null;
   };
 };
-
-type RazorpayOptions = {
-  key: string;
-  amount: number;
-  currency: string;
-  name: string;
-  description: string;
-  order_id: string;
-  timeout: number;
-  theme: { color: string };
-  retry: { enabled: boolean };
-  prefill?: { email: string };
-  modal: { ondismiss: () => void; confirm_close: boolean };
-  handler: () => void;
-};
-
-type RazorpayInstance = {
-  open: () => void;
-  on: (event: "payment.failed", handler: () => void) => void;
-};
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: RazorpayOptions) => RazorpayInstance;
-  }
-}
 
 const AUTO_AMOUNT_MINOR = 349_900;
 const DEFAULT_HIGH_VALUE_RUPEES = "10001";
@@ -338,7 +313,7 @@ export function PaymentLabLauncher() {
   }
 
   return <>
-    <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" onLoad={() => setCheckoutLoaded(true)} onError={() => { setRunState("error"); setSafeError("Razorpay Checkout could not be loaded."); }} />
+    <Script src={CHECKOUT_SCRIPT} strategy="afterInteractive" onLoad={() => setCheckoutLoaded(true)} onError={() => { setRunState("error"); setSafeError("Razorpay Checkout could not be loaded."); }} />
     <section className={`lab-launcher${run ? " lab-launcher--running" : " lab-launcher--entry"}`} aria-label="Razorpay Test Mode Payment Lab">
       {!run ? <div className="lab-config">
         <div className="lab-start-cue lab-start-cue--hero"><span><Play size={20} fill="currentColor" /></span><div><p>Razorpay Test Mode demo</p><strong>Choose the recovery story you want to prove.</strong><p>ReclaimRail advances only when Razorpay evidence is verified and stored by the server.</p></div></div>

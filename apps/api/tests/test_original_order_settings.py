@@ -1,10 +1,16 @@
 """Recovery on the original order is off, for one shop in Test Mode, and never half configured."""
 
+from datetime import timedelta
+
 import pytest
 from pydantic import SecretStr, ValidationError
 
 from app.core.config import Settings
-from app.services.original_order_service import original_order_rules
+from app.services.original_order_service import (
+    OriginalOrderLimits,
+    original_order_limits,
+    original_order_rules,
+)
 
 KEY = "k" * 32
 COMPLETE: dict[str, object] = {
@@ -42,6 +48,8 @@ def test_a_complete_test_mode_setup_starts_and_changes_no_safeguard() -> None:
     assert rules is not None
     assert rules.link_allowed_for("acc_sample") and rules.link_allowed_for("acc_other")
     assert KEY not in repr(rules)
+    # The start values of DEC-218. The rules without settings have the same ones.
+    assert rules.limits == original_order_limits(usual) == OriginalOrderLimits()
     assert settings.recovery_general_intake_enabled is False
     for name in (
         "recovery_approval_threshold_minor",
@@ -91,7 +99,12 @@ def test_the_general_switch_is_no_way_around(  # T-40
 
 @pytest.mark.parametrize("main_switch", [True, False])
 @pytest.mark.parametrize(
-    "name", ["original_order_early_opening_enabled", "original_order_fewer_approvals_enabled"]
+    "name",
+    [
+        "original_order_early_opening_enabled",
+        "original_order_fewer_approvals_enabled",
+        "downtime_reads_enabled",
+    ],
 )
 def test_what_the_owner_has_not_approved_cannot_be_switched_on(
     name: str, main_switch: bool
@@ -154,3 +167,42 @@ def test_a_refused_start_shows_no_key_whatever_the_reason() -> None:
         Settings(_env_file=None, contact_fingerprint_key="short-private")
     assert "contact_fingerprint_key" in str(refused.value)
     assert "short-private" not in str(refused.value)
+
+
+def test_the_start_values_can_be_changed_within_safe_bounds() -> None:
+    limits = original_order_limits(
+        Settings(
+            _env_file=None,
+            original_order_reads_per_address=5,
+            original_order_read_pause_seconds=10,
+            original_order_confirmation_wait_minutes=30,
+            original_order_intent_pauses_minutes=(2, 2),
+            original_order_result_pauses_minutes=(1,),
+        )
+    )
+    assert limits == OriginalOrderLimits(
+        reads_per_address=5,
+        read_pause=timedelta(seconds=10),
+        confirmation_wait=timedelta(minutes=30),
+        intent_pauses=(timedelta(minutes=2), timedelta(minutes=2)),
+        result_pauses=(timedelta(minutes=1),),
+    )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"original_order_reads_per_address": 0},
+        {"original_order_reads_per_address": 101},
+        {"original_order_read_pause_seconds": 0},
+        {"original_order_confirmation_wait_minutes": 14},
+        {"original_order_intent_pauses_minutes": ()},
+        {"original_order_intent_pauses_minutes": (0, 1)},
+        {"original_order_intent_pauses_minutes": (5, 1)},
+        {"original_order_result_pauses_minutes": (1,) * 11},
+        {"original_order_result_pauses_minutes": (1, 1441)},
+    ],
+)
+def test_a_value_outside_the_bounds_stops_the_start(changes: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **changes)

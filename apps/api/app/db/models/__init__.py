@@ -18,6 +18,19 @@ from app.db.models.incident import (
     RevenueIncident,
     RevenueIncidentStatus,
 )
+from app.db.models.intelligence import (
+    DowntimeReadProgress,
+    ExperimentAssignment,
+    FailureDiagnosis,
+    FailureHypothesis,
+    LearningSetting,
+    OptionBelief,
+    ProviderDowntimeNotice,
+    ProviderDowntimeRecord,
+    PurchaseOutcome,
+    ShadowJob,
+    StrategyChoice,
+)
 from app.db.models.investigation import (
     RecoveryInvestigationAdvice,
     RecoveryInvestigationFinding,
@@ -95,6 +108,17 @@ from app.db.models.webhook import (
 )
 
 __all__ = [
+    "DowntimeReadProgress",
+    "ExperimentAssignment",
+    "FailureDiagnosis",
+    "FailureHypothesis",
+    "LearningSetting",
+    "OptionBelief",
+    "ProviderDowntimeNotice",
+    "ProviderDowntimeRecord",
+    "PurchaseOutcome",
+    "ShadowJob",
+    "StrategyChoice",
     "AIProviderCircuit",
     "CustomerMessage",
     "CustomerMessageAIAttempt",

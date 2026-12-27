@@ -6,9 +6,10 @@ Razorpay itself behaves.
 
 import asyncio
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select, text, update
@@ -23,6 +24,7 @@ from app.db.models.recovery import (
 )
 from app.db.models.recovery_stop import RecoveryStop
 from app.integrations.razorpay.orders import RazorpayOrderProvider
+from app.services import recovery_outcome_batch
 from app.services.failed_payment_recovery_batch import discover_plannable_case_ids
 from app.services.payment_truth_reconciliation import _reconcile_one
 from app.services.recovery_action_batch import run_recovery_action_batch
@@ -71,6 +73,7 @@ from app.services.recovery_stop_service import (
 from tests.test_purchase_recovery_integration import (
     AMOUNT,
     FakeOrders,
+    FakePaymentLinks,
     Shop,
     at,
     order_payments,
@@ -1376,3 +1379,44 @@ async def test_personal_notes_are_never_stored_from_api_reads(shop: Shop) -> Non
         (), notes={"purchase_id": " P 1 ", "email": "a@example.com"}
     ).fetch_order(shop.order_id)
     assert order.notes == {"purchase_id": "P 1"}
+
+
+@pytest.mark.asyncio
+async def test_a_faulty_row_of_the_ledger_holds_back_no_other_and_hides_nothing(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = replace(
+        shop,
+        account_id=f"acc_other_{uuid4().hex}",
+        order_id=f"order_{uuid4().hex}",
+        links=FakePaymentLinks(),
+    )
+    try:
+        cases = []
+        for one in (shop, other):
+            case_id, action_id = await one.case_with_link()
+            one.links.pay(one.payment_id("link"))
+            assert await one.reconcile(case_id, action_id, 5) == "recovered"
+            await one.webhook("link", "refunded", 7, order_id=f"order_link_{one.order_id[-20:]}")
+            cases.append(case_id)
+        good = recovery_outcome_batch.persist_recovery_outcome_proof
+        failed: list[UUID] = []
+
+        async def fails_first(session: Any, *, proof: Any, **rest: Any) -> Any:
+            if not failed or proof.recovery_case_id in failed:
+                failed.append(proof.recovery_case_id)
+                raise RuntimeError("this row cannot be written")
+            return await good(session, proof=proof, **rest)
+
+        monkeypatch.setattr(recovery_outcome_batch, "persist_recovery_outcome_proof", fails_first)
+        result = await recovery_outcome_batch.run_recovery_outcome_batch(
+            shop.sessions, provider=shop.links.provider, reference_time=at(8), batch_size=0
+        )
+        # The error is reported, and the row after it is written all the same.
+        assert isinstance(result.ledger_error, ExceptionGroup)
+        written = [
+            (await events_of(shop, case_id)).count("outcome.recovery_refunded") for case_id in cases
+        ]
+        assert sorted(written) == [0, 1] and written[cases.index(failed[0])] == 0
+    finally:
+        await other.cleanup()

@@ -21,6 +21,11 @@ HOURS = ContactHoursPolicy()
 def build_settings() -> SimpleNamespace:
     return SimpleNamespace(
         original_order_recovery_enabled=False,
+        original_order_reads_per_address=30,
+        original_order_read_pause_seconds=3,
+        original_order_confirmation_wait_minutes=60,
+        original_order_intent_pauses_minutes=(1,),
+        original_order_result_pauses_minutes=(1,),
         recovery_action_batch_size=25,
         recovery_action_claim_timeout_seconds=120,
         recovery_action_max_attempts=3,

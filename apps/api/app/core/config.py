@@ -2,7 +2,7 @@ from functools import lru_cache
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.domain.recovery.contact_hours import DEFAULT_TIMEZONE, ContactHours, ContactHoursPolicy
@@ -234,6 +234,17 @@ class Settings(BaseSettings):
     original_order_link_fallback_enabled: bool = True
     # How long a customer can use an address. A start value that nobody has measured.
     original_order_address_minutes: int = Field(default=60, ge=5, le=24 * 60)
+    # Four start values for Test Mode that nobody has measured (DEC-218). One address asks Razorpay
+    # at most this often, and not faster than this pause.
+    original_order_reads_per_address: int = Field(default=30, ge=1, le=100)
+    original_order_read_pause_seconds: int = Field(default=3, ge=1, le=300)
+    # A payment that was reported or authorised, and that Razorpay does not confirm for this long,
+    # goes to a person. It never settles anything, and it is not the wait after a failed payment.
+    original_order_confirmation_wait_minutes: int = Field(default=60, ge=15, le=24 * 60)
+    # The pause after each try to reach the shop without a confirmation. One more try than pauses,
+    # then a person takes over. The first message has no use after the end of its address.
+    original_order_intent_pauses_minutes: tuple[int, ...] = (1, 3, 5, 10, 15)
+    original_order_result_pauses_minutes: tuple[int, ...] = (1, 5, 15, 60, 240, 720)
     # Makes the secret part of each address. Only a hash of the result is stored.
     original_order_address_key: SecretStr | None = Field(default=None, min_length=32)
     # Where our page for customers is reached, without a path.
@@ -242,6 +253,13 @@ class Settings(BaseSettings):
     original_order_shop_account_id: str | None = Field(default=None, max_length=128)
     original_order_shop_name: str | None = Field(default=None, max_length=80)
     original_order_shop_url: str | None = Field(default=None, max_length=500)
+    # Diagnosis, downtimes and learning run in the shadow (contracts, section 37). Asking Razorpay
+    # for its list of downtimes waits for the owner. Its signed events need no such call.
+    downtime_reads_enabled: bool = False
+    # Who may guess where the rules leave a cause open. No live model without an approval.
+    payment_diagnosis_model: Literal["off", "recorded"] = "off"
+    # Makes the draws of control group and choice repeatable. A new one changes every later draw.
+    learning_draw_key: SecretStr | None = Field(default=None, min_length=32)
 
     # Where a shop writes its own purchase number, so several Razorpay orders for one
     # purchase share one recovery. Razorpay says that a receipt must be unique, so a receipt
@@ -341,13 +359,15 @@ class Settings(BaseSettings):
     reviewer_access_token: SecretStr | None = None
     recovery_operator_access_token: SecretStr | None = None
 
+    # The fallback for lost events: so many open links are read at Razorpay in one round, and so
+    # long is the pause after it. The worker never goes faster than its own limit (AR-21).
     recovery_outcome_batch_size: int = Field(
-        default=25,
+        default=1,
         ge=1,
         le=100,
     )
     recovery_outcome_poll_interval_seconds: float = Field(
-        default=30.0,
+        default=120.0,
         ge=5.0,
         le=3600.0,
     )
@@ -470,6 +490,18 @@ class Settings(BaseSettings):
             raise ValueError(f"Recovery on the original order cannot start: {'; '.join(problems)}")
         if any(not account.strip() for account in self.merchant_contact_hours):
             raise ValueError("Contact hours of a shop need its account")
+        for name, pauses in (
+            ("original_order_intent_pauses_minutes", self.original_order_intent_pauses_minutes),
+            ("original_order_result_pauses_minutes", self.original_order_result_pauses_minutes),
+        ):
+            if (
+                not 1 <= len(pauses) <= 10
+                or list(pauses) != sorted(pauses)
+                or not 1 <= pauses[0] <= pauses[-1] <= 24 * 60
+            ):
+                raise ValueError(
+                    f"{name} needs 1 to 10 pauses of 1 minute to one day that never get shorter"
+                )
         _ = self.contact_hours  # Refuses unknown time zones and empty ranges at the start.
         if any(
             not account.strip() or len(key.get_secret_value()) < 32
@@ -480,6 +512,8 @@ class Settings(BaseSettings):
             raise ValueError("The first step after an outage must not be the largest")
         if self.customer_message_ai_mode == "recorded" and self.app_env == "production":
             raise ValueError("Recorded answers are for invented messages, not for production")
+        if self.payment_diagnosis_model == "recorded" and self.app_env == "production":
+            raise ValueError("Recorded answers are for invented payments, not for production")
         if self.worker_heartbeat_ttl_seconds <= self.worker_heartbeat_interval_seconds * 2:
             raise ValueError(
                 "Worker heartbeat TTL must exceed two heartbeat intervals",
@@ -521,6 +555,14 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
+    @field_validator(
+        "original_order_address_key", "contact_fingerprint_key", "learning_draw_key", mode="before"
+    )
+    @classmethod
+    def _an_empty_line_is_no_key(cls, value: object) -> object:
+        """The example file lists every key without a value. A copy of it must start."""
+        return None if value == "" else value
+
     def original_order_problems(self) -> list[str]:
         """Why these settings may not start. It names settings, never their values."""
         waiting = [
@@ -528,6 +570,7 @@ class Settings(BaseSettings):
             for name in (
                 "original_order_early_opening_enabled",
                 "original_order_fewer_approvals_enabled",
+                "downtime_reads_enabled",
             )
             if getattr(self, name)
         ]

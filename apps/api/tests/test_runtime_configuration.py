@@ -7,10 +7,12 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pydantic import SecretStr
 
 from app.core.config import Settings
 from app.services.recovery_approval_service import DEFAULT_APPROVAL_WINDOW
 from app.services.worker_supervision_service import WorkerName
+from app.workers.all_workers import WORKERS
 from tests.conftest import files_of_part
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -52,13 +54,19 @@ def test_the_example_can_be_copied_without_changing_any_rule(
         monkeypatch.delenv(f"{PREFIX}{name.upper()}", raising=False)
     code = Settings(_env_file=None)
     for name, value in API.items():
-        if value:
-            monkeypatch.setenv(f"{PREFIX}{name.upper()}", value)
+        # Also the empty ones: they stand in the copy too, and once stopped the start (T-56).
+        monkeypatch.setenv(f"{PREFIX}{name.upper()}", value)
     copied = Settings(_env_file=None)
 
     changed = {
-        name for name in Settings.model_fields if getattr(copied, name) != getattr(code, name)
+        name
+        for name in Settings.model_fields
+        if getattr(copied, name) != getattr(code, name) and API.get(name) != ""
     }
+    # An empty line means "not given", as text or as a secret.
+    for name in (name for name, value in API.items() if value == ""):
+        given = getattr(copied, name)
+        assert not (given.get_secret_value() if isinstance(given, SecretStr) else given), name
     assert changed <= set(DIFFERENT)
 
 
@@ -104,6 +112,69 @@ def test_every_worker_is_started_and_supervised() -> None:
         f"app.workers.{path.stem}" for path in (ROOT / "apps/api/app/workers").glob("*_worker.py")
     }
     assert modules == files
+
+
+def test_all_workers_in_one_process_are_the_same_workers() -> None:
+    assert set(WORKERS) == set(WorkerName)
+    started = {
+        item["worker_name"]: item["arguments"][-1] for item in manifest() if "worker_name" in item
+    }  # type: ignore[index]
+    assert {name: run.__module__ for name, run in WORKERS.items()} == started
+
+
+def test_the_containers_start_the_same_product() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))
+    app = yaml.safe_load((ROOT / "compose.app.yaml").read_text(encoding="utf-8"))
+    # The Windows script starts compose.yaml and expects only the databases there.
+    assert set(compose["services"]) == {"postgres", "redis"}
+    services = app["services"]
+    assert set(services) == {"migrate", "api", "webhook", "workers", "web", "sample-shop"}
+    assert services["workers"]["command"][-1] == "app.workers.all_workers"
+    assert services["sample-shop"]["profiles"] == ["shop"], "the example starts only when asked"
+    for name, service in services.items():
+        # Nothing is open to other computers, and every service waits for the one before it.
+        for port in service.get("ports", []):
+            assert str(port).startswith("127.0.0.1:"), name
+        folder = service.get("build")
+        if folder is not None:
+            dockerfile = (ROOT / folder / "Dockerfile").read_text(encoding="utf-8")
+            assert re.search(r"^USER (nobody|node)$", dockerfile, re.MULTILINE), name
+    asked = set(re.findall(r"\$\{(\w+)", (ROOT / "compose.app.yaml").read_text(encoding="utf-8")))
+    assert asked <= set(example(".env.example"))
+    given = set(services["api"]["environment"])
+    assert given == {f"{PREFIX}DATABASE_URL", f"{PREFIX}REDIS_URL"}, (
+        "no rule differs in a container"
+    )
+
+
+def test_no_secret_gets_into_an_image() -> None:
+    api = (ROOT / "apps/api/Dockerfile.dockerignore").read_text(encoding="utf-8").split()
+    assert "*" in api and not any(".env" in line for line in api if line.startswith("!"))
+    assert (
+        ".env*" in (ROOT / "apps/web/Dockerfile.dockerignore").read_text(encoding="utf-8").split()
+    )
+    shop = (ROOT / "apps/sample-shop/Dockerfile").read_text(encoding="utf-8")
+    assert re.findall(r"^COPY (.*)$", shop, re.MULTILINE) == ["shop.py ./"]
+
+
+def test_images_use_the_versions_that_ci_tests() -> None:
+    ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    api = (ROOT / "apps/api/Dockerfile").read_text(encoding="utf-8")
+    web = (ROOT / "apps/web/Dockerfile").read_text(encoding="utf-8")
+    python = set(re.findall(r'python-version: "([\d.]+)"', ci))
+    assert set(re.findall(r"python:([\d.]+)-slim", api)) == python
+    assert set(re.findall(r'^\s+version: "([\d.]+)"', ci, re.MULTILINE)) == set(
+        re.findall(r"uv==([\d.]+)", api)
+    )
+    node = {found.split(".")[0] for found in re.findall(r"node-version: \"?([\d.]+)", ci)}
+    assert set(re.findall(r"node:(\d+)-alpine", web)) == node
+
+
+def test_the_example_of_the_shop_names_every_setting_it_reads() -> None:
+    names = set(example("apps/sample-shop/.env.example"))
+    code = (ROOT / "apps/sample-shop/shop.py").read_text(encoding="utf-8")
+    needed = {f"SAMPLE_SHOP_{name}" for name in re.findall(r'need\("(\w+)"\)', code)}
+    assert names == needed | set(re.findall(r'"(SAMPLE_SHOP_\w+)"', code))
 
 
 def test_ci_uses_the_same_databases_as_the_local_setup() -> None:

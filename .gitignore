@@ -37,6 +37,10 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 
+# Data of the sample shop
+*.sqlite3
+*.sqlite3-*
+
 # Unfinished simulation runs
 .simulation-runs/
 

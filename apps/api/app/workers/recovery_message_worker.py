@@ -24,7 +24,7 @@ from app.integrations.resend.recovery_email import (
 from app.integrations.shop_messages import ShopMessenger
 from app.services.contact_permission_service import contact_key
 from app.services.original_order_address import AddressLookResult, look_after_addresses
-from app.services.original_order_service import original_order_rules
+from app.services.original_order_service import original_order_limits, original_order_rules
 from app.services.pre_contact_check import PreContactProviders
 from app.services.recovery_message_batch import (
     RecoveryMessageBatchResult,
@@ -145,6 +145,7 @@ async def run_recovery_message_worker(
     reminder_policy = DEFAULT_REMINDER_POLICY if settings.recovery_reminder_enabled else None
     payment_providers = PreContactProviders(links=link_provider, orders=order_provider)
     original_order = original_order_rules(settings)
+    address_limits = original_order_limits(settings)
     shop_tools = (
         ShopDeliveryTools(
             rules=original_order,
@@ -212,7 +213,9 @@ async def run_recovery_message_worker(
                         contact_key=key,
                     )
                 # Also while the switch is off: an address made before must still end.
-                addresses = await look_after_addresses(session_factory, now=utc_now())
+                addresses = await look_after_addresses(
+                    session_factory, now=utc_now(), limits=address_limits
+                )
                 shop_messages = ShopDeliveryResult()
                 if shop_tools is not None:
                     shop_messages = await deliver_shop_messages(

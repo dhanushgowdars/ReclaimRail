@@ -2,6 +2,9 @@ import argparse
 import asyncio
 import logging
 from datetime import UTC, datetime
+from time import monotonic
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.cache import close_redis
 from app.core.config import get_settings
@@ -14,8 +17,10 @@ from app.integrations.razorpay.payment_links import (
 )
 from app.services.recovery_outcome_batch import (
     RecoveryOutcomeBatchResult,
+    last_link_check,
     run_recovery_outcome_batch,
 )
+from app.services.shadow_parts import run_shadow_jobs
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
@@ -24,6 +29,29 @@ from app.services.worker_supervision_service import (
 LOGGER = logging.getLogger(
     "reclaimrail.recovery-outcome-worker",
 )
+# The ledger is brought up to date this often. That asks nobody outside.
+LEDGER_PAUSE = 10.0
+# Whatever the settings say: at most one link in this many seconds, because Razorpay Test Mode is
+# shared and answers "too many requests" (T-36). A careful start value, not measured.
+SECONDS_PER_LINK = 30.0
+LONGEST_PAUSE = 3600.0
+
+
+def pause_between_links(*, batch_size: int, configured: float) -> float:
+    """`batch_size` links in `configured` seconds, one at a time and never as a burst."""
+    return max(configured / batch_size, SECONDS_PER_LINK)
+
+
+async def _rest_of_the_pause(
+    session_factory: async_sessionmaker[AsyncSession], pause: float
+) -> float:
+    try:
+        last = await last_link_check(session_factory)
+    except Exception:
+        LOGGER.exception("The time of the last look at a link is not known. Waiting a whole pause")
+        return pause
+    waited = pause if last is None else (utc_now() - last).total_seconds()
+    return min(max(pause - waited, 0.0), pause)
 
 
 def utc_now() -> datetime:
@@ -82,26 +110,35 @@ async def run_recovery_outcome_worker(
         worker_name=WorkerName.RECOVERY_OUTCOME,
     )
 
+    # Events of Razorpay bring changes at once. Reading links is only the fallback for lost ones.
+    usual_pause = pause_between_links(
+        batch_size=settings.recovery_outcome_batch_size,
+        configured=settings.recovery_outcome_poll_interval_seconds,
+    )
+    links_in_a_round = settings.recovery_outcome_batch_size if run_once else 1
+    links_pause, links_due_at = usual_pause, 0.0
+
     LOGGER.info(
         ("Recovery outcome worker started: batch_size=%d poll_interval_seconds=%s mode=%s"),
         settings.recovery_outcome_batch_size,
-        settings.recovery_outcome_poll_interval_seconds,
+        usual_pause,
         "once" if run_once else "continuous",
     )
 
     await heartbeat.start()
     try:
+        if not run_once:
+            links_due_at = monotonic() + await _rest_of_the_pause(session_factory, usual_pause)
         while True:
+            links_due = run_once or monotonic() >= links_due_at
+            if links_due:
+                links_due_at = monotonic() + links_pause
             try:
                 result = await run_recovery_outcome_batch(
                     session_factory,
                     provider=provider,
                     reference_time=utc_now(),
-                    # Razorpay Test Mode is shared and rate-limited.  Webhooks
-                    # deliver changes immediately; this is only a fallback
-                    # poll, so one link every two minutes prevents historical
-                    # pending links from starving a newly approved link.
-                    batch_size=min(settings.recovery_outcome_batch_size, 1),
+                    batch_size=links_in_a_round if links_due else 0,
                 )
             except asyncio.CancelledError:
                 raise
@@ -114,11 +151,24 @@ async def run_recovery_outcome_worker(
                 if run_once:
                     raise
 
-                await asyncio.sleep(
-                    max(settings.recovery_outcome_poll_interval_seconds, 120.0),
-                )
+                await asyncio.sleep(LEDGER_PAUSE)
                 continue
 
+            if links_due:
+                # "Too many requests" doubles the pause each time. The first good round ends that.
+                links_pause = (
+                    min(links_pause * 2, LONGEST_PAUSE) if result.rate_limited else usual_pause
+                )
+                links_due_at = monotonic() + links_pause
+
+            if result.ledger_error is not None:
+                await heartbeat.record_failure(result.ledger_error)
+                if run_once:
+                    raise result.ledger_error
+                await asyncio.sleep(LEDGER_PAUSE)
+                continue
+
+            await run_shadow_jobs(session_factory, now=utc_now())
             await heartbeat.record_success(
                 {
                     "discovered": result.discovered,
@@ -133,9 +183,7 @@ async def run_recovery_outcome_worker(
             if run_once:
                 return
 
-            await asyncio.sleep(
-                max(settings.recovery_outcome_poll_interval_seconds, 120.0),
-            )
+            await asyncio.sleep(LEDGER_PAUSE)
     finally:
         await heartbeat.stop()
         await asyncio.gather(close_redis(), close_database())

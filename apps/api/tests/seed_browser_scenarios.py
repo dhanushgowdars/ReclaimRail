@@ -8,12 +8,14 @@ only on a database whose name ends in "_browser".
 
 import asyncio
 import json
+import os
 import sys
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
+import httpx2
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -24,6 +26,7 @@ from app.db.models.payment_truth import PaymentTruthSnapshotRecord
 from app.db.models.recovery import RecoveryCase
 from tests import test_purchase_recovery_integration as purchases
 from tests.test_order_registration_integration import Orders, first_order_registered, register
+from tests.test_original_order_recovery_integration import failed_payment_of
 from tests.test_purchase_recovery_integration import Shop
 from tests.test_recovery_reminder_integration import Razorpay
 from tests.test_safe_core_integration import (
@@ -177,6 +180,36 @@ async def registered_order_needs_person(shop: Shop) -> UUID:
     return case_id
 
 
+async def pay_address(shop: Shop) -> UUID:
+    """The shop has the address, and the stand-in for Razorpay knows the same order."""
+    world = await failed_payment_of(shop)
+    await world.intake(2)
+    await world.execute(3)
+    assert (await world.deliver(4)).confirmed == 1
+    TOKENS[shop.order_id] = await world.token()
+    order = {"id": shop.order_id, "amount": purchases.AMOUNT, "currency": "INR", "receipt": "r"}
+    payment = {
+        "order_id": shop.order_id,
+        "payment_id": shop.payment_id("a"),
+        "status": "failed",
+        "age": 300,
+    }
+    async with httpx2.AsyncClient(base_url=os.environ["SIMULATED_RAZORPAY_URL"]) as razorpay:
+        for path, sent in (("orders", order | {"age": 360}), ("payments", payment)):
+            (await razorpay.post(f"/simulate/{path}", json=sent)).raise_for_status()
+    return await world.case_id()
+
+
+async def second_pay_address(shop: Shop) -> UUID:
+    return await pay_address(shop)
+
+
+# What the customer's page of an order needs. Everything else is found by the case.
+TOKENS: dict[str, str] = {}
+# The API of the browser tests allows this one shop to use its original orders.
+SHOP_WITH_ADDRESSES = "acc_browser_shop"
+
+
 SCENARIOS: tuple[tuple[Callable[[Shop], Awaitable[UUID]], int], ...] = (
     # Each story starts this many minutes ago, so its waiting times are still running.
     # The next three run whole workers, so they come before the other cases exist.
@@ -192,6 +225,8 @@ SCENARIOS: tuple[tuple[Callable[[Shop], Awaitable[UUID]], int], ...] = (
     (double_payment, 10),
     (second_order_registered, 15),
     (registered_order_needs_person, 5),
+    (pay_address, 5),
+    (second_pay_address, 5),
 )
 
 
@@ -209,13 +244,19 @@ async def main(output: Path) -> None:
             suffix = uuid4().hex
             shop = Shop(
                 sessions=async_sessionmaker(engine, expire_on_commit=False),
-                account_id=f"acc_demo_{suffix}",
+                account_id=(
+                    SHOP_WITH_ADDRESSES
+                    if scenario in (pay_address, second_pay_address)
+                    else f"acc_demo_{suffix}"
+                ),
                 order_id=f"order_{suffix}",
             )
             cases[scenario.__name__] = {
                 "case_id": str(await scenario(shop)),
                 "tail": shop.order_id[-20:],
                 "account_id": shop.account_id,
+                "order_id": shop.order_id,
+                "token": TOKENS.get(shop.order_id, ""),
             }
     finally:
         await engine.dispose()

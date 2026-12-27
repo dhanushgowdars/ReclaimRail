@@ -59,6 +59,11 @@ jobs:
       - name: Run linting
         run: uv run --frozen ruff check .
 
+      - name: Check the sample shop
+        run: |
+          uv run --frozen ruff format --check ../sample-shop
+          uv run --frozen ruff check ../sample-shop
+
       - name: Run type checking
         run: uv run --frozen mypy app
 
@@ -267,6 +272,43 @@ jobs:
       - name: Run browser tests
         working-directory: apps/web
         run: npm run test:browser
+
+  # Somebody new copies the examples, adds a key and starts everything with one command.
+  containers:
+    name: Containers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Copy the examples and add made-up keys
+        run: |
+          cp .env.example .env
+          cp apps/web/.env.example apps/web/.env.local
+          sed -e 's/^RECLAIMRAIL_RAZORPAY_KEY_ID=$/&rzp_test_not_a_key/' \
+              -e 's/^RECLAIMRAIL_RAZORPAY_KEY_SECRET=$/&not-a-secret/' \
+              -e 's/^RECLAIMRAIL_REVIEWER_ACCESS_TOKEN=$/&ci-token/' \
+              apps/api/.env.example > apps/api/.env
+
+      - name: Build and start
+        run: docker compose -f compose.yaml -f compose.app.yaml up --build --detach --wait --wait-timeout 180
+
+      - name: Every worker is healthy and the pages answer
+        run: |
+          for _ in $(seq 30); do
+            curl -sf -H 'X-ReclaimRail-Reviewer-Token: ci-token' http://127.0.0.1:8000/health/workers > workers.json || true
+            grep -q '"healthy_count":9' workers.json && break
+            sleep 2
+          done
+          grep '"healthy_count":9' workers.json
+          curl -sf http://127.0.0.1:8000/health/ready
+          curl -sf -o /dev/null http://127.0.0.1:3000/access
+
+      - name: Show the logs
+        if: failure()
+        run: docker compose -f compose.yaml -f compose.app.yaml logs --tail 80
 
   frontend:
     name: Frontend quality

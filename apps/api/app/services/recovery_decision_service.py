@@ -75,6 +75,7 @@ from app.services.purchase_evidence import (
     load_purchase_state,
 )
 from app.services.recovery_approval_service import DEFAULT_APPROVAL_THRESHOLD_MINOR
+from app.services.shadow_parts import note_decision
 
 LOGGER = logging.getLogger(__name__)
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -513,6 +514,7 @@ async def record_decision(
     )
     session.add(record)
     await session.flush()
+    await note_decision(session, record.id, at=decided_at)
     return record
 
 

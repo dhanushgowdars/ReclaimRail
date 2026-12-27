@@ -1952,3 +1952,18 @@ html, body { max-width: 100%; overflow-x: clip; }
 .review-cancelled { display: grid; gap: 9px; margin: 0; padding-left: 20px; color: #48627d; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }.review-cancelled a { color: #175bd2; font-weight: 800; text-decoration: none; }
 @media (max-width: 980px) { .purchase-ledger__totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .purchase-ledger__totals { grid-template-columns: 1fr; }.purchase-attempts li { flex-direction: column; }.purchase-attempts li > div:last-child { justify-items: start; } }
+
+/* The page of a customer. Working, not designed: the design comes in Stage 4. */
+.pay-page { display: grid; min-height: 100vh; place-items: center; padding: 20px; }
+.pay-page > section { width: min(100%, 440px); padding: 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.pay-page__shop { margin-bottom: 6px; font-weight: 700; overflow-wrap: anywhere; }
+.pay-page h1 { margin-bottom: 10px; font-size: 26px; line-height: 1.2; }
+.pay-page p { color: var(--ink-muted); line-height: 1.55; }
+.pay-page dl { display: grid; gap: 8px; margin: 18px 0 20px; }
+.pay-page dl > div { display: flex; justify-content: space-between; gap: 16px; }
+.pay-page dt { color: var(--ink-muted); }
+.pay-page dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.pay-page button { width: 100%; min-height: 48px; border: 0; border-radius: 10px; background: var(--blue); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.pay-page button:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
+.pay-page button:disabled { cursor: wait; opacity: .65; }
+.pay-page small { display: block; margin-top: 16px; color: var(--ink-muted); }

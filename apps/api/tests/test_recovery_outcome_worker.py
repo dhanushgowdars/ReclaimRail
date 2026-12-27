@@ -1,6 +1,7 @@
 import asyncio
 import sys
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
@@ -15,7 +16,10 @@ from app.services.recovery_outcome_batch import (
 )
 from app.workers import recovery_outcome_worker
 from app.workers.recovery_outcome_worker import (
+    LEDGER_PAUSE,
+    LONGEST_PAUSE,
     parse_run_once,
+    pause_between_links,
     run_recovery_outcome_worker,
 )
 
@@ -138,7 +142,7 @@ async def test_run_once_executes_batch_and_closes_database(
         session_factory,
         provider=provider,
         reference_time=NOW,
-        batch_size=1,
+        batch_size=25,
     )
     close_database.assert_awaited_once_with()
 
@@ -293,6 +297,7 @@ async def test_continuous_batch_sleeps_and_closes_on_cancellation(
             ),
         ),
     )
+    monkeypatch.setattr(recovery_outcome_worker, "last_link_check", AsyncMock(return_value=None))
     monkeypatch.setattr(
         recovery_outcome_worker,
         "close_database",
@@ -311,7 +316,89 @@ async def test_continuous_batch_sleeps_and_closes_on_cancellation(
             run_once=False,
         )
 
-    sleep.assert_awaited_once_with(
-        120.0,
-    )
+    # The ledger is looked at again soon. Links wait for their own pause.
+    sleep.assert_awaited_once_with(LEDGER_PAUSE)
     close_database.assert_awaited_once_with()
+
+
+def test_the_pause_follows_the_settings_and_never_goes_below_the_limit() -> None:
+    assert pause_between_links(batch_size=1, configured=120.0) == 120.0
+    assert pause_between_links(batch_size=5, configured=300.0) == 60.0
+    # An older file with 25 links every 30 seconds. They are never asked about together.
+    assert pause_between_links(batch_size=25, configured=30.0) == 30.0
+
+
+@pytest.mark.asyncio
+async def test_links_follow_number_and_pause_of_the_settings_and_back_off_after_429(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AR-21. The clock is ours, so hours pass at once."""
+    clock = {"now": 1_000.0}
+    asked: list[tuple[float, int]] = []
+    refused = {"rounds": 0}
+    broken: dict[str, Exception | None] = {"ledger": None}
+    last_look: dict[str, datetime | None] = {"at": None}
+
+    async def last_link_check(_: object) -> datetime | None:
+        return last_look["at"]
+
+    settings = create_settings()
+    settings.recovery_outcome_batch_size = 4
+    settings.recovery_outcome_poll_interval_seconds = 240.0
+
+    async def run_batch(*_: object, batch_size: int, **__: object) -> RecoveryOutcomeBatchResult:
+        if batch_size:
+            asked.append((clock["now"], batch_size))
+            refused["rounds"] -= 1
+        return replace(
+            create_batch_result(),
+            rate_limited=bool(batch_size) and refused["rounds"] >= 0,
+            ledger_error=broken["ledger"],
+        )
+
+    async def sleep(seconds: float) -> None:
+        clock["now"] += seconds
+        if clock["now"] > until:
+            raise asyncio.CancelledError
+
+    for name, value in {
+        "get_settings": lambda: settings,
+        "create_razorpay_payment_link_provider": lambda _: MagicMock(),
+        "get_session_factory": MagicMock(),
+        "create_worker_heartbeat_reporter": lambda *_, **__: AsyncMock(),
+        "run_recovery_outcome_batch": run_batch,
+        "last_link_check": last_link_check,
+        "utc_now": lambda: NOW,
+        "monotonic": lambda: clock["now"],
+        "close_database": AsyncMock(),
+        "close_redis": AsyncMock(),
+    }.items():
+        monkeypatch.setattr(recovery_outcome_worker, name, value)
+    monkeypatch.setattr(recovery_outcome_worker.asyncio, "sleep", sleep)
+
+    async def times(rounds_refused: int, seconds: float) -> list[float]:
+        nonlocal until
+        asked.clear()
+        refused["rounds"], start = rounds_refused, clock["now"]
+        until = start + seconds
+        with pytest.raises(asyncio.CancelledError):
+            await run_recovery_outcome_worker()
+        return [moment - start for moment, _ in asked]
+
+    until = 0.0
+    assert await times(0, 200) == [0, 60, 120, 180]
+    assert {size for _, size in asked} == {1}
+    # Two refusals: 120 and 240 seconds. The good round after them ends it.
+    assert await times(2, 500) == [0, 120, 360, 420, 480]
+    # However often it is refused, it looks again within an hour.
+    gaps = await times(100, 20 * LONGEST_PAUSE)
+    assert max(later - earlier for earlier, later in zip(gaps, gaps[1:], strict=False)) == (
+        LONGEST_PAUSE
+    )
+
+    # A faulty row of the ledger does not hide the refusal.
+    broken["ledger"] = RuntimeError("a row")
+    assert await times(2, 500) == [0, 120, 360, 420, 480]
+    # A restart goes on with the pause that was running.
+    last_look["at"] = NOW - timedelta(seconds=20)
+    assert await times(0, 110) == [40, 100]

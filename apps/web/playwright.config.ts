@@ -30,7 +30,14 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `uv run --frozen uvicorn app.main:app --host 127.0.0.1 --port ${PORTS.api}`,
+      command: `uv run --frozen python -m tests.simulated_razorpay ${PORTS.razorpay}`,
+      cwd: API_DIRECTORY,
+      port: PORTS.razorpay,
+      timeout: 30_000,
+      reuseExistingServer: false,
+    },
+    {
+      command: `uv run --frozen python -m tests.start_simulated uvicorn app.main:app --host 127.0.0.1 --port ${PORTS.api}`,
       cwd: API_DIRECTORY,
       env: API_ENVIRONMENT,
       url: `${API_URL}/health/live`,

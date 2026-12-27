@@ -88,16 +88,6 @@ LOGGER = logging.getLogger("reclaimrail.shop-messages")
 SessionFactory = async_sessionmaker[AsyncSession]
 
 
-def _minutes(*values: int) -> tuple[timedelta, ...]:
-    return tuple(timedelta(minutes=value) for value in values)
-
-
-# The pause after each try without a confirmation. After the last one a person takes over. The
-# message about an address has no use after its end, so it repeats sooner. Start values.
-PAUSES: Final = {
-    DeliveryKind.INTENT.value: _minutes(1, 3, 5, 10, 15),
-    DeliveryKind.RESULT.value: _minutes(1, 5, 15, 60, 240, 720),
-}
 # Longer than one request may take.
 HOLD: Final = timedelta(minutes=1)
 # When Razorpay cannot be asked, or something is in the way for a while.
@@ -117,6 +107,11 @@ class ShopDeliveryTools:
     customers: RazorpayPaymentCustomerProvider
     contact_key: ContactKey | None = field(repr=False)
     contact_hours: ContactHoursPolicy | None
+
+
+def _pauses(tools: ShopDeliveryTools, kind: str) -> tuple[timedelta, ...]:
+    limits = tools.rules.limits
+    return limits.intent_pauses if kind == DeliveryKind.INTENT.value else limits.result_pauses
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,7 +206,7 @@ async def _claim(
     )
     if delivery is None:
         return "held_back"
-    if delivery.attempt_count > len(PAUSES[delivery.kind]):
+    if delivery.attempt_count > len(_pauses(tools, delivery.kind)):
         # The last try ended with a crash, so nobody knows whether it arrived.
         _give_up(delivery, problem="no_confirmation")
         return "needs_person"
@@ -291,7 +286,7 @@ async def _send(
         problem = (
             f"answered_{answer.status_code}" if answer.status_code is not None else "no_answer"
         )
-        pauses = PAUSES[delivery.kind]
+        pauses = _pauses(tools, delivery.kind)
         if delivery.attempt_count > len(pauses):
             _give_up(delivery, problem=problem)
             return "needs_person"

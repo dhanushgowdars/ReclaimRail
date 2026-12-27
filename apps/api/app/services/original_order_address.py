@@ -9,7 +9,7 @@ import hashlib
 import hmac
 import logging
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Final
 from uuid import UUID
 
@@ -59,7 +59,7 @@ from app.services.original_order_credit import (
     lock_cases_with_actions,
     lock_recovery_of_order,
 )
-from app.services.original_order_service import OriginalOrderRules
+from app.services.original_order_service import OriginalOrderLimits, OriginalOrderRules
 from app.services.pre_contact_check import (
     Clock,
     FreshAnswer,
@@ -89,12 +89,6 @@ from app.services.recovery_limits import (
 LOGGER = logging.getLogger("reclaimrail.original-order")
 SessionFactory = async_sessionmaker[AsyncSession]
 
-# One address may make us ask Razorpay this often, and not faster than this. Start values.
-READS_PER_ADDRESS: Final = 30
-SHORTEST_READ_GAP: Final = timedelta(seconds=3)
-# A payment that was reported or authorised, and that Razorpay does not confirm for this long,
-# goes to a person. A start value.
-CONFIRMATION_WAIT: Final = timedelta(minutes=60)
 NO_CONFIRMATION: Final = "payment_not_confirmed"
 ADDRESS_ENDED_REASON: Final = "address_expired_without_recovery"
 UNSENT = (
@@ -374,9 +368,10 @@ class AddressDesk:
         certain = await stored_answer(session, address, purchase, now=now)
         if certain is not None:
             return certain
-        if address.provider_check_count >= READS_PER_ADDRESS or (
+        limits = self.rules.limits
+        if address.provider_check_count >= limits.reads_per_address or (
             address.last_provider_check_at is not None
-            and now - address.last_provider_check_at < SHORTEST_READ_GAP
+            and now - address.last_provider_check_at < limits.read_pause
         ):
             return PageAnswer.CANNOT_CHECK
         address.provider_check_count += 1
@@ -612,9 +607,8 @@ class AddressLookResult:
     failed: int = 0
 
 
-def _unconfirmed(now: datetime) -> ColumnElement[bool]:
+def _unconfirmed(waited: datetime) -> ColumnElement[bool]:
     """Reported or authorised long ago, and still no money that Razorpay has taken."""
-    waited = now - CONFIRMATION_WAIT
     return and_(
         ResumeSession.state != AddressState.PAID.value,
         RecoveryCase.status.not_in(
@@ -633,17 +627,22 @@ def _unconfirmed(now: datetime) -> ColumnElement[bool]:
 
 
 async def look_after_addresses(
-    session_factory: SessionFactory, *, now: datetime, batch_size: int = 100
+    session_factory: SessionFactory,
+    *,
+    now: datetime,
+    limits: OriginalOrderLimits,
+    batch_size: int = 100,
 ) -> AddressLookResult:
     """Close, expire or hand over. It also runs while the switch is off, so that nothing stays
     open that was made before."""
+    waited = now - limits.confirmation_wait
     async with session_factory() as session:
         ids = tuple(
             await session.scalars(
                 select(ResumeSession.id)
                 .join(RecoveryCase, RecoveryCase.id == ResumeSession.recovery_case_id)
                 .join(Purchase, Purchase.id == RecoveryCase.purchase_id)
-                .where(or_(ResumeSession.state.in_(LIVE_ADDRESS_STATES), _unconfirmed(now)))
+                .where(or_(ResumeSession.state.in_(LIVE_ADDRESS_STATES), _unconfirmed(waited)))
                 .order_by(ResumeSession.expires_at, ResumeSession.id)
                 .limit(batch_size)
             )
@@ -652,7 +651,7 @@ async def look_after_addresses(
     for address_id in ids:
         try:
             async with session_factory.begin() as session:
-                result = await _look_at(session, address_id, now=now)
+                result = await _look_at(session, address_id, now=now, waited=waited)
         except Exception:
             # The next look tries again. One broken address must not keep the others open.
             LOGGER.exception("Could not look after address %s", address_id)
@@ -662,7 +661,9 @@ async def look_after_addresses(
     return AddressLookResult(checked=len(ids), **counted)
 
 
-async def _look_at(session: AsyncSession, address_id: UUID, *, now: datetime) -> str | None:
+async def _look_at(
+    session: AsyncSession, address_id: UUID, *, now: datetime, waited: datetime
+) -> str | None:
     found = await lock_address(session, address_id, now=now)
     if found is None:
         return None
@@ -678,7 +679,7 @@ async def _look_at(session: AsyncSession, address_id: UUID, *, now: datetime) ->
     if (
         address.state != AddressState.PAID.value
         and waiting_since is not None
-        and waiting_since <= now - CONFIRMATION_WAIT
+        and waiting_since <= waited
         and recovery_case.status not in TERMINAL_CASE_STATUS_VALUES
         and recovery_case.status != RecoveryCaseStatus.ESCALATED.value
     ):

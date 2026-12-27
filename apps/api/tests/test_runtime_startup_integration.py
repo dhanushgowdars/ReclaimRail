@@ -12,6 +12,7 @@ import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx2
@@ -35,44 +36,80 @@ def free_port() -> int:
         return int(found.getsockname()[1])
 
 
+@dataclass
+class Processes:
+    """The processes of the product, as the start script starts them."""
+
+    environment: dict[str, str]
+    logs: Path
+    # Put before each module, for a start in which nobody outside can be reached.
+    starter: tuple[str, ...] = ()
+    ports: dict[str, int] = field(default_factory=dict)
+    started: dict[str, subprocess.Popen[bytes]] = field(default_factory=dict)
+
+    def start(self, name: str) -> None:
+        (item,) = [item for item in manifest() if item["name"] == name]
+        arguments = list(item["arguments"])  # type: ignore[call-overload]
+        assert arguments.pop(0) == "run"
+        if arguments[0] == "python":
+            assert arguments[:2] == ["python", "-m"]
+            arguments = arguments[2:]
+        else:
+            self.ports.setdefault(name, free_port())
+            arguments = [*arguments[:-1], str(self.ports[name])]
+        self.run(name, "-m", *self.starter, *arguments)
+
+    def run(self, name: str, *arguments: str) -> None:
+        with (self.logs / name).open("ab") as log:
+            self.started[name] = subprocess.Popen(  # noqa: S603
+                [sys.executable, *arguments],
+                cwd=Path(__file__).resolve().parents[1],
+                env=self.environment,
+                stdout=log,
+                stderr=log,
+            )
+
+    def kill(self, name: str) -> None:
+        """As when the power goes. The process can finish nothing."""
+        self.started[name].kill()
+        self.started.pop(name).wait(timeout=10)
+
+    def check(self) -> None:
+        for name, process in self.started.items():
+            assert process.poll() is None, (name, (self.logs / name).read_text()[-2_000:])
+
+
 @contextmanager
-def running(environment: dict[str, str], logs: Path) -> Iterator[dict[str, int]]:
-    ports: dict[str, int] = {}
-    started: list[tuple[str, subprocess.Popen[bytes]]] = []
+def running(
+    environment: dict[str, str],
+    logs: Path,
+    starter: tuple[str, ...] = (),
+    *,
+    together: bool = False,
+) -> Iterator[Processes]:
+    processes = Processes(environment, logs, starter)
     try:
         for item in manifest():
-            name, arguments = str(item["name"]), list(item["arguments"])  # type: ignore[call-overload]
-            if item["executable"] != "uv":
-                continue
-            assert arguments.pop(0) == "run"
-            if arguments[0] == "python":
-                arguments.pop(0)
-            else:
-                ports[name] = free_port()
-                arguments = ["-m", *arguments[:-1], str(ports[name])]
-            with (logs / name).open("wb") as log:
-                process = subprocess.Popen(  # noqa: S603
-                    [sys.executable, *arguments],
-                    cwd=Path(__file__).resolve().parents[1],
-                    env=environment,
-                    stdout=log,
-                    stderr=log,
-                )
-            started.append((name, process))
-        yield ports
-        for name, process in started:
-            assert process.poll() is None, (name, (logs / name).read_text()[-2_000:])
+            if item["executable"] == "uv" and not (together and item["kind"] == "worker"):
+                processes.start(str(item["name"]))
+        if together:
+            processes.run("workers", "-m", *starter, "app.workers.all_workers")
+        yield processes
+        processes.check()
     finally:
-        for _, process in started:
+        for process in processes.started.values():
             process.send_signal(signal.SIGTERM)
-        for _, process in started:
+        for process in processes.started.values():
             try:
                 process.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 process.kill()
 
 
-def test_every_process_starts_and_reports_health(copy: Copy, tmp_path: Path) -> None:
+@pytest.mark.parametrize("together", [False, True], ids=["separate", "one_process"])
+def test_every_process_starts_and_reports_health(
+    copy: Copy, tmp_path: Path, together: bool
+) -> None:
     configured = get_settings().redis_url
     if configured is None:
         pytest.skip("Redis URL is not configured")
@@ -102,8 +139,10 @@ def test_every_process_starts_and_reports_health(copy: Copy, tmp_path: Path) -> 
     headers = {"X-ReclaimRail-Reviewer-Token": "reviewer-secret"}
     try:
         with (
-            running(environment, tmp_path) as ports,
-            httpx2.Client(base_url=f"http://127.0.0.1:{ports['api']}", trust_env=False) as api,
+            running(environment, tmp_path, together=together) as processes,
+            httpx2.Client(
+                base_url=f"http://127.0.0.1:{processes.ports['api']}", trust_env=False
+            ) as api,
         ):
             workers: dict[str, object] = {}
             deadline = time.monotonic() + HOW_LONG
@@ -125,7 +164,7 @@ def test_every_process_starts_and_reports_health(copy: Copy, tmp_path: Path) -> 
             assert api.get("/health/workers").status_code == 401
             assert api.get("/recovery/dashboard/outages", headers=headers).json() == []
             webhook = httpx2.post(
-                f"http://127.0.0.1:{ports['webhook']}/webhooks/razorpay",
+                f"http://127.0.0.1:{processes.ports['webhook']}/webhooks/razorpay",
                 content=b"{}",
                 trust_env=False,
             )

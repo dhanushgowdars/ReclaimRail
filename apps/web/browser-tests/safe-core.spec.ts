@@ -175,8 +175,8 @@ test("every total opens to exactly the purchases behind it", async ({ page }) =>
   const list = page.getByRole("region", { name: "Outcome evidence" });
   await expect(list.getByRole("button", { name: "Recovered (1)" })).toBeVisible();
   await expect(list.getByRole("button", { name: "Possible double payment (1)" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Still unpaid: 8 purchases" })).toBeVisible();
-  await expect(totals(page).getByRole("link", { name: /^Still unpaid/ })).toContainText("₹27,992");
+  await expect(page.getByRole("heading", { name: "Still unpaid: 10 purchases" })).toBeVisible();
+  await expect(totals(page).getByRole("link", { name: /^Still unpaid/ })).toContainText("₹34,990");
 });
 
 test("the case page works on a phone without sideways scrolling", async ({ page }) => {

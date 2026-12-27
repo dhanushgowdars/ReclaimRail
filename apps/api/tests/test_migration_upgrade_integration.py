@@ -262,7 +262,10 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
 
     async def rows() -> list[dict[object, object]]:
         return [
-            await copy.read(f"SELECT id, to_jsonb(t) FROM {table} AS t")  # noqa: S608
+            await copy.read(
+                # A later migration added this column. It is empty in every old row.
+                f"SELECT id, to_jsonb(t) - 'outcome_checked_at' FROM {table} AS t"  # noqa: S608
+            )
             for table in (
                 "purchases",
                 "payment_attempts",
@@ -284,6 +287,9 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
         "guard_resume_sessions",
         "guard_recovery_credits",
         "guard_merchant_deliveries",
+        "guard_learning_settings",
+        "guard_provider_downtimes",
+        "guard_strategy_choices",
     }
     # Nothing is guessed afterwards for recoveries from before.
     for table in ("resume_sessions", "recovery_credits", "merchant_deliveries"):
@@ -299,7 +305,7 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
     copy.alembic("downgrade", before, refused_with="purchases paid on a resumed order")
     sources = await copy.read("SELECT id, paid_source FROM purchases")
     assert sources[resumed] == "resumed_order"
-    assert len(await guards()) == 3
+    assert len(await guards()) == 6
 
 
 @pytest.mark.asyncio
@@ -344,6 +350,56 @@ async def test_going_back_never_locks_out_an_allowed_action_on_an_original_order
     )
     copy.alembic("downgrade", locked, refused_with="allowed actions on an original order")
     assert set(await copy.read("SELECT id, status FROM recovery_actions")) == {refused, allowed}
+
+
+@pytest.mark.asyncio
+async def test_shadow_tables_change_no_old_row_and_never_lose_a_new_one(copy: Copy) -> None:
+    before = "8e41d0b7c2f6"
+    copy.alembic("upgrade", before)
+    event = await copy.add("webhook_events", processing_status="received")
+    money = {"currency": "INR", "amount_minor": 500}
+    purchase = await copy.add("purchases", status="unpaid", reference_type="order", **money)
+    attempt = await copy.add(
+        "payment_attempts", state_webhook_event_id=event, purchase_id=purchase, **money
+    )
+    case = await copy.add("recovery_cases", payment_attempt_id=attempt, **money)
+    run = await copy.add(
+        "recovery_agent_runs",
+        recovery_case_id=case,
+        status="succeeded",
+        planner_provider="deterministic",
+        completed_at=NOW,
+    )
+    await copy.add(
+        "recovery_actions",
+        recovery_case_id=case,
+        agent_run_id=run,
+        action_type="create_payment_link",
+        status="allowed",
+        policy_outcome="allow",
+        **money,
+    )
+    rows = "SELECT id, to_jsonb(t) - 'outcome_checked_at' FROM recovery_actions AS t"
+    old = await copy.read(rows)
+    copy.alembic("upgrade", "head")
+    assert await copy.read(rows) == old
+    # No earlier purchase is put into a group afterwards.
+    assert await copy.read("SELECT id, arm FROM experiment_assignments") == {}
+    copy.alembic("downgrade", before)
+    copy.alembic("upgrade", "head")
+    assert await copy.read(rows) == old
+
+    drawn = await copy.add(
+        "experiment_assignments",
+        purchase_id=purchase,
+        arm="control",
+        control_ppm=100_000,
+        draw=1,
+        price_minor=500,
+        currency="INR",
+    )
+    copy.alembic("downgrade", before, refused_with="experiment_assignments")
+    assert await copy.read("SELECT id, arm FROM experiment_assignments") == {drawn: "control"}
 
 
 @pytest.mark.asyncio

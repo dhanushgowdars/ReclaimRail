@@ -150,8 +150,7 @@ execution.
 ## Original order, sample setup in Test Mode
 
 Off by default. For one sample shop only, with a database of its own, so that nothing mixes with other data.
-The sample shop and the page of the customer do not exist yet (M3-06, M3-12); until then an address can be made
-but no customer can use it. A run against Razorpay needs the owner's separate approval.
+A run against Razorpay needs the owner's separate approval.
 
 Set these in a copy of `apps/api/.env`. A missing or wrong line stops the start and is named:
 
@@ -172,3 +171,29 @@ RECLAIMRAIL_RECOVERY_GENERAL_INTAKE_ENABLED=false      must stay off
 No new process is needed. `payment-lab-recovery` opens cases for reported orders of this shop only, the action worker
 makes the address, and the `recovery-message` worker sends the messages and ends addresses. It also ends old
 addresses after the switch is turned off.
+
+**The shop.** `apps/sample-shop/shop.py` needs only Python. Its settings are listed in `apps/sample-shop/.env.example`; it reads them from the environment:
+
+```powershell
+Get-Content apps\sample-shop\.env | Where-Object { $_ -match '^\w+=.' } | ForEach-Object { $n, $v = $_ -split '=', 2; Set-Item "env:$n" $v }
+python apps\sample-shop\shop.py
+```
+
+Then set `RECLAIMRAIL_ORIGINAL_ORDER_SHOP_URL=http://127.0.0.1:8100/reclaimrail/messages` and `RECLAIMRAIL_ORIGINAL_ORDER_PAGE_URL=http://127.0.0.1:3000`
+in `apps/api/.env`, and the same secret on both sides. In containers both addresses must be HTTPS or a public tunnel, because
+"this computer" is another one inside each container.
+
+## Containers, on Linux, macOS or Windows
+
+```text
+docker compose -f compose.yaml -f compose.app.yaml up --build
+```
+
+This builds and starts the databases, the migrations, the API, the webhook entry, all nine workers in one process and the web app in
+production mode. It reads the same files as above: `.env`, `apps/api/.env` and `apps/web/.env.local`. The addresses of the two databases are the only
+settings it replaces. The workers need the Test Mode key and its secret; without them they stop, name what is missing, and are started again.
+The sample shop starts only with `--profile shop`. GitHub Actions does the same with the copied examples in the job "Containers".
+
+- **One process or nine:** `python -m app.workers.all_workers` runs every worker with its own loop and heartbeat. If one stops, all stop with an error, so that nothing goes on by half. The nine separate commands stay, and the Windows script uses them.
+- **Ports** are open on this computer only: 3000 pages, 8000 API, 8001 webhook entry, 8100 sample shop.
+- **Not decided and not done:** a host, a public address, HTTPS, backups, who may read the logs, and limits against abuse. They need the owner (M14, `DEC-029`).

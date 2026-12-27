@@ -168,7 +168,7 @@ change affects, and say in the completion report which ones were checked:
 | a setting | `apps/api/.env.example` with the same default, `apps/web/.env.example`, the root `.env.example`, the setup text in `README.md` and `docs/operations/` |
 | a worker or service | `WorkerName`, `ops/local-processes.json`, `scripts/ReclaimRail-Local.ps1`, its health and heartbeat |
 | the database | the migration up, down and up again, also with existing data; `alembic check` |
-| a dependency or image | manifest and lockfile together; `compose.yaml` and `.github/workflows/ci.yml` name the same images |
+| a dependency or image | manifest and lockfile together; `compose.yaml` and `.github/workflows/ci.yml` name the same images; the `Dockerfile`s of `apps/` use the same versions of Python and Node |
 | a new test folder or module | GitHub Actions really runs it |
 
 `test_runtime_configuration.py`, `test_runtime_startup_integration.py` and `test_migration_upgrade_integration.py` notice most of

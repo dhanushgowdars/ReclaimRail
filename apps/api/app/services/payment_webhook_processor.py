@@ -11,7 +11,7 @@ from app.db.models.webhook import (
     WebhookEvent,
     WebhookProcessingStatus,
 )
-from app.domain.payments import MAX_EVENT_AGE, PROVIDER_API_EVIDENCE_LABEL
+from app.domain.payments import MAX_EVENT_AGE, PROVIDER_API_EVIDENCE_LABEL, PaymentState
 from app.domain.recovery.contracts import PaymentEvidenceSource
 from app.integrations.razorpay.payment_events import (
     PaymentEventNormalizationError,
@@ -37,6 +37,7 @@ from app.services.recovery_outcome_reconciler import (
     RecoveryOutcomeReconciliationNotReadyError,
     reconcile_recovery_payment_link_webhook,
 )
+from app.services.shadow_parts import DOWNTIME_EVENTS, note_downtime_event, note_failed_payment
 
 
 class PaymentWebhookDisposition(StrEnum):
@@ -156,6 +157,20 @@ async def process_canonical_payment_webhook(
             disposition=PaymentWebhookDisposition.FAILED,
             processed_at=processed_at,
             error="Canonical webhook contains an invalid envelope",
+        )
+
+    if webhook_event.event_type.startswith(DOWNTIME_EVENTS):
+        # It says nothing about a payment and never reaches the payment code. The event is stored
+        # already. A part in the shadow may read it later, and nothing decides with it yet.
+        noted = await note_downtime_event(session, webhook_event.id, at=processed_at)
+        return await complete_without_projection(
+            session,
+            webhook_event,
+            disposition=(
+                PaymentWebhookDisposition.PROJECTED if noted else PaymentWebhookDisposition.SKIPPED
+            ),
+            processed_at=processed_at,
+            error=None,
         )
 
     try:
@@ -298,6 +313,8 @@ async def process_canonical_payment_webhook(
         webhook_event.processed_at = processed_at
 
     await session.flush()
+    if not projection.duplicate and lifecycle_event.state is PaymentState.FAILED:
+        await note_failed_payment(session, projection.payment_attempt_id, at=processed_at)
 
     return PaymentWebhookProcessingResult(
         webhook_event_id=webhook_event.id,

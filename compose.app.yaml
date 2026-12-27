@@ -1,0 +1,89 @@
+# The whole product in containers, on Linux, macOS or Windows:
+#
+#   docker compose -f compose.yaml -f compose.app.yaml up --build
+#
+# compose.yaml alone still starts only the two databases, as the Windows start script expects.
+# The settings are the same files as without containers: apps/api/.env and apps/web/.env.local.
+# Every port is open on this computer only. Hosting needs a decision of the owner (docs/operations).
+
+x-api: &api
+  image: reclaimrail-api
+  env_file: apps/api/.env
+  environment: &inside
+    RECLAIMRAIL_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    RECLAIMRAIL_REDIS_URL: redis://redis:6379/0
+  init: true
+  restart: unless-stopped
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+
+services:
+  migrate:
+    image: reclaimrail-api
+    build: apps/api
+    env_file: apps/api/.env
+    environment: *inside
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *api
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck: &alive
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # Its own entry, so that only this one needs an address that Razorpay can reach.
+  webhook:
+    <<: *api
+    command: ["uvicorn", "app.webhook_main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8001:8000"
+
+  # All workers in one process. To separate them, give each its own service with the command
+  # ["python", "-m", "app.workers.<name>_worker"], and leave this one out.
+  workers:
+    <<: *api
+    command: ["python", "-m", "app.workers.all_workers"]
+
+  web:
+    image: reclaimrail-web
+    build: apps/web
+    env_file: apps/web/.env.local
+    environment:
+      RECLAIMRAIL_API_BASE_URL: http://api:8000
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # The example of a shop starts only when asked: add --profile shop.
+  sample-shop:
+    profiles: ["shop"]
+    image: reclaimrail-sample-shop
+    build: apps/sample-shop
+    env_file: apps/sample-shop/.env
+    environment:
+      SAMPLE_SHOP_RECLAIMRAIL_URL: http://webhook:8000
+      SAMPLE_SHOP_HOST: 0.0.0.0
+      SAMPLE_SHOP_DATABASE: data/sample-shop.sqlite3
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8100:8100"
+    volumes:
+      - sample_shop_data:/srv/sample-shop/data
+
+volumes:
+  sample_shop_data:

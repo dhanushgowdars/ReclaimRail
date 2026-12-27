@@ -1,11 +1,13 @@
 import asyncio
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -59,6 +61,7 @@ LOGGER = logging.getLogger("reclaimrail.recovery-outcome")
 ORIGINAL_ORDER_RECOVERED = "original_order_recovered"
 # Settling a credit asks nobody outside, so it does not follow the small batches of links.
 CREDITS_AT_ONCE: Final = 50
+TOO_MANY_REQUESTS: Final = 429
 
 RECONCILABLE_OUTCOME_STATUSES = frozenset(
     {
@@ -84,6 +87,9 @@ class RecoveryOutcomeBatchResult:
     ]
     failures: tuple[RecoveryOutcomeBatchFailure, ...]
     skipped_action_ids: tuple[UUID, ...]
+    # Razorpay asked us to slow down. The rest of the round was left out.
+    rate_limited: bool = False
+    ledger_error: Exception | None = None
 
     @property
     def discovered(self) -> int:
@@ -149,10 +155,12 @@ async def discover_reconcilable_recovery_action_ids(
     """
     _require_timezone_aware(reference_time)
 
-    if not 1 <= batch_size <= 100:
+    if not 0 <= batch_size <= 100:
         raise ValueError(
-            "Recovery outcome batch size must be between 1 and 100",
+            "Recovery outcome batch size must be between 0 and 100",
         )
+    if batch_size == 0:
+        return ()
 
     result = await session.execute(
         select(RecoveryAction.id)
@@ -171,8 +179,13 @@ async def discover_reconcilable_recovery_action_ids(
                 ),
             ),
         )
+        # The one that waited longest since its last look, or since it was made. By age alone, a
+        # small round asks about the oldest open link for ever (T-54). With new links first, a busy
+        # shop would never get back to the others.
         .order_by(
-            RecoveryAction.completed_at.asc().nulls_first(),
+            func.coalesce(RecoveryAction.outcome_checked_at, RecoveryAction.completed_at)
+            .asc()
+            .nulls_first(),
             RecoveryAction.id,
         )
         .limit(batch_size),
@@ -211,6 +224,21 @@ def _refunded_recoveries() -> Select[tuple[UUID]]:
     )
 
 
+@contextmanager
+def _alone(errors: list[Exception]) -> Iterator[None]:
+    """One row that cannot be written must not hold back the rows after it."""
+    try:
+        yield
+    except Exception as error:
+        LOGGER.exception("A row of the ledger could not be written")
+        errors.append(error)
+
+
+def _raise_together(errors: list[Exception]) -> None:
+    if errors:
+        raise ExceptionGroup("Rows of the ledger could not be written", errors)
+
+
 async def settle_recovery_refunds(
     session_factory: SessionFactory,
     *,
@@ -222,79 +250,83 @@ async def settle_recovery_refunds(
         outcome_ids = tuple(
             (await session.execute(_refunded_recoveries().limit(batch_size))).scalars(),
         )
-    settled = 0
+    settled, errors = 0, list[Exception]()
     for outcome_id in outcome_ids:
-        async with session_factory.begin() as session:
-            case_id = await session.scalar(
-                select(RecoveryOutcome.recovery_case_id).where(RecoveryOutcome.id == outcome_id),
-            )
-            await session.execute(
-                select(RecoveryCase.id).where(RecoveryCase.id == case_id).with_for_update(),
-            )
-            if not (
-                await session.execute(
-                    _refunded_recoveries().where(RecoveryOutcome.id == outcome_id)
+        with _alone(errors):
+            async with session_factory.begin() as session:
+                case_id = await session.scalar(
+                    select(RecoveryOutcome.recovery_case_id).where(
+                        RecoveryOutcome.id == outcome_id
+                    ),
                 )
-            ).first():
-                continue
-            outcome = await session.get_one(RecoveryOutcome, outcome_id)
-            payment = (
                 await session.execute(
-                    select(PaymentAttempt)
-                    .join(
-                        Purchase,
-                        Purchase.paid_provider_payment_id == PaymentAttempt.provider_payment_id,
+                    select(RecoveryCase.id).where(RecoveryCase.id == case_id).with_for_update(),
+                )
+                if not (
+                    await session.execute(
+                        _refunded_recoveries().where(RecoveryOutcome.id == outcome_id)
                     )
-                    # An order joined into another purchase keeps its own payment facts,
-                    # so only the purchase the case belongs to now may answer.
-                    .join(RecoveryCase, RecoveryCase.purchase_id == Purchase.id)
-                    .where(
-                        RecoveryCase.id == case_id,
-                        PaymentAttempt.provider == Purchase.provider,
+                ).first():
+                    continue
+                outcome = await session.get_one(RecoveryOutcome, outcome_id)
+                payment = (
+                    await session.execute(
+                        select(PaymentAttempt)
+                        .join(
+                            Purchase,
+                            Purchase.paid_provider_payment_id == PaymentAttempt.provider_payment_id,
+                        )
+                        # An order joined into another purchase keeps its own payment facts,
+                        # so only the purchase the case belongs to now may answer.
+                        .join(RecoveryCase, RecoveryCase.purchase_id == Purchase.id)
+                        .where(
+                            RecoveryCase.id == case_id,
+                            PaymentAttempt.provider == Purchase.provider,
+                        ),
+                    )
+                ).scalar_one()
+                reversed_minor = min(payment.amount_refunded_minor, outcome.gross_recovered_minor)
+                await persist_recovery_outcome_proof(
+                    session,
+                    proof=RecoveryOutcomeProof(
+                        recovery_case_id=outcome.recovery_case_id,
+                        payment_attempt_id=outcome.payment_attempt_id,
+                        provider_payment_id=outcome.provider_payment_id,
+                        recovery_action_id=outcome.recovery_action_id,
+                        payment_link_id=outcome.payment_link_id,
+                        provider_outcome_id=outcome.provider_outcome_id,
+                        status=RecoveryOutcomeStatus.REVERSED,
+                        attribution=RecoveryOutcomeAttribution(outcome.attribution),
+                        original_amount_minor=outcome.original_amount_minor,
+                        currency=outcome.currency,
+                        gross_recovered_minor=outcome.gross_recovered_minor,
+                        reversed_minor=reversed_minor,
+                        evidence_event_ids=(
+                            f"razorpay:payment:{payment.provider_payment_id}:refunded:{reversed_minor}",
+                        ),
+                        occurred_at=max(
+                            reference_time,
+                            outcome.occurred_at + timedelta(microseconds=1),
+                        ),
                     ),
                 )
-            ).scalar_one()
-            reversed_minor = min(payment.amount_refunded_minor, outcome.gross_recovered_minor)
-            await persist_recovery_outcome_proof(
-                session,
-                proof=RecoveryOutcomeProof(
+                await append_recovery_audit_event(
+                    session,
                     recovery_case_id=outcome.recovery_case_id,
-                    payment_attempt_id=outcome.payment_attempt_id,
-                    provider_payment_id=outcome.provider_payment_id,
-                    recovery_action_id=outcome.recovery_action_id,
-                    payment_link_id=outcome.payment_link_id,
-                    provider_outcome_id=outcome.provider_outcome_id,
-                    status=RecoveryOutcomeStatus.REVERSED,
-                    attribution=RecoveryOutcomeAttribution(outcome.attribution),
-                    original_amount_minor=outcome.original_amount_minor,
-                    currency=outcome.currency,
-                    gross_recovered_minor=outcome.gross_recovered_minor,
-                    reversed_minor=reversed_minor,
-                    evidence_event_ids=(
-                        f"razorpay:payment:{payment.provider_payment_id}:refunded:{reversed_minor}",
+                    request=RecoveryAuditAppendRequest(
+                        event_type="outcome.recovery_refunded",
+                        actor_type=RecoveryAuditActor.RAZORPAY,
+                        recovery_action_id=outcome.recovery_action_id,
+                        event_data={
+                            "refunded_minor": reversed_minor,
+                            "recovered_minor": outcome.gross_recovered_minor,
+                            "provider_payment_id": payment.provider_payment_id,
+                        },
+                        occurred_at=reference_time,
                     ),
-                    occurred_at=max(
-                        reference_time,
-                        outcome.occurred_at + timedelta(microseconds=1),
-                    ),
-                ),
-            )
-            await append_recovery_audit_event(
-                session,
-                recovery_case_id=outcome.recovery_case_id,
-                request=RecoveryAuditAppendRequest(
-                    event_type="outcome.recovery_refunded",
-                    actor_type=RecoveryAuditActor.RAZORPAY,
-                    recovery_action_id=outcome.recovery_action_id,
-                    event_data={
-                        "refunded_minor": reversed_minor,
-                        "recovered_minor": outcome.gross_recovered_minor,
-                        "provider_payment_id": payment.provider_payment_id,
-                    },
-                    occurred_at=reference_time,
-                ),
-            )
-            settled += 1
+                )
+                settled += 1
+    _raise_together(errors)
     return settled
 
 
@@ -469,55 +501,57 @@ async def record_double_payments(
     The purchase row already warns the person on duty. This makes the case itself tell
     the whole story. It moves no money. A repeated run adds nothing.
     """
-    recorded = 0
+    recorded, errors = 0, list[Exception]()
     for event_type in (DOUBLE_PAYMENT_FOUND, DOUBLE_PAYMENT_RETURNED):
         async with session_factory() as session:
             purchase_ids = tuple(
                 await session.scalars(_unrecorded_double_payments(event_type).limit(batch_size)),
             )
         for purchase_id in purchase_ids:
-            async with session_factory.begin() as session:
-                # The first case is the one the dashboard shows for a double payment.
-                case_id = await session.scalar(
-                    select(RecoveryCase.id)
-                    .where(RecoveryCase.purchase_id == purchase_id)
-                    .order_by(RecoveryCase.opened_at, RecoveryCase.id)
-                    .limit(1)
-                    .with_for_update(),
-                )
-                still_open = await session.scalar(
-                    _unrecorded_double_payments(event_type).where(Purchase.id == purchase_id),
-                )
-                if case_id is None or still_open is None:
-                    continue
-                purchase = await session.get_one(Purchase, purchase_id)
-                assert purchase.possible_double_payment_at is not None
-                returned = await session.scalars(
-                    select(PaymentAttempt.provider_payment_id)
-                    .join(Purchase, _both_payments())
-                    .where(
-                        Purchase.id == purchase_id,
-                        PaymentAttempt.amount_refunded_minor >= PaymentAttempt.amount_minor,
+            with _alone(errors):
+                async with session_factory.begin() as session:
+                    # The first case is the one the dashboard shows for a double payment.
+                    case_id = await session.scalar(
+                        select(RecoveryCase.id)
+                        .where(RecoveryCase.purchase_id == purchase_id)
+                        .order_by(RecoveryCase.opened_at, RecoveryCase.id)
+                        .limit(1)
+                        .with_for_update(),
                     )
-                    .order_by(PaymentAttempt.provider_payment_id),
-                )
-                await append_recovery_audit_event(
-                    session,
-                    recovery_case_id=case_id,
-                    request=RecoveryAuditAppendRequest(
-                        event_type=event_type,
-                        actor_type=RecoveryAuditActor.RAZORPAY,
-                        event_data={
-                            "first_payment_id": purchase.paid_provider_payment_id,
-                            "first_payment_source": purchase.paid_source,
-                            "second_payment_id": purchase.possible_double_payment_id,
-                            "second_paid_at": purchase.possible_double_payment_at.isoformat(),
-                            "returned_payment_ids": list(returned),
-                        },
-                        occurred_at=reference_time,
-                    ),
-                )
-                recorded += 1
+                    still_open = await session.scalar(
+                        _unrecorded_double_payments(event_type).where(Purchase.id == purchase_id),
+                    )
+                    if case_id is None or still_open is None:
+                        continue
+                    purchase = await session.get_one(Purchase, purchase_id)
+                    assert purchase.possible_double_payment_at is not None
+                    returned = await session.scalars(
+                        select(PaymentAttempt.provider_payment_id)
+                        .join(Purchase, _both_payments())
+                        .where(
+                            Purchase.id == purchase_id,
+                            PaymentAttempt.amount_refunded_minor >= PaymentAttempt.amount_minor,
+                        )
+                        .order_by(PaymentAttempt.provider_payment_id),
+                    )
+                    await append_recovery_audit_event(
+                        session,
+                        recovery_case_id=case_id,
+                        request=RecoveryAuditAppendRequest(
+                            event_type=event_type,
+                            actor_type=RecoveryAuditActor.RAZORPAY,
+                            event_data={
+                                "first_payment_id": purchase.paid_provider_payment_id,
+                                "first_payment_source": purchase.paid_source,
+                                "second_payment_id": purchase.possible_double_payment_id,
+                                "second_paid_at": purchase.possible_double_payment_at.isoformat(),
+                                "returned_payment_ids": list(returned),
+                            },
+                            occurred_at=reference_time,
+                        ),
+                    )
+                    recorded += 1
+    _raise_together(errors)
     return recorded
 
 
@@ -532,7 +566,8 @@ async def run_recovery_outcome_batch(
     Reconcile a small provider-evidence batch without double-counting money.
 
     Each individual reconciliation owns its short database transactions; no
-    database lock is held while waiting for Razorpay.
+    database lock is held while waiting for Razorpay. ``batch_size`` counts links read at
+    Razorpay. With 0 nobody is asked, and only the ledger is brought up to date.
     """
     _require_timezone_aware(reference_time)
 
@@ -546,9 +581,14 @@ async def run_recovery_outcome_batch(
     reconciliation_results: list[RecoveryOutcomeReconciliationResult] = []
     failures: list[RecoveryOutcomeBatchFailure] = []
     skipped_action_ids: list[UUID] = []
+    rate_limited = False
 
     for action_id in action_ids:
+        if rate_limited:
+            break
         try:
+            # Before the answer, so that a link that always fails cannot block the others.
+            await _note_check(session_factory, action_id, checked_at=reference_time)
             result = await reconcile_recovery_payment_link_outcome(
                 session_factory,
                 recovery_case_id=await _load_recovery_case_id(
@@ -563,6 +603,7 @@ async def run_recovery_outcome_batch(
         except asyncio.CancelledError:
             raise
         except RecoveryOutcomeReconciliationProviderFailure as error:
+            rate_limited = error.status_code == TOO_MANY_REQUESTS
             failures.append(
                 RecoveryOutcomeBatchFailure(
                     recovery_action_id=action_id,
@@ -585,25 +626,44 @@ async def run_recovery_outcome_batch(
                 ),
             )
 
+    # An error here must not hide what Razorpay answered above, above all "too many requests".
+    ledger_error: Exception | None = None
     # Before the refunds, which take back only what was counted.
-    await settle_original_order_credits(session_factory, reference_time=reference_time)
-    await settle_recovery_refunds(
-        session_factory,
-        reference_time=reference_time,
-        batch_size=batch_size,
-    )
-    await record_double_payments(
-        session_factory,
-        reference_time=reference_time,
-        batch_size=batch_size,
-    )
+    for settle in (settle_original_order_credits, settle_recovery_refunds, record_double_payments):
+        try:
+            await settle(session_factory, reference_time=reference_time, batch_size=CREDITS_AT_ONCE)
+        except Exception as error:
+            LOGGER.exception("The ledger could not be brought up to date")
+            ledger_error = ledger_error or error
 
     return RecoveryOutcomeBatchResult(
         discovered_action_ids=action_ids,
         reconciliation_results=tuple(reconciliation_results),
         failures=tuple(failures),
         skipped_action_ids=tuple(skipped_action_ids),
+        rate_limited=rate_limited,
+        ledger_error=ledger_error,
     )
+
+
+async def last_link_check(session_factory: SessionFactory) -> datetime | None:
+    """When Razorpay was last asked about a link. A restart must not begin the pause anew."""
+    async with session_factory() as session:
+        last: datetime | None = await session.scalar(
+            select(func.max(RecoveryAction.outcome_checked_at))
+        )
+    return last
+
+
+async def _note_check(
+    session_factory: SessionFactory, action_id: UUID, *, checked_at: datetime
+) -> None:
+    async with session_factory.begin() as session:
+        await session.execute(
+            update(RecoveryAction)
+            .where(RecoveryAction.id == action_id)
+            .values(outcome_checked_at=checked_at, updated_at=RecoveryAction.updated_at)
+        )
 
 
 async def _load_recovery_case_id(

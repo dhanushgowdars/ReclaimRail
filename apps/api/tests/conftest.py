@@ -82,6 +82,7 @@ SCRIPTED_ANSWERS: tuple[tuple[Any, str, Any], ...] = (
     (recovery_approval_service, "_recheck_before_approving", True),
     (recovery_action_batch, "discover_due_link_search_ids", ()),
     (recovery_action_batch, "discover_due_original_order_actions", ()),
+    (recovery_outcome_batch, "_note_check", None),
     (recovery_outcome_batch, "settle_original_order_credits", 0),
     (recovery_outcome_batch, "settle_recovery_refunds", 0),
     (recovery_compensation_batch, "discover_pending_purchase_joins", ()),

@@ -1,0 +1,9 @@
+# Only what the image needs. A .env file never gets in.
+*
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!migrations
+!benchmarks
+!app
+**/__pycache__

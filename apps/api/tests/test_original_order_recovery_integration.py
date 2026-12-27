@@ -51,7 +51,7 @@ from app.main import create_app
 from app.services.contact_permission_service import Recipient, record_customer_stop
 from app.services.failed_payment_recovery_batch import run_failed_payment_recovery_batch
 from app.services.original_order_address import AddressDesk, look_after_addresses
-from app.services.original_order_service import OriginalOrderRules
+from app.services.original_order_service import OriginalOrderLimits, OriginalOrderRules
 from app.services.pre_contact_check import PreContactProviders
 from app.services.recovery_action_batch import run_recovery_action_batch
 from app.services.recovery_approval_service import (
@@ -237,7 +237,9 @@ class World:
         )
 
     async def look(self, minute: float) -> None:
-        result = await look_after_addresses(self.shop.sessions, now=at(minute))
+        result = await look_after_addresses(
+            self.shop.sessions, now=at(minute), limits=self.rules.limits
+        )
         assert result.failed == 0
 
     async def settle(self, minute: float) -> None:
@@ -294,8 +296,7 @@ async def reported(shop: Shop, *, order_id: str | None = None, minute: float = 0
         )
 
 
-@pytest_asyncio.fixture
-async def world(shop: Shop) -> AsyncIterator[World]:
+async def failed_payment_of(shop: Shop) -> World:
     """A failed payment on an order of the shop, whose customer agreed to be contacted."""
     await shop.webhook("a", "failed", 0)
     await reported(shop)
@@ -311,7 +312,12 @@ async def world(shop: Shop) -> AsyncIterator[World]:
         address_key=ADDRESS_KEY,
         shop_secret=SHOP_SECRET,
     )
-    yield World(shop, rules, Razorpay(shop))
+    return World(shop, rules, Razorpay(shop))
+
+
+@pytest_asyncio.fixture
+async def world(shop: Shop) -> AsyncIterator[World]:
+    yield await failed_payment_of(shop)
     async with shop.sessions.begin() as session:
         await session.execute(
             text("DELETE FROM recovery_receipts WHERE account_id = :account"),
@@ -869,6 +875,51 @@ async def test_only_a_real_confirmation_ends_the_repeats(world: World, mode: str
     assert first == second
     case = await world.shop.case(await world.case_id())
     assert case.last_customer_contact_at == at(4)  # One contact, whatever the shop answered.
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("seconds_before", "ours"), [(0, True), (1, False)])
+async def test_a_payment_in_the_second_of_the_opening_is_ours(
+    ready: World, seconds_before: int, ours: bool
+) -> None:
+    """T-55. Razorpay gives whole seconds, so this payment looks older than the opening."""
+    assert (await ready.open(5 + 0.4 / 60)).answer is PageAnswer.OPEN
+    began = 5 - seconds_before / 60
+    await ready.shop.webhook("b", "captured", began)
+    credits = await ready.rows(RecoveryCredit)
+    assert [credit.basis for credit in credits] == (["paid_while_address_open"] if ours else [])
+
+
+@pytest.mark.asyncio
+async def test_the_start_values_come_from_the_settings(world: World) -> None:
+    """DEC-218. Other values than the defaults, and each one is followed."""
+    world.rules = replace(
+        world.rules,
+        limits=OriginalOrderLimits(
+            reads_per_address=2,
+            read_pause=timedelta(minutes=2),
+            confirmation_wait=timedelta(minutes=20),
+            intent_pauses=(timedelta(minutes=2),),
+        ),
+    )
+    await world.intake(2)
+    await world.execute(3)
+    world.server.mode = "wrong"
+    assert (await world.deliver(4)).repeated == 1
+    assert (await world.deliver(5.9)).repeated == 0
+    world.server.mode = "confirm"
+    assert (await world.deliver(6.1)).confirmed == 1
+
+    assert (await world.open(7)).answer is PageAnswer.OPEN
+    assert (await world.open(8.9)).answer is PageAnswer.CANNOT_CHECK
+    assert (await world.open(9.1)).answer is PageAnswer.OPEN
+    # Both reads of this address are used.
+    assert (await world.open(20)).answer is PageAnswer.CANNOT_CHECK
+    await world.report("b", 21)
+    await world.look(40)
+    assert (await world.shop.case(await world.case_id())).status != "escalated"
+    await world.look(41.1)
+    assert (await world.shop.case(await world.case_id())).close_reason == "payment_not_confirmed"
 
 
 @pytest.mark.asyncio

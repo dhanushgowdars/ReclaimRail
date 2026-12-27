@@ -83,7 +83,10 @@ async def find_address_payment(
         .where(
             ResumeSession.provider == attempt.provider,
             ResumeSession.provider_order_id == attempt.provider_order_id,
-            ResumeSession.opened_at <= attempt.payment_created_at,
+            # Razorpay gives whole seconds, so a payment begun in the second of the opening may be
+            # ours, and usually is: just before it Razorpay listed no payment that had not failed.
+            # One begun elsewhere in that same second counts too, with the weaker basis.
+            func.date_trunc("second", ResumeSession.opened_at) <= attempt.payment_created_at,
             ResumeSession.amount_minor == attempt.amount_minor,
             ResumeSession.currency == attempt.currency,
             RecoveryCase.purchase_id == purchase.id,

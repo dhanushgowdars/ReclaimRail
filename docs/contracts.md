@@ -1537,7 +1537,7 @@ Code: `app/domain/payments/diagnosis.py` (neutral) and `app/integrations/razorpa
 ## 36. Finishing a purchase on its original order
 
 Since 27 December 2026 (M3-01, `DEC-213`; tables M3-02, `DEC-216`; running backend M3-03 to M3-05, M3-07 to M3-11 and M3-14, `DEC-218`). **Off by default**, Test Mode and one shop only. The page of the
-customer and the sample shop do not exist yet (M3-06, M3-12), and no real call to Razorpay was made.
+customer, a sample shop and a test through the real processes since M3-06, M3-12 and M3-13 (`DEC-221`). No real call to Razorpay was made.
 Rules of form: `app/domain/recovery/original_order.py` (states, address, page) and `shop_messages.py` (messages, signature). Tables: `app/db/models/original_order.py`, migrations `5b2e7c9a4d13` and `8e41d0b7c2f6`.
 
 | What | Where |
@@ -1599,7 +1599,7 @@ Every opening gives exactly one answer. The words are fixed.
 ### How an opening is decided
 
 1. What is stored and certain comes first: paid, reported, closed, over.
-2. One address asks Razorpay at most 30 times and not twice within 3 seconds. Beyond that the answer is `cannot_check`.
+2. One address asks Razorpay at most 30 times and not twice within 3 seconds (both are settings). Beyond that the answer is `cannot_check`.
 3. Razorpay is asked for the order and every payment on every known order of the purchase, without holding a lock. Checkout needs: the order unpaid, with the same amount, and **every** payment on it failed and known to us.
 4. Under lock everything stored is read again and compared with that answer, which may be 10 seconds old at most. Then all rules of recovery run again. Four are left out because they are about making or announcing a way to pay, and that is done: number of tries, number of messages, pause between messages, and the amount above which a person must agree first.
 
@@ -1622,8 +1622,9 @@ The regular look also runs with the switch off, so an address made before still 
 | --- | --- |
 | began after the opening, and the browser reported it with a valid signature | `reported_by_address` |
 | began after the opening and before the end, without that report | `paid_while_address_open`, shown beside "recovered" and never inside it |
-| began before the opening, or after the end without a report | none. It is the customer's own payment |
+| began in an earlier second than the opening, or after the end without a report | none. It is the customer's own payment |
 
+Razorpay gives times in whole seconds. A payment that began in the second of the opening counts as after it (T-55): just before it, Razorpay listed no payment that had not failed. One begun in another window in that same second counts too, as `paid_while_address_open`.
 Razorpay's event is often faster than the browser. When the report comes later, the credit goes from the second kind to the first, never back. The receipt has its own kind for the second one, `paid_while_address_open`, and names the basis of both. "Recovered" is written into the Outcome Ledger once for each credit; a refund takes it back there.
 
 ### Messages to the shop
@@ -1634,7 +1635,7 @@ ReclaimRail sends two messages as `POST` to the one configured address of the sh
 **`purchase.result`:** how it ended. It is written when the case is over or with a person, its receipt is up to date, and it says something new. A later change, such as a late confirmation or a second payment, leads to a new message with a higher `sequence`. Before every try the message is compared with what is true now; one that is no longer true is taken back and the new one follows.
 
 **Before `recovery.intent` leaves**, everything of an opening is checked again, and also: the customer's yes, a "stop" of the same person on any other purchase, and contact hours. From the first try on, it counts as one contact with the customer.
-**Repeats:** each try is counted before it leaves. Pauses after a try without confirmation: 1, 3, 5, 10, 15 minutes for the intent; 1, 5, 15, 60, 240, 720 minutes for the result. Then a person takes over. Start values, not measured.
+**Repeats:** each try is counted before it leaves. Pauses after a try without confirmation: 1, 3, 5, 10, 15 minutes for the intent; 1, 5, 15, 60, 240, 720 minutes for the result. Then a person takes over. Start values, not measured; both rows are settings.
 
 | Field | In | Meaning |
 | --- | --- | --- |
@@ -1678,6 +1679,21 @@ The first word is the direction. A shop signs without it, so our message cannot 
 Signature: `50c66dfba7f88e830420b17536211a6c384f233a2cc1fbf9d3df70f2a51c2305`
 
 **Not in version 1:** money returned after `recovered`, a cancellation by the shop (M10), and what is said in production.
+
+### The page of the customer
+
+`/r/{token}` in the web app (`apps/web/src/components/pay-page.tsx`). Working, not designed; the design is Stage 4.
+
+- Loading the page asks nothing. A robot that previews the address opens nothing; only a press on "Continue" does.
+- Checkout opens with an answer of at most 20 seconds of age, and each answer is good for one Checkout. Trying again **inside** Checkout is switched off, so every try is preceded by our look at Razorpay.
+- After a payment the page says "being confirmed" and never "paid" by itself. If the report is lost, it stays with that; it never offers to pay again.
+- We give the token to our own server only, in the body of a `POST`. **Open:** Razorpay's script runs inside this page and could read its address; what it sends to Razorpay is to be looked at in the Test Mode run. The page is sent with `Referrer-Policy: strict-origin`, `Cache-Control: no-store`, no index, and may not be shown inside another page.
+- Without a sign-in only this page, `/api/pay-addresses/open` and `/api/pay-addresses/report` can be reached. They pass on the known fields and nothing else, and refuse a request from another site.
+
+### The sample shop
+
+`apps/sample-shop/shop.py`: one file, nothing beside Python, its own storage. It shares no code and no table with ReclaimRail and does what the list above asks. It starts only with a Test Mode key.
+It also checks a payment in its own Checkout: the signature, and then Razorpay's word. Until that word comes, and after `needs_attention` or `paid_without_us`, its page offers no payment. **It is an example:** a real shop also listens to Razorpay's events, because a customer can close the browser after paying.
 
 ### What is stored
 
@@ -1726,6 +1742,11 @@ All off or empty by default. With the switch on, one wrong or missing line stops
 | `FEWER_APPROVALS_ENABLED` | `false` | **cannot be switched on.** It waits for the owner (`DEC-200`, rule 2) |
 | `LINK_FALLBACK_ENABLED` | `true` | where the original order cannot be used: `true` makes a separate link as before, `false` gives the case to a person |
 | `ADDRESS_MINUTES` | `60` | 5 minutes to one day. Approved as first value for Test Mode, not as the best one (`DEC-215`) |
+| `READS_PER_ADDRESS` | `30` | 1 to 100. How often one address may ask Razorpay |
+| `READ_PAUSE_SECONDS` | `3` | 1 to 300. Between two of these reads |
+| `CONFIRMATION_WAIT_MINUTES` | `60` | 15 minutes to one day. After that a person looks at a payment that Razorpay does not confirm. It settles nothing and is not the wait after a failed payment |
+| `INTENT_PAUSES_MINUTES` | `[1,3,5,10,15]` | pauses between repeats of `recovery.intent`: 1 to 10 numbers, each 1 minute to one day, never getting shorter |
+| `RESULT_PAUSES_MINUTES` | `[1,5,15,60,240,720]` | the same for `purchase.result` |
 | `ADDRESS_KEY` | empty | at least 32 characters |
 | `PAGE_URL` | empty | HTTPS without a path; HTTP only on the same computer |
 | `SHOP_ACCOUNT_ID` | empty | the account of our own key, and a shop with a secret in `MERCHANT_MESSAGE_KEYS` |
@@ -1735,7 +1756,59 @@ All off or empty by default. With the switch on, one wrong or missing line stops
 The switch for all shops (`RECOVERY_GENERAL_INTAKE_ENABLED`) must stay off beside it. It asks for evidence that M1 did not give (T-40), and this setup is no way around it. The switch here opens cases
 only for failed payments on orders that this one shop reported and Razorpay confirmed (M3-14).
 
-## 37. References
+The five values between `ADDRESS_MINUTES` and `ADDRESS_KEY` are start values of ours for Test Mode (`DEC-218`). Nothing measured them. Changing them allows no opening before the 24 hours and no step without its approval.
+
+
+## 37. Diagnosis, downtimes, control group and learning: tables and places
+
+Since 27 December 2026 (`DEC-222`). For sessions B (M4, M11) and C (M9, M5). **All of it runs in the shadow: stored, and it decides nothing.** The tables are empty until B2 and C2.
+Models: `app/db/models/intelligence.py`, migration `3d5a9e71c84b`. Places: `app/services/shadow_parts.py`. The columns follow the types that B1 and C1 built (pull requests 35 and 36).
+
+### Tables
+
+| Table | One row is | The database refuses |
+| --- | --- | --- |
+| `failure_diagnoses` | the answer of the rules for one purchase, for each change of the facts | a known cause that is not exactly one or has no fact behind it; the same facts and rules twice |
+| `failure_hypotheses` | what a model answered to one diagnosis, apart from the facts | a cause without a citation; words of an answer that was thrown away |
+| `provider_downtimes` | the current record of a downtime, for each shop and origin (live, Test Mode, replay) | a change of shop, origin or ID; an older word; an ended one that begins again |
+| `provider_downtime_notices` | one signed event about a downtime and its effect | the same event twice |
+| `downtime_read_states` | pace and health of the reads of one shop | counts below zero |
+| `learning_settings` | one version of a shop's settings. Defaults: nobody left alone, fixed rule | a share above one half; a new share without a new `generation`; half a permission |
+| `experiment_assignments` | the group of a purchase, drawn once, with share and draw | a second draw; a group that does not follow from the draw; **`in_force` = true** |
+| `purchase_outcomes` | what became of an assigned purchase. A later return is a new version | a purchase that was not assigned; a reading before the end of the wait; amounts that contradict the result |
+| `strategy_choices` | the allowed options with their probabilities in a million, and what was drawn | more than four options; probabilities that do not add up exactly; an option that was not on the list; "fixed" with another option; a choice in the control group; **`in_force` = true** |
+| `option_beliefs` | the newest table of beliefs, only for a page | - |
+| `shadow_jobs` | something a part should look at | the same thing twice for one part |
+
+- `failure_diagnoses`, `failure_hypotheses`, `provider_downtime_notices`, `learning_settings`, `experiment_assignments` and `purchase_outcomes` are never changed after they are written. In `strategy_choices` only the answer of the second policy check is added, once.
+- Rows can still be deleted by hand. No code of the product does it, and it would allow a second draw.
+- `in_force` says that a group or a choice had an effect. It becomes possible only with a new migration and the owner's yes. **Rows that are not in force never enter an estimate and teach nothing**, because the customer was treated as today.
+- Going back to the older version is refused while one of the tables with records holds a row.
+- **Open, for the owner:** which draw counts when two purchases with different draws turn out to be one. C1 proposes the older one.
+
+### Places where a part is joined
+
+A part is one function, entered in `PARTS`. Today all are empty; then nothing is noted and nothing runs.
+
+| Name | For each | ID it gets |
+| --- | --- | --- |
+| `after_failed_payment` | failed attempt that was stored | the attempt |
+| `after_decision` | new recovery decision | the decision |
+| `after_downtime_event` | signed event `payment.downtime.*` | the event in `webhook_events` |
+| `every_hour` | hour, for example to read outcomes that are due | the hour |
+
+- **The part never runs inside a payment or a decision.** Their transaction only adds a row to `shadow_jobs`. The worker `recovery-outcome` gives it to the part within about 10 seconds.
+- The part gets a session and a transaction of its own and 5 seconds. Its rows and the note "done" are stored together. A failure takes only its own rows away.
+- After a failure it is tried again after 1, 4, 16 and 64 minutes. After five tries the row stays with the name of the error.
+- It may write to the tables above and nothing else; another table is refused. **Raw SQL text is not checked**, so a part must not use it for writing. It calls no provider and no model.
+- **Before a choice may decide (A3)**, it needs another place: before the plan, not after it. This place is only good for the shadow.
+
+### Settings
+
+All off. `RECLAIMRAIL_DOWNTIME_READS_ENABLED` cannot be switched on before the owner allows these reads at Razorpay; signed events need none. `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL` is `off` or `recorded`.
+`RECLAIMRAIL_LEARNING_DRAW_KEY` makes the draws. If the reads are allowed one day, the worker `incident-detection` does them; no new process is needed.
+
+## 38. References
 
 - [Razorpay — Validate and Test Webhooks](https://razorpay.com/docs/webhooks/validate-test/)
 - [Razorpay — Payments Webhook Events](https://razorpay.com/docs/webhooks/payments/)

@@ -103,8 +103,13 @@ class ProviderDowntime:
     # The provider answered, and it neither lists the downtime nor knows its ID any more. The
     # exact end is unknown. We only know that it was there at ``confirmed_at``.
     gone_at: datetime | None = None
+    # Every severity that we heard of, with the provider's time of it. A later change must not
+    # rewrite how bad it was when a payment was made.
+    severities: tuple[tuple[datetime, DowntimeSeverity], ...] = ()
 
     def __post_init__(self) -> None:
+        if not self.severities:
+            object.__setattr__(self, "severities", ((self.updated_at, self.severity),))
         for moment in (
             self.begins_at,
             self.ends_at,
@@ -155,17 +160,22 @@ class ProviderDowntime:
                 last = min(last, self.ends_at)
         return self.begins_at <= moment <= last
 
+    def severity_at(self, moment: datetime) -> DowntimeSeverity:
+        """As it was then. Before the first notice that we have, the first one counts."""
+        until_then = [item for item in self.severities if item[0] <= moment]
+        return (until_then or self.severities[:1])[-1][1]
+
 
 class NoticeEffect(StrEnum):
     NEW = "new"
     CHANGED = "changed"
     # The same again. Only the time of the last confirmation moved.
     CONFIRMED = "confirmed"
-    # Older than what we know, or sent after the end.
+    # It holds nothing that we did not know.
     IGNORED = "ignored"
 
 
-def _order(item: ProviderDowntime) -> tuple[bool, datetime, int, int, str]:
+def _order(item: ProviderDowntime) -> tuple[bool, datetime, int, int, str, str]:
     """Which of two notices counts. It does not depend on which one came first."""
     return (
         item.status in _TERMINAL,
@@ -173,6 +183,8 @@ def _order(item: ProviderDowntime) -> tuple[bool, datetime, int, int, str]:
         _STATUS_ORDER.index(item.status),
         _SEVERITY_ORDER.index(item.severity),
         item.ends_at.isoformat() if item.ends_at is not None else "",
+        # Only so that two notices never tie: then the one that came last would win.
+        repr((item.begins_at, item.method, item.instrument, item.unknown_fields, item.scheduled)),
     )
 
 
@@ -188,12 +200,22 @@ def apply_notice(
         heard.origin,
     ):
         raise ValueError("A notice belongs to one downtime, one shop and one origin")
-    if _order(heard) < _order(known):
+    # Every part below is a largest value or a union, so the order of the notices never matters.
+    newest = max(known, heard, key=_order)
+    confirmed_at = max(known.confirmed_at, heard.confirmed_at)
+    gone_at = max(filter(None, (known.gone_at, heard.gone_at)), default=None)
+    if newest.status in _TERMINAL or (gone_at is not None and confirmed_at > gone_at):
+        # The provider named an end, or it confirmed the downtime again after it was missing.
+        gone_at = None
+    severities = tuple(
+        sorted(
+            {*known.severities, *heard.severities},
+            key=lambda item: (item[0], _SEVERITY_ORDER.index(item[1])),
+        )
+    )
+    new = replace(newest, confirmed_at=confirmed_at, gone_at=gone_at, severities=severities)
+    if new == known:
         return known, NoticeEffect.IGNORED
-    if known.gone_at is not None and not heard.ended and heard.confirmed_at <= known.gone_at:
-        # An old event that came late does not bring it back. A new answer does.
-        return known, NoticeEffect.IGNORED
-    new = replace(heard, confirmed_at=max(known.confirmed_at, heard.confirmed_at))
     same = replace(new, confirmed_at=known.confirmed_at) == known
     return new, NoticeEffect.CONFIRMED if same else NoticeEffect.CHANGED
 

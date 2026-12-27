@@ -222,12 +222,25 @@ def rail_of_payment(
 class DowntimeReadError(RuntimeError):
     """Razorpay gave no usable answer. It never means that a downtime is over."""
 
-    def __init__(
-        self, kind: RazorpayProviderFailureKind, *, status_code: int | None = None
-    ) -> None:
+    def __init__(self, kind: RazorpayProviderFailureKind, *, unknown_id: bool = False) -> None:
         super().__init__(f"Razorpay's downtimes could not be read: {kind.value}")
         self.kind = kind
-        self.status_code = status_code
+        # Razorpay's own error says that there is no downtime with this ID.
+        self.unknown_id = unknown_id
+
+
+# The published error for an ID that Razorpay does not know. A 400 can mean other things too.
+_UNKNOWN_ID: Final = "id provided does not exist"
+
+
+def _says_unknown_id(response: httpx2.Response) -> bool:
+    if response.status_code not in {400, 404}:
+        return False
+    try:
+        body = json.loads(response.content)
+        return _UNKNOWN_ID in str(body["error"]["description"]).casefold()
+    except (ValueError, KeyError, TypeError):
+        return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,7 +261,8 @@ class RazorpayDowntimeClient:
         key_id: str,
         key_secret: str,
         origin: NoticeOrigin,
-        account_id: str | None = None,
+        # The same as in the shop's events. Otherwise the two can never be one record.
+        account_id: str | None,
         base_url: str = RAZORPAY_API_BASE_URL,
         timeout_seconds: float = 10.0,
         transport: httpx2.AsyncBaseTransport | None = None,
@@ -278,7 +292,7 @@ class RazorpayDowntimeClient:
                 if response.status_code >= 400
                 else RazorpayProviderFailureKind.MALFORMED_RESPONSE
             )
-            raise DowntimeReadError(kind, status_code=response.status_code)
+            raise DowntimeReadError(kind, unknown_id=_says_unknown_id(response))
         try:
             return json.loads(response.content)
         except ValueError:
@@ -312,7 +326,7 @@ class RazorpayDowntimeClient:
         try:
             body = await self._get(f"{DOWNTIMES_PATH}/{downtime_id}")
         except DowntimeReadError as error:
-            if error.status_code in {400, 404}:
+            if error.unknown_id:
                 return None
             raise
         try:
@@ -327,7 +341,7 @@ class RazorpayDowntimeClient:
 def create_downtime_client(
     settings: Settings,
     *,
-    account_id: str | None = None,
+    account_id: str | None,
     transport: httpx2.AsyncBaseTransport | None = None,
 ) -> RazorpayDowntimeClient | None:
     """None without a Test Mode key. A live key is never used."""

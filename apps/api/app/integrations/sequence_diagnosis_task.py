@@ -1,9 +1,10 @@
 """One question to a model: which of the causes that the rules left open fits this purchase best?
 
 The model sees a masked timeline: our own labels, minutes since the first event, and the
-provider's code words. It never sees a contact, a provider ID, a bank, an amount or a free text of
-the provider. It can pick one of the open causes or say that it cannot be known. Everything else,
-and every answer whose citations do not exist, is thrown away and the answer of the rules stands.
+provider's published code words. It never sees a contact, a provider ID, a bank or an amount. A
+purchase with a word that the provider never published is not sent at all. The model can pick one of
+the open causes or say that it cannot be known. Everything else, and every answer whose citations
+do not exist, is thrown away and the answer of the rules stands.
 
 No model is chosen here and none was measured. The caller decides whether anybody is asked.
 """
@@ -38,6 +39,7 @@ from app.integrations.investigator import (
     EvidenceInvestigatorFailureKind,
     EvidenceInvestigatorProviderError,
 )
+from app.integrations.razorpay.error_catalog import is_documented_word
 from app.integrations.recorded_answers import RECORDED_PROVIDER
 from app.integrations.structured_output import StructuredAnswer, StructuredTransport
 
@@ -126,6 +128,15 @@ def build_prompt(sequence: PaymentSequence, diagnosis: SequenceDiagnosis) -> str
     )
 
 
+def _only_published_words(sequence: PaymentSequence) -> bool:
+    words = {item.method for item in sequence.attempts}
+    for attempt in sequence.attempts:
+        for report in attempt.reports:
+            words |= {report.error_code, report.error_reason, report.error_source}
+            words.add(report.error_step)
+    return all(is_documented_word(word) for word in words if word is not None)
+
+
 class _Citation(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -165,6 +176,8 @@ def read_answer(text: str) -> Proposal:
 class ReadingOutcome(StrEnum):
     # The rules decided it alone. Nobody was asked.
     NOT_NEEDED = "not_needed"
+    # The purchase holds a word that is not published. It could be anything, so it stays here.
+    NOT_SENT = "not_sent"
     CITATIONS_EXIST = "citations_exist"
     DISCARDED = "discarded"
     FAILED = "failed"
@@ -199,6 +212,8 @@ class SequenceReader:
     ) -> ModelReading:
         if not worth_asking_a_model(sequence, diagnosis):
             return ModelReading(ReadingOutcome.NOT_NEEDED)
+        if not _only_published_words(sequence):
+            return ModelReading(ReadingOutcome.NOT_SENT, problem="undocumented_word")
         prompt = build_prompt(sequence, diagnosis)
         provider = self._transport.provider_name
         digest = hashlib.sha256(prompt.encode()).hexdigest()

@@ -42,6 +42,7 @@ from app.integrations.razorpay.downtimes import rail_of_payment
 from app.integrations.razorpay.error_catalog import diagnose_attempt
 from app.integrations.sequence_diagnosis_task import ModelReading, SequenceReader
 from app.services.order_registration_facts import load_registered_orders
+from app.services.order_registration_service import ReviewReason
 from app.services.purchase_evidence import (
     MAXIMUM_PAYMENTS,
     PurchaseTooLargeError,
@@ -120,6 +121,10 @@ def _rail(attempt: PaymentAttempt, events: Sequence[WebhookEvent]) -> PaymentRai
         account_id=attempt.account_id,
         simulated=any(rail.simulated for rail in rails),
     )
+
+
+def _name(downtime: ProviderDowntime) -> tuple[str | None, str, str]:
+    return downtime.account_id, downtime.origin.value, downtime.downtime_id
 
 
 async def _answered(
@@ -232,6 +237,13 @@ async def load_payment_sequence(
         )
         for report in reports
         if report.registered_at <= as_of
+        # Razorpay answered that this shop has no such order, so nobody can have tried on it.
+        and report.review_reason != ReviewReason.ORDER_NOT_FOUND.value
+    }
+    closed_orders = {
+        report.provider_order_id
+        for report in reports
+        if report.payments_checked_at is None and not report.open
     }
     read_orders = {
         report.provider_order_id
@@ -248,10 +260,16 @@ async def load_payment_sequence(
     for number, order_id in enumerate(sorted(known, key=lambda name: (known[name], name)), start=1):
         label = order_labels[order_id] = f"order-{number}"
         records[label] = order_id
-        orders.append(OrderRead(label, known[order_id], order_id in read_orders))
+        orders.append(
+            OrderRead(
+                label, known[order_id], order_id in read_orders, closed=order_id in closed_orders
+            )
+        )
 
     tries, outages = [], []
-    downtime_labels: dict[str, int] = {}
+    downtime_labels: dict[tuple[str | None, str, str], int] = {}
+    if len({_name(item) for item in downtimes}) != len(downtimes):
+        raise ValueError("Each stored downtime is given once")
     for number, item in enumerate(attempts, start=1):
         label = f"attempt-{number}"
         records[label] = item.provider_payment_id
@@ -291,14 +309,14 @@ async def load_payment_sequence(
             match, _ = match_payment(downtime, rail)
             if match is Match.NONE or not downtime.covers(item.payment_created_at):
                 continue
-            place = downtime_labels.setdefault(downtime.downtime_id, len(downtime_labels) + 1)
+            place = downtime_labels.setdefault(_name(downtime), len(downtime_labels) + 1)
             name = f"{label}/downtime-{place}"
             records[name] = downtime.evidence_id
             outages.append(
                 OutageThen(
                     evidence_id=name,
                     attempt=label,
-                    severity=downtime.severity.value,
+                    severity=downtime.severity_at(item.payment_created_at).value,
                     same_instrument=match is Match.SAME_INSTRUMENT,
                 )
             )

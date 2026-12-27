@@ -449,3 +449,15 @@ def diagnose_attempt(attempt: FailedAttempt) -> AttemptDiagnosis:
         gaps=tuple(gaps),
         documents=known.documents if known else (),
     )
+
+
+_CODES: Final = frozenset({"bad_request_error", "gateway_error", "server_error"})
+_KNOWN_WORDS: Final = frozenset(
+    {*REASONS, *_CARDS, *_CODES, *SOURCES}
+    | {word for words in (*SOURCES.values(), *STEPS.values()) for word in words}
+)
+
+
+def is_documented_word(value: str) -> bool:
+    """A word of the published pages. Anything else could be a name or a number of somebody."""
+    return stated(value) in _KNOWN_WORDS

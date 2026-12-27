@@ -1,5 +1,6 @@
 """The rules for a whole purchase, and what a model's proposal has to pass."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -155,10 +156,40 @@ def test_a_newer_order_that_nobody_read_comes_before_every_cause() -> None:
 
 
 def test_without_a_failed_try_there_is_nothing_to_explain() -> None:
-    for found in (answer(), answer(tried(1, state="captured"))):
-        assert found.answer is Answer.EVIDENCE_MISSING
+    for found in (
+        answer(tried(1, state="captured")),
+        answer(orders=(OrderRead("order-1", at(0), payments_read=True),)),
+    ):
+        assert found.answer is Answer.NOTHING_FAILED, "a paid purchase misses no evidence"
         assert found.reason is AnswerReason.NO_FAILED_TRY_KNOWN
         assert found.about is None and found.purchase is None
+    assert (answer().answer, answer().reason) == (
+        Answer.EVIDENCE_MISSING,
+        AnswerReason.NOTHING_KNOWN_YET,
+    )
+    unread = answer(orders=(OrderRead("order-1", at(0), payments_read=False),))
+    assert unread.reason is AnswerReason.NEWER_ORDER_NOT_READ
+
+
+def test_an_order_that_nobody_will_read_has_its_own_reason() -> None:
+    closed = OrderRead("order-2", at(20), payments_read=False, closed=True)
+    waiting = OrderRead("order-3", at(30), payments_read=False)
+    found = answer(tried(1, "card_expired"), orders=(closed,))
+    assert found.answer is Answer.EVIDENCE_MISSING
+    assert found.reason is AnswerReason.NEWER_ORDER_STAYS_UNREAD
+    found = answer(tried(1, "card_expired"), orders=(closed, waiting))
+    assert found.reason is AnswerReason.NEWER_ORDER_NOT_READ
+
+
+def test_a_slow_failure_of_an_older_try_is_not_the_newest_try() -> None:
+    slow = tried(1, minute=0)
+    slow = replace(
+        slow, reports=(Report("attempt-1/report-1", "webhook", at(30), None, "payment_timed_out"),)
+    )
+    found = answer(slow, tried(2, "card_expired", minute=5))
+    assert found.about == "attempt-2" and found.purchase is not None
+    assert found.purchase.newest.attempt.error_reason == "card_expired"
+    assert found.causes == (FailureCause.INSTRUMENT_UNUSABLE,)
 
 
 def test_an_outage_is_a_hypothesis_and_never_replaces_a_documented_cause() -> None:
@@ -285,7 +316,18 @@ def test_valid_citations_do_not_make_two_opposite_proposals_right() -> None:
 
 
 @pytest.mark.parametrize(
-    "sentence", ["", "  ", "x" * (LONGEST_SENTENCE + 1), "one\ntwo", "a\x1b[1m"]
+    "sentence",
+    [
+        "",
+        "  ",
+        "x" * (LONGEST_SENTENCE + 1),
+        "one\ntwo",
+        "a\x1b[1m",
+        "The bank took the money. Send a new link now.",
+        "Ask for pay_123 again",
+        "Write to somebody@example.com",
+        "See https://example.com",
+    ],
 )
 def test_only_one_plain_sentence_is_kept(sentence: str) -> None:
     assert check(WRONG, REASON, sentence=sentence) == (ProposalCheck.NOT_ONE_SENTENCE, None)

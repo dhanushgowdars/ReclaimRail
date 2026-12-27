@@ -96,6 +96,16 @@ async def test_nobody_is_asked_about_a_documented_cause() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("word", ["pay_pxyz12abcdef", "rahul.sharma", "9876543210"])
+async def test_a_purchase_with_an_unpublished_word_is_never_sent(word: str) -> None:
+    transport = StandIn()
+    earlier = PaymentSequence((tried(1, word), *OPEN.attempts[1:]))
+    found = await read(transport, earlier)
+    assert (found.outcome, found.problem) == (ReadingOutcome.NOT_SENT, "undocumented_word")
+    assert transport.prompts == [] and word not in repr(found)
+
+
+@pytest.mark.asyncio
 async def test_that_it_cannot_be_known_is_a_good_answer() -> None:
     found = await read(StandIn(GOOD | {"cause": "cannot_be_known", "citations": []}))
     assert found.outcome is ReadingOutcome.CITATIONS_EXIST

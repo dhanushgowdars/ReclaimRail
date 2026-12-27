@@ -16,6 +16,7 @@ from app.domain.incidents.detector import IncidentSeverity
 from app.domain.incidents.downtime import (
     DowntimeSeverity,
     DowntimeState,
+    DowntimeStatus,
     NoticeOrigin,
     ProviderDowntime,
 )
@@ -95,6 +96,17 @@ def same_outage(notice: ProviderDowntime, own: OwnSignal) -> bool:
     return not named and bank == own.bank
 
 
+def _name(notice: ProviderDowntime) -> tuple[str | None, NoticeOrigin, str]:
+    return notice.account_id, notice.origin, notice.downtime_id
+
+
+def _last_known(notice: ProviderDowntime) -> datetime:
+    """Until when the provider said that it goes on."""
+    if notice.status is DowntimeStatus.RESOLVED:
+        return notice.ends_at or notice.updated_at
+    return notice.confirmed_at
+
+
 def fuse(
     notices: Sequence[ProviderDowntime], own: Sequence[OwnSignal], *, now: datetime
 ) -> tuple[FusedOutage, ...]:
@@ -106,15 +118,17 @@ def fuse(
             item
             for item in notices
             if item.state_at(now) in {DowntimeState.ENDED, DowntimeState.UNCONFIRMED}
+            # Of these two the provider never said that they began.
+            and item.status not in {DowntimeStatus.SCHEDULED, DowntimeStatus.CANCELLED}
         ),
         key=lambda item: item.updated_at,
         reverse=True,
     )
     fused: list[FusedOutage] = []
-    announced: set[str] = set()
+    announced: set[tuple[str | None, NoticeOrigin, str]] = set()
     for signal in own:
         matching = [item for item in active if same_outage(item, signal)]
-        announced.update(item.downtime_id for item in matching)
+        announced.update(_name(item) for item in matching)
         if matching:
             notice = min(matching, key=lambda item: (item.begins_at, item.downtime_id))
             begins_at = min(notice.begins_at, signal.first_seen_at)
@@ -126,7 +140,7 @@ def fuse(
                 for item in over
                 if same_outage(item, signal)
                 and item.begins_at <= signal.last_seen_at
-                and signal.first_seen_at <= (item.ends_at or item.updated_at)
+                and signal.first_seen_at <= _last_known(item)
             ),
             None,
         )
@@ -142,6 +156,6 @@ def fuse(
     fused.extend(
         FusedOutage(OutageBasis.PROVIDER_NOTICE, item.begins_at, item)
         for item in active
-        if item.downtime_id not in announced
+        if _name(item) not in announced
     )
     return tuple(sorted(fused, key=lambda item: item.begins_at))

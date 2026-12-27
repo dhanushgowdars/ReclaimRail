@@ -74,18 +74,58 @@ def test_every_order_of_the_same_notices_gives_the_same_record() -> None:
         notice(5, DowntimeStatus.UPDATED, severity=DowntimeSeverity.HIGH),
         RESOLVED,
     ]
+    (record,) = every_result([*heard, heard[1]])
+    assert replace(record, severities=RESOLVED.severities) == RESOLVED
+
+
+def every_result(heard: list[ProviderDowntime]) -> set[ProviderDowntime]:
     ends = set()
-    for order in permutations([*heard, heard[1]]):
+    for order in permutations(heard):
         known = None
         for item in order:
             known, _ = apply_notice(known, item)
+        assert known is not None
         ends.add(known)
-    assert ends == {RESOLVED}
+    return ends
+
+
+GONE = not_known_any_more(notice(0), asked_at=at(30))
+
+
+@pytest.mark.parametrize(
+    "heard",
+    [
+        [notice(0), notice(20, DowntimeStatus.UPDATED), GONE],
+        [notice(0), GONE, replace(notice(0), confirmed_at=at(40))],
+        [notice(20, DowntimeStatus.UPDATED), replace(notice(0), confirmed_at=at(30))],
+        [notice(0), notice(0, instrument=Instrument(bank="icic")), notice(0, unknown=("x",))],
+        [notice(0), notice(0, DowntimeStatus.SCHEDULED, begins=60), GONE],
+    ],
+)
+def test_the_order_does_not_matter_while_it_goes_on_either(heard: list[ProviderDowntime]) -> None:
+    (record,) = every_result(heard)
+    assert record.confirmed_at == max(item.confirmed_at for item in heard)
+
+
+def test_a_later_severity_does_not_rewrite_the_past() -> None:
+    known = notice(0)
+    for later in (
+        notice(20, DowntimeStatus.UPDATED, severity=DowntimeSeverity.LOW),
+        notice(29, DowntimeStatus.RESOLVED, severity=DowntimeSeverity.LOW, ends=29),
+    ):
+        known, _ = apply_notice(known, later)
+    assert known.covers(at(5)) and known.severity is DowntimeSeverity.LOW
+    assert known.severity_at(at(5)) is DowntimeSeverity.HIGH
+    assert known.severity_at(at(25)) is DowntimeSeverity.LOW
+    assert known.severity_at(at(-5)) is DowntimeSeverity.HIGH, "nothing older is known"
 
 
 def test_a_late_start_never_opens_a_finished_downtime_again() -> None:
     for late in (notice(0), notice(45, DowntimeStatus.UPDATED)):
-        assert apply_notice(RESOLVED, late) == (RESOLVED, NoticeEffect.IGNORED)
+        known, _ = apply_notice(RESOLVED, late)
+        assert known.status is DowntimeStatus.RESOLVED and known.ends_at == RESOLVED.ends_at
+        assert known.state_at(at(46)) is DowntimeState.ENDED and not known.covers(at(40))
+        assert apply_notice(known, late) == (known, NoticeEffect.IGNORED)
 
 
 def test_the_same_notice_again_only_confirms() -> None:
@@ -145,7 +185,7 @@ def test_a_vanished_downtime_is_over_and_comes_back_only_with_a_new_answer() -> 
     back, effect = apply_notice(gone, replace(notice(10), confirmed_at=at(25)))
     assert effect is NoticeEffect.CHANGED and not back.ended
     finished, _ = apply_notice(gone, RESOLVED)
-    assert finished == RESOLVED
+    assert replace(finished, severities=RESOLVED.severities) == RESOLVED
     assert not_known_any_more(RESOLVED, asked_at=at(40)) is RESOLVED
 
 
@@ -299,6 +339,29 @@ def test_replayed_notices_only_meet_invented_payments() -> None:
     assert same_outage(
         notice(method="card", instrument=Instrument(issuer="sbin")), own("sbin", method="card")
     )
+
+
+def test_our_outage_remembers_a_notice_that_went_silent() -> None:
+    """Confirmed until minute 30, then unconfirmed or gone. Our payments fail until 50."""
+    silent = replace(notice(0), confirmed_at=at(30))
+    for item in (silent, not_known_any_more(silent, asked_at=at(35))):
+        (outage,) = fuse([item], [own(last=50)], now=at(51))
+        assert outage.basis is OutageBasis.OWN_PAYMENTS
+        assert outage.notice == item and outage.notice_over_but_own_continues
+
+
+def test_a_plan_that_never_began_is_not_called_over() -> None:
+    for status in (DowntimeStatus.SCHEDULED, DowntimeStatus.CANCELLED):
+        (outage,) = fuse([notice(0, status)], [own(first=1, last=50)], now=at(51))
+        assert outage.notice is None and not outage.notice_over_but_own_continues
+
+
+def test_the_same_id_in_two_shops_is_two_outages() -> None:
+    found = fuse([notice(), notice(account="acc_2")], [own()], now=at(10))
+    assert {(item.basis, item.notice.account_id) for item in found if item.notice} == {
+        (OutageBasis.BOTH, "acc_1"),
+        (OutageBasis.PROVIDER_NOTICE, "acc_2"),
+    }
 
 
 def test_what_is_planned_over_or_unconfirmed_is_no_outage_now() -> None:

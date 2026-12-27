@@ -19,12 +19,13 @@ from app.domain.incidents.downtime import (
 from app.integrations.razorpay.downtimes import ActiveDowntimes, DowntimeReadError
 from app.integrations.razorpay.orders import RazorpayProviderFailureKind
 from app.services.provider_downtime_service import (
-    FAILURES_UNTIL_A_PERSON_SEES_IT,
+    BAD_READS_UNTIL_A_PERSON_SEES_IT,
     LONGEST_PAUSE,
-    MOST_FAILED_ASKS,
+    MOST_ASKS,
     MOST_READS_BY_ID,
     READ_EVERY,
     DowntimeReadOutcome,
+    DowntimeReadReport,
     DowntimeReadState,
     StoredDowntime,
     read_downtimes,
@@ -55,11 +56,12 @@ class MemoryStore:
     async def not_over(self) -> Sequence[StoredDowntime]:
         return [item for item in self.records.values() if not item.downtime.ended]
 
-    async def ask_failed(self, downtime_id: str, *, asked_at: datetime) -> None:
+    async def asked(
+        self, downtime_id: str, *, asked_at: datetime, answer: ProviderDowntime | None
+    ) -> None:
         known = self.records[downtime_id]
-        self.records[downtime_id] = replace(
-            known, failed_asks=known.failed_asks + 1, last_asked_at=asked_at
-        )
+        record = known.downtime if answer is None else apply_notice(known.downtime, answer)[0]
+        self.records[downtime_id] = StoredDowntime(record, known.asks + 1, asked_at)
 
     def one(self, name: str = "down_1") -> ProviderDowntime:
         return self.records[name].downtime
@@ -70,13 +72,16 @@ class Provider:
     active: list[ProviderDowntime] = field(default_factory=list)
     by_id: dict[str, ProviderDowntime | None | DowntimeReadError] = field(default_factory=dict)
     silent: bool = False
+    unreadable: int = 0
     calls: list[str] = field(default_factory=list)
 
     async def fetch_active(self, *, now: datetime) -> ActiveDowntimes:
         self.calls.append("list")
         if self.silent:
             raise SILENT
-        return ActiveDowntimes(tuple(replace(item, confirmed_at=now) for item in self.active))
+        return ActiveDowntimes(
+            tuple(replace(item, confirmed_at=now) for item in self.active), self.unreadable
+        )
 
     async def fetch(self, downtime_id: str, *, now: datetime) -> ProviderDowntime | None:
         self.calls.append(downtime_id)
@@ -125,7 +130,7 @@ async def test_silence_changes_no_record_and_the_effect_ends_by_itself() -> None
     store, provider = await with_open(), Provider(silent=True)
     report = await read_downtimes(provider, store, now=at(5))
 
-    assert report.outcome is DowntimeReadOutcome.PROVIDER_SILENT
+    assert report.outcome is DowntimeReadOutcome.NO_USABLE_ANSWER
     assert store.one() == notice()
     assert store.one().state_at(at(20)) is DowntimeState.UNCONFIRMED and not store.one().ended
     assert provider.calls == ["list"], "nothing is asked by ID when the list is silent"
@@ -144,7 +149,7 @@ async def test_the_pace_is_stored_and_grows_until_a_person_sees_it() -> None:
         now = store.state.next_read_at
     assert pauses[:5] == [timedelta(minutes=item) for item in (5, 10, 20, 40, 60)]
     assert max(pauses) == LONGEST_PAUSE and len(provider.calls) == 8
-    assert report.needs_person and store.state.failures_in_a_row >= FAILURES_UNTIL_A_PERSON_SEES_IT
+    assert report.needs_person and store.state.failures_in_a_row >= BAD_READS_UNTIL_A_PERSON_SEES_IT
     assert store.state.last_failure == "read_timeout"
 
     provider.silent = False
@@ -169,20 +174,70 @@ async def test_missing_in_the_list_but_still_going_on_is_not_over() -> None:
     assert store.one().state_at(at(21)) is DowntimeState.ACTIVE
 
 
+async def follow(store: MemoryStore, provider: Provider, *, hours: int) -> DowntimeReadReport:
+    """The worker for some hours, at its normal pace."""
+    for minute in range(5, hours * 60 + 1, 5):
+        report = await read_downtimes(provider, store, now=at(minute))
+    return report
+
+
 @pytest.mark.asyncio
-async def test_no_answer_by_id_never_ends_it_and_a_person_gets_it_at_the_end() -> None:
-    store, provider = await with_open(), Provider(by_id={"down_1": SILENT})
-    now = at(0)
-    for _ in range(MOST_FAILED_ASKS):
-        report = await read_downtimes(provider, store, now=now)
-        assert report.asked_without_answer == ("down_1",) and not store.one().ended
-        now += READ_EVERY
-    report = await read_downtimes(provider, store, now=now)
-    assert report.given_up == ("down_1",) and not store.one().ended
-    assert provider.calls.count("down_1") == MOST_FAILED_ASKS
+@pytest.mark.parametrize("answer", [SILENT, notice()], ids=["silent", "still going on"])
+async def test_asking_by_id_has_a_growing_pause_and_an_end(
+    answer: ProviderDowntime | DowntimeReadError,
+) -> None:
+    store, provider = await with_open(), Provider(by_id={"down_1": answer})
+    await follow(store, provider, hours=2)
+    assert provider.calls.count("down_1") <= 6, "5, 10, 20, 40 and 60 minutes apart"
+
+    report = await follow(store, provider, hours=24)
+    assert provider.calls.count("down_1") == MOST_ASKS
+    assert report.given_up == ("down_1",) and report.needs_person and store.state.needs_person
+    assert store.one().state_at(at(24 * 60)) is DowntimeState.UNCONFIRMED
+    assert not store.one().ended, "a person decides, not the silence"
+
+    early = await read_downtimes(provider, store, now=at(24 * 60 + 1))
+    assert early.outcome == "not_due" and early.given_up == ("down_1",) and early.needs_person
+
     # A new notice is new information, so it is asked for again when needed.
-    await store.apply(notice(60, DowntimeStatus.UPDATED))
-    assert not store.records["down_1"].given_up
+    await store.apply(notice(24 * 60 + 2, DowntimeStatus.UPDATED))
+    provider.by_id["down_1"] = notice(24 * 60 + 3, DowntimeStatus.RESOLVED, ends=24 * 60 + 3)
+    report = await read_downtimes(provider, store, now=at(24 * 60 + 5))
+    assert report.ends_recovered == ("down_1",) and not store.state.needs_person
+
+
+@pytest.mark.asyncio
+async def test_old_contradictions_never_hide_a_newer_lost_end() -> None:
+    names = [f"down_{number:02}" for number in range(MOST_READS_BY_ID)]
+    store = await with_open(*names)
+    await store.apply(notice(2, name="newer", begins=2))
+    provider = Provider(by_id={name: notice(name=name) for name in names})
+    provider.by_id["newer"] = notice(3, DowntimeStatus.RESOLVED, name="newer", begins=2, ends=3)
+    await follow(store, provider, hours=1)
+    assert store.one("newer").ends_at == at(3)
+
+
+@pytest.mark.asyncio
+async def test_one_entry_of_another_shop_does_not_stop_the_others() -> None:
+    store = await with_open()
+    provider = Provider(active=[notice(account=None), notice(name="down_2")])
+    report = await follow(store, provider, hours=1)
+    assert report.unusable == 1 and store.one("down_2").state_at(at(60)) is DowntimeState.ACTIVE
+    assert store.one().account_id == "acc_1"
+    assert report.needs_person, "a person sees that something is wrong here"
+
+    provider.active = [notice(), notice(name="down_2")]
+    assert not (await read_downtimes(provider, store, now=at(65))).needs_person
+
+
+@pytest.mark.asyncio
+async def test_a_list_that_nobody_can_read_is_a_failure() -> None:
+    store, provider = await with_open(), Provider(unreadable=7)
+    report = await read_downtimes(provider, store, now=at(5))
+    assert (report.outcome, report.unusable) == (DowntimeReadOutcome.NO_USABLE_ANSWER, 7)
+    assert store.state.last_failure == "malformed_response" and store.one() == notice()
+    assert (await follow(store, provider, hours=10)).needs_person
+    assert store.state.last_success_at is None and set(provider.calls) == {"list"}
 
 
 @pytest.mark.asyncio

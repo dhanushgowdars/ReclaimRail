@@ -44,6 +44,8 @@ class Answer(StrEnum):
     EVIDENCE_MISSING = "evidence_missing"
     # The provider said what it knows, and it names no cause.
     CANNOT_BE_KNOWN = "cannot_be_known"
+    # No question at all: we know of no failed try, and nothing is waiting to be read.
+    NOTHING_FAILED = "nothing_failed"
 
 
 class AnswerReason(StrEnum):
@@ -56,6 +58,9 @@ class AnswerReason(StrEnum):
     REASON_NOT_ASKED_FOR = "reason_not_asked_for"
     PROVIDER_SILENT = "provider_silent"
     NEWER_ORDER_NOT_READ = "newer_order_not_read"
+    # A person closed the question about this order, or its checks ended. Nobody asks again.
+    NEWER_ORDER_STAYS_UNREAD = "newer_order_stays_unread"
+    NOTHING_KNOWN_YET = "nothing_known_yet"
     NO_FAILED_TRY_KNOWN = "no_failed_try_known"
     PROVIDER_NAMES_NO_CAUSE = "provider_names_no_cause"
     PROVIDER_GAVE_NO_REASON = "provider_gave_no_reason"
@@ -72,7 +77,7 @@ UNREADABLE: Final = "unreadable"
 
 
 def _plain(value: str | None) -> str | None:
-    """A provider's code word. Free text never gets further than this line."""
+    """A provider's code word. A text with a space or a sign never gets further than this line."""
     word = stated(value)
     if not word:
         return None
@@ -121,6 +126,8 @@ class OrderRead:
     made_at: datetime
     # The provider answered at least once which payments were tried on this order.
     payments_read: bool
+    # Its question was closed without an answer.
+    closed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,7 +244,7 @@ class SequenceDiagnosis:
             raise ValueError("A known cause is exactly one")
         if self.answer is Answer.HYPOTHESIS and not named:
             raise ValueError("A hypothesis names a cause")
-        if self.answer in {Answer.EVIDENCE_MISSING, Answer.CANNOT_BE_KNOWN} and named:
+        if self.answer not in {Answer.KNOWN_CAUSE, Answer.HYPOTHESIS} and named:
             raise ValueError("Without evidence no cause is named")
         if self.causes and not self.based_on:
             raise ValueError("A named cause names its evidence")
@@ -271,6 +278,7 @@ def diagnose_reports(attempt: Attempt, table: Table) -> AttemptDiagnosis:
                 error_reason=_one(item.error_reason for item in group),
                 error_source=_one(item.error_source for item in group),
                 error_step=_one(item.error_step for item in group),
+                tried_at=attempt.made_at,
             )
         )
 
@@ -344,11 +352,23 @@ def diagnose_sequence(
         if not item.payments_read and (last_try is None or item.made_at > last_try)
     ]
     if unread or newest is None:
+        nothing_known = not sequence.attempts and not sequence.orders
+        if unread:
+            closed = all(item.closed for item in unread)
+            why = (
+                AnswerReason.NEWER_ORDER_STAYS_UNREAD
+                if closed
+                else AnswerReason.NEWER_ORDER_NOT_READ
+            )
+        else:
+            why = (
+                AnswerReason.NOTHING_KNOWN_YET
+                if nothing_known
+                else AnswerReason.NO_FAILED_TRY_KNOWN
+            )
         return SequenceDiagnosis(
-            answer=Answer.EVIDENCE_MISSING,
-            reason=(
-                AnswerReason.NEWER_ORDER_NOT_READ if unread else AnswerReason.NO_FAILED_TRY_KNOWN
-            ),
+            answer=(Answer.EVIDENCE_MISSING if unread or nothing_known else Answer.NOTHING_FAILED),
+            reason=why,
             about=newest.label if newest is not None else None,
             based_on=tuple(_order_fact(item) for item in unread),
             purchase=purchase,
@@ -451,6 +471,8 @@ class CheckedHypothesis:
     """A model's proposal whose citations exist. That is all that was checked.
 
     A valid citation shows that a record has this value. It does not show that the cause is right.
+    ``sentence`` is a model's own text and its content is not checked. Wherever it is shown it
+    stands as an assumption of a model, never as a fact, and no decision ever reads it.
     """
 
     cause: FailureCause | None
@@ -459,6 +481,9 @@ class CheckedHypothesis:
 
 
 LONGEST_SENTENCE: Final = 240
+_SECOND_SENTENCE: Final = re.compile(r"[.!?]\s+\S")
+# An address, a link or an ID of the provider. None of them was in the question.
+_NOT_OURS: Final = re.compile(r"@|://|www\.|\b(?:pay|order|plink|rfnd|cust|acc|down|evt)_\w", re.I)
 
 
 def check_proposal(
@@ -466,7 +491,13 @@ def check_proposal(
 ) -> tuple[ProposalCheck, CheckedHypothesis | None]:
     """Compares a proposal with the facts of this purchase. Any doubt discards all of it."""
     sentence, cited = proposal.sentence.strip(), set(proposal.citations)
-    if not sentence or len(sentence) > LONGEST_SENTENCE or not sentence.isprintable():
+    if (
+        not sentence
+        or len(sentence) > LONGEST_SENTENCE
+        or not sentence.isprintable()
+        or _SECOND_SENTENCE.search(sentence)
+        or _NOT_OURS.search(sentence)
+    ):
         return ProposalCheck.NOT_ONE_SENTENCE, None
     if not cited <= set(facts_of(sequence)):
         return ProposalCheck.CITED_FIELD_NOT_FOUND, None

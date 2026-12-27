@@ -205,7 +205,7 @@ def sequence_of(case: Case, *, start: datetime) -> PaymentSequence:
                     OutageThen(
                         evidence_id=f"{attempt.label}/{notice.downtime_id}",
                         attempt=attempt.label,
-                        severity=notice.severity.value,
+                        severity=notice.severity_at(at(attempt.made_minute)).value,
                         same_instrument=match is Match.SAME_INSTRUMENT,
                     )
                 )

@@ -17,6 +17,7 @@ from app.domain.incidents.downtime import (
     Instrument,
     NoticeOrigin,
     ProviderDowntime,
+    apply_notice,
 )
 from app.domain.incidents.fusion import OutageBasis, fuse
 from app.domain.payments import PaymentState
@@ -234,6 +235,37 @@ async def test_a_newer_reported_order_must_be_read_first(shop: Shop) -> None:
 
 
 @pytest.mark.asyncio
+async def test_an_order_whose_question_is_closed_waits_for_nobody(shop: Shop) -> None:
+    await shop.webhook("a", "failed", 0)
+    order_id = await report_order(shop, 20, read=None)
+
+    async def change(**values: object) -> None:
+        async with shop.sessions.begin() as session:
+            await session.execute(
+                update(OrderRegistration)
+                .where(OrderRegistration.provider_order_id == order_id)
+                .values(**values)
+            )
+
+    # The checks ended without an answer, and a person closed the question.
+    review = {"review_opened_at": at(30), "reviewed_at": at(40), "reviewed_by": "owner"}
+    await change(review_reason="checks_ended", **review)
+    found = (await diagnose(shop)).diagnosis
+    assert found.answer is Answer.EVIDENCE_MISSING
+    assert found.reason is AnswerReason.NEWER_ORDER_STAYS_UNREAD
+
+    # Razorpay does not know this order, so nobody can have paid on it.
+    await change(
+        status="refused",
+        verified_at=None,
+        review_reason="order_not_found",
+        reviewed_at=None,
+        reviewed_by=None,
+    )
+    assert (await diagnose(shop)).diagnosis.answer is Answer.KNOWN_CAUSE
+
+
+@pytest.mark.asyncio
 async def test_an_order_that_is_reported_late_is_not_newer_than_its_payment(shop: Shop) -> None:
     await shop.webhook("a", "failed", 0)
     order_id = await report_order(shop, 20, read=None)
@@ -267,6 +299,23 @@ async def test_a_notice_for_the_same_bank_at_that_time_is_a_hypothesis(shop: Sho
     ):
         found = await diagnose(shop, 60, other)
         assert found.diagnosis.answer is Answer.CANNOT_BE_KNOWN
+
+
+@pytest.mark.asyncio
+async def test_the_outage_counts_as_bad_as_it_was_then(shop: Shop) -> None:
+    await shop.webhook("a", "failed", 0, extra=NETBANKING)
+    await ask_razorpay(shop, "a", "payment_failed")
+    low, high = DowntimeSeverity.LOW, DowntimeSeverity.HIGH
+
+    better, _ = apply_notice(down(), down(severity=low, updated_at=at(20)))
+    assert better.severity is low
+    assert (await diagnose(shop, 60, better)).diagnosis.answer is Answer.HYPOTHESIS
+
+    worse, _ = apply_notice(down(severity=low), down(severity=high, updated_at=at(20)))
+    assert (await diagnose(shop, 60, worse)).diagnosis.answer is Answer.CANNOT_BE_KNOWN
+
+    with pytest.raises(ValueError, match="once"):
+        await diagnose(shop, 60, down(), down())
 
 
 @pytest.mark.asyncio

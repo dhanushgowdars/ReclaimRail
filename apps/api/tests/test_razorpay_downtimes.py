@@ -205,6 +205,9 @@ def test_a_card_network_is_the_same_in_both_spellings(
     assert match_payment(downtime, paid)[0] is Match.SAME_INSTRUMENT
 
 
+UNKNOWN_ID = "The id provided does not exist."
+
+
 def client(answer: httpx2.Response | Exception, seen: list[str] | None = None) -> Any:
     def handler(request: httpx2.Request) -> httpx2.Response:
         assert request.method == "GET"
@@ -220,6 +223,7 @@ def client(answer: httpx2.Response | Exception, seen: list[str] | None = None) -
         key_id="rzp_test_key",
         key_secret="test-secret",
         origin=TEST_MODE,
+        account_id="acc_1",
         base_url="https://api.razorpay.test",
         transport=httpx2.MockTransport(handler),
     )
@@ -248,8 +252,10 @@ async def test_one_downtime_is_read_and_an_unknown_id_is_an_answer() -> None:
     found = await client(httpx2.Response(200, json=entity())).fetch("down_F1cxDoHWD4fkQt", now=NOW)
     assert found is not None and found.origin is TEST_MODE
 
+    unknown = {"error": {"code": "BAD_REQUEST_ERROR", "description": UNKNOWN_ID}}
     for code in (400, 404):
-        assert await client(httpx2.Response(code)).fetch("down_1", now=NOW) is None
+        answer = httpx2.Response(code, json=unknown)
+        assert await client(answer).fetch("down_1", now=NOW) is None
     with pytest.raises(ValueError):
         await client(httpx2.Response(200)).fetch("../orders", now=NOW)
 
@@ -284,6 +290,22 @@ async def test_no_usable_answer_is_an_error_and_never_an_empty_list(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx2.Response(400),
+        httpx2.Response(404, text="<html>Not found</html>"),
+        httpx2.Response(400, json=["error"]),
+        httpx2.Response(400, json={"error": {"description": "The method is not enabled"}}),
+        httpx2.Response(401, json={"error": {"description": "The id provided does not exist."}}),
+    ],
+)
+async def test_another_refusal_never_ends_a_downtime(answer: httpx2.Response) -> None:
+    with pytest.raises(DowntimeReadError):
+        await client(answer).fetch("down_1", now=NOW)
+
+
+@pytest.mark.asyncio
 async def test_a_refused_list_is_an_error_and_another_downtime_is_not_the_answer() -> None:
     with pytest.raises(DowntimeReadError):
         await client(httpx2.Response(400)).fetch_active(now=NOW)
@@ -300,8 +322,8 @@ def test_only_a_test_mode_key_gives_a_client() -> None:
             razorpay_key_secret=SecretStr("test-secret"),
         )
 
-    assert create_downtime_client(settings(None)) is None
-    assert create_downtime_client(settings("rzp_live_key")) is None
-    assert create_downtime_client(settings("rzp_test_key")) is not None
+    assert create_downtime_client(settings(None), account_id=None) is None
+    assert create_downtime_client(settings("rzp_live_key"), account_id=None) is None
+    assert create_downtime_client(settings("rzp_test_key"), account_id=None) is not None
     with pytest.raises(ValueError):
-        RazorpayDowntimeClient(key_id=" ", key_secret="x", origin=TEST_MODE)
+        RazorpayDowntimeClient(key_id=" ", key_secret="x", origin=TEST_MODE, account_id=None)

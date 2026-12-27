@@ -118,6 +118,12 @@ class FailedAttempt:
     error_reason: str | None = None
     error_source: str | None = None
     error_step: str | None = None
+    # When the customer tried, if that is known. A slow failure can come after a newer try.
+    tried_at: datetime | None = None
+
+    @property
+    def moment(self) -> datetime:
+        return self.tried_at or self.failed_at
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,7 +210,7 @@ def _history(attempts: Sequence[FailedAttempt]) -> History:
         same_failure_in_a_row=in_a_row,
         switched_method=len(methods) > 1,
         minutes_between=tuple(
-            (later.failed_at - earlier.failed_at).total_seconds() / 60
+            (later.moment - earlier.moment).total_seconds() / 60
             for earlier, later in zip(attempts, attempts[1:], strict=False)
         ),
     )
@@ -215,5 +221,5 @@ def diagnose_purchase(
 ) -> PurchaseDiagnosis:
     if not diagnoses:
         raise ValueError("Without a failed attempt there is nothing to diagnose")
-    ordered = tuple(sorted(diagnoses, key=lambda item: item.attempt.failed_at))
+    ordered = tuple(sorted(diagnoses, key=lambda item: item.attempt.moment))
     return PurchaseDiagnosis(ordered, _history([item.attempt for item in ordered]), money)

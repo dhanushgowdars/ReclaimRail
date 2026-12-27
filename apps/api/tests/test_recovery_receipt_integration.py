@@ -5,6 +5,7 @@ check can and cannot find. They say nothing about how much money comes back.
 """
 
 import json
+import re
 from collections.abc import AsyncIterator
 from copy import deepcopy
 from datetime import UTC, datetime
@@ -715,6 +716,12 @@ async def test_personal_details_and_link_addresses_stay_out(shop: Shop) -> None:
     await say(shop, "This is Asha Rao, 9800000001. I already paid", 1.5)
     await issue(shop, 3)
     for receipt in await receipts(shop, opened.recovery_case.id):
-        written = json.dumps(receipt.document)
+        # A random ID or hash can hold any five digits by chance.
+        written = re.sub(
+            r"[0-9a-f]{32,}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}",
+            "",
+            json.dumps(receipt.document),
+        )
+        assert "account_id" in written
         for secret in ("asha", "Asha", "98000", "rzp.io", "http"):
             assert secret not in written

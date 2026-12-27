@@ -347,3 +347,12 @@ because this file is append-only. Cite them with their subject.
 | DEC-229 | **The secret of a customer's address leaves the page before Razorpay's script is loaded.** It moves into a cookie that no script can read. | T-63. A script of somebody else should not hold a key to our entries. A page of its own for Checkout would separate it further; not needed for the Test Mode run. |
 | DEC-230 | **Permanent rules for working side by side:** `MASTER-ROADMAP.md`, "Permanent rules for working side by side", and `AGENTS.md`. A3 checks B2 and C2 together. | Owner, 27 December 2026. |
 | DEC-231 | **Names, switches and limits for B2 and C2:** one file each with fixed function names, one switch each, off. The learner sees only what the policy allows **and** the product can carry out: today's step or no contact. | Both can work at the same time without changing a shared file. An option that nobody can carry out would teach something false. |
+
+## A3: the joined decision path, 27 December 2026
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| DEC-232 | **Pull requests 38, 39 (B2) and 40 (C2) are merged (`e30ee32`). A3 joins them right before the plan:** fresh diagnosis, outages, allowed steps, draw, then the plan of the fixed rule. The plan takes nothing from it but its ID. `docs/contracts.md`, section 37. | Owner, 27 December 2026, for the merges and for the fixed rule. Before the plan, because a draw after it would treat a customer first and assign the group later. |
+| DEC-233 | **A notice of Razorpay about an outage may pause a recovery, behind a switch that is off.** Test Mode only, only with the diagnosis on, only a pause. Switching it on is the owner's decision. | AR-09. No real notice has been seen, so nobody knows how good they are. |
+| DEC-234 | **A payment that only our link names is looked up at Razorpay,** at most nine times, five rows a round. It has no switch of its own and runs where the check of orders already runs. **To be confirmed by the owner before the next run with real Test Mode keys**, because it is a new read. | T-73. A refund of such a payment was never seen, and only contacted customers have links, so the two groups would have been unlike. |
+| DEC-235 | **Which draw counts for joined purchases stays open.** Such purchases are in no estimate, and the list of reasons why learning may not decide names it. The database still refuses every group and choice in force. | The rule changes what the estimate means. It is the owner's, before the first real group. C1 proposes the older draw. |

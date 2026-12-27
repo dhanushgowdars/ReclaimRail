@@ -357,8 +357,9 @@ document in `docs/`. B and C write what they need from A, and their results for 
 | 1 | A1: M3 backend. **Merged**, `77e0dbf` | whole test run |
 | 2 | B1 and C1. **Merged**, `105d6d6` and `7a9164a` | done: every job passed on `main` at `52579cb`, [52095229001](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52095229001), with 3,114 backend tests |
 | 3 | A2: tables and hooks for B and C; pages, sample shop and the test from webhook to ledger; containers (`DEC-221`). **Merged**, `52579cb` | done; the joined check found gaps, corrected by migration `9c4e17d2b6a0` before anything was stored (T-65, T-66) |
-| 4 | The integration batch of A (`DEC-226` to `DEC-231`), then B2, then C2, both in shadow: stored and shown, decide nothing | one purchase shows diagnosis, list, choice, credit |
-| 5 | A3: joined decision path behind settings; the rest of M7, M10, M12 | **B2 and C2 checked together:** M3-13 again, with diagnosis, downtime and choice |
+| 4 | The integration batch of A (`DEC-226` to `DEC-231`), then B2, then C2, both in shadow: stored and shown, decide nothing. **Merged**, `e30ee32` | done: every job passed on `main`, [52102823005](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52102823005) |
+| 5 | A3: joined decision path behind settings (`DEC-232` to `DEC-235`). **Waits for the owner's review** | **B2 and C2 checked together:** M3-13 again, with diagnosis, downtime and choice: `test_whole_intelligent_way_integration.py` |
+| 6 | B3 and C3, first part, in any order; then the tables, settings and entries of A (A4); then their second part. See "What B3 and C3 do next" | each with a switch of its own, off; then one run of the whole way with all of them |
 
 #### Permanent rules for working side by side
 
@@ -376,7 +377,28 @@ Set by the owner on 27 December 2026 (`DEC-230`). They hold for every session an
 10. After each join, status and evidence in the documents are brought in line.
 11. A3 checks B2 and C2 together after both are merged.
 
-#### What B2 and C2 do next
+#### What B3 and C3 do next
+
+**Proposed on 27 December 2026, waits for the owner's start.** Base: `main` after the pull request of A3 is merged. Head of the database: `b7d20c5e9a31`. The two share no file and do not wait for each other.
+As with B1 and C1, the **first part needs no table and no setting**: rules and services that take plain values, and a small typed store (a `Protocol`) with a version in memory for tests. What they need from A stands in the pull request under "For session A": the columns, the setting with its default, the line in `main.py`. A4 builds that for both at once. The **second part** joins them.
+
+| | B3: customers' words and other agents | C3: people, cancellation, abandoned checkout |
+| --- | --- | --- |
+| Branch | `stage3/replies-and-guard` | `stage3/exceptions-and-shop` |
+| Milestones | M6 (AR-14, AR-17), M12 (AR-13) | M7 (AR-06, AR-16), M10 (AR-10, second half; AR-12), M8 (AR-08) last |
+| Owns | `domain/customer_messages/`, `services/customer_message_*`, `workers/customer_message_worker.py`; new `domain/promises/`, `services/payment_promise_service.py`, `domain/guard/`, `services/collect_guard_service.py`, `api/routes/collect_guard.py`, `app/mcp_guard.py`; their tests | `apps/sample-shop/`; new `domain/exceptions/`, `services/exception_queue_service.py`, `services/approval_notice_service.py`, `domain/purchase_endings/`, `services/purchase_ending_service.py`, `domain/abandoned/`, `services/abandoned_checkout_service.py`; their tests |
+| Builds first | (1) a date in a message becomes a promise: accepted only when three readings agree, else a person; pauses contact until the day; a fresh look at the order on the day; a stop always wins. (2) modes off, recorded, shadow, live for each AI part; too many refused answers return it to shadow and tell a person. **Live cannot be switched on.** (3) the guard: `allow`, `wait` or `deny` with reason, version of the truth and an end after 120 seconds. `wait` when the truth cannot be read | (1) which waiting approvals are exceptions (conflict, possible double payment, dispute, open message, amount above the limit), as a **shadow** answer beside today's rule. (2) notice about an approval: one, with a link for one use, bound to the facts. (3) signed ending of a purchase by the shop: cancelled, expired, changed amount; the sample shop sends it. (4) orders nobody tried to pay, as a list; no message |
+| Reads, never changes | `load_known_facts` and `judge_answer` (`pre_contact_check.py`), `options_of_case` (`recovery_options.py`), `load_payment_facts`, `current_contact_refusal`, `load_receipt`, `load_diagnosis_evidence` | `RecoveryApprovalReason`, `build_recovery_approval_requirement`, `load_approval_facts` (`recovery_approval_service.py`), the signature and form of messages (`docs/contracts.md`, sections 27 and 36), `current_contact_refusal`, `purchase_groups` |
+| Must not | ask a model; lift a pause that a rule made; let the guard write, lock or call Razorpay | let anything pass without a person who is asked today; open an order early; remind anybody who did not try to pay; send an e-mail |
+| Shows it works | AR-14, AR-17, AR-13 as in the matrix. Recorded answers only. A simple agent on the same purchases with and without the guard, with a simulated Razorpay | AR-06, AR-16, AR-10, AR-08 as in the matrix, and the eight rows of EFF-09 with the simulated Razorpay as far as they do not need A4. EFF-05 is declared only; its run needs an approval |
+| A4 adds for it | tables for promises, modes and questions to the guard; settings; two routes; the package `mcp` with the lockfile; the pause in the decision | tables for notices and endings; an own kind of case without a failed payment; settings; the signed entry; "ended" as a stop in policy, link and address |
+| Needs from outside | live: a budget and messages labelled by other people. Everything before it: nothing | rule for exceptions, rule for messages to people who never tried, an e-mail service: the owner. Until then all of it is off |
+
+**Merge order:** either first, one at a time, checking `main` after each. Then A4, then the second parts. If time is short, M8 and M12 wait (`DEC-199`).
+
+#### What B2 and C2 did
+
+**Done, 27 December 2026** (pull requests 39 and 40). Kept as record.
 
 Both: `git fetch origin main`, `git merge origin/main` **after the integration batch of A is merged**, then `alembic upgrade head` (head `9c4e17d2b6a0`). Read `docs/contracts.md`, section 37, and `tests/test_joined_parts_integration.py`. Turn on only the own switch, only in tests. No other shared file needs a change.
 

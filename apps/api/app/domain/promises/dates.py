@@ -92,6 +92,13 @@ _NO_CERTAIN_DAY: Final = _rule(
     r"|(?:one|a|ek|\d)\s+(?:month|mahine|mahina)"
     r"|(?:salary|pay\s?day|tankhwah|tankha|वेतन|तनख्वाह)\s+(?:ke\s+baad|के\s+बाद|aate\s+hi|आते\s+ही)"
     r"|(?:after|when|once)\s+(?:i\s+get\s+)?(?:my\s+)?(?:the\s+)?(?:salary|pay\s?day)"
+    r"|between\s+(?:the\s+)?\w+\s+(?:and|to)\s+(?:the\s+)?\w+"
+    rf"|(?:{_ANY_WEEKDAY})\s*(?:-|–|to|or|se|ya|से|या)\s*(?:{_ANY_WEEKDAY})"
+    rf"|(?:in|during|by|before|after)\s+(?:{_ANY_MONTH})(?!\s*\d)"
+    rf"|(?:{_ANY_MONTH})\s+(?:me|mein|tak|में|तक)"
+    # The calendar here knows no festivals.
+    r"|diwali|deepavali|holi|eid|rakhi|raksha\s*bandhan|navratri|dussehra|onam|pongal|christmas|"
+    r"दिवाली|दीवाली|होली|ईद|राखी|नवरात्रि|दशहरा"
 )
 _NEXT_MONTHS_DAY: Final = _rule(
     rf"(?:agle|अगले)\s+(?:mahine|maheene|month|महीने)\s+(?:ki|ke|की|के)\s+(?P<a>\d{{1,2}})"
@@ -103,9 +110,10 @@ _LAST_DAY: Final = _rule(
     r"(?:aakhri|akhri|aakhiri|akhiri|last|आखिरी|आख़िरी)\s+(?:din|tarikh|tareekh|दिन|तारीख)"
 )
 _IN_DAYS: Final = _rule(
+    rf"(?:give\s+(?:me|us)|(?:muj?he|मुझे))\s+(?P<given>{_NUMBER})\s+(?P<given_unit>{_DAYS}|{_WEEKS})|"
     rf"(?:exactly\s+)?(?P<from>{_NUMBER})\s+(?P<from_unit>{_DAYS}|{_WEEKS})\s+from\s+(?:today|now)|"
     rf"(?:in|within|after)\s+(?P<before>{_NUMBER})\s+(?P<before_unit>{_DAYS}|{_WEEKS})(?:\s+time)?"
-    rf"|(?P<later>{_NUMBER})\s+(?P<later_unit>{_DAYS}|{_WEEKS})\s*(?:baad|bad|me|mein|ke\s+baad|"
+    rf"|(?:(?:aaj|आज)\s+(?:se|से)\s+)?(?P<later>{_NUMBER})\s+(?P<later_unit>{_DAYS}|{_WEEKS})\s*(?:baad|bad|me|mein|ke\s+baad|"
     r"ke\s+andar|later|from\s+now|बाद|में|के\s+बाद|के\s+अंदर)"
 )
 _DAY_AFTER: Final = _rule(
@@ -126,7 +134,7 @@ _DAY_OF_MONTH: Final = _rule(
     rf"(?P<a>{_DAY})\s*{_ORDINAL}|(?P<b>{_DAY}|{'|'.join(_DAY_WORDS)})\s*(?:{_TARIKH})"
     rf"|(?P<c>{_DAY})\s+(?:ko|को)|(?:on|by)\s+(?P<d>{_DAY})(?!\s*(?:rs|rupees|%|:|[ap]m))"
 )
-# "May" and "mar" are words too, and "sat" or "sun" can be. A bare short form is no weekday.
+# "May" and "mar" are words too, and "sat" or "sun" can be. A bare short form is not certain.
 _WEEKDAY: Final = _rule(
     rf"(?:(?:on|by|this|is|इस)\s+)?(?P<name>{_ANY_WEEKDAY})(?:\s+(?:ko|tak|को|तक))?"
 )
@@ -142,6 +150,10 @@ _HAPPENED: Final = _rule(
 )
 # "If my salary comes on the 1st": the day depends on something. Nobody promised it.
 _CONDITION: Final = _rule(r"if|unless|provided|agar|agr|yadi|jab\s+bhi|अगर|यदि|जब\s+भी")
+# "Half on Monday": the purchase is not paid on that day.
+_ONLY_A_PART: Final = _rule(
+    r"half|part|partial|partly|instal?lments?|emi|aadha|adha|aadhi|aadhe|kist|kishton|आधा|आधी|आधे|किस्त|किस्तों"
+)
 # Words in a promise that point at a day named elsewhere.
 _POINTS_BACK: Final = _rule(
     r"then|that\s+(?:very\s+)?(?:day|date)|same\s+(?:day|date)|(?:on|by)\s+that|tab|tabhi|tbhi|tb|"
@@ -265,9 +277,10 @@ def _find(text: str, today: date) -> Iterator[_Mention]:
             yield _Mention(match.start(), found, None if found else DateProblem.IMPOSSIBLE)
     for match in matches(_IN_DAYS):
         part = match.groupdict()
-        unit = part["from_unit"] or part["before_unit"] or part["later_unit"]
+        way = next(name for name in ("given", "from", "before", "later") if part[name])
+        unit = part[f"{way}_unit"]
         each = 7 if re.fullmatch(_WEEKS, unit, re.IGNORECASE) else 1
-        count = _number(part["from"] or part["before"] or part["later"]) * each
+        count = _number(part[way]) * each
         yield _Mention(match.start(), today + timedelta(days=count))
     for match in matches(_DAY_AFTER):
         yield _Mention(match.start(), today + timedelta(days=2))
@@ -284,7 +297,10 @@ def _find(text: str, today: date) -> Iterator[_Mention]:
         yield _Mention(match.start(), found, None if found else problem)
     for match in matches(_WEEKDAY):
         name = match["name"]
-        if name.casefold() in {"sat", "sun", "mon", "wed"} and match[0] == name:
+        if match[0] == name and name.casefold() in {"sat", "sun"}:
+            continue  # The sun, and "sun" is "listen" in Hindi.
+        if match[0] == name and name.casefold() in {"mon", "wed"}:
+            yield _Mention(match.start(), None, DateProblem.NOT_CERTAIN)
             continue
         ahead = (_index(_WEEKDAYS, name) - today.weekday()) % 7
         # Said on a Friday, "Friday" is today or in a week.
@@ -320,11 +336,6 @@ def local_day(moment: datetime, timezone: str) -> date:
     return moment.astimezone(ZoneInfo(timezone)).date()
 
 
-def names_a_time(text: str, *, sent_at: datetime, timezone: str) -> bool:
-    """Is there any word about a day, certain or not?"""
-    return next(_find(text, local_day(sent_at, timezone)), None) is not None
-
-
 def named_day(text: str, *, start: int, end: int, sent_at: datetime, timezone: str) -> NamedDay:
     """The day the promise names: in its own words, or where these words point to.
 
@@ -338,7 +349,7 @@ def named_day(text: str, *, start: int, end: int, sent_at: datetime, timezone: s
         for mention in _find(text, today)
         if mention.day is None or mention.day >= today or start <= mention.start < end
     ]
-    if ahead and _CONDITION.search(text):
+    if ahead and (_CONDITION.search(text) or _ONLY_A_PART.search(text[start:end])):
         return NamedDay(None, DateProblem.NOT_CERTAIN)
     own = [mention for mention in ahead if start <= mention.start < end]
     if own and _NEGATED.search(text[start:end]):

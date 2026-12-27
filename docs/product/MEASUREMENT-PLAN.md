@@ -1108,3 +1108,64 @@ a rough guess from three sets. Such a run needs new seeds, a rule for "better" w
 | `cancelled` | 0.15 | 0.9 | 0.9 | at_once | 0.9 | 0.01 | 0.01 |
 | `no_bank_answer` | 0.12 | 0.75 | 0.75 | at_once | 0.9 | 0.15 | 0.35 |
 | `outage` | 0.08 | 0.05 | 0.85 | outage_ends | 0.85 | 0.05 | 0.1 |
+
+## Learning and extra money in the product (rules, not built)
+
+Written on 27 December 2026 (`DEC-201`, `DEC-202`, `DEC-203`, `DEC-205`), before anything of it exists. `AR-03`, `AR-04`, `AR-11`; EFF-03, EFF-04, EFF-08; M5 and M9. Start values are marked; the owner confirms them before M9.
+
+### Order of steps for one purchase
+
+1. Does it qualify for recovery at all? Hard stops come first.
+2. Control group or not, drawn once and stored with its probability.
+3. The policy makes the list of allowed options. What is not allowed has probability 0 and is not on the list.
+4. A short list of at most **4** options by a fixed, written rule, always with the fixed rule of today. No model makes this list.
+5. One option is drawn from **exactly** the probabilities that are stored.
+6. The policy checks again before the action. If it refuses, nothing new is drawn. The purchase still counts for the option that was drawn.
+
+"No contact" as an option is not the control group. The two are never added together.
+
+### Probabilities
+
+*n* is the number of options on the short list, *e* the floor (start value 5%). *n* times *e* must stay below 1; with 4 options it is 20%.
+
+| State of a shop | Fixed rule | Every other option | Changes when |
+| --- | --- | --- | --- |
+| **Fixed** (start) | 1 | 0 | the owner switches exploring on. Until then nothing is learned about other options |
+| **Exploring** | 1 - (n - 1) e, so at least 85% | e | at least 100 finished outcomes in the shop, and the owner agrees |
+| **Learned** | e + (1 - n e) q | e + (1 - n e) q | can be switched back at any time |
+
+*q* is the share of 2,000 draws in which the option has the highest expected value; all *q* add up to 1, so the probabilities do too. An option with fewer than 30 finished outcomes keeps exactly *e*, and *q* is
+worked out among the others and the fixed rule. With one option the probability is 1. At 5% an option needs about 600 purchases to reach 30 outcomes; a small shop will stay on the fixed rule, and the page says so.
+
+Tests before use: the probabilities add up to 1 for every size of the list; a refused option never has one; wrong settings stop the start; the drawn shares match the stored ones.
+
+### What counts as an outcome
+
+- **Every assigned purchase counts once**, also when no step was carried out, and also in the control group.
+- **Same clock for all:** paid or not paid is decided 7 days after the assignment, read one day later so that late reports are in (start values). A purchase that paid on day 1 is not counted before one that never pays.
+- **Not paid:** unpaid, stopped, refused, cancelled, expired. **Unknown** at Razorpay is counted apart and never as unpaid; the result is shown for both possibilities.
+- **Refunds:** paid and fully returned is not a success. A partial return lowers the amount. A return after day 7 is a new version of the outcome. What is believed about the options is always worked out again from all rows, never only added to. Results are shown again after 30 days.
+- Money returned from a temporary double debit is no refund of the sale.
+
+### Two numbers that are never mixed
+
+| | Recovered through ReclaimRail | Extra money |
+| --- | --- | --- |
+| Question | which payments came through our address or link? | how much more was paid than without us? |
+| From | `recovery_credits` and the ledger | the control group only |
+| Needs | one confirmed payment | two groups of finished outcomes |
+| May say | "paid through our address" | "estimated extra, with this range" |
+| Never | extra, earned, caused | a single number without a range |
+
+### Control group
+
+A setting of each shop, 0 to 50%, off at the start; 10% is the proposal. A new share starts a new group in the calculation. Below 100 finished purchases in either group only the counts are shown.
+To see a rise from 8% to 12% paid (range of 95%, chance of 80% to see it):
+
+| Left alone | Control | Contacted | Together |
+| --- | --- | --- | --- |
+| 50% | 880 | 880 | 1,760 |
+| 20% | 491 | 2,453 | about 2,950 |
+| 10% | 419 | 3,768 | about 4,190 |
+
+A simulation can show that these methods find a known truth. It never shows what a real shop earns.

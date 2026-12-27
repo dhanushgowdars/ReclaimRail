@@ -2275,3 +2275,20 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Checked:** 2,427 backend tests passed, 62 new; `studies`: 56 passed, in four parts; ruff, format, mypy, `alembic check`; older saved runs rebuilt; Part 1 of the register (`ab7692fd…`).
 - **Setup** (`DEC-160`): settings, workers, database, dependencies, images and CI jobs looked at; none is affected.
 - **Not done:** a run large enough to decide, connecting the diagnosis, the strategist, any product change, a page, browser tests here, any AI, Razorpay or drand call, protected data.
+
+## 27 December 2026: final specification adopted, research phase closed
+
+`DEC-198` to `DEC-211`. All milestones; new rows AR-15 to AR-21, new T-36 to T-43. Branch `claude/awesome-cerf-4nsti4`, after `4fb3f25`. Documents only.
+
+- **State found:** pull request 31 open, no conflicts, eight checks passed on `9e7e466` and on `4fb3f25`, no review, not merged. `main` at `c1dcddc`, `stage2/recovery-benchmark` at `8dc10c3`.
+- **Continuity of the documents:** the rule is `DEC-190` with `AGENTS.md`, "Session continuity". No branch, pull request or commit of a separate task for it exists on GitHub. The handoff agreed with the repository except for the passed dates of M1.
+- **M1:** order d could be looked at from 18:37:31 UTC on 25 December and 16:37:31 UTC on 26 December. The last saved line is of 25 December, 16:37:58 UTC. **No delayed result exists here.**
+- **Kept unchanged** (SHA-256):
+  - `INDEPENDENT-PRODUCT-REVIEW-2026-12-25.md`: `ced0f9fd609a88f7d721b7ee852dad9cb5913a3c9bf9608dfce1c2e8351b6022`
+  - `INDEPENDENT-PRODUCT-REVIEW-2026-12-27.md`: `ee2e352e81b6e7d5462d9b3d47a437ec840425daec8b075461b88a59f29afe41`. Taken from the owner's message, from its title to its last line. Three progress lines of the chat before the title are not part of it.
+  - `RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md`: `6bd5c55e46b3df7f05ff2f749dc47f0bdf802a30edda7cfbc2800ebb0ef5d46a`
+- **Read in the code for the checklist:** policy, approval, executor, purchase, ledger, compensation, check before contact, receipts, order registration, workers, start test, sign-in of the web app. This gave T-36 to T-41 and T-43, and the order of the tasks in M3.
+- **Worked out by hand:** 49 options at 5% each are 245%; sizes of control groups with the usual formula for two shares (range 95%, chance 80%).
+- **Checked:** both files byte for byte; no ID, row or status of the matrix lost or changed; decisions and work log only added to; links and tables; Part 1 of the register (`ab7692fd…`); no key, e-mail address, phone number or full Razorpay ID in the two new files; 93 tests that read documents, settings and the simulation. The full run is left to GitHub Actions.
+- **Setup** (`DEC-160`): settings, workers, database, dependencies, images and CI looked at; none is affected.
+- **Not done:** any code, test, simulation, research on the web, call to Razorpay or an AI, random number, protected data, README, merge.

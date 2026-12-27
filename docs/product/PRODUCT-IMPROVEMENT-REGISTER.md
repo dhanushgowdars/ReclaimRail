@@ -351,6 +351,14 @@ payment solves it. A model, a ranking or a faster reviewer does not.
 | T-33 | **Checkout does not protect a customer who comes back.** For a paid order it showed only "Something went wrong". For an order with an authorised payment it offered every method and refused only after the card was entered | look at Razorpay first, do not open such an order, say why ourselves (`DEC-192`, AR-01, M3) | open | seen once each | none; the product cannot reopen an order yet | `SAME-ORDER-PROOF.md`, orders a and c | same | a payment can still start between our look and the opening |
 | T-34 | **Razorpay's error pages are not complete and disagree.** M1 returned the source `bank` for Netbanking; no page lists it there. `payment_failed` and `payment_cancelled` have different causes on the list page and on the cards page. An example uses `invalid_otp`, which is not in the list. Cause: the documentation; why is not known | keep both causes, report the gap, never guess (`DEC-197`); ask Razorpay; compare with real fields in F-25 | corrected and verified as handling; the contradiction itself stays **open** | - | `test_the_real_netbanking_failure_of_m1_shows_its_undocumented_source`, `test_several_documented_causes_stay_uncertain` | `error_catalog.py`; M1 `evidence/events.jsonl` | `9e7e466`, 31 | the table is only as right as pages read on 25 December 2026 |
 | T-35 | **The M2 smoke run separates nobody.** 3 sets of 40 checkouts, differences of one to three sales, every range contains zero. Selection by expected value was not better than fixed rules. Cause: far too few checkouts, by intention; whether more would show a gain is not known | a declared run of roughly 20 to 60 sets, with a rule for "better" written first and the owner's approval | limit, open | Rs 6,009 (rules) against Rs 1,742 (value) under the basic gate; Rs 12,291 against Rs 12,300 under the proposed one | the code refuses larger runs: `test_a_larger_experiment_needs_the_owner` | `app/simulation/commercial/results/` | `9e7e466`, 31 | no answer to EFF-03, EFF-04, EFF-05 or EFF-07 |
+| T-36 | **The fallback check of paid links is slower than its settings.** One link every 120 seconds, fixed in the code to protect Test Mode from 429. If events are lost, about 720 links a day | number and pause from the settings, with a safe limit (AR-21) | open | - | none | `recovery_outcome_worker.py`, `batch_size=min(…, 1)` and `max(…, 120.0)` | none | events normally arrive at once |
+| T-37 | **No test goes the whole way.** Tests call services directly; the start test starts all processes and sends no payment. A fault between processes would be seen first with Razorpay | AR-15, task M3-13 | open | 0 tests | itself | `test_runtime_startup_integration.py` | none | a simulated Razorpay is still no Razorpay |
+| T-38 | **The customer reads an internal text:** "ReclaimRail recovery for payment pay_…". No shop, no order. It can look like fraud | AR-20 | open | - | none | `recovery_action_executor.py`, `description=` | none | whether customers trust it more is not measurable without real ones |
+| T-39 | **Nobody is told that an approval waits.** Part of the late answers in T-02 and T-10 | AR-16 | open | 360 of 434 answers too late in the older simulation; 23 of 30 in the M2 smoke run | none | `recovery_approval_service.py` has no notice | none | the simulation assumes when a person looks |
+| T-40 | **Recovery for real shops is off, and M1 does not give the evidence its switch asks for.** The switch exists because nobody has seen how Razorpay marks a failed payment on **our own link**. The link test of M1 was inconclusive (T-32) | for the thin slice a narrow switch: reported orders of one sample shop, no links in that setup (M3-14). The general switch waits for a look at a real link | open | - | `test_runtime_configuration.py` keeps the rule | `failed_payment_recovery_batch.py`, first lines; `config.py` | none | a shop that installs the product today sees no recovery |
+| T-41 | **The approval rule knows only links.** For every other action it answers "no approval needed". An original order added without a change here would pass a large amount or an unclear failure without a person. Cause: links were the only action with money. No harm today | first task of the slice after the database: M3-03 | open, must be corrected before the new action exists | - | to be written in M3-03 | `recovery_approval_service.py`, `build_recovery_approval_requirement`; `recovery_plan_service.py`, `_append_approval_policy_check` | none | - |
+| T-42 | **Our simulation cannot prove that a strategist or value table is good.** Its hidden table of causes comes from the same common sense a model has, and the value table learns in the world that tests it | use it only for safety rules and to test methods against a known truth; several worlds, one of them without any effect (AR-04, AR-11) | limit | - | none yet | second review, section 5; `commercial/assumptions.py` | none | real gain needs a real shop |
+| T-43 | **The product starts only with a Windows script.** No container image, no start on Linux, web app in development mode | AR-19 | open | - | `test_runtime_startup_integration.py` starts the backend on Linux | `scripts/ReclaimRail-Local.ps1`; no Dockerfile | none | - |
 
 Rows are never removed. An improvement of a number is written into "after", next to the old one.
 
@@ -374,3 +382,26 @@ Added on 25 December 2026 (`DEC-185`, `DEC-190`). Requirement, priority, depende
 | Agents outside cannot ask us | none, new | AR-13 | RR-13 | M12 |
 
 **Kept as they are:** RR-06 (AR-14, M6), RR-10 (OP-02), RR-14 (AR-12), RR-15 and RR-16 (M13), RR-18 (every milestone). No RR, T, F, P or EFF row was removed or changed in status.
+
+# Part 4. The second review and the final specification, traced
+
+Added on 27 December 2026 (`DEC-198`, `DEC-210`). Both texts stand unchanged in [`research/`](research/). Status and acceptance stay in the matrix.
+
+| Finding | Tracker | Correction | Milestone |
+| --- | --- | --- | --- |
+| Off by default, recovers nothing for a real shop | T-40 | M3-14, AR-12 | M3 |
+| No AI in a decision | T-21 | AR-02, AR-03, AR-14, AR-17 | M4 to M6 |
+| The shop never learns the result; a link is paid on an order it does not know | T-27, T-20 | AR-10, AR-01 | M3 |
+| Waiting costs more than it protects, because of the second order | T-01, T-20, T-26 | AR-01, AR-07; only conditional (`DEC-200`) | M3 |
+| First contact with Razorpay comes last | T-17, T-37 | AR-15, then the Test Mode run | M3, M14 |
+| Customer text without a shop | T-38 | AR-20 | M3, M10 |
+| Nobody is told about approvals | T-39 | AR-16 | M7 |
+| Slow fallback check | T-36 | AR-21 | M3 |
+| Our simulator cannot judge the strategist | T-42, T-35 | rules in `MEASUREMENT-PLAN.md` | M5, M9 |
+| Only Windows, no container | T-43 | AR-19 | M3, M14 |
+| Submissions open or not | T-29 | M0 | M0 |
+
+**Errors in the specification itself, corrected on adoption:** the floor for up to 49 options adds up to 245% (`DEC-201`); successes were counted before failures (`DEC-202`); the size of a control group of 10% was given for equal groups (`DEC-205`);
+a cancellation was read as safe to open at once (`DEC-200`); evidence of M1 was offered for a switch it does not cover (T-40).
+
+The numbers of the reviews about waiting (under Rs 1 against about Rs 470 for each unclear failure) are arithmetic on our own assumptions, not a measurement. They change no rule.

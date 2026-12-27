@@ -235,7 +235,7 @@ check accepts; 0 money actions decided by an AI. One miss fails the gate, whatev
 
 ## Accepted direction
 
-Added on 25 December 2026 (`DEC-185` to `DEC-190`). Source: [`research/INDEPENDENT-PRODUCT-REVIEW-2026-12-25.md`](research/INDEPENDENT-PRODUCT-REVIEW-2026-12-25.md). These rows extend the F, P, RR and EFF rows and replace none.
+AR-15 to AR-21 added on 27 December 2026 with the final specification (`DEC-210`). The others added on 25 December 2026 (`DEC-185` to `DEC-190`). Source: [`research/INDEPENDENT-PRODUCT-REVIEW-2026-12-25.md`](research/INDEPENDENT-PRODUCT-REVIEW-2026-12-25.md). These rows extend the F, P, RR and EFF rows and replace none.
 **Standing** says what may be built: *approved*, *feasibility first* (only the proof), *optional*, *deferred*. The numbers are the review's proposals; as with EFF, each needs the owner's yes before the run that uses it.
 Every row also needs the safety floor of the effectiveness gates.
 
@@ -247,14 +247,21 @@ Every row also needs the safety floor of the effectiveness gates.
 | AR-04 | **Expected recovery value.** RR-03; F-19, P18-10 to P18-12; EFF-04 | P0 | feasibility first | AR-05 | NOT IMPLEMENTED | EFF-04, labelled `NOT_CALIBRATED`. No trained model | "large amounts first" had no proven gain (`DEC-168`). M2: a comparative table, `NOT_CALIBRATED`, in the simulation only (`commercial/value.py`). In the smoke run not better than fixed rules; EFF-04 not run | M5 / 3 |
 | AR-05 | **Simulation that reacts to cause and action.** RR-09, RR-12; F-30, F-31 | P0 | approved | written declaration before any run | PARTIAL | cause, method, hour and amount change the result; abandonment, normal successes and refusals exist; each assumption has a source or is varied; rivals may use the original order too | **M2:** built in `app/simulation/commercial/`; every point of the acceptance has a test in `test_commercial_simulation.py`, the real services play in `test_commercial_reclaimrail_integration.py`; declared smoke run, `results/`. PARTIAL until the owner's review and a run that is large enough to decide. The old `app/simulation` stays as it was | M2 / 3 |
 | AR-06 | **Fewer unnecessary reviews.** RR-04, RR-09; F-22, F-23; EFF-05 | P0 | approved goal; each rule needs approval | AR-01, AR-05 | PARTIAL | EFF-05. Proposed goal: at most 60 tasks per 1,200 purchases, no more wrong actions | 499 tasks (T-02) | M7 / 3 |
-| AR-07 | **Less avoidable waiting.** RR-05, RR-10; F-05, F-16; EFF-06 | P0 | feasibility first; **24 hours stay** | AR-01; a written answer of Razorpay | NOT IMPLEMENTED | EFF-06. Proposed: at least half of the 337 customers can still be reached | T-01, T-03 | M3 / 3, 5 |
+| AR-07 | **Less avoidable waiting.** RR-05, RR-10; F-05, F-16; EFF-06 | P0 | feasibility first; **24 hours stay** | AR-01; a written answer of Razorpay | NOT IMPLEMENTED | EFF-06. Proposed: at least half of the 337 customers can still be reached | T-01, T-03. **Early opening is conditional and Test Mode only** (`DEC-200`) | M3 / 3, 5 |
 | AR-08 | **Abandoned checkout.** new; features 5, 8, 11 | P1 | approved scope; message rule needs approval | AR-01, AR-05, consent rule | NOT IMPLEMENTED | an order nobody tried to pay opens its own kind of case; extra money above the control group; complaints not above it; no early reminder by default | only failed attempts open a case (T-23) | M8 / 3 |
 | AR-09 | **Official downtime events.** RR-07; F-09, F-10 | P1 | approved | none; simulator in the owner's Dashboard for the Test Mode check | NOT IMPLEMENTED | signed, stored once; a decision changes within 60 seconds; the end is found also when its event is lost; our detector is the second source | T-25 | M11 / 3, 5 |
-| AR-10 | **Cancellation by the shop, results to the shop.** RR-13; REG-01 to REG-12; EFF-09 | P1 | approved | contract | NOT IMPLEMENTED | after a cancellation no step starts; signed result, repeated until received, in effect once | T-18, T-27 | M10 / 3 |
-| AR-11 | **Extra money, against customers left alone.** RR-12; F-27, F-31, F-33, F-37; EFF-08 | P0 | approved | AR-05 | NOT IMPLEMENTED | a random share is left alone; the estimate with its range contains the simulation's known truth | only the simulator compares with "do nothing" | M9 / 3 |
+| AR-10 | **Cancellation by the shop, results to the shop.** RR-13; REG-01 to REG-12; EFF-09 | P1 | approved | contract | NOT IMPLEMENTED | after a cancellation no step starts; signed result, repeated until received, in effect once | T-18, T-27. Specification: `DEC-207`, `DEC-211` | result: M3 thin slice; cancellation: M10 / 3 |
+| AR-11 | **Extra money, against customers left alone.** RR-12; F-27, F-31, F-33, F-37; EFF-08 | P0 | approved | AR-05 | NOT IMPLEMENTED | a random share is left alone; the estimate with its range contains the simulation's known truth | only the simulator compares with "do nothing". Rules for groups, outcomes and wording: `MEASUREMENT-PLAN.md`, "Learning and extra money in the product" | M9 / 3 |
 | AR-12 | **A shop connected from end to end.** RR-13, RR-14, RR-17; F-38, F-45 to F-49, DEMO-01 to DEMO-07; EFF-09 | P0 | approved | AR-01, AR-10 | PARTIAL | EFF-09 | signed orders, webhooks and messages exist; no sample shop, no current Test Mode proof (T-17) | M10, M14 / 3, 5 |
 | AR-13 | **"May I collect?" for other agents.** new; features 1, 7, 8 | P1 | approved | AR-01 | NOT IMPLEMENTED | read-only and short-lived; a naive agent on the same purchases with and without it: fewer messages after payment, no paid purchase charged again | the decision logic exists, the address does not | M12 / 3 |
 | AR-14 | **Promise-to-pay.** RR-06, RR-14; F-13, F-15, F-16 | P1 | approved; live model use needs a budget approval | message way in, labelled messages | NOT IMPLEMENTED | right date on independent messages; no contact before it; order checked again on the day; opt-out always wins | message reader exists in shadow | M6 / 3 |
+| AR-15 | **Test from webhook to ledger** through the real processes. P20, P23, F-26, F-27, F-48 | P0 | approved | none | NOT IMPLEMENTED | passes in CI: a signed HTTP webhook goes through Redis and separate workers to ledger, receipt and result; repeats and a killed worker change nothing | `test_runtime_startup_integration.py` starts all processes and sends no payment; other tests call the services directly (T-37) | M3 / 3 |
+| AR-16 | **Notice about a waiting approval**, with a signed link for one use. AR-06, F-22, F-23 | P1 | approved scope; e-mail only with a tested adapter (`DEC-207`) | AR-06 | NOT IMPLEMENTED | sent once; tied to the facts of the approval; without effect after they change; no secret or contact in it | nobody is told today (T-39) | M7 / 3 |
+| AR-17 | **Four modes for each AI part:** off, recorded, shadow, live, with a fall back to shadow. F-15, F-36 | P1 | approved scope; every switch to live needs its gate, a budget and an approval | none | PARTIAL | each part can be moved alone; with AI off all tests pass and recovery works; too many refused answers return it to shadow and tell a person | reader of messages: off and recorded only | M6 / 3 |
+| AR-18 | **Leak brief:** why a shop loses payments, from counts made by code. F-09, F-10, OP-07 | P2 | approved scope, behind the line if time is short | AR-02 | NOT IMPLEMENTED | every planted fault is named, a clean shop gets no warning, every number equals a count | none | after M4 / 3, 4 |
+| AR-19 | **Containers, start on Linux, one process for all workers.** F-45 to F-49, RR-17 | P1 | approved scope | AR-15 | NOT IMPLEMENTED | a stranger starts the product with one command; the separate processes stay possible | Windows script only, no image (T-43) | M3 after the slice, M14 / 5 |
+| AR-20 | **Shop name and order reference in every text for customers.** F-16, feature 11 | P1 | approved scope | none | NOT IMPLEMENTED | no text for a customer holds an internal or Razorpay ID or our name alone | link text is "ReclaimRail recovery for payment pay_…" (T-38) | M3 for the page; links with M10 / 3 |
+| AR-21 | **The outcome poller follows its settings.** F-27 | P2 | approved scope | none | NOT IMPLEMENTED | a test shows that number and pause come from the settings, with a safe limit against 429 | at most one link every 120 seconds, fixed in code (T-36) | M3 after the slice / 3 |
 
 **The twelve opportunities of the review**
 
@@ -274,6 +281,36 @@ Every row also needs the safety floor of the effectiveness gates.
 | OP-12 | O12 second provider | deferred, interface only | `FUTURE-FEATURES.md` |
 
 `OP-06` to `OP-12` are `NOT IMPLEMENTED`.
+
+## Final feature inventory
+
+Added on 27 December 2026 (`DEC-198`). It places every feature of the adopted specification ([sections 4 and 5](research/RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md)) once. **The rows named here decide status and acceptance;** this table is only the map. "Works" always means with a simulated Razorpay.
+
+| Spec | Feature; features of the 17 | Rows | Today | Still to do | Needs first | Milestone |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | Event intake; 7, 10 | F-01 to F-04, P19, AR-15 | works | test from webhook to ledger | - | M3 |
+| B | Payment truth and purchase; 1, 2, 7 | F-05, F-06, F-20, F-22 | works | credit across routes; ended purchases | - | M3, M10 |
+| C | Connection to the shop | AR-10, AR-12, REG-01 to REG-12, EFF-09 | orders in: works. Intent, result, status, sample shop: missing | all of them | contract | M3, M10, M14 |
+| D | Diagnosis (I1 table, I2 sequence) | AR-02, EFF-01 | table works, not connected | store, connect, then try the model | - ; AI budget for I2 | M4 |
+| E | Outages (I3); 6 | AR-09, F-09, F-10 | own detector works | official events, page | event in Test Mode or replay | M11, M13 |
+| F | Limits, stops, approvals; 8, 9 | F-21 to F-26, AR-06, AR-16, EFF-05 | works | person only for exceptions, notice | rule approved | M7 |
+| G | Routes and safe actions; 10, 11 | AR-01, AR-07, F-25, AR-20 | link works | original order | "M3, thin slice" | M3 |
+| H | Choice of the step (I4 value, I5 adjudicator) | AR-03, AR-04, EFF-03, EFF-04, EFF-07 | simulation only; no strategist | table, then adjudicator | AR-02, AR-11, `DEC-201` | M5 |
+| I | Learning and extra money (I4, I6) | AR-11, OP-04, EFF-08, EFF-10 | simulation only | groups, outcomes, estimate, page | M3, `DEC-202`, `DEC-205` | M9 |
+| J | Late success; 2 | F-06, F-24 | works; 2 of 1,171 missed on unknown orders | close addresses too | - | M3 |
+| K | Ledger and receipts; 12, 14 | F-27, F-28, F-44, AR-21 | backend works | credit, hash to the shop, public check (`DEC-206`), page | - | M3, M13 |
+| L | Exceptions and investigator (I8); 5 | F-11 to F-15, F-23, EFF-02 | investigator on request; pilot failed | brief made by rules; second pilot only with approval | - | M7, pass 3 |
+| M | Customer page and reader (I7); 11 | AR-14, RR-10, RR-14, OP-02, OP-05, AR-17 | reader in shadow on saved answers | page, buttons, text, dates, stop link | M3, budget, independent messages | M3, M6 |
+| N | "May I collect?" | AR-13, OP-03 | logic exists | address and MCP server | M3 | M12 |
+| O | Leak brief (I9) | AR-18, OP-07 | missing | all | AR-02 | pass 4 |
+| P | Abandoned checkout | AR-08 | missing | thin form | M3, consent rule | M8 |
+| Q | Measurement and simulation; 13 | AR-05, F-30, F-31, F-37 | two worlds; smoke run decides nothing | tests of the methods, world without effect | - | M5, M9 |
+| R | Pages; 3, 15 | RR-15, RR-16, F-39 to F-44 | eight working pages | one clear job each, missing pages | `DEC-133` or its exception | M13 |
+| S | Hosting and operation; 16, 17 | RR-17, F-45 to F-50, AR-19 | local, Windows | containers, host, Test Mode batch, video | hosting account | M3, M14 |
+| T | AI modes; claim checker (I10); 4 | AR-17, F-17 | checker works; it proves citations, not conclusions (`DEC-204`) | shadow and live | budget | M6 |
+| - | Authorised money about to be returned | OP-06 | missing | optional | - | optional |
+
+The definition of done of the whole product is section 14 of the specification, with the corrections `DEC-200` to `DEC-209`.
 
 ## Remaining-phase gate summary
 

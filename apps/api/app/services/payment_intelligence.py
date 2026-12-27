@@ -175,6 +175,9 @@ async def diagnose_and_store(
     It locks no row of the product. A model is asked once for each new row.
     """
     for _ in range(2):
+        # A round can take a while, and a second try comes later. An old time would leave out what
+        # was reported since.
+        as_of = max(as_of, utc_now())
         root = await _root(session, purchase_id)
         if root.account_id is None:
             return False
@@ -183,7 +186,8 @@ async def diagnose_and_store(
         newest = await _newest(session, root.id)
         root_id, stored = await load_with_downtimes(session, purchase_id=root.id, as_of=as_of)
         digest = facts_sha256(stored)
-        if newest is not None and newest.is_about(digest):
+        if newest is not None and (newest.is_about(digest) or newest.as_of > as_of):
+            # The second: a clock elsewhere is ahead of ours. The next look compares again.
             return False
         found = await diagnose_with_reader(stored, reader)
         number = newest.number + 1 if newest is not None else 1
@@ -228,6 +232,7 @@ class _Newest:
     rules_version: str
     table_version: str
     facts_sha256: str
+    as_of: datetime
 
     def is_about(self, digest: str) -> bool:
         said = (self.rules_version, self.table_version, self.facts_sha256)
@@ -237,7 +242,14 @@ class _Newest:
 async def _newest(session: AsyncSession, root_id: UUID) -> _Newest | None:
     row = FailureDiagnosis
     found = await session.execute(
-        select(row.id, row.number, row.rules_version, row.table_version, row.facts_sha256)
+        select(
+            row.id,
+            row.number,
+            row.rules_version,
+            row.table_version,
+            row.facts_sha256,
+            row.as_of,
+        )
         .where(row.purchase_id == root_id)
         .order_by(row.number.desc())
         .limit(1)
@@ -403,9 +415,17 @@ async def look_from(session: AsyncSession, start: UUID, *, now: datetime) -> Swe
     reader = reader_of(get_settings())
     looked = stored = failed = busy = 0
     ends = asyncio.get_running_loop().time() + SECONDS_FOR_AN_HOUR
-    # Sorted: each new row keeps a lock of its purchase until the end, and two such looks must not
-    # wait for each other in a circle. Only looks take that lock, never a payment.
-    for purchase_id in sorted(set(chosen)):
+    # Each new row keeps a lock of its whole purchase until the end. Sorted by that purchase, two
+    # such looks do not wait for each other in a circle. No payment ever takes this lock.
+    roots = set[UUID]()
+    for purchase_id in chosen:
+        try:
+            async with session.begin_nested():
+                roots.add((await _root(session, purchase_id)).id)
+        except Exception:
+            # It fails again in its own turn below, and is counted there.
+            roots.add(purchase_id)
+    for purchase_id in sorted(roots):
         if asyncio.get_running_loop().time() > ends:
             break
         looked += 1

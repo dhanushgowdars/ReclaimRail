@@ -445,15 +445,109 @@ async def test_what_a_payment_holds_is_read_without_waiting(ours: Shop) -> None:
         async with asyncio.timeout(2):
             assert await run_jobs(ours) == 2
             result = await DiagnosisSweep(ours.sessions, reader=None).run(now=at(60))
-        # And the payment can still write, which no lock of ours prevents.
-        await session.execute(update(Purchase).where(Purchase.id == purchase.id).values(version=9))
-        await session.rollback()
     assert result.failed == result.busy == 0
     assert await diagnoses(ours) == 1 and len(await downtimes(ours)) == 1
 
 
 @pytest.mark.asyncio
-async def test_older_facts_never_become_the_newest_row(
+@pytest.mark.parametrize("isolation", ["READ COMMITTED", "REPEATABLE READ"])
+async def test_a_payment_and_a_join_go_on_beside_an_open_look(ours: Shop, isolation: str) -> None:
+    """The look has stored its rows and is still open, as in the hour and in the worker."""
+    other = f"order_n{ours.order_id[-20:]}"
+    await ours.webhook("a", "failed", 0)
+    await ours.webhook("b", "failed", 0, order_id=other)
+    event_id, _ = await send(ours)
+    root = await ours.purchase()
+    async with ours.sessions.begin() as look:
+        await look.connection(execution_options={"isolation_level": isolation})
+        result = await payment_intelligence.look_from(look, uuid4(), now=at(60))
+        await payment_intelligence.store_event(look, event_id, handled_at=at(60))
+        assert result.stored >= 2
+        async with asyncio.timeout(10):
+            await ours.webhook("a", "failed", 1)
+            await ours.webhook("a", "captured", 2)
+            await ask_razorpay(ours, "b", "insufficient_funds")
+            assert (await send(ours, "resolved", 20, end=seconds(19)))[1] is (
+                PaymentWebhookDisposition.PROJECTED
+            )
+            async with ours.sessions.begin() as payment:
+                await payment.execute(select(func.set_config("lock_timeout", "200", True)))
+                both = await payment.scalars(
+                    select(Purchase)
+                    .where(Purchase.account_id == ours.account_id)
+                    .order_by(Purchase.id)
+                    .with_for_update()
+                )
+                for item in both:
+                    if item.id != root.id:
+                        item.joined_into_id = root.id
+    assert (await ours.attempt("a")).current_state == "captured"
+
+
+@pytest.mark.asyncio
+async def test_a_slow_round_never_stores_what_it_knew_at_its_start(
+    ours: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The round began at minute 5. Before it came to this purchase, a second payment failed."""
+    await ours.webhook("a", "failed", 0)
+    await ours.webhook("b", "failed", 6, extra={"method": "card", "error_reason": "card_expired"})
+    purchase = await ours.purchase()
+
+    async def look(clock: float) -> bool:
+        monkeypatch.setattr(payment_intelligence, "utc_now", lambda: at(clock))
+        async with ours.sessions.begin() as session:
+            return await diagnose_and_store(
+                session, purchase_id=purchase.id, as_of=at(5), reader=None
+            )
+
+    assert await look(7)
+    # The usual case, and a second machine whose clock is behind.
+    assert not await look(8) and not await look(5)
+    found = await evidence(ours)
+    assert found.current and found.about == "attempt-2" and await numbers(ours) == [1]
+
+
+@pytest.mark.asyncio
+async def test_evidence_is_fresh_also_in_an_old_session(ours: Shop) -> None:
+    await ours.webhook("a", "failed", 0)
+    await run_jobs(ours)
+    purchase = await ours.purchase()
+    async with ours.sessions() as session:
+        for expected in (True, False):
+            found = await load_diagnosis_evidence(session, purchase_id=purchase.id, as_of=at(60))
+            assert found is not None and found.current is expected
+            await ours.webhook("a", "captured", 1)
+
+
+@pytest.mark.asyncio
+async def test_two_looks_at_joined_purchases_take_their_locks_in_one_order(
+    ours: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order_ids = [ours.order_id, *(f"order_{n}{ours.order_id[-20:]}" for n in range(3))]
+    for number, order_id in enumerate(order_ids):
+        await ours.webhook(f"p{number}", "failed", number, order_id=order_id)
+    async with ours.sessions.begin() as session:
+        rows = list(
+            await session.scalars(
+                select(Purchase).where(Purchase.account_id == ours.account_id).order_by(Purchase.id)
+            )
+        )
+        rows[0].joined_into_id = rows[3].id
+        roots = [item.id for item in rows[1:]]
+    seen: list[UUID] = []
+
+    async def note(_: Any, *, purchase_id: UUID, **__: Any) -> bool:
+        seen.append(purchase_id)
+        return False
+
+    monkeypatch.setattr(payment_intelligence, "diagnose_and_store", note)
+    async with ours.sessions.begin() as session:
+        await payment_intelligence.look_from(session, rows[2].id, now=at(60))
+    assert [item for item in seen if item in roots] == roots and rows[0].id not in seen
+
+
+@pytest.mark.asyncio
+async def test_a_look_that_was_overtaken_starts_again(
     ours: Shop, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A slow look read its facts before a payment changed them. A fast one stores in between."""

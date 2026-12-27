@@ -167,6 +167,7 @@ async def run_incident_detection_worker(
                 if run_once:
                     raise
 
+                await intelligence.run()
                 await asyncio.sleep(
                     settings.incident_poll_interval_seconds,
                 )

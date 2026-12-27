@@ -6,7 +6,7 @@ Razorpay or a model.
 
 import asyncio
 from collections.abc import AsyncIterator
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -26,6 +26,7 @@ from app.db.models.intelligence import (
     ProviderDowntimeRecord,
     StrategyChoice,
 )
+from app.db.models.payment import PaymentStateTransition
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryAction, RecoveryAgentRun, RecoveryCase
 from app.db.models.recovery_decision import RecoveryDecisionRecord
@@ -537,6 +538,33 @@ async def test_a_serious_notice_pauses_and_its_end_goes_on(shop: Shop, use: Any)
     await plan(shop, 46, current)
     assert len(await of_purchase(shop, ExperimentAssignment)) == 1
     assert (await of_case(shop, DecisionLook))[-1].strategy == "drawn"
+
+
+@pytest.mark.asyncio
+async def test_a_payment_stored_while_the_round_runs_is_planned_with_its_bank(
+    shop: Shop, use: Any
+) -> None:
+    current = use(provider_outage_pause_enabled=True)
+    await notice(shop, minute=28)
+    await failed_netbanking(shop)
+    stored_at = at(30) + timedelta(milliseconds=50)
+    async with shop.sessions.begin() as session:
+        await session.execute(
+            update(PaymentStateTransition)
+            .where(PaymentStateTransition.payment_attempt_id == (await shop.attempt("a")).id)
+            .values(processed_at=stored_at)
+        )
+    # The round began before the payment was stored, and still finds it.
+    await plan(shop, 30, current)
+
+    (look,), (decision,) = (
+        await of_case(shop, DecisionLook),
+        await of_case(shop, RecoveryDecisionRecord),
+    )
+    assert (look.outage_pauses, look.strategy) == (True, "not_eligible")
+    assert decision.intervention == "pause_recovery"
+    assert {item.action_type for item in await of_case(shop, RecoveryAction)} == {"wait"}
+    assert look.decided_for == stored_at, "no plan is dated before the facts it rests on"
 
 
 @pytest.mark.asyncio

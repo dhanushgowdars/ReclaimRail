@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
 from app.db.models.order_registration import OrderRegistration, OrderRegistrationStatus
-from app.db.models.payment import PaymentAttempt
+from app.db.models.payment import PaymentAttempt, PaymentStateTransition
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.purchase import Purchase, PurchaseStatus
 from app.db.models.recovery import RecoveryAction, RecoveryAuditActor, RecoveryCase
@@ -362,6 +362,23 @@ async def _claim_case(
     return True
 
 
+async def _moment_to_plan(
+    session: AsyncSession, *, purchase_id: UUID, round_began_at: datetime
+) -> datetime:
+    """Not before the newest payment fact of the purchase was stored.
+
+    A payment can be stored while a round runs, and the round still finds it. Dated with the
+    beginning of the round, its plan would know the payment but not its bank, because every
+    reader leaves out what was stored after the moment it is asked about.
+    """
+    newest = await session.scalar(
+        select(func.max(PaymentStateTransition.processed_at))
+        .join(PaymentAttempt, PaymentAttempt.id == PaymentStateTransition.payment_attempt_id)
+        .where(PaymentAttempt.purchase_id == purchase_id)
+    )
+    return max(round_began_at, newest) if newest is not None else round_began_at
+
+
 async def run_failed_payment_recovery_batch(
     session_factory: SessionFactory,
     *,
@@ -499,12 +516,15 @@ async def run_failed_payment_recovery_batch(
                 await check_purchase_payments_now(
                     session, purchase_id=purchase_id, now=reference_time
                 )
+                planned_at = await _moment_to_plan(
+                    session, purchase_id=purchase_id, round_began_at=reference_time
+                )
             await execute_recovery_agent(
                 session_factory,
                 recovery_case_id=recovery_case_id,
                 available_channels=channels,
                 alternate_payment_methods=(),
-                planned_at=reference_time,
+                planned_at=planned_at,
                 provider=provider,
                 investigator_provider=investigator_provider,
                 investigator_budgets=investigator_budgets,

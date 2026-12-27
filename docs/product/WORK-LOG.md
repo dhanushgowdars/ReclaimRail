@@ -2433,7 +2433,7 @@ None of them called Razorpay, an outside AI or drand, and none opened protected 
 
 ## 27 December 2026: closure of A3, documents and the switch for missing payments
 
-`DEC-236`; T-73, T-79; AR-11, AR-21. Same branch and pull request. Not run: Razorpay, outside AI, drand, protected data, live payment, and no old experiment again.
+`DEC-236`; T-73, T-79, T-80; AR-09, AR-11, AR-21. Same branch and pull request. Not run: Razorpay, outside AI, drand, protected data, live payment, and no old experiment again.
 
 - **Switch:** `RECLAIMRAIL_MISSING_PAYMENT_LOOKUP_ENABLED`, off. Off: the gap is noted, counted in the heartbeat and closed when the event comes after all. The list of reasons why learning may not decide then names the owner. The client for orders accepts Test Mode keys only, as before.
 - **Is everything there?** By script: files, tests and numbers of A1, A2, B1, B2, C1 and C2 against this branch. Nothing is missing; three files of the customer page moved. The branch `stage2/recovery-benchmark` is at `8dc10c3`.
@@ -2443,3 +2443,5 @@ None of them called Razorpay, an outside AI or drand, and none opened protected 
 - **Two failed tests on the way:** `test_a_part_that_fails_or_hangs_never_costs_the_plan`, twice, because the test was too tight for a busy computer (T-79). Corrected, then 4 times 39 tests at once with every core busy: all passed.
 - **Checked here** on `4063e66`: the tests of the changed parts (66), the look before the plan (39), both tests of the whole way (3); ruff, format, mypy, `alembic check` clean; 256 tests that read documents, settings and the simulation. C1's saved summary still follows from its raw results (`check`; nothing was played again). The full run is left to GitHub Actions; its result stands in the pull request.
 - **Setup** (`DEC-160`): settings: one new in `config.py` and `apps/api/.env.example`, compared by `test_runtime_configuration.py`. The heartbeat has one more field. Database, workers, dependencies, images, CI, web, sample shop: looked at, not affected.
+- **GitHub Actions failed on `a326e52`,** run [52114470282](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52114470282), "Backend tests (2 of 4)": 1 failed, 712 passed. `test_an_outage_holds_the_step_back_and_its_end_lets_it_go` found a plan that knew of no outage. It was no accident of the test: a payment stored while a round runs was planned without its bank (T-80). It was forced on demand first, then corrected in `failed_payment_recovery_batch.py`. The switch of `DEC-236` had no part in it; the runs on `db82846` and the push run of `a326e52`, [52114465871](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52114465871), did not meet this moment.
+- **After it:** 3,375 backend tests here in four parts (970, 714, 890, 801), 0 failed, `alembic check`, ruff, format and mypy clean. No setting, migration, worker or dependency changed.

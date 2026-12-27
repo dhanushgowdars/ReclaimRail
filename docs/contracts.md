@@ -1823,7 +1823,7 @@ Each is `async def name(session: AsyncSession, subject_id: UUID, happened_at: da
 Since A3 (`DEC-232`), `app/services/decision_intelligence.py`. The worker `payment-lab-recovery` asks for it right before it plans a case, when one of the two switches is on. The controlled batch of the Payment Lab has none.
 
 1. **Diagnosis** of the facts of this moment, stored and read back in one transaction. An older one is never taken in its place.
-2. **Outages** at the time that the plan is made for, which is the start of the round: our own detector and Razorpay's notices. So the look and the plan always give the same answer.
+2. **Outages** at the time that the plan is made for: our own detector and Razorpay's notices. So the look and the plan always give the same answer.
 3. **Allowed steps** (`options_of_case`), then **draw and choice**, stored before the plan exists.
 4. **The plan of the fixed rule.** It gets the ID of the look and nothing else from it.
 
@@ -1831,6 +1831,8 @@ Since A3 (`DEC-232`), `app/services/decision_intelligence.py`. The worker `payme
 - The draw asks only what was known at that moment. A purchase that nobody may be contacted for is not drawn.
 - A decision without a look uses a stored diagnosis only if it is from before the decision and about the very facts of that moment. A payment, a joined order, an answer or a notice since then makes the cause `unclear`.
 - `GET /recovery/dashboard/cases/{id}/looks` shows the looks of a case. `GET /recovery/dashboard/commercial-measurement` shows the counts of the shop **and every reason why no choice may decide yet** (`app/services/learning_activation.py`). Both are for people with the reviewer's token and only read.
+
+**The moment of a plan** is the beginning of the round, or the time at which the newest payment fact of the purchase was stored, if that is later (`failed_payment_recovery_batch.py`, T-80). Look, plan and decision use the same moment.
 
 ### An outage that Razorpay announces
 

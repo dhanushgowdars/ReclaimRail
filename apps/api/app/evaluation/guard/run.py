@@ -203,6 +203,7 @@ class Records:
             1,
             ("failed",),
             max(checked, item.failed_at),
+            checked,
         )
         payments = [first]
         if paid is not None and paid.place is Place.KNOWN_ORDER:

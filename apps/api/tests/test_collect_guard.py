@@ -101,6 +101,7 @@ def test_an_unpaid_purchase_is_allowed_on_its_own_order_for_two_minutes(
         (paid_with(PaymentStatus.REFUNDED), GuardReason.REFUNDED),
         (replace(OPEN, asked_to_stop=True), GuardReason.ASKED_TO_STOP),
         (replace(OPEN, disputed=True), GuardReason.DISPUTE),
+        (replace(OPEN, needs_approval=("amount",)), GuardReason.ONLY_THE_PRODUCT),
         (
             replace(OPEN, case_open=False, guardrails=("case_terminal",)),
             GuardReason.RECOVERY_ENDED,
@@ -143,7 +144,6 @@ def test_what_is_denied(facts: GuardFacts, reason: GuardReason, action: Intended
         (replace(OPEN, case_open=False), GuardReason.RULES_SAY_WAIT),
         (replace(OPEN, rules_allow=False), GuardReason.RULES_SAY_WAIT),
         (replace(OPEN, own_step_open=True), GuardReason.ALREADY_RUNNING),
-        (replace(OPEN, needs_approval=("amount",)), GuardReason.NEEDS_APPROVAL),
     ],
 )
 def test_what_has_to_wait(facts: GuardFacts, reason: GuardReason, action: IntendedAction) -> None:
@@ -214,7 +214,10 @@ def test_after_a_charge_nobody_charges_until_the_payments_were_checked_again() -
     before = EarlierAllow(CHARGE, NOW - VALID_FOR)
     # The last check is a minute old, and the first agent could charge until just now.
     assert ask(earlier=(before,)).reason is GuardReason.JUST_ALLOWED
-    checked = replace(OPEN, payments=(replace(FAILED, last_verified_at=NOW),))
+    # A repeated notice about the old payment is no answer to that.
+    noticed = replace(OPEN, payments=(replace(FAILED, last_verified_at=NOW),))
+    assert ask(noticed, earlier=(before,)).reason is GuardReason.JUST_ALLOWED
+    checked = replace(OPEN, payments=(replace(FAILED, last_answer_at=NOW),))
     assert ask(checked, earlier=(before,)).verdict is Verdict.ALLOW
     three = tuple(EarlierAllow(CHARGE, NOW - timedelta(hours=hour)) for hour in (1, 2, 3))
     assert ask(checked, earlier=three).reason is GuardReason.CHARGE_LIMIT
@@ -223,6 +226,9 @@ def test_after_a_charge_nobody_charges_until_the_payments_were_checked_again() -
 def test_a_refund_is_named_although_the_purchase_keeps_its_mark() -> None:
     refunded = replace(paid_with(PaymentStatus.REFUNDED), marked_paid=True)
     assert ask(refunded).reason is GuardReason.REFUNDED
+    newer = replace(FAILED, payment_id="pay_3", status=PaymentStatus.AUTHORIZED)
+    paid_again = replace(refunded, payments=(*refunded.payments, newer))
+    assert ask(paid_again).reason is GuardReason.ALREADY_PAID
 
 
 def test_the_answer_says_that_a_stop_elsewhere_stays_unseen() -> None:
@@ -392,6 +398,17 @@ async def test_an_answer_that_is_over_is_not_repeated(desk: Desk) -> None:
     desk.now += VALID_FOR
     over = await desk.guard.ask(question(question_id="q1"))
     assert (over.verdict, over.reason) == (Verdict.WAIT, GuardReason.ANSWER_ENDED)
+    # Not "at once", or an agent that keeps its ID asks without a pause.
+    assert over.try_again_at is not None
+    assert over.try_again_at > desk.now
+
+
+@pytest.mark.asyncio
+async def test_a_no_stays_a_no_when_its_two_minutes_are_over(desk: Desk) -> None:
+    desk.source.facts = replace(OPEN, marked_paid=True)
+    first = await desk.guard.ask(question(question_id="q1"))
+    desk.now += timedelta(minutes=5)
+    assert await desk.guard.ask(question(question_id="q1")) == first
 
 
 @pytest.mark.asyncio

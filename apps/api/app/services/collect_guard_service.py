@@ -17,6 +17,7 @@ from sqlalchemy import exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.payment import PaymentAttempt
+from app.db.models.payment_truth import PaymentTruthReconciliationState
 from app.db.models.purchase import Purchase, PurchaseReferenceType
 from app.db.models.recovery import RecoveryAction, RecoveryActionStatus, RecoveryCase
 from app.domain.guard.verdict import (
@@ -220,10 +221,10 @@ class CollectGuard:
             raise QuestionConflictError("This question ID was already used for another question")
         stored = asked.answer
         if self._clock() >= stored.valid_until:
-            return replace(
-                without_facts(GuardReason.ANSWER_ENDED, now=self._clock()),
-                try_again_at=self._clock(),
-            )
+            # A "no" stays a "no". Its times say that it is old.
+            if stored.verdict is Verdict.DENY:
+                return stored
+            return without_facts(GuardReason.ANSWER_ENDED, now=self._clock())
         if stored.verdict is not Verdict.ALLOW:
             return stored
         # An allow is repeated only while nothing new speaks against it. The customer may have paid
@@ -334,6 +335,7 @@ async def load_guard_facts(
     now: datetime,
     contact_key: ContactKey | None,
     original_order: OriginalOrderRules | None,
+    approval_threshold_minor: int,
     promise_hold: PromiseHold | None = None,
 ) -> GuardFacts:
     """The same facts and rules that the product uses for its own steps. Read only."""
@@ -391,7 +393,12 @@ async def load_guard_facts(
         )
         refusal = stopped.value if stopped is not None else None
     draft = (
-        await make_decision(session, recovery_case_id=case.id, as_of=now)
+        await make_decision(
+            session,
+            recovery_case_id=case.id,
+            as_of=now,
+            approval_threshold_minor=approval_threshold_minor,
+        )
         if case is not None and options is not None
         else None
     )
@@ -404,6 +411,16 @@ async def load_guard_facts(
             )
         )
     )
+    # Payment by payment, as the question to Razorpay is counted.
+    control = PaymentTruthReconciliationState
+    answered: dict[str, datetime | None] = {
+        payment_id: answered_at
+        for payment_id, answered_at in await session.execute(
+            select(PaymentAttempt.provider_payment_id, control.last_success_at)
+            .join(control, control.payment_attempt_id == PaymentAttempt.id)
+            .where(PaymentAttempt.purchase_id.in_(ids))
+        )
+    }
     signals = await load_signals(session, purchase_id=purchase_id)
     contact = facts.contact
     return GuardFacts(
@@ -422,6 +439,7 @@ async def load_guard_facts(
                 truth_version=item.truth_version,
                 evidence_ids=item.truth_evidence_ids,
                 last_verified_at=item.last_verified_at,
+                last_answer_at=answered.get(item.payment_id),
             )
             for item in facts.payments
         ),
@@ -461,10 +479,13 @@ class StoredFacts:
         clock: Clock,
         contact_key: ContactKey | None,
         original_order: OriginalOrderRules | None,
+        # The one of the settings, or this answer differs from what the product does.
+        approval_threshold_minor: int,
         promise_hold: PromiseHold | None = None,
     ) -> None:
         self._sessions, self._clock, self._key = session_factory, clock, contact_key
         self._original_order, self._promise_hold = original_order, promise_hold
+        self._approval_threshold = approval_threshold_minor
 
     async def load(
         self, account_id: str, purchase: PurchaseName, *, channel: RecoveryChannel | None
@@ -481,5 +502,6 @@ class StoredFacts:
                 now=now,
                 contact_key=self._key,
                 original_order=self._original_order,
+                approval_threshold_minor=self._approval_threshold,
                 promise_hold=self._promise_hold,
             )

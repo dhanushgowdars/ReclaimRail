@@ -56,8 +56,15 @@ class Clock:
         return at(self.minute)
 
 
-def facts_of(shop: Shop, clock: Clock, **more: Any) -> StoredFacts:
-    return StoredFacts(shop.sessions, clock=clock, contact_key=KEY, original_order=None, **more)
+def facts_of(shop: Shop, clock: Clock, *, threshold: int = 1_000_000, **more: Any) -> StoredFacts:
+    return StoredFacts(
+        shop.sessions,
+        clock=clock,
+        contact_key=KEY,
+        original_order=None,
+        approval_threshold_minor=threshold,
+        **more,
+    )
 
 
 def guard_of(shop: Shop, clock: Clock, **more: Any) -> CollectGuard:
@@ -333,7 +340,41 @@ async def test_what_needs_an_approval_here_is_not_allowed_there(shop: Shop) -> N
         )
     for action in (CHARGE, REMIND):
         answer = await ask(shop, later, action)
-        assert (answer.verdict, answer.reason) == (Verdict.WAIT, GuardReason.NEEDS_APPROVAL)
+        assert (answer.verdict, answer.reason) == (Verdict.DENY, GuardReason.ONLY_THE_PRODUCT)
+
+
+@pytest.mark.asyncio
+async def test_the_amount_that_needs_an_approval_comes_from_the_settings(shop: Shop) -> None:
+    await ready(shop)
+    amount = (await shop.purchase()).amount_minor
+    asked = Question(shop.account_id, "agent", PurchaseName(shop.order_id), CHARGE, None)
+    for threshold, verdict in ((amount, Verdict.DENY), (amount + 1, Verdict.ALLOW)):
+        answer = await guard_of(shop, Clock(), threshold=threshold).ask(asked)
+        assert answer.verdict is verdict
+
+
+@pytest.mark.asyncio
+async def test_a_repeated_notice_is_no_check_after_a_charge(shop: Shop) -> None:
+    await ready(shop)
+    clock = Clock()
+    guard = guard_of(shop, clock)
+    asked = Question(shop.account_id, "agent", PurchaseName(shop.order_id), CHARGE, None)
+    assert (await guard.ask(asked)).verdict is Verdict.ALLOW
+    await shop.webhook("a", "failed", 5.6)
+    clock.minute = 5.7
+    assert (await guard.ask(asked)).reason is GuardReason.JUST_ALLOWED
+    attempt = await shop.attempt("a")
+    async with shop.sessions.begin() as session:
+        session.add(
+            PaymentTruthReconciliationState(
+                payment_attempt_id=attempt.id,
+                payment_state_version=attempt.state_version,
+                last_attempt_at=at(5.8),
+                last_success_at=at(5.8),
+            )
+        )
+    clock.minute = 5.9
+    assert (await guard.ask(asked)).verdict is Verdict.ALLOW
 
 
 @pytest.mark.asyncio

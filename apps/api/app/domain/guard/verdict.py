@@ -8,7 +8,7 @@ way stays invisible, and every answer says so.
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -59,6 +59,8 @@ class GuardReason(StrEnum):
     CONTACT_LIMIT = "contact_limit_reached"
     CHARGE_LIMIT = "charge_limit_reached"
     RECOVERY_ENDED = "recovery_has_ended"
+    # The product would ask a person first. That approval is for its own step, not for others.
+    ONLY_THE_PRODUCT = "only_the_product_may_collect_here"
     # wait
     NOT_KNOWN = "purchase_not_known"
     TRUTH_UNAVAILABLE = "payment_truth_unavailable"
@@ -76,7 +78,6 @@ class GuardReason(StrEnum):
     OUTSIDE_HOURS = "outside_contact_hours"
     STOPPED_BY_OPERATOR = "recovery_is_stopped_by_an_operator"
     RULES_SAY_WAIT = "recovery_rules_say_wait"
-    NEEDS_APPROVAL = "a_person_has_to_approve_first"
     # This question ID has an answer that is over. A new question needs a new ID.
     ANSWER_ENDED = "this_answer_is_over_ask_with_a_new_question_id"
     NOT_RECORDED = "question_could_not_be_recorded"
@@ -102,6 +103,8 @@ class KnownPayment:
     truth_version: int | None
     evidence_ids: tuple[str, ...]
     last_verified_at: datetime | None
+    # When Razorpay last answered a question of ours. A notice may repeat an old event.
+    last_answer_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,9 +270,15 @@ _NEEDS_SOMEBODY: Final = frozenset(
         GuardReason.STOPPED_BY_OPERATOR,
         GuardReason.ALREADY_RUNNING,
         GuardReason.RULES_SAY_WAIT,
-        GuardReason.NEEDS_APPROVAL,
     }
 )
+
+
+def was_refunded(states: Collection[PaymentStatus]) -> bool:
+    """The purchase keeps its mark "paid" after a refund. An authorized payment is still money."""
+    return PaymentStatus.REFUNDED in states and not (
+        {PaymentStatus.CAPTURED, PaymentStatus.AUTHORIZED} & set(states)
+    )
 
 
 def judge(
@@ -313,8 +322,7 @@ def judge(
         return answer(Verdict.WAIT, reason, details=details, again=until or now + pause)
 
     states = {item.status for item in facts.payments}
-    if PaymentStatus.REFUNDED in states and PaymentStatus.CAPTURED not in states:
-        # The purchase keeps its mark "paid" after a refund.
+    if was_refunded(states):
         return deny(GuardReason.REFUNDED)
     if facts.marked_paid or PaymentStatus.CAPTURED in states:
         return deny(GuardReason.ALREADY_PAID)
@@ -378,13 +386,16 @@ def judge(
         last_allow = max(item.at for item in earlier)
         return wait(GuardReason.JUST_ALLOWED, until=last_allow + VALID_FOR)
     charges = [item.at for item in earlier if item.action is IntendedAction.CHARGE]
-    if charges and oldest < max(charges) + VALID_FOR:
-        # The agent may have charged. Only a check from after that time can show it.
+    if charges and any(
+        item.last_answer_at is None or item.last_answer_at < max(charges) + VALID_FOR
+        for item in facts.payments
+    ):
+        # The agent may have charged. Only an answer of Razorpay from after that time can show it.
         return wait(GuardReason.JUST_ALLOWED, until=now + VALID_FOR)
     if action is IntendedAction.CHARGE and len(charges) >= policy.maximum_charges:
         return deny(GuardReason.CHARGE_LIMIT)
     if facts.needs_approval:
-        return wait(GuardReason.NEEDS_APPROVAL, *facts.needs_approval)
+        return deny(GuardReason.ONLY_THE_PRODUCT, *facts.needs_approval)
     if not facts.rules_allow:
         return wait(GuardReason.RULES_SAY_WAIT, *facts.guardrails)
     if action.reaches_the_customer and not (hours.is_open(now) and hours.is_open(now + VALID_FOR)):

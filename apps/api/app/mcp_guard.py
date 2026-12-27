@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.routes.collect_guard import CollectAnswer, CollectQuestion, wrong_fields
+from app.domain.guard.verdict import was_refunded
 from app.domain.purchase_investigation.facts import ORDER_VISIBILITY, PaymentStatus
 from app.services.collect_guard_service import (
     Clock,
@@ -156,7 +157,7 @@ class GuardTools:
     async def get_purchase_truth(self, asked: PurchaseArguments) -> Result:
         facts = await self._facts.load(self._account_id, asked.name, channel=None)
         states = {item.status for item in facts.payments}
-        if PaymentStatus.REFUNDED in states and PaymentStatus.CAPTURED not in states:
+        if was_refunded(states):
             says = "refunded"
         elif facts.marked_paid or PaymentStatus.CAPTURED in states:
             says = "paid"

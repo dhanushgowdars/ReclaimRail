@@ -326,3 +326,13 @@ because this file is append-only. Cite them with their subject.
 | 17 | Stage 2.6: run or leave | **open**. Nothing is drawn, opened or run |
 | 18 | Questions for Razorpay | list ready, `SAME-ORDER-PROOF.md`. **Open:** may they be sent, and by whom |
 | 19 | Mark Gemini and Mistral `OBSOLETE` | declined for now (`DEC-208`) |
+
+## A2: page, sample shop, whole way, tables for B and C, 27 December 2026
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| DEC-221 | **Pull request 34 is merged (`77e0dbf`). A2 as one batch:** M3-06, M3-12, M3-13, the start of the sample shop, AR-19 as preparation and AR-21. The start values of `DEC-218` stay as settings for Test Mode, **not validated**. | Owner, 27 December 2026. No approval for reads of Razorpay beyond what was there, shorter waits or fewer approvals. Chosen here: the page is served by the web app, and only `/r/{token}` and two entries are open without a sign-in; the sample shop is one file without any library; nothing redirects Razorpay in the product, only a start script of the tests does. |
+| DEC-222 | **Tables and places for B2 and C2**, `docs/contracts.md`, section 37, by the types of pull requests 35 and 36. All in the shadow; the database refuses a group or a choice in force. **Parts run after the payment or the decision, never inside it.** | A first form ran them inside the transaction with a savepoint. An independent read showed that a part could then lose a payment silently (T-57). |
+| DEC-223 | **Pace of the fallback check of links:** by the settings, one link at a time, never faster than one in 30 seconds, longer after 429, kept over a restart. The defaults keep today's one link in 120 seconds. | AR-21, T-36. 30 seconds is not measured. |
+| DEC-224 | **All workers in one process** is possible for a small server; the nine separate ones stay the rule. If one stops, all stop and are started again. The workers need a Test Mode key and stop with a clear message without it. | AR-19. A worker that is silently missing is worse than a restart. |
+| DEC-225 | **Asking Razorpay for its list of downtimes** has a setting that cannot be switched on. If it is allowed one day, the incident detection worker does it. | It would be a new regular read at Razorpay. B1 asked who owns it. |

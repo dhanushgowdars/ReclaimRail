@@ -1,0 +1,84 @@
+{
+  "name": "exception-approvals",
+  "label": "Simulation. Known development purchases. Declared, not run. No rule changes by it.",
+  "requirement": "EFF-05, AR-06; RR-04, RR-09; tracker T-02",
+  "arms": {
+    "today": "The product as it is, with its present reasons for a person.",
+    "exceptions only": "A person is asked only for a reason of the rule named below. Every other step that asks today goes on without a person, after the same waits and fresh checks.",
+    "do nothing": "Nobody is contacted. It shows who would have paid anyway."
+  },
+  "rule": {
+    "version": "exceptions.v1",
+    "reasons": [
+      "possible_double_payment",
+      "conflicting_evidence",
+      "dispute",
+      "customer_message_open",
+      "amount_above_limit",
+      "evidence_incomplete"
+    ],
+    "limit_minor": 1000000
+  },
+  "same_in_all": [
+    "purchases, customers, outages and named luck",
+    "hours for messages from 9 to 21 h, in every arm. In the study of proposal B they were missing, and three of its four extra sales came at night",
+    "the 24 hours after an unclear failure and every other hold, limit and permission",
+    "the fresh read of all orders before every message",
+    "working hours, minutes for one answer and the pause before it"
+  ],
+  "person": {
+    "shares": [
+      0,
+      5,
+      10,
+      20
+    ],
+    "rightly": "The person refuses this share of the requests, and takes first those where the request is wrong: the customer would have paid without us, or pays twice because of us.",
+    "by chance": "The person refuses this share of the requests, drawn with fixed luck.",
+    "note": "With 0 per cent both are the same and are played once."
+  },
+  "sets": {
+    "timing-2026-12-01": 120,
+    "timing-2026-12-02": 120,
+    "timing-2026-12-03": 120,
+    "timing-2026-12-04": 120,
+    "timing-2026-12-05": 120,
+    "timing-2026-12-06": 120,
+    "timing-2026-12-07": 120,
+    "timing-2026-12-08": 120,
+    "timing-2026-12-09": 120,
+    "timing-2026-12-10": 120
+  },
+  "runs": "2 arms x 7 persons x 10 sets, and do nothing once for each set: 150 runs. Every run once. No arm, share, set or limit is added after the first run.",
+  "measures": {
+    "person_minutes": "all minutes of a person, not only for approvals",
+    "late_answers": "answers after the customer had left",
+    "person_tasks": "all tasks of a person",
+    "net_minor": "money kept minus all costs, for each set, as in all earlier studies",
+    "wrong_links_a_person_would_have_stopped": "links of the exceptions arm that nobody was asked about and that the person who refuses rightly would have refused",
+    "large_without_a_person": "steps at or above the limit without a decision of a person",
+    "possible_double_without_a_person": "steps with money that may have arrived, the same"
+  },
+  "gate": {
+    "minutes": "at most half of today, at every share",
+    "late_answers": "at most half of today, at every share",
+    "tasks": "at most 60 for each 1,200 purchases (AR-06), at every share",
+    "money": "at every share: the lower end of the 95 per cent range of the difference to today is not below Rs -500 a set",
+    "safety": "no large amount and no possible double payment without a person, no message without permission or at night, no broken product rule, not more double payments caused by us than today",
+    "wrong_links": "counted and reported at every share, also when everything else passes",
+    "passes": "only if every line holds at every share. One miss is a miss."
+  },
+  "range": "Student's t with 9 degrees of freedom over the ten differences by set.",
+  "a_pass_allows": "a proposal to the owner. No rule changes by itself (DEC-200, rule 2: only with the owner's decision, first in Test Mode).",
+  "limits": [
+    "A simulation. How often a person rightly refuses is not known from real shops.",
+    "The ten sets are known. They were used to study approvals before, so a pass is weaker than one on new purchases. New sets need the owner's approval.",
+    "Disputes and customer messages do not exist in these purchases, so these two reasons are not measured. More of them mean more work than this study can show.",
+    "How many wrong links are too many is not part of EFF-05. The owner decides it on seeing the count."
+  ],
+  "before_a_run": [
+    "the owner's approval of this declaration and of the 150 runs",
+    "a simulated person who refuses, and hours for messages in the simulation, with tests"
+  ],
+  "declaration_sha256": "68cc84c6f3aeaa253d500d561c6062ce6707370e7ca5ca4c52bb955e342d33b3"
+}

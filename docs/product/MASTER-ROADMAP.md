@@ -334,6 +334,44 @@ Details of design: [`research/RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md`]
 **If time is short**, this goes behind the line, in this order: M8, AR-18, the adjudicator of M5, M12. The rest of passes 1 and 2, M6, four pages and M14 stay in front.
 **Every milestone still needs its own start approval.** A finished one does not start the next.
 
+### Three sessions side by side
+
+**Set by the owner on 27 December 2026 (`DEC-217`).** Goal: one version with everything joined by **9 January 2027**. It is a target and lowers no acceptance rule. The passes, milestones and requirements above do not change.
+
+| | A: core | B: payment intelligence | C: money and learning |
+| --- | --- | --- | --- |
+| Branch | `claude/awesome-cerf-4nsti4` | `stage3/payment-intelligence` | `stage3/commercial-learning` |
+| Milestones | M3, then AR-19, AR-21, M7, M10, M12 | M4, M11, and AI for repeated or vague failures | M9, M5 |
+| Starts now | M3-03 and after | **B1:** diagnosis of a purchase from stored attempts; failures in a row; downtimes as pure rules and a client; test set for EFF-01 | **C1:** control group, finished outcomes, estimate with range; options, learning, value; learner in three worlds |
+| Needs A first | - | **B2:** tables for diagnoses and downtimes, the event branch in the webhook path | **C2:** tables for groups, choices and what is learned; credits of M3-08; the place in the decision |
+| Owns | everything not named here | `domain/payments/diagnosis.py`, `integrations/razorpay/error_catalog.py`, `domain/incidents/`, `services/incident_*`, `services/outage_*`, `workers/incident_detection_worker.py`, new files for diagnosis and downtimes, their tests | `simulation/commercial/`, new `domain/experiments/`, `domain/strategy/`, their services and tests |
+
+**Only A changes:** migrations, `db/models/`, `core/config.py`, the `.env` examples, `docs/contracts.md`, `domain/recovery/`, the services for decision, plan, approval, action, purchase and outcome, the webhook path, the start of processes in `ops/`, CI, lockfiles, `AGENTS.md` and every
+document in `docs/`. B and C write what they need from A, and their results for the documents, into the pull request under "For session A". A numbers decisions and tracker entries.
+**The Local session** does M1 only (`SAME-ORDER-PROOF.md`, delayed looks) on its own branch.
+
+**How the parts meet:** B hands over one typed diagnosis for a purchase and one typed downtime; C hands over one typed choice with the stored probability, and one estimate. Both take plain values and never import from each other. A failure of either gives today's behaviour. Neither can add a step that the policy refused.
+
+| Order | Merge, each by the owner | Check when joined |
+| --- | --- | --- |
+| 1 | A1: M3 backend | whole test run |
+| 2 | B1 and C1, in any order: no table, no change for running code | whole test run on `main` |
+| 3 | A2: tables and hooks for B and C; pages, sample shop and the test from webhook to ledger | migration up, down, up with data |
+| 4 | B2, then C2, both in shadow: stored and shown, decide nothing | one purchase shows diagnosis, list, choice, credit |
+| 5 | A3: joined decision path behind settings; containers; the rest of M7, M10, M12 | M3-13 again, with diagnosis, downtime and choice |
+
+| Days | A | B | C |
+| --- | --- | --- | --- |
+| 27 to 29 Dec | A1 | B1 | C1 |
+| 30 Dec to 1 Jan | A2 | B2 as soon as the tables are there | C2 as soon as the tables are there |
+| 2 to 4 Jan | A3, Test Mode run (owner, own approval) | recorded answers, corrections | large simulation only if approved |
+| 5 to 7 Jan | M13 pages | pages for diagnosis and outages | pages for money and learning |
+| 8 to 9 Jan | M14 | corrections | corrections |
+
+**What decides the date:** A1, A2, tables for B2 and C2, A3, M13, M14. Outside it, but able to stop it: the owner's reviews, Test Mode keys, rules 1 and 2, a host.
+**Must be in the first version:** M3, the table of causes, downtimes, control group with estimate, value table and learning (at the start in state *fixed*), result to the shop, receipts, pages, M14.
+**Proposed for later if time is short, not decided:** the line of `DEC-199` (M8, AR-18, adjudicator, M12) stays as it is. AI runs on recorded answers until a budget is approved.
+
 ## M3, thin slice: checklist
 
 `AR-01`, `AR-07` (Test Mode only), first half of `AR-10`, `AR-15`; F-05, F-25 to F-29, features 1, 2, 10, 11, 12, 14; T-20, T-27, T-28, T-33, T-37, T-40, T-41. `DEC-192`, `DEC-200`, `DEC-211`, `DEC-212`. **Started. M3-01 is merged, M3-02 is built;** M3-03 is next.

@@ -11,6 +11,7 @@ import yaml
 from app.core.config import Settings
 from app.services.recovery_approval_service import DEFAULT_APPROVAL_WINDOW
 from app.services.worker_supervision_service import WorkerName
+from tests.conftest import files_of_part
 
 ROOT = Path(__file__).resolve().parents[3]
 PREFIX = "RECLAIMRAIL_"
@@ -114,6 +115,42 @@ def test_ci_uses_the_same_databases_as_the_local_setup() -> None:
             assert service["image"] == local[name]
     asked = set(re.findall(r"\$\{(\w+)", (ROOT / "compose.yaml").read_text(encoding="utf-8")))
     assert asked == set(example(".env.example"))
+
+
+def test_the_parts_in_ci_run_every_backend_test_once() -> None:
+    """T-44. A test file that no part runs would look like a passed one."""
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    tests = jobs["backend-tests"]
+    numbers = tests["strategy"]["matrix"]["part"]
+    assert numbers == list(range(1, len(numbers) + 1))
+    assert tests["strategy"]["fail-fast"] is False
+    commands = [step.get("run", "") for step in tests["steps"]]
+    assert f"uv run --frozen pytest -v --part ${{{{ matrix.part }}}}/{len(numbers)}" in commands
+
+    files = sorted(path.name for path in Path(__file__).parent.glob("test_*.py"))
+    parts = [files_of_part(files, f"{number}/{len(numbers)}") for number in numbers]
+    assert sorted(name for part in parts for name in part) == files
+    assert files_of_part(files, "1/1") == set(files)
+    for wrong in ("0/4", "5/4", "4", "a/b", ""):
+        with pytest.raises(pytest.UsageError):
+            files_of_part(files, wrong)
+
+
+def test_the_required_backend_check_fails_unless_every_job_behind_it_passed() -> None:
+    """GitHub counts a skipped required check as passed, so this job always runs and looks."""
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    assert {jobs[name]["name"] for name in ("backend", "browser", "frontend")} == {
+        "Backend quality",
+        "Browser tests",
+        "Frontend quality",
+    }
+    backend = jobs["backend"]
+    assert set(backend["needs"]) == {"backend-code", "backend-tests"}
+    assert backend["if"] == "always()"
+    assert "continue-on-error" not in str(jobs)
+    (step,) = backend["steps"]
+    for name in backend["needs"]:
+        assert f'test "${{{{ needs.{name}.result }}}}" = success' in step["run"]
 
 
 def test_files_named_in_the_readme_exist() -> None:

@@ -15,10 +15,62 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The name that the rules of the main branch ask for. It passes only if every job below passed.
   backend:
     name: Backend quality
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [backend-code, backend-tests]
+    if: always()
+
+    steps:
+      - name: Check that the code checks and every part of the tests passed
+        run: |
+          test "${{ needs.backend-code.result }}" = success
+          test "${{ needs.backend-tests.result }}" = success
+
+  backend-code:
+    name: Backend code
+    runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: apps/api
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          version: "0.11.28"
+          python-version: "3.11"
+          working-directory: apps/api
+          enable-cache: false
+
+      - name: Synchronize locked dependencies
+        run: uv sync --locked --group dev
+
+      - name: Check formatting
+        run: uv run --frozen ruff format --check .
+
+      - name: Run linting
+        run: uv run --frozen ruff check .
+
+      - name: Run type checking
+        run: uv run --frozen mypy app
+
+  # Every test file runs in exactly one part, each part with its own databases (T-44).
+  backend-tests:
+    name: Backend tests (${{ matrix.part }} of 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
 
     env:
       RECLAIMRAIL_APP_ENV: test
@@ -69,15 +121,6 @@ jobs:
       - name: Synchronize locked dependencies
         run: uv sync --locked --group dev
 
-      - name: Check formatting
-        run: uv run --frozen ruff format --check .
-
-      - name: Run linting
-        run: uv run --frozen ruff check .
-
-      - name: Run type checking
-        run: uv run --frozen mypy app
-
       - name: Verify PostgreSQL connectivity
         run: >
           uv run --frozen python -c
@@ -96,7 +139,7 @@ jobs:
         run: uv run --frozen alembic upgrade head
 
       - name: Run tests
-        run: uv run --frozen pytest -v
+        run: uv run --frozen pytest -v --part ${{ matrix.part }}/4
 
       - name: Check migration state
         run: uv run --frozen alembic check

@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from datetime import datetime
 from typing import Any
 from unittest.mock import Mock
@@ -27,6 +27,30 @@ from app.services import (
 )
 from app.services.recovery_incident_context import Rail
 from app.services.recovery_limits import PurchaseRecoveryLimits
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--part",
+        default="1/1",
+        help="Run one part of the test files, for example 2/4. All parts together run every test.",
+    )
+
+
+def files_of_part(files: Iterable[str], part: str) -> set[str]:
+    """Every file is in exactly one part. Whole files stay together, in alphabetical turns."""
+    number, _, count = part.partition("/")
+    if not (number.isdecimal() and count.isdecimal() and 1 <= int(number) <= int(count)):
+        raise pytest.UsageError(f"--part must look like 2/4, not {part!r}")
+    return set(sorted(set(files))[int(number) - 1 :: int(count)])
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    part = config.getoption("--part")
+    chosen = files_of_part((item.path.name for item in items), part)
+    config.hook.pytest_deselected(items=[item for item in items if item.path.name not in chosen])
+    items[:] = [item for item in items if item.path.name in chosen]
+
 
 PURCHASE_LOCKING_MODULES = (
     payment_projector,

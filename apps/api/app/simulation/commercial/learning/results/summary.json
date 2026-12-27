@@ -1,0 +1,480 @@
+{
+ "checks": {
+  "best single option: causes_differ": true,
+  "best single option: wrong_starting_belief": true,
+  "better than the fixed rule: causes_differ": true,
+  "better than the fixed rule: wrong_starting_belief": true,
+  "coverage after learning: causes_differ": true,
+  "coverage after learning: no_effect": true,
+  "coverage after learning: wrong_starting_belief": true,
+  "coverage of money: harm": true,
+  "coverage of money: planned_10": true,
+  "coverage of money: planned_50": true,
+  "coverage of money: rare_none": true,
+  "coverage of money: small_none": true,
+  "coverage of money: small_rise": true,
+  "coverage of money: steep_none": true,
+  "coverage of money: steep_rise": true,
+  "coverage of money: two_shares": true,
+  "coverage of money: unknown": true,
+  "coverage of share: harm": true,
+  "coverage of share: planned_10": true,
+  "coverage of share: planned_50": true,
+  "coverage of share: rare_none": true,
+  "coverage of share: small_none": true,
+  "coverage of share: small_rise": true,
+  "coverage of share: steep_none": true,
+  "coverage of share: steep_rise": true,
+  "coverage of share: two_shares": true,
+  "coverage of share: unknown": true,
+  "false findings of money after learning: no_effect": true,
+  "false findings of money: rare_none": true,
+  "false findings of money: small_none": true,
+  "false findings of money: steep_none": true,
+  "false findings of money: two_shares": true,
+  "false findings of share: rare_none": true,
+  "false findings of share: small_none": true,
+  "false findings of share: steep_none": true,
+  "false findings of share: two_shares": true,
+  "frequencies: control_group": true,
+  "frequencies: exploring_1": true,
+  "frequencies: exploring_3": true,
+  "frequencies: exploring_4": true,
+  "frequencies: fixed_4": true,
+  "frequencies: learned_2": true,
+  "frequencies: learned_4": true,
+  "frequencies: learned_4_two_new": true,
+  "frequencies: learned_uneven_floor": true,
+  "frequencies: other_option_inside_control": true,
+  "possible gain: causes_differ": true,
+  "possible gain: wrong_starting_belief": true
+ },
+ "frequencies": {
+  "control_group": {
+   "chi_square": 0.139,
+   "drawn": [
+    20050,
+    179950
+   ],
+   "freedom": 1,
+   "ppm": [
+    100000,
+    900000
+   ]
+  },
+  "exploring_1": {
+   "chi_square": 0.0,
+   "drawn": [
+    200000
+   ],
+   "freedom": 0,
+   "ppm": [
+    1000000
+   ]
+  },
+  "exploring_3": {
+   "chi_square": 2.781,
+   "drawn": [
+    180064,
+    10081,
+    9855
+   ],
+   "freedom": 2,
+   "ppm": [
+    900000,
+    50000,
+    50000
+   ]
+  },
+  "exploring_4": {
+   "chi_square": 7.082,
+   "drawn": [
+    169633,
+    10227,
+    10042,
+    10098
+   ],
+   "freedom": 3,
+   "ppm": [
+    850000,
+    50000,
+    50000,
+    50000
+   ]
+  },
+  "fixed_4": {
+   "chi_square": 0.0,
+   "drawn": [
+    200000,
+    0,
+    0,
+    0
+   ],
+   "freedom": 0,
+   "ppm": [
+    1000000,
+    0,
+    0,
+    0
+   ]
+  },
+  "learned_2": {
+   "chi_square": 0.247,
+   "drawn": [
+    72893,
+    127107
+   ],
+   "freedom": 1,
+   "ppm": [
+    365000,
+    635000
+   ]
+  },
+  "learned_4": {
+   "chi_square": 2.933,
+   "drawn": [
+    19433,
+    114040,
+    16371,
+    50156
+   ],
+   "freedom": 3,
+   "ppm": [
+    96800,
+    570400,
+    82800,
+    250000
+   ]
+  },
+  "learned_4_two_new": {
+   "chi_square": 0.685,
+   "drawn": [
+    74165,
+    105821,
+    10002,
+    10012
+   ],
+   "freedom": 3,
+   "ppm": [
+    370000,
+    530000,
+    50000,
+    50000
+   ]
+  },
+  "learned_uneven_floor": {
+   "chi_square": 7.414,
+   "drawn": [
+    64858,
+    63965,
+    64587,
+    6590
+   ],
+   "freedom": 3,
+   "ppm": [
+    322223,
+    322222,
+    322222,
+    33333
+   ]
+  },
+  "other_option_inside_control": {
+   "chi_square": 1.944,
+   "drawn": [
+    3078,
+    16972
+   ],
+   "freedom": 1,
+   "ppm": [
+    150000,
+    850000
+   ]
+  }
+ },
+ "intervals": {
+  "harm": {
+   "money": {
+    "covered": 0.98,
+    "found_less": 0.27,
+    "found_more": 0.0
+   },
+   "repetitions": 2000,
+   "share": {
+    "covered": 0.954,
+    "found_less": 0.79,
+    "found_more": 0.0
+   },
+   "too_few_to_estimate": 0,
+   "true_money_minor": -9245,
+   "true_share": -0.04149
+  },
+  "planned_10": {
+   "money": {
+    "covered": 0.977,
+    "found_less": 0.0,
+    "found_more": 0.138
+   },
+   "repetitions": 2000,
+   "share": {
+    "covered": 0.9515,
+    "found_less": 0.0,
+    "found_more": 0.7335
+   },
+   "too_few_to_estimate": 0,
+   "true_money_minor": 9245,
+   "true_share": 0.04149
+  },
+  "planned_50": {
+   "money": {
+    "covered": 0.9745,
+    "found_less": 0.0,
+    "found_more": 0.2845
+   },
+   "repetitions": 2000,
+   "share": {
+    "covered": 0.9435,
+    "found_less": 0.0,
+    "found_more": 0.8195
+   },
+   "too_few_to_estimate": 0,
+   "true_money_minor": 9245,
+   "true_share": 0.04149
+  },
+  "rare_none": {
+   "money": {
+    "covered": 0.9759,
+    "found_less": 0.0241,
+    "found_more": 0.0
+   },
+   "repetitions": 2000,
+   "share": {
+    "covered": 0.9653,
+    "found_less": 0.0347,
+    "found_more": 0.0
+   },
+   "too_few_to_estimate": 964,
+   "true_money_minor": 0,
+   "true_share": 0.0
+  },
+  "small_none": {
+   "money": {
+    "covered": 0.9742,
+    "found_less": 0.0258,
+    "found_more": 0.0
+   },
+   "repetitions": 2000,
+   "share": {
+    "covered": 0.956,
+    "found_less": 0.0239,
+    "found_more": 0.0201
+   },
+   "too_few_to_estimate": 954,
+   "true_money_minor": 0,
+   "true_share": 0.0,
+   "usual_resampling": {
+    "covered": 0.848,
+    "found_more": 0.1463
+   }
+  },
+  "small_rise": {
+   "money": {
+    "covered": 0.9731,
+    "found_less": 0.0067,
+    "found_more": 0.001
+   },
+   "repetitions": 2000,
+   "share": {
+    "covered": 0.9451,
+    "found_less": 0.0,
+    "found_more": 0.205
+   },
+   "too_few_to_estimate": 961,
+   "true_money_minor": 9245,
+   "true_share": 0.04149,
+   "usual_resampling": {
+    "covered": 0.8768,
+    "found_more": 0.3282
+   }
+  },
+  "steep_none": {
+   "money": {
+    "covered": 0.959,
+    "found_less": 0.0401,
+    "found_more": 0.001
+   },
+   "repetitions": 2000,
+   "share": {
+    "covered": 0.9485,
+    "found_less": 0.0363,
+    "found_more": 0.0153
+   },
+   "too_few_to_estimate": 952,
+   "true_money_minor": 0,
+   "true_share": 0.0,
+   "usual_resampling": {
+    "covered": 0.874,
+    "found_more": 0.1174
+   }
+  },
+  "steep_rise": {
+   "money": {
+    "covered": 0.955,
+    "found_less": 0.0,
+    "found_more": 0.3535
+   },
+   "repetitions": 2000,
+   "share": {
+    "covered": 0.9495,
+    "found_less": 0.0,
+    "found_more": 0.777
+   },
+   "too_few_to_estimate": 0,
+   "true_money_minor": 27455,
+   "true_share": 0.05041
+  },
+  "two_shares": {
+   "money": {
+    "covered": 0.9835,
+    "found_less": 0.0115,
+    "found_more": 0.005
+   },
+   "repetitions": 2000,
+   "share": {
+    "covered": 0.946,
+    "found_less": 0.025,
+    "found_more": 0.029
+   },
+   "too_few_to_estimate": 0,
+   "true_money_minor": 0,
+   "true_share": 0.0
+  },
+  "unknown": {
+   "money": {
+    "covered": 0.9786,
+    "found_less": 0.0092,
+    "found_more": 0.0
+   },
+   "repetitions": 2000,
+   "share": {
+    "covered": 0.9827,
+    "found_less": 0.0,
+    "found_more": 0.0591
+   },
+   "too_few_to_estimate": 1019,
+   "true_money_minor": 9245,
+   "true_share": 0.04149
+  }
+ },
+ "learner": {
+  "causes_differ": {
+   "against_best_single_option": 1.3246,
+   "better_than_fixed_rule": 1.0,
+   "covered": 0.95,
+   "found": 1.0,
+   "money_found": 0.975,
+   "per_purchase_minor": {
+    "best": 71198,
+    "best_single": 45544,
+    "best_with_floor": 65794,
+    "fitting_hint": 63524,
+    "fixed": 42748,
+    "learner": 60328
+   },
+   "repetitions": 40,
+   "share_of_possible_gain": 0.763
+  },
+  "no_effect": {
+   "against_best_single_option": 0.9996,
+   "better_than_fixed_rule": 1.0,
+   "covered": 0.95,
+   "found": 0.05,
+   "money_found": 0.0525,
+   "per_purchase_minor": {
+    "best": 43584,
+    "best_single": 43584,
+    "best_with_floor": 43580,
+    "fitting_hint": 43559,
+    "fixed": 43559,
+    "learner": 43565
+   },
+   "repetitions": 400,
+   "share_of_possible_gain": null
+  },
+  "wrong_starting_belief": {
+   "against_best_single_option": 1.3298,
+   "better_than_fixed_rule": 1.0,
+   "covered": 0.9,
+   "found": 0.65,
+   "money_found": 0.125,
+   "per_purchase_minor": {
+    "best": 77624,
+    "best_single": 50833,
+    "best_with_floor": 71554,
+    "fitting_hint": 55375,
+    "fixed": 25321,
+    "learner": 67598
+   },
+   "repetitions": 40,
+   "share_of_possible_gain": 0.914
+  }
+ },
+ "passed": true,
+ "small_shop": {
+  "causes_differ": {
+   "against_best_single_option": 1.0012,
+   "better_than_fixed_rule": 0.95,
+   "covered": 1.0,
+   "found": 0.1,
+   "money_found": 0.15,
+   "per_purchase_minor": {
+    "best": 70338,
+    "best_single": 45353,
+    "best_with_floor": 64979,
+    "fitting_hint": 62280,
+    "fixed": 41910,
+    "learner": 45407
+   },
+   "repetitions": 20,
+   "share_of_possible_gain": 0.152
+  },
+  "no_effect": {
+   "against_best_single_option": 0.9995,
+   "better_than_fixed_rule": 1.0,
+   "covered": 0.95,
+   "found": 0.05,
+   "money_found": 0.0,
+   "per_purchase_minor": {
+    "best": 43824,
+    "best_single": 43824,
+    "best_with_floor": 43821,
+    "fitting_hint": 43799,
+    "fixed": 43799,
+    "learner": 43801
+   },
+   "repetitions": 20,
+   "share_of_possible_gain": null
+  },
+  "wrong_starting_belief": {
+   "against_best_single_option": 0.9055,
+   "better_than_fixed_rule": 1.0,
+   "covered": 0.95,
+   "found": 0.25,
+   "money_found": 0.1,
+   "per_purchase_minor": {
+    "best": 79190,
+    "best_single": 51941,
+    "best_with_floor": 73008,
+    "fitting_hint": 55843,
+    "fixed": 25887,
+    "learner": 47032
+   },
+   "repetitions": 20,
+   "share_of_possible_gain": 0.449
+  }
+ },
+ "ten_looks_without_effect": {
+  "ever_found_each_95": 0.141,
+  "ever_found_each_99_5": 0.019,
+  "repetitions": 1000
+ }
+}

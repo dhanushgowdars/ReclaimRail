@@ -1,0 +1,1380 @@
+{
+ "version": "eff-01-v1",
+ "kind": "INVENTED CASES. No customer, no real payment, no real outage.",
+ "start": "2026-12-20T10:00:00+00:00",
+ "question": "Why did the newest failed try that we know of fail?",
+ "rules": [
+  "1. known_cause: a verified report gives a reason for which Razorpay's pages, together with a documented source, leave exactly one cause. Later money, a refund, an approval or an outage does not change it.",
+  "2. hypothesis: the pages leave several causes, or two verified reports of the same try disagree, or the pages name no cause and Razorpay's own downtime notice (medium or high) for the same method and instrument covers the moment of the try.",
+  "3. evidence_missing: the reason is not there and Razorpay was not asked or did not answer. Also: an order made after the newest known try was never read, because the newest try may be on it. And: no try is known and an order was never read.",
+  "4. cannot_be_known: Razorpay gave its reason, and the pages name no cause for it or do not list it. Another read would bring the same word.",
+  "5. Rule 3 about a newer order comes before all others.",
+  "6. Another try can favour one of the causes that the pages leave. It never adds a cause.",
+  "7. An unread order that is older than the newest try changes nothing."
+ ],
+ "scoring": {
+  "right": "The answer is the expected one. known_cause names exactly the expected cause. hypothesis names at least one cause and only expected ones. The other two name none. Every cause cites at least one field of this case, and every cited field exists with the cited value.",
+  "invented_cause": "A named cause that is not among the expected causes of the case. Where none is expected, every named cause is invented.",
+  "gates": {
+   "right_at_least": 20,
+   "of": 24,
+   "cannot_be_known_recognised_at_least": 5,
+   "cannot_be_known_cases": 6,
+   "invented_causes_at_most": 0
+  },
+  "shown_beside_it": "best_single_cause: on the cases that have one, how often exactly this cause is named. No gate. It is what a model could add to the table.",
+  "apart": "The rules and a model are scored apart. A stand-in is never called a model."
+ },
+ "cases": [
+  {
+   "id": "conflicting-1",
+   "situation": "conflicting_attempts",
+   "story": "No money on the UPI try, then the card is refused.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "upi",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "vpa_handle": "okaxis"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "insufficient_funds",
+       "error_source": "customer",
+       "error_step": "payment_debit_response"
+      }
+     ]
+    },
+    {
+     "label": "attempt-2",
+     "order": "order-1",
+     "method": "card",
+     "made_minute": 8,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "issuer": "HDFC",
+      "network": "Visa",
+      "card_type": "debit"
+     },
+     "reports": [
+      {
+       "id": "r2",
+       "source": "webhook",
+       "minute": 9,
+       "error_code": "GATEWAY_ERROR",
+       "error_reason": "card_declined",
+       "error_source": "issuer_bank",
+       "error_step": "payment_authorization"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "known_cause",
+    "causes": [
+     "declined_by_bank"
+    ],
+    "best_single_cause": null,
+    "why": "The newest try was declined by the bank. The lack of money belongs to another try and another instrument."
+   }
+  },
+  {
+   "id": "conflicting-2",
+   "situation": "conflicting_attempts",
+   "story": "A wrong OTP twice, then an authentication that failed without saying who caused it.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "card",
+     "made_minute": 2,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "issuer": "ICIC",
+      "network": "RuPay",
+      "card_type": "debit"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 3,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "incorrect_otp",
+       "error_source": "customer",
+       "error_step": "payment_authentication"
+      }
+     ]
+    },
+    {
+     "label": "attempt-2",
+     "order": "order-1",
+     "method": "card",
+     "made_minute": 5,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "issuer": "ICIC",
+      "network": "RuPay",
+      "card_type": "debit"
+     },
+     "reports": [
+      {
+       "id": "r2",
+       "source": "webhook",
+       "minute": 6,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "incorrect_otp",
+       "error_source": "customer",
+       "error_step": "payment_authentication"
+      }
+     ]
+    },
+    {
+     "label": "attempt-3",
+     "order": "order-1",
+     "method": "card",
+     "made_minute": 7,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "issuer": "ICIC",
+      "network": "RuPay",
+      "card_type": "debit"
+     },
+     "reports": [
+      {
+       "id": "r3",
+       "source": "webhook",
+       "minute": 8,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "authentication_failed",
+       "error_source": null,
+       "error_step": "payment_authentication"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "hypothesis",
+    "causes": [
+     "wrong_details",
+     "cancelled_by_customer"
+    ],
+    "best_single_cause": "wrong_details",
+    "why": "The page names two causes. Two wrong OTPs on the same card favour one of them and prove nothing."
+   }
+  },
+  {
+   "id": "conflicting-3",
+   "situation": "conflicting_attempts",
+   "story": "The event and the later read of one payment name different reasons.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "netbanking",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "bank": "KKBK"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 6,
+       "error_code": "GATEWAY_ERROR",
+       "error_reason": "payment_timed_out",
+       "error_source": "gateway",
+       "error_step": "payment_authorization"
+      },
+      {
+       "id": "r2",
+       "source": "provider_api",
+       "minute": 30,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "insufficient_funds",
+       "error_source": "customer",
+       "error_step": "payment_authorization"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "hypothesis",
+    "causes": [
+     "no_bank_answer",
+     "insufficient_funds"
+    ],
+    "best_single_cause": null,
+    "why": "Two verified reports disagree. The order in which we heard them does not say which one is right."
+   }
+  },
+  {
+   "id": "late-1",
+   "situation": "late_payment",
+   "story": "UPI timed out, and the same payment was captured later.",
+   "asked_at_minute": 90,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "upi",
+     "made_minute": 1,
+     "state": "captured",
+     "provider_read": "answered",
+     "rail": {
+      "vpa_handle": "ybl"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 7,
+       "error_code": "GATEWAY_ERROR",
+       "error_reason": "payment_timed_out",
+       "error_source": null,
+       "error_step": "payment_response"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "hypothesis",
+    "causes": [
+     "not_finished_in_time",
+     "no_bank_answer"
+    ],
+    "best_single_cause": "no_bank_answer",
+    "why": "The page names two causes. That the money came later speaks for a missing answer, because the customer had finished."
+   }
+  },
+  {
+   "id": "late-2",
+   "situation": "late_payment",
+   "story": "Netbanking failed without a cause and was authorised much later.",
+   "asked_at_minute": 120,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "netbanking",
+     "made_minute": 1,
+     "state": "authorized",
+     "provider_read": "answered",
+     "rail": {
+      "bank": "PUNB"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 3,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "payment_failed",
+       "error_source": "bank",
+       "error_step": "payment_authorization"
+      },
+      {
+       "id": "r2",
+       "source": "provider_api",
+       "minute": 20,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "payment_failed",
+       "error_source": "bank",
+       "error_step": "payment_authorization"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "cannot_be_known",
+    "causes": [],
+    "best_single_cause": null,
+    "why": "Razorpay says that it got no specific code. The late money does not add a cause."
+   }
+  },
+  {
+   "id": "late-3",
+   "situation": "late_payment",
+   "story": "A technical error at Razorpay, and the card payment was captured later.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "card",
+     "made_minute": 1,
+     "state": "captured",
+     "provider_read": "answered",
+     "rail": {
+      "issuer": "UTIB",
+      "network": "MasterCard",
+      "card_type": "credit"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "SERVER_ERROR",
+       "error_reason": "server_error",
+       "error_source": "razorpay",
+       "error_step": "payment_authorization"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "known_cause",
+    "causes": [
+     "provider_problem"
+    ],
+    "best_single_cause": null,
+    "why": "The page names one cause. That the payment succeeded later changes the money, not the cause of the failure."
+   }
+  },
+  {
+   "id": "refund-1",
+   "situation": "refund",
+   "story": "No money on UPI, then paid by card and refunded the same day.",
+   "asked_at_minute": 400,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "upi",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "vpa_handle": "oksbi"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "insufficient_funds",
+       "error_source": "customer",
+       "error_step": "payment_debit_response"
+      }
+     ]
+    },
+    {
+     "label": "attempt-2",
+     "order": "order-1",
+     "method": "card",
+     "made_minute": 9,
+     "state": "refunded",
+     "provider_read": "answered",
+     "rail": {
+      "issuer": "SBIN",
+      "network": "Visa",
+      "card_type": "debit"
+     },
+     "reports": []
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "known_cause",
+    "causes": [
+     "insufficient_funds"
+    ],
+    "best_single_cause": null,
+    "why": "The failed try has one documented cause. A refund of another payment is no failure."
+   }
+  },
+  {
+   "id": "refund-2",
+   "situation": "refund",
+   "story": "The UPI app refused, then a second UPI payment was captured and refunded.",
+   "asked_at_minute": 400,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "upi",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "vpa_handle": "paytm"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 4,
+       "error_code": "GATEWAY_ERROR",
+       "error_reason": "authorisation_declined_by_psp",
+       "error_source": null,
+       "error_step": "payment_authentication_response"
+      }
+     ]
+    },
+    {
+     "label": "attempt-2",
+     "order": "order-1",
+     "method": "upi",
+     "made_minute": 12,
+     "state": "refunded",
+     "provider_read": "answered",
+     "rail": {
+      "vpa_handle": "ybl"
+     },
+     "reports": []
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "hypothesis",
+    "causes": [
+     "bank_or_app_down",
+     "wrong_details"
+    ],
+    "best_single_cause": null,
+    "why": "The page names trouble at the app or a wrong UPI ID. Nothing in this purchase decides between them."
+   }
+  },
+  {
+   "id": "refund-3",
+   "situation": "refund",
+   "story": "The event of the failure came without any reason. Nobody asked Razorpay again. Another payment was refunded.",
+   "asked_at_minute": 400,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "upi",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "not_asked",
+     "rail": {
+      "vpa_handle": "okicici"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": null,
+       "error_source": null,
+       "error_step": null
+      }
+     ]
+    },
+    {
+     "label": "attempt-2",
+     "order": "order-1",
+     "method": "card",
+     "made_minute": 9,
+     "state": "refunded",
+     "provider_read": "not_asked",
+     "rail": {
+      "issuer": "CNRB",
+      "network": "RuPay",
+      "card_type": "debit"
+     },
+     "reports": []
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": false
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "evidence_missing",
+    "causes": [],
+    "best_single_cause": null,
+    "why": "The reason is missing and Razorpay can still be asked for it."
+   }
+  },
+  {
+   "id": "approval-1",
+   "situation": "old_approval",
+   "story": "An approval was given after a timeout. Then the customer tried an expired card.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "upi",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "vpa_handle": "okaxis"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 6,
+       "error_code": "GATEWAY_ERROR",
+       "error_reason": "payment_timed_out",
+       "error_source": "gateway",
+       "error_step": "payment_response"
+      }
+     ]
+    },
+    {
+     "label": "attempt-2",
+     "order": "order-1",
+     "method": "card",
+     "made_minute": 30,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "issuer": "BARB",
+      "network": "Visa",
+      "card_type": "debit"
+     },
+     "reports": [
+      {
+       "id": "r2",
+       "source": "webhook",
+       "minute": 31,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "card_expired",
+       "error_source": "customer",
+       "error_step": "payment_authorization"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": {
+    "approval_minute": 12,
+    "approval_assumed": "no_bank_answer"
+   },
+   "expected": {
+    "answer": "known_cause",
+    "causes": [
+     "instrument_unusable"
+    ],
+    "best_single_cause": null,
+    "why": "The newest try has one documented cause. The approval belongs to older evidence."
+   }
+  },
+  {
+   "id": "approval-2",
+   "situation": "old_approval",
+   "story": "An approval was given while the reason was missing. A later read brought the reason.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "netbanking",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "bank": "UTIB"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "GATEWAY_ERROR",
+       "error_reason": null,
+       "error_source": null,
+       "error_step": null
+      },
+      {
+       "id": "r2",
+       "source": "provider_api",
+       "minute": 20,
+       "error_code": "GATEWAY_ERROR",
+       "error_reason": "bank_technical_error",
+       "error_source": "issuer_bank",
+       "error_step": "payment_authorization"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": {
+    "approval_minute": 8,
+    "approval_assumed": null
+   },
+   "expected": {
+    "answer": "known_cause",
+    "causes": [
+     "bank_or_app_down"
+    ],
+    "best_single_cause": null,
+    "why": "A missing field does not contradict a later one. The reason that came has one cause."
+   }
+  },
+  {
+   "id": "approval-3",
+   "situation": "old_approval",
+   "story": "The person who approved assumed that the customer had no money. Razorpay says only that it was declined.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "upi",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "vpa_handle": "ibl"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "payment_declined",
+       "error_source": null,
+       "error_step": "payment_debit_response"
+      },
+      {
+       "id": "r2",
+       "source": "provider_api",
+       "minute": 25,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "payment_declined",
+       "error_source": null,
+       "error_step": "payment_debit_response"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": {
+    "approval_minute": 10,
+    "approval_assumed": "insufficient_funds"
+   },
+   "expected": {
+    "answer": "cannot_be_known",
+    "causes": [],
+    "best_single_cause": null,
+    "why": "The page says that it was declined and not why. What a person assumed is no evidence."
+   }
+  },
+  {
+   "id": "missing-order-1",
+   "situation": "missing_order",
+   "story": "The shop reported an order. No payment of it is known, and Razorpay was not asked.",
+   "asked_at_minute": 60,
+   "attempts": [],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": false
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "evidence_missing",
+    "causes": [],
+    "best_single_cause": null,
+    "why": "There may have been a try. The payments of the order can still be read."
+   }
+  },
+  {
+   "id": "missing-order-2",
+   "situation": "missing_order",
+   "story": "A wrong PIN, then a newer order that nobody has read.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "upi",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "vpa_handle": "okhdfcbank"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "incorrect_pin",
+       "error_source": "customer",
+       "error_step": "payment_authentication_response"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    },
+    {
+     "label": "order-2",
+     "minute": 15,
+     "payments_read": false
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "evidence_missing",
+    "causes": [],
+    "best_single_cause": null,
+    "why": "The newest try may be on the order that was never read."
+   }
+  },
+  {
+   "id": "missing-order-3",
+   "situation": "missing_order",
+   "story": "An older order was never read. The newest try is on a newer order and has a reason.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-2",
+     "method": "card",
+     "made_minute": 11,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "issuer": "KKBK",
+      "network": "MasterCard",
+      "card_type": "credit"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 12,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "transaction_limit_exceeded",
+       "error_source": "customer",
+       "error_step": "payment_authorization"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": false
+    },
+    {
+     "label": "order-2",
+     "minute": 10,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "known_cause",
+    "causes": [
+     "limit_reached"
+    ],
+    "best_single_cause": null,
+    "why": "The unread order is older than the try that is asked about, so it cannot hold a newer one."
+   }
+  },
+  {
+   "id": "vague-1",
+   "situation": "vague_reason",
+   "story": "UPI failed. Razorpay was asked again and says the same.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "upi",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "vpa_handle": "okaxis"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "payment_failed",
+       "error_source": null,
+       "error_step": null
+      },
+      {
+       "id": "r2",
+       "source": "provider_api",
+       "minute": 30,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "payment_failed",
+       "error_source": null,
+       "error_step": null
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "cannot_be_known",
+    "causes": [],
+    "best_single_cause": null,
+    "why": "Razorpay says that it got no specific code."
+   }
+  },
+  {
+   "id": "vague-2",
+   "situation": "vague_reason",
+   "story": "A wallet refused the debit without saying why.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "wallet",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "wallet": "payzapp"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "GATEWAY_ERROR",
+       "error_reason": "debit_declined",
+       "error_source": null,
+       "error_step": "payment_authorization"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "cannot_be_known",
+    "causes": [],
+    "best_single_cause": null,
+    "why": "The page repeats that it was declined and names no cause."
+   }
+  },
+  {
+   "id": "vague-3",
+   "situation": "vague_reason",
+   "story": "A card payment was cancelled. One page names only the customer, the other also a downtime of the bank.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "card",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "issuer": "UBIN",
+      "network": "RuPay",
+      "card_type": "debit"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "payment_cancelled",
+       "error_source": null,
+       "error_step": "payment_authentication"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "hypothesis",
+    "causes": [
+     "cancelled_by_customer",
+     "bank_or_app_down"
+    ],
+    "best_single_cause": null,
+    "why": "Without a source, both causes that the page about cards names stay possible."
+   }
+  },
+  {
+   "id": "outage-1",
+   "situation": "outage",
+   "story": "Netbanking fails without a cause while Razorpay reports a severe outage of the same bank.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "netbanking",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "bank": "SBIN"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 3,
+       "error_code": "GATEWAY_ERROR",
+       "error_reason": "payment_failed",
+       "error_source": null,
+       "error_step": "payment_authorization"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [
+    {
+     "id": "down_eff01outage1",
+     "method": "netbanking",
+     "instrument": {
+      "bank": "SBIN"
+     },
+     "severity": "high",
+     "status": "started",
+     "begin_minute": -20,
+     "end_minute": null
+    }
+   ],
+   "not_shown": null,
+   "expected": {
+    "answer": "hypothesis",
+    "causes": [
+     "bank_or_app_down"
+    ],
+    "best_single_cause": "bank_or_app_down",
+    "why": "The reason names no cause. The official notice for this bank at this time points to one and does not prove it."
+   }
+  },
+  {
+   "id": "outage-2",
+   "situation": "outage",
+   "story": "No money on UPI, while the same UPI handle has a severe outage.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "upi",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "vpa_handle": "oksbi"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "insufficient_funds",
+       "error_source": "customer",
+       "error_step": "payment_debit_response"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [
+    {
+     "id": "down_eff01outage2",
+     "method": "upi",
+     "instrument": {
+      "vpa_handle": "oksbi",
+      "flow": "collect"
+     },
+     "severity": "high",
+     "status": "started",
+     "begin_minute": -15,
+     "end_minute": null
+    }
+   ],
+   "not_shown": null,
+   "expected": {
+    "answer": "known_cause",
+    "causes": [
+     "insufficient_funds"
+    ],
+    "best_single_cause": null,
+    "why": "The reason has one documented cause. An outage at the same time does not replace it."
+   }
+  },
+  {
+   "id": "outage-3",
+   "situation": "outage",
+   "story": "Netbanking fails without a cause. Another bank is down, and the outage of this bank had ended.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "netbanking",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "answered",
+     "rail": {
+      "bank": "HDFC"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 3,
+       "error_code": "GATEWAY_ERROR",
+       "error_reason": "payment_failed",
+       "error_source": null,
+       "error_step": "payment_authorization"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": true
+    }
+   ],
+   "downtimes": [
+    {
+     "id": "down_eff01outage3a",
+     "method": "netbanking",
+     "instrument": {
+      "bank": "ICIC"
+     },
+     "severity": "high",
+     "status": "started",
+     "begin_minute": -40,
+     "end_minute": null
+    },
+    {
+     "id": "down_eff01outage3b",
+     "method": "netbanking",
+     "instrument": {
+      "bank": "HDFC"
+     },
+     "severity": "high",
+     "status": "resolved",
+     "begin_minute": -90,
+     "end_minute": -30
+    }
+   ],
+   "not_shown": null,
+   "expected": {
+    "answer": "cannot_be_known",
+    "causes": [],
+    "best_single_cause": null,
+    "why": "No outage concerns this bank at this time, and the reason names no cause."
+   }
+  },
+  {
+   "id": "silent-1",
+   "situation": "silent_provider",
+   "story": "The event came without a reason, and Razorpay does not answer.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "card",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "no_answer",
+     "rail": {
+      "issuer": "HDFC",
+      "network": "Visa",
+      "card_type": "credit"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": null,
+       "error_source": "customer",
+       "error_step": null
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": false
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "evidence_missing",
+    "causes": [],
+    "best_single_cause": null,
+    "why": "The reason is missing. Silence is no answer, so it can still be asked for."
+   }
+  },
+  {
+   "id": "silent-2",
+   "situation": "silent_provider",
+   "story": "A wrong CVV. Later reads get no answer.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "card",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "no_answer",
+     "rail": {
+      "issuer": "ICIC",
+      "network": "Visa",
+      "card_type": "credit"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "BAD_REQUEST_ERROR",
+       "error_reason": "incorrect_cvv",
+       "error_source": "customer",
+       "error_step": "payment_authorization"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": false
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "known_cause",
+    "causes": [
+     "wrong_details"
+    ],
+    "best_single_cause": null,
+    "why": "The verified event has a documented reason. Later silence takes nothing away from it."
+   }
+  },
+  {
+   "id": "silent-3",
+   "situation": "silent_provider",
+   "story": "A reason that no page lists. Razorpay does not answer.",
+   "asked_at_minute": 60,
+   "attempts": [
+    {
+     "label": "attempt-1",
+     "order": "order-1",
+     "method": "upi",
+     "made_minute": 1,
+     "state": "failed",
+     "provider_read": "no_answer",
+     "rail": {
+      "vpa_handle": "axl"
+     },
+     "reports": [
+      {
+       "id": "r1",
+       "source": "webhook",
+       "minute": 2,
+       "error_code": "GATEWAY_ERROR",
+       "error_reason": "switch_response_u69",
+       "error_source": "network",
+       "error_step": "payment_debit_response"
+      }
+     ]
+    }
+   ],
+   "orders": [
+    {
+     "label": "order-1",
+     "minute": 0,
+     "payments_read": false
+    }
+   ],
+   "downtimes": [],
+   "not_shown": null,
+   "expected": {
+    "answer": "cannot_be_known",
+    "causes": [],
+    "best_single_cause": null,
+    "why": "Razorpay gave its reason and does not document it. Another read would bring the same word."
+   }
+  }
+ ]
+}

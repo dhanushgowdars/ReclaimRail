@@ -1,0 +1,328 @@
+{
+  "version": "documented-reasons-v1",
+  "kind": "LABELS. Razorpay's published error reasons, labelled by a reader who saw only the published texts and the meanings of our causes, not our table. The reader is an AI helper, not a person.",
+  "source": "https://razorpay.com/docs/errors/payments/list.md, read on 2026-12-27",
+  "question": "Which causes does the published text of this reason leave open? An empty list: the text names no cause.",
+  "counts": {
+    "reasons": 110,
+    "one_cause": 93,
+    "several_causes": 3,
+    "no_cause": 14
+  },
+  "scoring": {
+    "input": "The reason and a method that is not a card, because the labels come from the general list. No source and no step.",
+    "documented_right": "Over the reasons with exactly one label: our table says the cause is documented and names exactly this one.",
+    "gate": {
+      "documented_right_at_least_percent": 90
+    },
+    "shown_beside_it": "Over all reasons: how often the whole set of possible causes is the same. No gate.",
+    "fixed_before_the_run": "The measure and the labels. Our table may be corrected only where it contradicts the published text, and then the result before and after is shown."
+  },
+  "reasons": {
+    "amount_less_than_minimum_amount": [
+      "shop_setup"
+    ],
+    "authentication_failed": [
+      "wrong_details",
+      "cancelled_by_customer"
+    ],
+    "authorisation_declined_by_psp": [
+      "wrong_details",
+      "bank_or_app_down"
+    ],
+    "bank_account_invalid": [
+      "instrument_unusable"
+    ],
+    "bank_account_validation_failed": [
+      "wrong_details"
+    ],
+    "bank_cutoff_in_progress": [
+      "bank_or_app_down"
+    ],
+    "bank_not_available": [
+      "bank_or_app_down"
+    ],
+    "bank_not_enabled": [
+      "shop_setup"
+    ],
+    "bank_technical_error": [
+      "bank_or_app_down"
+    ],
+    "beneficiary_account_does_not_exist": [
+      "shop_setup"
+    ],
+    "beneficiary_account_dormant": [
+      "shop_setup"
+    ],
+    "capture_failed": [],
+    "card_declined": [],
+    "card_expired": [
+      "instrument_unusable"
+    ],
+    "card_network_not_enabled": [
+      "shop_setup"
+    ],
+    "card_not_enrolled": [
+      "instrument_unusable"
+    ],
+    "card_number_invalid": [
+      "wrong_details"
+    ],
+    "card_type_invalid": [
+      "instrument_unusable"
+    ],
+    "collect_on_mcc_blocked": [
+      "shop_setup"
+    ],
+    "collect_request_pending": [],
+    "compliance_violation": [
+      "shop_setup"
+    ],
+    "credit_failed": [],
+    "credit_limit_exceeded": [
+      "limit_reached"
+    ],
+    "credit_limit_expired": [
+      "instrument_unusable"
+    ],
+    "credit_limit_inactive": [
+      "instrument_unusable"
+    ],
+    "credit_limit_not_approved": [
+      "instrument_unusable"
+    ],
+    "credit_not_permitted": [
+      "instrument_unusable"
+    ],
+    "debit_declined": [],
+    "debit_instrument_blocked": [
+      "instrument_unusable"
+    ],
+    "debit_instrument_inactive": [
+      "instrument_unusable"
+    ],
+    "deemed_transaction": [],
+    "duplicate_refund_id": [
+      "shop_setup"
+    ],
+    "duplicate_request": [
+      "shop_setup"
+    ],
+    "duplicate_rrn_found": [],
+    "emi_greater_than_max_amount": [
+      "limit_reached"
+    ],
+    "emi_plan_unavailable": [
+      "instrument_unusable"
+    ],
+    "funds_blocked_by_mandate": [
+      "instrument_unusable"
+    ],
+    "gateway_technical_error": [
+      "provider_problem"
+    ],
+    "incorrect_atm_pin": [
+      "wrong_details"
+    ],
+    "incorrect_card_details": [
+      "wrong_details"
+    ],
+    "incorrect_card_expiry_date": [
+      "wrong_details"
+    ],
+    "incorrect_cardholder_name": [
+      "wrong_details"
+    ],
+    "incorrect_cvv": [
+      "wrong_details"
+    ],
+    "incorrect_otp": [
+      "wrong_details"
+    ],
+    "incorrect_pin": [
+      "wrong_details"
+    ],
+    "input_validation_failed": [
+      "shop_setup"
+    ],
+    "insufficient_funds": [
+      "insufficient_funds"
+    ],
+    "international_transaction_not_allowed": [
+      "instrument_unusable"
+    ],
+    "invalid_amount": [
+      "shop_setup"
+    ],
+    "invalid_currency": [
+      "shop_setup"
+    ],
+    "invalid_device": [
+      "instrument_unusable"
+    ],
+    "invalid_email": [
+      "wrong_details"
+    ],
+    "invalid_mobile_number": [
+      "wrong_details"
+    ],
+    "invalid_order_id": [
+      "shop_setup"
+    ],
+    "invalid_request": [
+      "shop_setup"
+    ],
+    "invalid_response_from_gateway": [
+      "provider_problem"
+    ],
+    "invalid_user_details": [
+      "wrong_details"
+    ],
+    "invalid_vpa": [
+      "wrong_details"
+    ],
+    "issuer_technical_error": [
+      "bank_or_app_down"
+    ],
+    "live_mode_not_enabled": [
+      "shop_setup"
+    ],
+    "mandate_creation_declined": [],
+    "mandate_creation_expired": [
+      "not_finished_in_time"
+    ],
+    "mandate_creation_failed": [],
+    "mandate_creation_timeout": [
+      "not_finished_in_time"
+    ],
+    "mcc_amount_limit_exceeded": [
+      "limit_reached"
+    ],
+    "merchant_not_activated": [
+      "shop_setup"
+    ],
+    "mismatch_in_transaction_details": [
+      "shop_setup"
+    ],
+    "mobile_number_invalid": [
+      "wrong_details"
+    ],
+    "order_already_paid": [
+      "order_already_paid"
+    ],
+    "order_amount_mismatch": [
+      "shop_setup"
+    ],
+    "order_payment_method_mismatch": [
+      "shop_setup"
+    ],
+    "otp_attempts_exceeded": [
+      "wrong_details"
+    ],
+    "otp_expired": [
+      "not_finished_in_time"
+    ],
+    "payment_amount_tampered": [
+      "shop_setup"
+    ],
+    "payment_cancelled": [
+      "cancelled_by_customer"
+    ],
+    "payment_collect_request_expired": [
+      "not_finished_in_time"
+    ],
+    "payment_declined": [],
+    "payment_declined_due_to_high_traffic": [
+      "provider_problem"
+    ],
+    "payment_failed": [],
+    "payment_method_not_enabled": [
+      "shop_setup"
+    ],
+    "payment_pending": [],
+    "payment_pending_approval": [],
+    "payment_risk_check_failed": [
+      "risk_check"
+    ],
+    "payment_session_expired": [
+      "not_finished_in_time"
+    ],
+    "payment_timed_out": [
+      "not_finished_in_time",
+      "no_bank_answer"
+    ],
+    "pin_attempts_exceeded": [
+      "wrong_details"
+    ],
+    "pin_not_set": [
+      "instrument_unusable"
+    ],
+    "psp_app_not_available": [
+      "bank_or_app_down"
+    ],
+    "psp_app_not_supported": [
+      "instrument_unusable"
+    ],
+    "psp_not_available": [
+      "bank_or_app_down"
+    ],
+    "psp_not_registered": [
+      "instrument_unusable"
+    ],
+    "record_not_found": [
+      "shop_setup"
+    ],
+    "recurring_payment_not_enabled": [
+      "shop_setup"
+    ],
+    "refund_limit_crossed": [
+      "limit_reached"
+    ],
+    "reqauth_mandate_not_acknowledged": [
+      "not_finished_in_time"
+    ],
+    "request_timed_out": [
+      "not_finished_in_time"
+    ],
+    "server_error": [
+      "provider_problem"
+    ],
+    "transaction_daily_count_exceeded": [
+      "limit_reached"
+    ],
+    "transaction_daily_limit_exceeded": [
+      "limit_reached"
+    ],
+    "transaction_frequency_limit_exceeded": [
+      "limit_reached"
+    ],
+    "transaction_limit_exceeded": [
+      "limit_reached"
+    ],
+    "transaction_on_vpa_restricted": [
+      "instrument_unusable"
+    ],
+    "upi_app_technical_error": [
+      "bank_or_app_down"
+    ],
+    "upi_autopay_not_supported_on_psp": [
+      "instrument_unusable"
+    ],
+    "upi_collect_not_enabled": [
+      "shop_setup"
+    ],
+    "upi_intent_not_enabled": [
+      "shop_setup"
+    ],
+    "user_not_eligible": [
+      "instrument_unusable"
+    ],
+    "user_not_registered_for_netbanking": [
+      "instrument_unusable"
+    ],
+    "verification_failed": [],
+    "vpa_resolution_failed": [
+      "bank_or_app_down"
+    ]
+  }
+}

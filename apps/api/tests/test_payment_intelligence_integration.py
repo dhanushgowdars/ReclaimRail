@@ -48,7 +48,7 @@ from app.integrations.sequence_diagnosis_task import (
     RecordedSequenceAnswers,
     SequenceReader,
 )
-from app.services import payment_intelligence, shadow_parts
+from app.services import payment_intelligence, shadow_diagnosis, shadow_parts
 from app.services.payment_intelligence import (
     RECORDING,
     DiagnosisEvidence,
@@ -78,8 +78,12 @@ from tests.test_purchase_recovery_integration import shop as shop
 from tests.test_sequence_diagnosis_task import GOOD, StandIn
 
 TEST_MODE = NoticeOrigin.PROVIDER_TEST_MODE
-# Before a fixture empties them for every other test.
-JOINED = shadow_parts.PARTS
+# The two parts that follow an event. The one of each hour has its own tests.
+JOINED = shadow_parts.ShadowParts(
+    after_failed_payment=shadow_diagnosis.after_failed_payment,
+    after_downtime_event=shadow_diagnosis.after_downtime_event,
+)
+HOURLY = ShadowJob.part == "diagnosis_every_hour"
 
 
 def settings(shop: Shop, **changes: Any) -> Settings:
@@ -113,6 +117,7 @@ async def ours(shop: Shop, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Sho
             ),
             delete(DowntimeReadProgress).where(DowntimeReadProgress.account_id == shop.account_id),
             delete(ShadowJob).where(ShadowJob.subject_id.in_(events)),
+            delete(ShadowJob).where(HOURLY),
         ):
             await session.execute(statement)
 
@@ -189,6 +194,18 @@ async def diagnoses(shop: Shop) -> int:
     return await count(shop, FailureDiagnosis, FailureDiagnosis.purchase_id == purchase.id)
 
 
+async def numbers(shop: Shop) -> list[int]:
+    purchase = await shop.purchase()
+    async with shop.sessions() as session:
+        return list(
+            await session.scalars(
+                select(FailureDiagnosis.number)
+                .where(FailureDiagnosis.purchase_id == purchase.id)
+                .order_by(FailureDiagnosis.number)
+            )
+        )
+
+
 async def count(shop: Shop, model: Any, *where: Any) -> int:
     async with shop.sessions() as session:
         return int(await session.scalar(select(func.count()).select_from(model).where(*where)) or 0)
@@ -258,16 +275,15 @@ async def test_a_later_answer_of_razorpay_leads_to_a_second_row(ours: Shop) -> N
     await ask_razorpay(ours, "a", "insufficient_funds")
     stale = await evidence(ours)
     assert not stale.current and stale.diagnosis_id == first.diagnosis_id
-    assert await run_jobs(ours) == 0, "the place is called once for each payment"
-
-    assert await sweep(ours) == 1
+    assert await run_jobs(ours) == 1, "a second report has a job of its own"
+    assert await sweep(ours) == 0
     second = await evidence(ours)
     assert second.current and second.causes == (FailureCause.INSUFFICIENT_FUNDS,)
     assert await diagnoses(ours) == 2, "the first answer stays readable"
 
 
 @pytest.mark.asyncio
-async def test_facts_that_change_back_use_the_older_row(ours: Shop) -> None:
+async def test_facts_that_change_back_get_a_new_row(ours: Shop) -> None:
     await ours.webhook("a", "failed", 0)
     await run_jobs(ours)
     first = await evidence(ours)
@@ -285,8 +301,11 @@ async def test_facts_that_change_back_use_the_older_row(ours: Shop) -> None:
         first.diagnosis_id
     )
     await state("failed")
-    assert await sweep(ours, 62) == 0
-    assert (await evidence(ours, 62)).diagnosis_id == first.diagnosis_id
+    assert not (await evidence(ours, 62)).current, "an older row never speaks for now"
+    assert await sweep(ours, 62) == 1
+    third = await evidence(ours, 62)
+    assert third.current and third.facts == first.facts
+    assert third.diagnosis_id != first.diagnosis_id and await numbers(ours) == [1, 2, 3]
 
 
 @pytest.mark.asyncio
@@ -376,40 +395,117 @@ async def test_a_diagnosis_that_cannot_be_stored_leaves_the_payment(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("where", ["before the row", "after the row"])
 async def test_a_running_job_never_costs_a_payment(
-    ours: Shop, monkeypatch: pytest.MonkeyPatch
+    ours: Shop, monkeypatch: pytest.MonkeyPatch, where: str
 ) -> None:
-    """The payment holds the purchase and waits for the job. The job must not wait for it."""
+    """Both work on the same attempt. The payment ends while the job is still open."""
     await ours.webhook("a", "failed", 0)
     reached, go_on = asyncio.Event(), asyncio.Event()
-    real = payment_intelligence.diagnose_with_reader
+    real = payment_intelligence.diagnose_and_store
 
-    async def held(*arguments: Any) -> Any:
+    async def held(*arguments: Any, **named: Any) -> bool:
+        stored = where == "after the row" and await real(*arguments, **named)
         reached.set()
         await go_on.wait()
-        return await real(*arguments)
+        return stored or await real(*arguments, **named)
 
-    monkeypatch.setattr(payment_intelligence, "diagnose_with_reader", held)
+    monkeypatch.setattr(payment_intelligence, "diagnose_and_store", held)
     job = asyncio.create_task(run_jobs(ours))
     await reached.wait()
-    payment = asyncio.create_task(ours.webhook("a", "failed", 1))
-    async with ours.sessions() as session:
-        for _ in range(100):
-            waiting = await session.scalar(
-                text(
-                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
-                    "AND wait_event_type = 'Lock' AND query LIKE '%shadow_jobs%'"
-                )
+    try:
+        # The job goes on only after this. A payment that waited for it could never get here, and
+        # one that waited half a second and gave up would have lost its note, see below.
+        async with asyncio.timeout(10):
+            assert await ours.webhook("a", "failed", 1) is PaymentWebhookDisposition.PROJECTED
+            assert await ours.webhook("a", "captured", 2) is PaymentWebhookDisposition.PROJECTED
+        assert not job.done()
+        assert (await ours.attempt("a")).current_state == "captured"
+    finally:
+        go_on.set()
+    assert await job == 1
+    monkeypatch.setattr(payment_intelligence, "diagnose_and_store", real)
+    assert await run_jobs(ours, 62) == 1, "the second report has its own job"
+    await sweep(ours, 62)
+    assert (await evidence(ours, 62)).current
+
+
+@pytest.mark.asyncio
+async def test_what_a_payment_holds_is_read_without_waiting(ours: Shop) -> None:
+    await ours.webhook("a", "failed", 0)
+    event_id, _ = await send(ours)
+    purchase = await ours.purchase()
+    async with ours.sessions.begin() as session:
+        for model, row_id in (
+            (Purchase, purchase.id),
+            (PaymentAttempt, (await ours.attempt("a")).id),
+            (WebhookEvent, event_id),
+        ):
+            await session.execute(select(model).where(model.id == row_id).with_for_update())
+        async with asyncio.timeout(2):
+            assert await run_jobs(ours) == 2
+            result = await DiagnosisSweep(ours.sessions, reader=None).run(now=at(60))
+        # And the payment can still write, which no lock of ours prevents.
+        await session.execute(update(Purchase).where(Purchase.id == purchase.id).values(version=9))
+        await session.rollback()
+    assert result.failed == result.busy == 0
+    assert await diagnoses(ours) == 1 and len(await downtimes(ours)) == 1
+
+
+@pytest.mark.asyncio
+async def test_older_facts_never_become_the_newest_row(
+    ours: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A slow look read its facts before a payment changed them. A fast one stores in between."""
+    await ours.webhook("a", "failed", 0)
+    purchase = await ours.purchase()
+    real, reached, go_on = (
+        payment_intelligence.diagnose_with_reader,
+        asyncio.Event(),
+        asyncio.Event(),
+    )
+    calls = 0
+
+    async def slow_at_first(*arguments: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            reached.set()
+            await go_on.wait()
+        return await real(*arguments)
+
+    monkeypatch.setattr(payment_intelligence, "diagnose_with_reader", slow_at_first)
+
+    async def look() -> bool:
+        async with ours.sessions.begin() as session:
+            return await diagnose_and_store(
+                session, purchase_id=purchase.id, as_of=at(60), reader=None
             )
-            await session.rollback()
-            if waiting:
-                break
-            await asyncio.sleep(0.02)
-    assert waiting, "the payment waits for the job, or this test proves nothing"
+
+    slow = asyncio.create_task(look())
+    await reached.wait()
+    await ask_razorpay(ours, "a", "insufficient_funds")
+    assert await look()
     go_on.set()
-    assert await payment is PaymentWebhookDisposition.PROJECTED
-    assert await job == 0 and await diagnoses(ours) == 0
-    assert await run_jobs(ours, 62) == 1 and await diagnoses(ours) == 1
+    assert not await slow, "it looked again and found nothing new"
+    found = await evidence(ours)
+    assert found.current and FailureCause.INSUFFICIENT_FUNDS in found.causes
+    assert await numbers(ours) == [1]
+
+
+@pytest.mark.asyncio
+async def test_a_row_that_is_wrong_is_a_fault_and_no_race(
+    ours: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await ours.webhook("a", "failed", 0)
+    columns = payment_intelligence._columns
+
+    def wrong(found: Any) -> dict[str, object]:
+        return columns(found) | {"causes": []}
+
+    monkeypatch.setattr(payment_intelligence, "_columns", wrong)
+    result = await DiagnosisSweep(ours.sessions, reader=None).run(now=at(60))
+    assert result.failed >= 1 and result.busy == 0 and await diagnoses(ours) == 0
 
 
 @pytest.mark.asyncio
@@ -422,17 +518,6 @@ async def test_a_late_job_says_what_is_known_now(
     await run_jobs(ours)
     found = await evidence(ours)
     assert (found.as_of, found.causes) == (at(26), (FailureCause.INSUFFICIENT_FUNDS,))
-
-
-@pytest.mark.asyncio
-async def test_a_busy_purchase_is_no_fault(ours: Shop) -> None:
-    await ours.webhook("a", "failed", 0)
-    purchase = await ours.purchase()
-    async with ours.sessions.begin() as session:
-        await session.execute(select(Purchase).where(Purchase.id == purchase.id).with_for_update())
-        result = await DiagnosisSweep(ours.sessions, reader=None).run(now=at(60))
-    assert (result.busy, result.failed, result.stored) == (1, 0, 0)
-    assert await sweep(ours) == 1
 
 
 @pytest.mark.asyncio
@@ -462,6 +547,94 @@ async def test_a_record_of_another_shop_is_never_diagnosed(ours: Shop) -> None:
             .values(account_id="acc_other")
         )
     assert await run_jobs(ours) == 0 and await diagnoses(ours) == 0
+
+
+@pytest.mark.asyncio
+async def test_without_a_shop_nothing_is_stored_and_nothing_fails(ours: Shop) -> None:
+    await ours.webhook("a", "failed", 0)
+    purchase = await ours.purchase()
+    async with ours.sessions.begin() as session:
+        for model in (Purchase, PaymentAttempt):
+            await session.execute(
+                update(model).where(model.account_id == ours.account_id).values(account_id=None)
+            )
+    try:
+        assert await run_jobs(ours) == 1
+        assert await count(ours, FailureDiagnosis, FailureDiagnosis.purchase_id == purchase.id) == 0
+    finally:
+        async with ours.sessions.begin() as session:
+            await session.execute(
+                update(Purchase)
+                .where(Purchase.id == purchase.id)
+                .values(account_id=ours.account_id)
+            )
+            await session.execute(
+                update(PaymentAttempt)
+                .where(PaymentAttempt.purchase_id == purchase.id)
+                .values(account_id=ours.account_id)
+            )
+    event_id, _ = await send(ours)
+    async with ours.sessions.begin() as session:
+        event = await session.get_one(WebhookEvent, event_id)
+        event.payload = event.payload | {"account_id": None}
+    assert await run_jobs(ours) == 1 and await downtimes(ours) == []
+
+
+# --- The switch, and the look of each hour. -------------------------------------------------------
+
+
+def turn(shop: Shop, monkeypatch: pytest.MonkeyPatch, *, on: bool) -> None:
+    monkeypatch.setattr(shadow_parts, "PARTS", None)
+    monkeypatch.setattr(
+        shadow_parts, "get_settings", lambda: settings(shop, shadow_diagnosis_enabled=on)
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_switch_joins_all_three_and_is_off_at_first(
+    ours: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert not settings(ours).shadow_diagnosis_enabled
+    turn(ours, monkeypatch, on=False)
+    await ours.webhook("a", "failed", 0)
+    assert await run_jobs(ours) == 0 and await diagnoses(ours) == 0
+
+    turn(ours, monkeypatch, on=True)
+    joined = shadow_parts.parts()
+    assert joined == shadow_parts.ShadowParts(
+        after_failed_payment=shadow_diagnosis.after_failed_payment,
+        after_downtime_event=shadow_diagnosis.after_downtime_event,
+        diagnosis_every_hour=shadow_diagnosis.diagnosis_every_hour,
+    )
+    # The failure from before the switch had no note. The look of the hour finds it, once.
+    assert await run_jobs(ours) == 1 and await diagnoses(ours) == 1
+    assert await run_jobs(ours, 61) == 0, "once in an hour"
+    assert await run_jobs(ours, 121) == 1 and await diagnoses(ours) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_look_of_an_hour_keeps_the_good_ones(
+    ours: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    turn(ours, monkeypatch, on=True)
+    await ours.webhook("a", "failed", 0)
+    good, attempt = (await ours.purchase()).id, await ours.attempt("a")
+    ids = [UUID(int=0), good]
+
+    async def chosen(*_: Any, after: UUID | None = None, **__: Any) -> list[UUID]:
+        return ids if after is not None else []
+
+    monkeypatch.setattr(payment_intelligence, "_recently_failed", chosen)
+    async with ours.sessions.begin() as session:
+        await session.execute(delete(ShadowJob).where(ShadowJob.subject_id == attempt.id))
+    assert await run_jobs(ours) == 1 and await diagnoses(ours) == 1
+    ids.remove(good)
+    assert await run_jobs(ours, 121) == 0
+    async with ours.sessions() as session:
+        (error,) = await session.scalars(
+            select(ShadowJob.last_error).where(HOURLY, ShadowJob.done_at.is_(None))
+        )
+    assert error == "RuntimeError", "when all fail, a person can see it"
 
 
 # --- What a model says stands apart. --------------------------------------------------------------
@@ -848,7 +1021,3 @@ async def test_stored_notices_are_compared_with_our_own_detector(ours: Shop) -> 
     assert now.basis is OutageBasis.PROVIDER_NOTICE and now.own_severity is None
     assert later == (), "nobody confirmed it for 15 minutes"
     assert (await count_outages(ours.sessions, now=at(0)))["outages_provider_notice"] >= 1
-
-
-def test_both_parts_are_joined() -> None:
-    assert JOINED.after_failed_payment is not None and JOINED.after_downtime_event is not None

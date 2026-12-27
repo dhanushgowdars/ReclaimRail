@@ -323,9 +323,9 @@ async def test_continuous_batch_sleeps_and_closes_on_cancellation(
 
 def test_the_pause_follows_the_settings_and_never_goes_below_the_limit() -> None:
     assert pause_between_links(batch_size=1, configured=120.0) == 120.0
-    assert pause_between_links(batch_size=5, configured=300.0) == 60.0
+    assert pause_between_links(batch_size=5, configured=1200.0) == 240.0
     # An older file with 25 links every 30 seconds. They are never asked about together.
-    assert pause_between_links(batch_size=25, configured=30.0) == 30.0
+    assert pause_between_links(batch_size=25, configured=30.0) == 120.0
 
 
 @pytest.mark.asyncio
@@ -344,7 +344,7 @@ async def test_links_follow_number_and_pause_of_the_settings_and_back_off_after_
 
     settings = create_settings()
     settings.recovery_outcome_batch_size = 4
-    settings.recovery_outcome_poll_interval_seconds = 240.0
+    settings.recovery_outcome_poll_interval_seconds = 480.0
 
     async def run_batch(*_: object, batch_size: int, **__: object) -> RecoveryOutcomeBatchResult:
         if batch_size:
@@ -386,10 +386,10 @@ async def test_links_follow_number_and_pause_of_the_settings_and_back_off_after_
         return [moment - start for moment, _ in asked]
 
     until = 0.0
-    assert await times(0, 200) == [0, 60, 120, 180]
+    assert await times(0, 400) == [0, 120, 240, 360]
     assert {size for _, size in asked} == {1}
-    # Two refusals: 120 and 240 seconds. The good round after them ends it.
-    assert await times(2, 500) == [0, 120, 360, 420, 480]
+    # Two refusals: 240 and 480 seconds. The good round after them ends it.
+    assert await times(2, 1000) == [0, 240, 720, 840, 960]
     # However often it is refused, it looks again within an hour.
     gaps = await times(100, 20 * LONGEST_PAUSE)
     assert max(later - earlier for earlier, later in zip(gaps, gaps[1:], strict=False)) == (
@@ -398,7 +398,7 @@ async def test_links_follow_number_and_pause_of_the_settings_and_back_off_after_
 
     # A faulty row of the ledger does not hide the refusal.
     broken["ledger"] = RuntimeError("a row")
-    assert await times(2, 500) == [0, 120, 360, 420, 480]
+    assert await times(2, 1000) == [0, 240, 720, 840, 960]
     # A restart goes on with the pause that was running.
-    last_look["at"] = NOW - timedelta(seconds=20)
-    assert await times(0, 110) == [40, 100]
+    last_look["at"] = NOW - timedelta(seconds=40)
+    assert await times(0, 220) == [80, 200]

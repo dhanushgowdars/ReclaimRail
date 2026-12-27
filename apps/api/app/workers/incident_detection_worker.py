@@ -61,7 +61,8 @@ def log_batch_result(
 
 
 class IntelligenceSteps:
-    """In the shadow: look at failed purchases again, and keep the downtimes right.
+    """In the shadow, and only with its switch: look at failed purchases again, and keep the
+    downtimes right. This is the frequent look; the one of each hour is only a safety net.
 
     It never stops the detection, and each step runs without the others. What it returns stands in
     the health of this worker. A problem there does not call the detection itself unhealthy.
@@ -88,6 +89,8 @@ class IntelligenceSteps:
         return await count_outages(self._sessions, now=utc_now()), False
 
     async def run(self) -> dict[str, int]:
+        if not self._settings.shadow_diagnosis_enabled:
+            return {}
         metrics: dict[str, int] = {}
         problem = False
         for step in (self.look_again, self.read_list, self.compare):

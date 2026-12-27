@@ -45,6 +45,7 @@ def create_settings() -> SimpleNamespace:
         outage_resume_largest_step_cases=50,
         outage_resume_step_minutes=15,
         payment_diagnosis_model="off",
+        shadow_diagnosis_enabled=True,
     )
 
 
@@ -234,3 +235,16 @@ async def test_a_fault_in_the_shadow_stops_nothing_and_is_counted(
     assert "look_again" in caplog.text and "read_list" in caplog.text
     third = await steps.run()
     assert (third["diagnoses_stored"], third["shadow_problems_in_a_row"]) == (1, 0)
+
+
+@pytest.mark.asyncio
+async def test_without_the_switch_nothing_runs_in_the_shadow() -> None:
+    settings = create_settings()
+    settings.shadow_diagnosis_enabled = False
+    sessions = MagicMock()
+    steps = incident_detection_worker.IntelligenceSteps(
+        sessions,
+        settings,  # type: ignore[arg-type]
+    )
+    assert await steps.run() == {}
+    assert sessions.mock_calls == []

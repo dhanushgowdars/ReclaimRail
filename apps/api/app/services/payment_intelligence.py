@@ -23,9 +23,9 @@ from uuid import UUID
 
 import httpx2
 from pydantic import ValidationError
-from sqlalchemy import Select, func, select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
@@ -84,8 +84,11 @@ LOOK_AGAIN_FOR: Final = timedelta(days=2)
 PURCHASES_IN_A_ROUND: Final = 50
 SECONDS_FOR_A_PURCHASE: Final = 5
 SECONDS_FOR_A_ROUND: Final = 20
-# PostgreSQL: another transaction changed what this one had read.
-_CHANGED_MEANWHILE: Final = "40001"
+# PostgreSQL: this number of a diagnosis exists already.
+UNIQUE_VIOLATION: Final = "23505"
+# For the look of each hour, which has five seconds and one transaction for all.
+PURCHASES_IN_AN_HOUR: Final = 100
+SECONDS_FOR_AN_HOUR: Final = 2.5
 # How long after its end a notice is still compared with our own detector.
 RECENTLY: Final = timedelta(days=1)
 
@@ -94,8 +97,8 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-class RowIsBusyError(RuntimeError):
-    """A payment holds this row. The caller goes away and comes back later."""
+class ChangedMeanwhileError(RuntimeError):
+    """Somebody else diagnosed this purchase at the same moment. Look again later."""
 
 
 # --- One diagnosis. -------------------------------------------------------------------------------
@@ -122,10 +125,8 @@ async def load_with_downtimes(
     A question about now. ``as_of`` leaves out later reports, but the state of a payment and the
     record of a downtime are always the current ones and cannot be turned back.
     """
+    root = await _root(session, purchase_id)
     purchases = await load_purchase_group(session, purchase_id)
-    if not purchases:
-        raise LookupError("There is no such purchase")
-    root = next(item for item in purchases if item.joined_into_id is None)
     first, last = (
         await session.execute(
             select(
@@ -168,45 +169,81 @@ def reader_of(settings: Settings) -> SequenceReader | None:
 async def diagnose_and_store(
     session: AsyncSession, *, purchase_id: UUID, as_of: datetime, reader: SequenceReader | None
 ) -> bool:
-    """True: the facts are new and have a row now. The caller owns the transaction.
+    """True: the facts are not those of the newest row, and have a row now. The caller owns the
+    transaction. A purchase without a shop is skipped.
 
-    A model is asked once for each new state of the facts, never again for the same one.
+    It locks no row of the product. A model is asked once for each new row.
     """
-    root_id, stored = await load_with_downtimes(session, purchase_id=purchase_id, as_of=as_of)
-    digest = facts_sha256(stored)
-    known = await session.scalar(_row_of(root_id, digest))
-    if known is not None:
-        return False
-    found = await diagnose_with_reader(stored, reader)
-    # The new row points to the purchase and needs its lock. A payment may hold the purchase and
-    # wait for the job that runs us, so waiting here could end the transaction of the payment.
-    free = await session.scalar(
-        select(Purchase.id)
-        .where(Purchase.id == root_id)
-        .with_for_update(read=True, key_share=True, skip_locked=True)
-    )
-    if free is None:
-        raise RowIsBusyError("A payment of this purchase is being processed")
-    added = await session.scalar(
-        insert(FailureDiagnosis)
-        .values(purchase_id=root_id, as_of=as_of, facts_sha256=digest, **_columns(found))
-        .on_conflict_do_nothing(constraint="uq_failure_diagnoses_same_facts")
-        .returning(FailureDiagnosis.id)
-    )
-    if added is None:
-        return False
-    if found.model is not None:
-        await _store_hypothesis(session, added, found.model, at=as_of)
-    return True
+    for _ in range(2):
+        root = await _root(session, purchase_id)
+        if root.account_id is None:
+            return False
+        # Before the facts. If somebody stores a row after this, our number is taken, and older
+        # facts can never become the newest row.
+        newest = await _newest(session, root.id)
+        root_id, stored = await load_with_downtimes(session, purchase_id=root.id, as_of=as_of)
+        digest = facts_sha256(stored)
+        if newest is not None and newest.is_about(digest):
+            return False
+        found = await diagnose_with_reader(stored, reader)
+        number = newest.number + 1 if newest is not None else 1
+        try:
+            async with session.begin_nested():
+                added = await session.scalar(
+                    insert(FailureDiagnosis)
+                    .values(
+                        purchase_id=root_id,
+                        number=number,
+                        as_of=as_of,
+                        facts_sha256=digest,
+                        **_columns(found),
+                    )
+                    .returning(FailureDiagnosis.id)
+                )
+        except IntegrityError as error:
+            latest = await _newest(session, root_id)
+            taken = getattr(error.orig, "sqlstate", None) == UNIQUE_VIOLATION
+            if not taken and latest == newest:
+                raise  # The row itself is wrong. That is no race and must stay visible.
+            session.expire_all()
+            continue
+        assert added is not None
+        if found.model is not None:
+            await _store_hypothesis(session, added, found.model, at=as_of)
+        return True
+    raise ChangedMeanwhileError("Another look at this purchase was faster")
 
 
-def _row_of(root_id: UUID, digest: str) -> Select[tuple[FailureDiagnosis]]:
-    return select(FailureDiagnosis).where(
-        FailureDiagnosis.purchase_id == root_id,
-        FailureDiagnosis.rules_version == RULES_VERSION,
-        FailureDiagnosis.table_version == TABLE_VERSION,
-        FailureDiagnosis.facts_sha256 == digest,
+async def _root(session: AsyncSession, purchase_id: UUID) -> Purchase:
+    purchases = await load_purchase_group(session, purchase_id)
+    if not purchases:
+        raise LookupError("There is no such purchase")
+    return next(item for item in purchases if item.joined_into_id is None)
+
+
+@dataclass(frozen=True, slots=True)
+class _Newest:
+    diagnosis_id: UUID
+    number: int
+    rules_version: str
+    table_version: str
+    facts_sha256: str
+
+    def is_about(self, digest: str) -> bool:
+        said = (self.rules_version, self.table_version, self.facts_sha256)
+        return said == (RULES_VERSION, TABLE_VERSION, digest)
+
+
+async def _newest(session: AsyncSession, root_id: UUID) -> _Newest | None:
+    row = FailureDiagnosis
+    found = await session.execute(
+        select(row.id, row.number, row.rules_version, row.table_version, row.facts_sha256)
+        .where(row.purchase_id == root_id)
+        .order_by(row.number.desc())
+        .limit(1)
     )
+    newest = found.one_or_none()
+    return _Newest(*newest) if newest is not None else None
 
 
 def _columns(found: PaymentDiagnosis) -> dict[str, object]:
@@ -312,45 +349,79 @@ class DiagnosisSweep:
                     stored += await diagnose_and_store(
                         session, purchase_id=purchase_id, as_of=now, reader=self._reader
                     )
-            except RowIsBusyError:
+            except ChangedMeanwhileError:
                 busy += 1
             except Exception as error:
-                if getattr(getattr(error, "orig", None), "sqlstate", None) == _CHANGED_MEANWHILE:
-                    busy += 1
-                    continue
                 failed += 1
                 # Without its text, which may hold values of the purchase.
                 LOGGER.warning("One purchase was not diagnosed: %s", type(error).__name__)
         return SweepResult(looked, stored, failed, busy)
 
     async def _next_ones(self, now: datetime) -> Sequence[UUID]:
-        column = PaymentAttempt.purchase_id
-        query = (
-            select(column)
-            .join(
-                PaymentStateTransition,
-                PaymentStateTransition.payment_attempt_id == PaymentAttempt.id,
-            )
-            .where(
-                column.is_not(None),
-                PaymentStateTransition.incoming_state == PaymentState.FAILED.value,
-                PaymentStateTransition.processed_at > now - LOOK_AGAIN_FOR,
-                PaymentStateTransition.processed_at <= now,
-            )
-            .distinct()
-            .order_by(column)
-            .limit(PURCHASES_IN_A_ROUND)
-        )
         async with self._sessions.begin() as session:
             await _limit(session)
+            after = self._after
             found = (
-                (await session.scalars(query.where(column > self._after))).all()
-                if self._after is not None
+                await _recently_failed(session, now, after=after, limit=PURCHASES_IN_A_ROUND)
+                if after is not None
                 else ()
             )
-            if not found:
-                found = (await session.scalars(query)).all()
-        return [item for item in found if item is not None]
+            return found or await _recently_failed(session, now, limit=PURCHASES_IN_A_ROUND)
+
+
+async def _recently_failed(
+    session: AsyncSession, now: datetime, *, limit: int, after: UUID | None = None
+) -> Sequence[UUID]:
+    column = PaymentAttempt.purchase_id
+    query = (
+        select(column)
+        .join(
+            PaymentStateTransition,
+            PaymentStateTransition.payment_attempt_id == PaymentAttempt.id,
+        )
+        .where(
+            column.is_not(None),
+            PaymentStateTransition.incoming_state == PaymentState.FAILED.value,
+            PaymentStateTransition.processed_at > now - LOOK_AGAIN_FOR,
+            PaymentStateTransition.processed_at <= now,
+        )
+        .distinct()
+        .order_by(column)
+        .limit(limit)
+    )
+    if after is not None:
+        query = query.where(column > after)
+    return [item for item in await session.scalars(query) if item is not None]
+
+
+async def look_from(session: AsyncSession, start: UUID, *, now: datetime) -> SweepResult:
+    """One bounded look inside the transaction of a caller. ``start`` differs from hour to hour,
+    so that a long list does not always end before the same purchases."""
+    chosen = list(await _recently_failed(session, now, after=start, limit=PURCHASES_IN_AN_HOUR))
+    if len(chosen) < PURCHASES_IN_AN_HOUR:
+        chosen += await _recently_failed(session, now, limit=PURCHASES_IN_AN_HOUR - len(chosen))
+    reader = reader_of(get_settings())
+    looked = stored = failed = busy = 0
+    ends = asyncio.get_running_loop().time() + SECONDS_FOR_AN_HOUR
+    # Sorted: each new row keeps a lock of its purchase until the end, and two such looks must not
+    # wait for each other in a circle. Only looks take that lock, never a payment.
+    for purchase_id in sorted(set(chosen)):
+        if asyncio.get_running_loop().time() > ends:
+            break
+        looked += 1
+        try:
+            async with session.begin_nested():
+                stored += await diagnose_and_store(
+                    session, purchase_id=purchase_id, as_of=now, reader=reader
+                )
+        except ChangedMeanwhileError:
+            busy += 1
+        except Exception as error:
+            failed += 1
+            LOGGER.warning("One purchase was not diagnosed: %s", type(error).__name__)
+    if looked and failed == looked:
+        raise RuntimeError("No purchase could be diagnosed in this hour")
+    return SweepResult(looked, stored, failed, busy)
 
 
 async def _limit(session: AsyncSession) -> None:
@@ -367,10 +438,6 @@ class UnknownOriginError(ValueError):
     """Without a key nobody can say whether an event is from Test Mode or real."""
 
 
-class DowntimeOfNoShopError(ValueError):
-    pass
-
-
 def _origin(settings: Settings) -> NoticeOrigin:
     key = settings.razorpay_key_id
     start = key.get_secret_value().strip()[:9] if key is not None else ""
@@ -383,14 +450,9 @@ def _origin(settings: Settings) -> NoticeOrigin:
 
 async def store_event(session: AsyncSession, event_id: UUID, *, handled_at: datetime) -> None:
     """One signed event about a downtime. What cannot be read raises, and the job shows it."""
-    # The note about it points to the event. Not waited for, for the same reason as a purchase.
-    event = await session.scalar(
-        select(WebhookEvent)
-        .where(WebhookEvent.id == event_id)
-        .with_for_update(read=True, key_share=True, skip_locked=True)
-    )
+    event = await session.get(WebhookEvent, event_id)
     if event is None:
-        raise RowIsBusyError("The event is not there or is being processed")
+        raise LookupError("There is no such event")
     notice = ProviderDowntimeNotice
     if await session.scalar(select(notice.id).where(notice.webhook_event_id == event_id)):
         return
@@ -402,7 +464,9 @@ async def store_event(session: AsyncSession, event_id: UUID, *, handled_at: date
         # Not with its own text: that repeats what was sent.
         raise DowntimeUnreadableError("Unreadable downtime: envelope") from None
     if event.provider != PROVIDER or envelope.account_id is None:
-        raise DowntimeOfNoShopError("The event names no shop")
+        # It can belong to no record, also not later. Skipped, as the contract asks.
+        LOGGER.warning("A downtime event names no shop and was not stored")
+        return
     heard = read_downtime_event(
         envelope,
         received_at=event.first_received_at,
@@ -513,20 +577,21 @@ async def load_diagnosis_evidence(
     """The row for the facts of now, or the last one, marked as not current. ``as_of`` is now: a
     question about the past would be answered with later knowledge. See ``load_with_downtimes``.
 
-    The newest row is not always the right one: when facts change and change back, the older row
-    counts again. A purchase with a record of another shop raises, like the diagnosis itself. The
-    caller has checked for which shop it asks.
+    Facts that change back get a new row, so only the newest one can be current. A purchase with a
+    record of another shop raises, like the diagnosis itself. The caller has checked for which shop
+    it asks.
     """
     group = [item.id for item in await load_purchase_group(session, purchase_id)]
     root_id, stored = await load_with_downtimes(session, purchase_id=purchase_id, as_of=as_of)
-    row = await session.scalar(_row_of(root_id, facts_sha256(stored)))
-    current = row is not None
+    newest = await _newest(session, root_id)
+    current = newest is not None and newest.is_about(facts_sha256(stored))
+    row = await session.get(FailureDiagnosis, newest.diagnosis_id) if newest is not None else None
     if row is None:
         row = await session.scalar(
             select(FailureDiagnosis)
             # Also what was stored for an order before it was joined into this purchase.
-            .where(FailureDiagnosis.purchase_id.in_(group), FailureDiagnosis.as_of <= as_of)
-            .order_by(FailureDiagnosis.as_of.desc(), FailureDiagnosis.diagnosed_at.desc())
+            .where(FailureDiagnosis.purchase_id.in_(group))
+            .order_by(FailureDiagnosis.diagnosed_at.desc(), FailureDiagnosis.number.desc())
             .limit(1)
         )
     if row is None:

@@ -83,8 +83,7 @@ class _Entity(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: _Id
-    # As long as the column in which it is stored.
-    method: str = Field(min_length=1, max_length=32)
+    method: str = Field(min_length=1, max_length=64)
     begin: _Moment
     end: _Moment | None = None
     status: DowntimeStatus

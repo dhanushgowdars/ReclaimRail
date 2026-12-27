@@ -1684,16 +1684,22 @@ Signature: `50c66dfba7f88e830420b17536211a6c384f233a2cc1fbf9d3df70f2a51c2305`
 
 `/r/{token}` in the web app (`apps/web/src/components/pay-page.tsx`). Working, not designed; the design is Stage 4.
 
+- **The secret leaves the page before Razorpay's script is loaded** (`DEC-229`). The first request answers 303 to `/r/p-…`, a name made from the token with SHA-256, and puts the token into a cookie: HttpOnly, SameSite strict, one day, only for `/api/pay-addresses`, and Secure outside
+  development. The name opens nothing without the cookie. A damaged address, for example with a full stop behind it, gets a plain 404 and is not carried into the address of another page. A browser without cookies reads "Please open the link again". A browser test looks at everything a script can see (address, cookies, referrer, HTML, storage, history, list of requests) and does not find the token.
+- **Limit:** Razorpay's script still runs with the rights of this page. It could ask our two entries for this one purchase, as the customer can. It cannot take the address away and use it elsewhere.
+
 - Loading the page asks nothing. A robot that previews the address opens nothing; only a press on "Continue" does.
 - Checkout opens with an answer of at most 20 seconds of age, and each answer is good for one Checkout. Trying again **inside** Checkout is switched off, so every try is preceded by our look at Razorpay.
 - After a payment the page says "being confirmed" and never "paid" by itself. If the report is lost, it stays with that; it never offers to pay again.
-- We give the token to our own server only, in the body of a `POST`. **Open:** Razorpay's script runs inside this page and could read its address; what it sends to Razorpay is to be looked at in the Test Mode run. The page is sent with `Referrer-Policy: strict-origin`, `Cache-Control: no-store`, no index, and may not be shown inside another page.
+- The page sends only its name; the web app adds the token from the cookie and gives it to our server in the body of a `POST`. The page is sent with `Referrer-Policy: strict-origin`, `Cache-Control: no-store`, no index, and may not be shown inside another page.
 - Without a sign-in only this page, `/api/pay-addresses/open` and `/api/pay-addresses/report` can be reached. They pass on the known fields and nothing else, and refuse a request from another site.
 
 ### The sample shop
 
 `apps/sample-shop/shop.py`: one file, nothing beside Python, its own storage. It shares no code and no table with ReclaimRail and does what the list above asks. It starts only with a Test Mode key.
-It also checks a payment in its own Checkout: the signature, and then Razorpay's word. Until that word comes, and after `needs_attention` or `paid_without_us`, its page offers no payment. **It is an example:** a real shop also listens to Razorpay's events, because a customer can close the browser after paying.
+It also checks a payment in its own Checkout: the signature, and then Razorpay's word. Until that word comes, and after `needs_attention` or `paid_without_us`, its page offers no payment.
+**A closed browser** (T-64): the shop has an entry of its own for Razorpay's events, `POST /razorpay/events`, with its own webhook secret. After the signature it sets the order to "being confirmed", then asks Razorpay itself; only that answer delivers. An event of another account, about another order or about a returned
+payment delivers nothing. While Razorpay's list does not show the payment, the shop answers 503, so the event comes again; for a returned payment it asks for a person. Without the secret the entry is closed, and then a closed browser is found only when the customer comes back. **It is an example:** a real shop needs the same.
 
 ### What is stored
 
@@ -1762,25 +1768,28 @@ The five values between `ADDRESS_MINUTES` and `ADDRESS_KEY` are start values of 
 ## 37. Diagnosis, downtimes, control group and learning: tables and places
 
 Since 27 December 2026 (`DEC-222`). For sessions B (M4, M11) and C (M9, M5). **All of it runs in the shadow: stored, and it decides nothing.** The tables are empty until B2 and C2.
-Models: `app/db/models/intelligence.py`, migration `3d5a9e71c84b`. Places: `app/services/shadow_parts.py`. The columns follow the types that B1 and C1 built (pull requests 35 and 36).
+Models: `app/db/models/intelligence.py`, migrations `3d5a9e71c84b` and `9c4e17d2b6a0`. Places: `app/services/shadow_parts.py`. The columns follow the types that B1 and C1 built (pull requests 36 and 35). `tests/test_joined_parts_integration.py` stores the results of the real rules
+and builds them again from the rows; it also shows the smallest correct way from each type to its row.
 
 ### Tables
 
 | Table | One row is | The database refuses |
 | --- | --- | --- |
-| `failure_diagnoses` | the answer of the rules for one purchase, for each change of the facts | a known cause that is not exactly one or has no fact behind it; the same facts and rules twice |
-| `failure_hypotheses` | what a model answered to one diagnosis, apart from the facts | a cause without a citation; words of an answer that was thrown away |
+| `failure_diagnoses` | the answer of the rules for one purchase, for each change of the facts, numbered 1, 2, 3 | a known cause that is not exactly one; a named cause without a fact behind it; a row that repeats the newest; a number that is left out. Facts may return to what they were |
+| `failure_hypotheses` | what a model answered to one diagnosis, apart from the facts | a cause that the rules did not leave open; a cause without a citation; words of an answer that was thrown away. A question that was not needed or not sent has no row |
 | `provider_downtimes` | the current record of a downtime, for each shop and origin (live, Test Mode, replay) | a change of shop, origin or ID; an older word; an ended one that begins again |
 | `provider_downtime_notices` | one signed event about a downtime and its effect | the same event twice |
 | `downtime_read_states` | pace and health of the reads of one shop | counts below zero |
-| `learning_settings` | one version of a shop's settings. Defaults: nobody left alone, fixed rule | a share above one half; a new share without a new `generation`; half a permission |
+| `learning_settings` | one version of a shop's settings. Defaults: nobody left alone, fixed rule | a share above one half; a new share without a new `generation`, also as first row (a shop without a row is generation 1, share 0); a version that is left out; half a permission |
 | `experiment_assignments` | the group of a purchase, drawn once, with share and draw | a second draw; a group that does not follow from the draw; **`in_force` = true** |
-| `purchase_outcomes` | what became of an assigned purchase. A later return is a new version | a purchase that was not assigned; a reading before the end of the wait; amounts that contradict the result |
-| `strategy_choices` | the allowed options with their probabilities in a million, and what was drawn | more than four options; probabilities that do not add up exactly; an option that was not on the list; "fixed" with another option; a choice in the control group; **`in_force` = true** |
+| `purchase_outcomes` | what became of an assigned purchase. A later return is a new version | a purchase that was not assigned; a reading before the end of the wait; amounts that contradict the result; another price or currency than at the assignment, so `PurchaseMoney` is built with the price of the assignment; a version that is left out or read earlier than the one before |
+| `strategy_choices` | the allowed options with their probabilities in a million **as a list in the order of the draw**, what was drawn, and the settings needed to work it out again (`settings_used`) | a group that was not drawn like this; an option that does not follow from the draw; more than four options; probabilities that do not add up exactly; an option that was not on the list; "fixed" with another option; a choice in the control group; **`in_force` = true** |
 | `option_beliefs` | the newest table of beliefs, only for a page | - |
-| `shadow_jobs` | something a part should look at | the same thing twice for one part |
+| `shadow_jobs` | something a part should look at | the same thing at the same time twice for one part |
 
 - `failure_diagnoses`, `failure_hypotheses`, `provider_downtime_notices`, `learning_settings`, `experiment_assignments` and `purchase_outcomes` are never changed after they are written. In `strategy_choices` only the answer of the second policy check is added, once.
+- **No foreign key to a table of the product.** Such a key holds the row of the purchase while a part works, and a payment for it waited up to 5 seconds (T-65). So a deleted purchase leaves its rows here behind; `purchase_id` may then name nothing.
+- **A shop is needed.** An event or a purchase without an account cannot be stored. The part skips it; it must not raise.
 - Rows can still be deleted by hand. No code of the product does it, and it would allow a second draw.
 - `in_force` says that a group or a choice had an effect. It becomes possible only with a new migration and the owner's yes. **Rows that are not in force never enter an estimate and teach nothing**, because the customer was treated as today.
 - Going back to the older version is refused while one of the tables with records holds a row.
@@ -1788,24 +1797,34 @@ Models: `app/db/models/intelligence.py`, migration `3d5a9e71c84b`. Places: `app/
 
 ### Places where a part is joined
 
-A part is one function, entered in `PARTS`. Today all are empty; then nothing is noted and nothing runs.
+A part is one function with a fixed name in a file with a fixed name. **`shadow_parts.py` need not be changed for it.** While the switch is off, or the file is missing or cannot be loaded, nothing is noted and nothing of it runs.
 
-| Name | For each | ID it gets |
-| --- | --- | --- |
-| `after_failed_payment` | failed attempt that was stored | the attempt |
-| `after_decision` | new recovery decision | the decision |
-| `after_downtime_event` | signed event `payment.downtime.*` | the event in `webhook_events` |
-| `every_hour` | hour, for example to read outcomes that are due | the hour |
+| File, switch | Name | For each | ID it gets |
+| --- | --- | --- | --- |
+| `app/services/shadow_diagnosis.py` (B2), `RECLAIMRAIL_SHADOW_DIAGNOSIS_ENABLED` | `after_failed_payment` | report about a failed attempt that was stored. A second report about the same attempt comes again | the attempt |
+| | `after_downtime_event` | signed event `payment.downtime.*` | the event in `webhook_events` |
+| | `diagnosis_every_hour` | hour, for facts that no failure brings: an answer of Razorpay, a new order, a changed downtime | the hour, no row |
+| `app/services/shadow_learning.py` (C2), `RECLAIMRAIL_SHADOW_LEARNING_ENABLED` | `after_decision` | new recovery decision | the decision |
+| | `learning_every_hour` | hour, for outcomes that are due and purchases that were missed | the hour, no row |
 
-- **The part never runs inside a payment or a decision.** Their transaction only adds a row to `shadow_jobs`. The worker `recovery-outcome` gives it to the part within about 10 seconds.
-- The part gets a session and a transaction of its own and 5 seconds. Its rows and the note "done" are stored together. A failure takes only its own rows away.
+Each is `async def name(session: AsyncSession, subject_id: UUID, happened_at: datetime) -> None`.
+
+- **The part never runs inside a payment or a decision.** Their transaction only adds a row to `shadow_jobs`, inside a savepoint and with at most half a second of waiting. If that fails, the note is lost and logged, and the payment is stored all the same. The hourly function finds what was missed. The worker `recovery-outcome` gives the note to the part within about 10 seconds.
+- The part gets a session and a transaction of its own and 5 seconds. Its rows and the note "done" are stored together. A failure takes only its own rows away. After 10 seconds no further job begins in the same round, so the ledger and the check of links are never kept waiting for long; the rest comes in the next round.
+- **The 5 seconds cannot stop a calculation that never waits.** Work of more than about a tenth of a second goes into `asyncio.to_thread`.
 - After a failure it is tried again after 1, 4, 16 and 64 minutes. After five tries the row stays with the name of the error.
-- It may write to the tables above and nothing else; another table is refused. **Raw SQL text is not checked**, so a part must not use it for writing. It calls no provider and no model.
+- It may write to and lock rows of the tables above and nothing else. SQL as text, also inside a query, a commit, a lock by `pg_advisory…` and `set_config` are refused too, and a refusal counts as a failure also when the part catches it. **This protects against mistakes, not against intent:** a part that opens a connection of its own is not stopped. Only a database role of its own would do that. It calls no provider and no model.
 - **Before a choice may decide (A3)**, it needs another place: before the plan, not after it. This place is only good for the shadow.
+
+### The list of allowed options
+
+`permitted_options` in `app/services/recovery_options.py` is the only source of `allowed`, `fixed`, amount and shop for `decide_strategy`. It asks the policy now, and the decision of the product, which knows more reasons to hold back, for example a missing permission to contact. The list is empty when either refuses today's step; then nothing is chosen.
+In the shadow the product can be faster than the part: with `duplicate_payment_link` or `pay_address_live` in `guardrails` its step is done already. Then store no choice, because a purchase has only one.
+Today it holds two options at most: **today's step** (the original order where it can be used, else the link, never both) **and no contact.** A hint, a later time and the other route follow when the product can carry them out. `policy_still_allows` asks again after the choice; the answer goes into `policy_answer` as `allow` or `refused`.
 
 ### Settings
 
-All off. `RECLAIMRAIL_DOWNTIME_READS_ENABLED` cannot be switched on before the owner allows these reads at Razorpay; signed events need none. `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL` is `off` or `recorded`.
+All off. The two switches are above. The origin of a downtime comes from our own key, never from the event: `rzp_test_` is `provider_test_mode`. `RECLAIMRAIL_DOWNTIME_READS_ENABLED` cannot be switched on before the owner allows these reads at Razorpay; signed events need none. `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL` is `off` or `recorded`.
 `RECLAIMRAIL_LEARNING_DRAW_KEY` makes the draws. If the reads are allowed one day, the worker `incident-detection` does them; no new process is needed.
 
 ## 38. References

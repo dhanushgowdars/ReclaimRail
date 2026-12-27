@@ -19,6 +19,7 @@ from app.db.models.incident import (
     RevenueIncidentStatus,
 )
 from app.db.models.intelligence import (
+    DecisionLook,
     DowntimeReadProgress,
     ExperimentAssignment,
     FailureDiagnosis,
@@ -68,6 +69,7 @@ from app.db.models.payment_lab import (
     PaymentLabRunStatus,
 )
 from app.db.models.payment_truth import (
+    MissingPaymentCheck,
     PaymentEvidenceRecord,
     PaymentTruthReconciliationState,
     PaymentTruthSnapshotRecord,
@@ -108,6 +110,8 @@ from app.db.models.webhook import (
 )
 
 __all__ = [
+    "DecisionLook",
+    "MissingPaymentCheck",
     "DowntimeReadProgress",
     "ExperimentAssignment",
     "FailureDiagnosis",

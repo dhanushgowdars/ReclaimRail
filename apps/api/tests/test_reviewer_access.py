@@ -23,6 +23,8 @@ def client() -> Iterator[TestClient]:
         ("GET", "/recovery/dashboard/summary"),
         ("GET", "/recovery/dashboard/cases"),
         ("GET", "/recovery/dashboard/cases/not-a-uuid"),
+        ("GET", "/recovery/dashboard/cases/not-a-uuid/looks"),
+        ("GET", "/recovery/dashboard/commercial-measurement"),
         ("GET", "/recovery/dashboard/incidents"),
         ("GET", "/recovery/dashboard/outcomes"),
         ("POST", "/recovery/evaluations/controlled-batch"),

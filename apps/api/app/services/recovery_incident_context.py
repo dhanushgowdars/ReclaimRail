@@ -7,17 +7,20 @@ incident identifier captured when the case was created.
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy import and_, case, desc, false, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.core.config import get_settings
 from app.db.models.incident import RevenueIncident, RevenueIncidentStatus
 from app.db.models.payment import PaymentAttempt
 from app.db.models.recovery import RecoveryCase
 from app.db.models.webhook import WebhookEvent
 from app.domain.incidents import IncidentSeverity
+from app.domain.incidents.downtime import NoticeOrigin
 from app.domain.incidents.lifecycle import WINDOWS_AN_OUTAGE_COUNTS, EvidenceKind
 from app.domain.recovery import DEFAULT_RECOVERY_POLICY
 
@@ -146,15 +149,26 @@ def incident_counts_at(moment: datetime) -> ColumnElement[bool]:
 
 @dataclass(frozen=True, slots=True)
 class ActiveRecoveryIncidentContext:
+    # An incident of our own detector, or the stored record of a notice from Razorpay.
     incident_id: UUID
     severity: IncidentSeverity
     scope: str
     dimension_value: str
     evidence_kind: EvidenceKind = EvidenceKind.UNVERIFIED
+    # Set for a notice from Razorpay.
+    notice_origin: NoticeOrigin | None = None
+
+    @property
+    def own_incident_id(self) -> UUID | None:
+        """For the source of a case, which is always an incident of our own."""
+        return self.incident_id if self.notice_origin is None else None
 
     @property
     def stops_recovery(self) -> bool:
         return self.severity in DEFAULT_RECOVERY_POLICY.circuit_breaker_severities
+
+
+_RANK: Final = {severity: rank for rank, severity in enumerate(IncidentSeverity)}
 
 
 def _severity_rank() -> ColumnElement[int]:
@@ -175,12 +189,58 @@ async def load_active_recovery_incident_context(
     payment_attempt_id: UUID | None = None,
     as_of: datetime | None = None,
 ) -> ActiveRecoveryIncidentContext | None:
-    """Return the strongest active incident relevant to this recovery case.
+    """Return the strongest active outage relevant to this recovery case.
 
     A stored source incident is retained as evidence, while global, method and
     bank incidents are evaluated dynamically for every decision.
-    """
 
+    Two sources: our own detector, and Razorpay's notices if a switch that is off lets them count.
+    Neither can take back what the other one says, so a second source only adds caution. Every
+    place that plans, approves, sends or shows a way to pay asks here.
+    """
+    moment = as_of or datetime.now(UTC)
+    own = await load_own_incident_context(
+        session,
+        source_incident_id=source_incident_id,
+        currency=currency,
+        payment_method=payment_method,
+        payment_attempt_id=payment_attempt_id,
+        as_of=moment,
+    )
+    if (
+        payment_attempt_id is None
+        or not get_settings().provider_outage_pause_enabled
+        or (own is not None and own.stops_recovery)
+    ):
+        return own
+    # Here and not above: that file needs this one.
+    from app.services.payment_outage_notices import load_payment_notices, strongest_notice
+
+    notices = await load_payment_notices(
+        session, payment_attempt_id=payment_attempt_id, as_of=moment
+    )
+    told = strongest_notice(notices)
+    if told is None or (own is not None and _RANK[own.severity] >= _RANK[told.severity]):
+        return own
+    return ActiveRecoveryIncidentContext(
+        incident_id=told.record_id,
+        severity=told.severity,
+        scope=told.scope,
+        dimension_value=told.affects,
+        notice_origin=told.downtime.origin,
+    )
+
+
+async def load_own_incident_context(
+    session: AsyncSession,
+    *,
+    source_incident_id: UUID | None,
+    currency: str,
+    payment_method: str | None,
+    payment_attempt_id: UUID | None,
+    as_of: datetime,
+) -> ActiveRecoveryIncidentContext | None:
+    """Only what our own detector found, whatever Razorpay says about it."""
     rail = (
         await load_rail(session, payment_attempt_id=payment_attempt_id)
         if payment_attempt_id is not None
@@ -193,7 +253,7 @@ async def load_active_recovery_incident_context(
     result = await session.execute(
         select(RevenueIncident)
         .where(
-            incident_counts_at(as_of or datetime.now(UTC)),
+            incident_counts_at(as_of),
             RevenueIncident.currency == currency,
             relevant_match,
         )

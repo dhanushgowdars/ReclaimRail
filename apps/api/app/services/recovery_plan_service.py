@@ -523,7 +523,9 @@ async def plan_and_persist_recovery_case(
     approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
     approval_window: timedelta = DEFAULT_APPROVAL_WINDOW,
     original_order: OriginalOrderRules | None = None,
+    plan_id: UUID | None = None,
 ) -> PersistedRecoveryPlan:
+    """``plan_id`` is the ID under which a look before this plan was stored, if there was one."""
     _require_timezone_aware(planned_at)
     if agent_started_at is not None:
         _require_timezone_aware(agent_started_at)
@@ -653,7 +655,7 @@ async def plan_and_persist_recovery_case(
     )
 
     agent_run = RecoveryAgentRun(
-        id=uuid4(),
+        id=plan_id or uuid4(),
         recovery_case_id=recovery_case_id,
         run_number=run_number,
         status=RecoveryAgentRunStatus.SUCCEEDED.value,

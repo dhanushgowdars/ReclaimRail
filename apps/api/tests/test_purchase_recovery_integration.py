@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.config import get_settings
 from app.db.models.contact_permission import ContactPermission
 from app.db.models.intelligence import (
+    DecisionLook,
     ExperimentAssignment,
     FailureDiagnosis,
     FailureHypothesis,
@@ -30,6 +31,7 @@ from app.db.models.order_registration import OrderRegistration
 from app.db.models.original_order import MerchantDelivery, RecoveryCredit, ResumeSession
 from app.db.models.payment import PaymentAttempt, PaymentStateTransition
 from app.db.models.payment_lab import PaymentLabRun
+from app.db.models.payment_truth import MissingPaymentCheck
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import (
     RecoveryAction,
@@ -456,6 +458,8 @@ class Shop:
                     )
                 ),
                 delete(FailureDiagnosis).where(FailureDiagnosis.purchase_id.in_(ours)),
+                delete(DecisionLook).where(DecisionLook.recovery_case_id.in_(cases)),
+                delete(MissingPaymentCheck).where(MissingPaymentCheck.purchase_id.in_(ours)),
                 delete(MerchantDelivery).where(
                     or_(
                         MerchantDelivery.account_id == self.account_id,

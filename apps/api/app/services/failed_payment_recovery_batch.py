@@ -41,6 +41,7 @@ from app.services.contact_permission_service import (
     purchase_channels,
     waits_for_permission,
 )
+from app.services.decision_intelligence import DecisionIntelligence
 from app.services.original_order_service import OriginalOrderRules
 from app.services.outage_resumption import join_resumption
 from app.services.payment_check_service import check_purchase_payments_now
@@ -379,6 +380,7 @@ async def run_failed_payment_recovery_batch(
     contact_hours: ContactHoursPolicy | None = None,
     original_order: OriginalOrderRules | None = None,
     only_orders_of: str | None = None,
+    intelligence: DecisionIntelligence | None = None,
 ) -> FailedPaymentRecoveryBatchResult:
     """Open and plan recovery, for everyone or only for the reported orders of one shop.
 
@@ -435,7 +437,7 @@ async def run_failed_payment_recovery_batch(
                             session, purchase_id=attempt.purchase_id, key=contact_key
                         ),
                     ),
-                    source_incident_id=incident.incident_id if incident is not None else None,
+                    source_incident_id=incident.own_incident_id if incident is not None else None,
                 )
                 if (
                     creation.disposition is RecoveryCaseCreationDisposition.CREATED
@@ -510,6 +512,7 @@ async def run_failed_payment_recovery_batch(
                 approval_window=approval_window,
                 planner_policy=planner_policy,
                 original_order=original_order,
+                intelligence=intelligence,
             )
             planned.append(recovery_case_id)
         except asyncio.CancelledError:

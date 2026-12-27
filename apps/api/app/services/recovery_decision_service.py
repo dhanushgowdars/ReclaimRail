@@ -14,10 +14,12 @@ from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import get_settings
 from app.db.models.customer_message import CustomerMessage, CustomerMessageAIJob
+from app.db.models.intelligence import ProviderDowntimeRecord
 from app.db.models.investigation import (
     RecoveryInvestigationAdvice,
     RecoveryInvestigationFinding,
@@ -28,6 +30,7 @@ from app.db.models.purchase import Purchase, PurchaseStatus
 from app.db.models.recovery import RecoveryAction, RecoveryActionStatus, RecoveryCase
 from app.db.models.recovery_decision import RecoveryDecisionRecord
 from app.domain.customer_messages.claims import PauseKind, ReviewReason, pause_kind
+from app.domain.incidents.downtime import NOTICE_LABELS, NoticeOrigin
 from app.domain.incidents.lifecycle import EVIDENCE_LABELS, EvidenceKind
 from app.domain.investigation import InvestigationStatus, NextStep
 from app.domain.purchase_investigation.connections import (
@@ -74,6 +77,7 @@ from app.services.purchase_evidence import (
     load_ai_statements,
     load_purchase_state,
 )
+from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES
 from app.services.recovery_approval_service import DEFAULT_APPROVAL_THRESHOLD_MINOR
 from app.services.shadow_parts import note_decision
 
@@ -83,6 +87,8 @@ SessionFactory = async_sessionmaker[AsyncSession]
 # Older cases were closed before decisions were stored. They are not explained afterwards.
 LOOK_BACK: Final = timedelta(days=7)
 LISTED: Final = 50
+# A notice may have been written before this and become visible only after the decision.
+NOTICE_ON_ITS_WAY: Final = timedelta(seconds=5)
 NO_MODEL: Final = "deterministic_fallback"
 # What a decision about a paid purchase can be.
 SETTLED: Final = (
@@ -348,6 +354,12 @@ def _iso(moment: datetime | None) -> str | None:
     return moment.isoformat() if moment is not None else None
 
 
+def _outage_label(source: str | None) -> str:
+    if source in set(NoticeOrigin):
+        return NOTICE_LABELS[NoticeOrigin(source)]
+    return EVIDENCE_LABELS[EvidenceKind(source or EvidenceKind.UNVERIFIED)]
+
+
 def _verified_facts(facts: PurchaseFacts | None) -> dict[str, object]:
     if facts is None:
         return {}
@@ -387,7 +399,7 @@ def _verified_facts(facts: PurchaseFacts | None) -> dict[str, object]:
                 "affects": item.affects,
                 "severity": item.severity,
                 "source": item.source,
-                "label": EVIDENCE_LABELS[EvidenceKind(item.source or EvidenceKind.UNVERIFIED)],
+                "label": _outage_label(item.source),
                 "last_seen_at": _iso(item.last_seen_at),
                 "evidence_id": item.evidence_id,
             }
@@ -600,6 +612,21 @@ async def record_changed_cases(
     Reads and explains only. It changes no case, so it cannot start or stop anything.
     """
     record = RecoveryDecisionRecord
+    told_since = (
+        # Razorpay said something new about this way to pay since the decision (AR-09).
+        [
+            RecoveryCase.status.not_in(TERMINAL_CASE_STATUS_VALUES)
+            & exists().where(
+                PaymentAttempt.id == RecoveryCase.payment_attempt_id,
+                ProviderDowntimeRecord.account_id
+                == func.coalesce(Purchase.account_id, PaymentAttempt.account_id),
+                ProviderDowntimeRecord.method == PaymentAttempt.method,
+                ProviderDowntimeRecord.changed_at > record.last_confirmed_at - NOTICE_ON_ITS_WAY,
+            )
+        ]
+        if get_settings().provider_outage_pause_enabled
+        else []
+    )
     async with session_factory() as session:
         due = tuple(
             await session.scalars(
@@ -618,6 +645,7 @@ async def record_changed_cases(
                         & (RecoveryCase.updated_at >= reference_time - LOOK_BACK),
                         record.case_version != RecoveryCase.version,
                         record.reconsider_at <= reference_time,
+                        *told_since,
                     ),
                 )
                 .order_by(func.coalesce(record.last_confirmed_at, RecoveryCase.updated_at))

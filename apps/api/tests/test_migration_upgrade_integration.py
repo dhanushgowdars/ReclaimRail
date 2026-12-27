@@ -287,6 +287,7 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
         "guard_resume_sessions",
         "guard_recovery_credits",
         "guard_merchant_deliveries",
+        "guard_decision_looks",
         "guard_failure_diagnoses",
         "guard_failure_hypotheses",
         "guard_learning_settings",
@@ -308,7 +309,7 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
     copy.alembic("downgrade", before, refused_with="purchases paid on a resumed order")
     sources = await copy.read("SELECT id, paid_source FROM purchases")
     assert sources[resumed] == "resumed_order"
-    assert len(await guards()) == 9
+    assert len(await guards()) == 10
 
 
 @pytest.mark.asyncio
@@ -403,6 +404,77 @@ async def test_shadow_tables_change_no_old_row_and_never_lose_a_new_one(copy: Co
     )
     copy.alembic("downgrade", before, refused_with="experiment_assignments")
     assert await copy.read("SELECT id, arm FROM experiment_assignments") == {drawn: "control"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("new", ["decision_looks", "missing_payment_checks", "strategy_choices"])
+async def test_a_look_before_a_plan_is_never_lost(copy: Copy, new: str) -> None:
+    before = "9c4e17d2b6a0"
+    copy.alembic("upgrade", before)
+    downtime = await copy.add(
+        "provider_downtimes",
+        account_id="acc",
+        origin="provider_test_mode",
+        downtime_id="down_1",
+        method="upi",
+        status="started",
+        severity="high",
+        severities=["high"],
+        instrument={},
+        scheduled=False,
+    )
+    group = {"purchase_id": uuid4(), "account_id": "acc", "arm": "contacted"}
+    await copy.add(
+        "experiment_assignments",
+        control_ppm=0,
+        draw=1,
+        price_minor=500,
+        currency="INR",
+        **group,
+    )
+    copy.alembic("upgrade", "head")
+    copy.alembic("downgrade", before)
+    copy.alembic("upgrade", "head")
+    assert set(await copy.read("SELECT id, changed_at FROM provider_downtimes")) == {downtime}
+
+    count = f"SELECT 1, count(*) FROM {new}"  # noqa: S608
+    if new == "decision_looks":
+        await copy.add(
+            new,
+            recovery_case_id=uuid4(),
+            diagnosis="failed",
+            cause="unclear",
+            cause_is_certain=False,
+            outage="late",
+            outage_pauses=False,
+            strategy="off",
+            took_ms=1,
+        )
+    elif new == "missing_payment_checks":
+        async with copy.engine.begin() as connection:
+            await connection.execute(
+                text(
+                    "INSERT INTO missing_payment_checks (provider, provider_payment_id, "
+                    "purchase_id, noted_at, next_try_at) "
+                    "VALUES ('razorpay', 'pay_1', gen_random_uuid(), now(), now())"
+                )
+            )
+    else:
+        await copy.add(
+            new,
+            agent_run_id=uuid4(),
+            recovery_decision_id=None,
+            state="fixed",
+            why_fixed="set_by_shop",
+            cause="unclear",
+            amount_minor=500,
+            basis="0" * 64,
+            beliefs={},
+            settings_used={},
+            **group,
+        )
+    copy.alembic("downgrade", before, refused_with=new)
+    assert await copy.read(count) == {1: 1}
 
 
 @pytest.mark.asyncio

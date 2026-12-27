@@ -1,13 +1,14 @@
 """What diagnosis, outages, control group and learning store (docs/contracts.md, section 37).
 
 Every table here is written in the shadow: nothing that plans, approves, executes or credits reads
-it. The columns follow the types of the parts themselves: `domain/payments/sequence.py`,
+it. The one exception is behind a switch that is off: a notice of an outage can hold a recovery
+back. The columns follow the types of the parts themselves: `domain/payments/sequence.py`,
 `domain/incidents/downtime.py`, `domain/experiments/` and `domain/strategy/`. Their words stand
-here as text, because those files are built apart.
+here as text, because those files are built apart. `decision_looks` is written before each plan.
 
 Records of what was known, drawn or answered are added and never rewritten. A downtime, the pace
-of its reads, a table of beliefs and a job have a current state. The guards are in 3d5a9e71c84b and
-9c4e17d2b6a0.
+of its reads, a table of beliefs and a job have a current state. The guards are in 3d5a9e71c84b,
+9c4e17d2b6a0 and b7d20c5e9a31.
 
 No table here has a foreign key to a table of the product. Such a key would hold the row of a
 purchase while a part works, and a payment for it would have to wait.
@@ -57,6 +58,10 @@ def _belongs_to(column: str) -> Mapped[UUID]:
 def _named() -> Mapped[UUID]:
     """The ID of a row of the product, without a foreign key."""
     return mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+
+
+def _maybe_named() -> Mapped[UUID | None]:
+    return mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
 
 
 def _moment() -> Mapped[datetime]:
@@ -261,6 +266,11 @@ class ProviderDowntimeRecord(Base):
     stored_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # By our clock: when it last said something new, not when it was last confirmed. A decision
+    # that is older is looked at again.
+    changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class ProviderDowntimeNotice(Base):
@@ -445,12 +455,17 @@ class StrategyChoice(Base):
         CheckConstraint(f"basis ~ {SHA256}", name="ck_strategy_choices_basis"),
         # It decides nothing: the step of today is carried out and stands beside it.
         CheckConstraint("NOT in_force", name="ck_strategy_choices_shadow"),
+        CheckConstraint(
+            "num_nonnulls(recovery_decision_id, agent_run_id) = 1", name="ck_strategy_choices_for"
+        ),
     )
 
     id: Mapped[UUID] = _id()
     purchase_id: Mapped[UUID] = _named()
-    # What the product really decided, to compare.
-    recovery_decision_id: Mapped[UUID] = _named()
+    # What the product really decided, to compare: the decision, if the choice was made up after
+    # it, or the plan that followed a choice made before. A decision names its plan.
+    recovery_decision_id: Mapped[UUID | None] = _maybe_named()
+    agent_run_id: Mapped[UUID | None] = _maybe_named()
     account_id: Mapped[str] = _word(128)
     version: Mapped[str] = _word(64)
     arm: Mapped[str] = _word(16)
@@ -500,6 +515,71 @@ class OptionBelief(Base):
     beliefs: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     basis: Mapped[str] = _word(64)
     computed_at: Mapped[datetime] = _moment()
+
+
+class DecisionLook(Base):
+    """What was known right before a plan was made, and what the parts would have said (A3).
+
+    One row for each plan, stored before it, and never changed. The fixed rule made the plan. A
+    part that was late or failed says so here, and the plan went on without it.
+    """
+
+    __tablename__ = "decision_looks"
+    __table_args__ = (
+        Index("ix_decision_looks_case", "recovery_case_id", "looked_at"),
+        Index("ix_decision_looks_purchase", "purchase_id", "looked_at"),
+        CheckConstraint(
+            "diagnosis IN ('off', 'fresh', 'none', 'late', 'failed') "
+            "AND (diagnosis = 'fresh') = (diagnosis_id IS NOT NULL) "
+            "AND (diagnosis = 'fresh' OR (cause = 'unclear' AND NOT cause_is_certain))",
+            name="ck_decision_looks_diagnosis",
+        ),
+        CheckConstraint(
+            "outage IN ('read', 'late', 'failed') "
+            "AND (outage = 'read' OR (jsonb_array_length(outages) = 0 AND NOT outage_pauses))",
+            name="ck_decision_looks_outage",
+        ),
+        CheckConstraint(
+            "strategy IN ('off', 'drawn', 'drawn_before', 'not_eligible', 'late', 'failed')",
+            name="ck_decision_looks_strategy",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(outages) = 'array' AND jsonb_typeof(options) = 'array' "
+            "AND jsonb_typeof(problems) = 'array' AND took_ms >= 0",
+            name="ck_decision_looks_forms",
+        ),
+        # The step of today is carried out, whatever stands here.
+        CheckConstraint("decided_by = 'fixed_rule'", name="ck_decision_looks_shadow"),
+    )
+
+    # Also the ID of the plan. If that plan does not exist, it was not finished after this look.
+    id: Mapped[UUID] = _id()
+    recovery_case_id: Mapped[UUID] = _named()
+    # The whole purchase. None: it could not be read.
+    purchase_id: Mapped[UUID | None] = _maybe_named()
+    account_id: Mapped[str | None] = _maybe_word(128)
+    # The time of the decision, and the real time of this look right before it.
+    decided_for: Mapped[datetime] = _moment()
+    looked_at: Mapped[datetime] = _moment()
+    diagnosis: Mapped[str] = _word(16)
+    diagnosis_id: Mapped[UUID | None] = _maybe_named()
+    cause: Mapped[str] = _word(32)
+    cause_is_certain: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    outage: Mapped[str] = _word(16)
+    # Notices about the way this payment took, and our own incidents, each with its source.
+    outages: Mapped[list[dict[str, Any]]] = _list()
+    # Whether one of them holds the plan back, with the settings of that moment.
+    outage_pauses: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    strategy: Mapped[str] = _word(16)
+    # The steps that the policy allowed. Empty: none, or nobody asked.
+    options: Mapped[list[str]] = _list()
+    policy_answer: Mapped[str | None] = _maybe_word(32)
+    decided_by: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default=text("'fixed_rule'")
+    )
+    # Only the kind of each error. Its text may hold values of the purchase.
+    problems: Mapped[list[str]] = _list()
+    took_ms: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 # --- Work to do. ----------------------------------------------------------------------------------

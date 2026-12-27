@@ -260,6 +260,11 @@ class Settings(BaseSettings):
     # Asking Razorpay for its list of downtimes waits for the owner. Its signed events need no such
     # call.
     downtime_reads_enabled: bool = False
+    # Whether a recovery waits while Razorpay itself says that this way to pay has a serious outage
+    # (AR-09). It can only hold a step back, never start one. Test Mode only: no real notice has
+    # been seen yet, and the owner has not switched it on. The rules stand in
+    # "outage_pause_problems" below.
+    provider_outage_pause_enabled: bool = False
     # Who may guess where the rules leave a cause open. No live model without an approval.
     payment_diagnosis_model: Literal["off", "recorded"] = "off"
     # Makes the draws of control group and choice repeatable. A new one changes every later draw.
@@ -492,6 +497,8 @@ class Settings(BaseSettings):
             )
         if problems := self.original_order_problems():
             raise ValueError(f"Recovery on the original order cannot start: {'; '.join(problems)}")
+        if problems := self.outage_pause_problems():
+            raise ValueError(f"Notices of outages cannot pause recovery: {'; '.join(problems)}")
         if any(not account.strip() for account in self.merchant_contact_hours):
             raise ValueError("Contact hours of a shop need its account")
         for name, pauses in (
@@ -616,6 +623,22 @@ class Settings(BaseSettings):
             ),
         }
         return waiting + [problem for problem, fulfilled in rules.items() if not fulfilled]
+
+    def outage_pause_problems(self) -> list[str]:
+        """Why notices of outages may not pause anything yet. It names settings, never values."""
+        if not self.provider_outage_pause_enabled:
+            return []
+        key = self.razorpay_key_id
+        rules = {
+            "it is not for production": self.app_env != "production",
+            "razorpay_key_id must be a Test Mode key": (
+                key is not None and key.get_secret_value().strip().startswith("rzp_test_")
+            ),
+            "shadow_diagnosis_enabled stores the notices and must be on": (
+                self.shadow_diagnosis_enabled
+            ),
+        }
+        return [problem for problem, fulfilled in rules.items() if not fulfilled]
 
     @property
     def contact_hours(self) -> ContactHoursPolicy:

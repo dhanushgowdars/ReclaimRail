@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -89,6 +89,17 @@ async def _locked(
     return found.scalar_one()
 
 
+def _news(before: ProviderDowntime, after: ProviderDowntime) -> dict[str, Any]:
+    """The time of the change, if it may change a decision. A mere repeat changes none."""
+    if (before.state_at(after.confirmed_at), before.severity) == (
+        after.state_at(after.confirmed_at),
+        after.severity,
+    ):
+        return {}
+    # The real time, and not the beginning of this transaction. It may have waited for a row.
+    return {"changed_at": func.clock_timestamp()}
+
+
 async def store_notice(session: AsyncSession, heard: ProviderDowntime) -> tuple[UUID, NoticeEffect]:
     """One notice, whatever came before it and whoever stores another one at the same moment."""
     if heard.account_id is None:
@@ -113,9 +124,10 @@ async def store_notice(session: AsyncSession, heard: ProviderDowntime) -> tuple[
         origin=heard.origin,
         downtime_id=heard.downtime_id,
     )
-    record, effect = apply_notice(downtime_of(row), heard)
+    before = downtime_of(row)
+    record, effect = apply_notice(before, heard)
     if effect is not NoticeEffect.IGNORED:
-        _write(row, _columns(record) | {"asks": 0, "last_asked_at": None})
+        _write(row, _columns(record) | {"asks": 0, "last_asked_at": None} | _news(before, record))
         await session.flush()
     return row.id, effect
 
@@ -124,6 +136,14 @@ async def load_downtimes(
     session: AsyncSession, *, since: datetime, until: datetime, account_id: str | None = None
 ) -> tuple[ProviderDowntime, ...]:
     """Every record that may say something about this time. Without a shop: of all shops."""
+    found = await load_downtime_records(session, since=since, until=until, account_id=account_id)
+    return tuple(item for _, item in found)
+
+
+async def load_downtime_records(
+    session: AsyncSession, *, since: datetime, until: datetime, account_id: str | None
+) -> tuple[tuple[UUID, ProviderDowntime], ...]:
+    """The same, with the ID of each row."""
     row = ProviderDowntimeRecord
     query = select(row).where(
         row.provider == PROVIDER,
@@ -133,7 +153,7 @@ async def load_downtimes(
     if account_id is not None:
         query = query.where(row.account_id == account_id)
     rows = await session.scalars(query.order_by(row.begins_at, row.downtime_id, row.origin))
-    return tuple(downtime_of(item) for item in rows)
+    return tuple((item.id, downtime_of(item)) for item in rows)
 
 
 def _state_of(row: DowntimeReadProgress) -> DowntimeReadState:
@@ -222,7 +242,9 @@ class SqlDowntimeStore:
                 downtime_id=downtime_id,
             )
             if answer is not None:
-                _write(row, _columns(apply_notice(downtime_of(row), answer)[0]))
+                before = downtime_of(row)
+                record = apply_notice(before, answer)[0]
+                _write(row, _columns(record) | _news(before, record))
             row.asks += 1
             row.last_asked_at = asked_at
 

@@ -13,6 +13,7 @@ from uuid import UUID
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.db.models.customer_message import CustomerMessage, CustomerMessageReading
 from app.db.models.incident import RevenueIncident
 from app.db.models.order_registration import OrderRegistration, OrderRegistrationEvent
@@ -31,6 +32,7 @@ from app.db.models.recovery import (
     RecoveryCase,
 )
 from app.domain.customer_messages.claims import ClaimKind
+from app.domain.incidents.downtime import Match
 from app.domain.incidents.lifecycle import counts_until
 from app.domain.payments import FailurePolicy, PaymentState
 from app.domain.purchase_investigation.facts import (
@@ -57,6 +59,7 @@ from app.domain.recovery import (
 )
 from app.domain.recovery.contracts import PaymentTruthState
 from app.services.order_registration_facts import load_registered_orders
+from app.services.payment_outage_notices import load_payment_notices
 from app.services.purchase_service import purchase_join_pending
 from app.services.recovery_approval_service import approval_refusal, load_approval_facts
 from app.services.recovery_incident_context import (
@@ -391,7 +394,7 @@ async def _incidents(
         .order_by(RevenueIncident.last_detected_at.desc(), RevenueIncident.id)
         .limit(MAXIMUM_INCIDENTS),
     )
-    return tuple(
+    own = tuple(
         SourcedIncidentRecord(
             incident_id=str(item.id),
             scope=item.scope,
@@ -411,6 +414,28 @@ async def _incidents(
             evidence_kind=item.evidence_kind,
         )
         for item in rows
+    )
+    if not get_settings().provider_outage_pause_enabled:
+        return own
+    # Only while they can hold a step back. Then the facts must show what held it.
+    told = await load_payment_notices(
+        session, payment_attempt_id=recovery_case.payment_attempt_id, as_of=as_of
+    )
+    return own + tuple(
+        SourcedIncidentRecord(
+            incident_id=str(item.record_id),
+            scope=item.scope,
+            affects=item.affects,
+            currency=recovery_case.currency,
+            severity=item.severity.value,
+            status=item.downtime.status.value,
+            active=True,
+            first_seen_at=item.downtime.begins_at,
+            last_seen_at=item.downtime.confirmed_at,
+            evidence_kind=item.downtime.origin.value,
+        )
+        for item in told
+        if item.match is Match.SAME_INSTRUMENT
     )
 
 

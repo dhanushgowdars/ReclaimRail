@@ -13,6 +13,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
@@ -295,3 +296,42 @@ class PaymentTruthSnapshotRecord(Base):
         nullable=False,
         server_default=func.now(),
     )
+
+
+class MissingPaymentCheck(Base):
+    """A payment that Razorpay named as the one that paid a purchase, and that we never stored.
+
+    It happens when the event of the payment was lost and only our recovery link tells of it. Until
+    it is stored nobody sees a refund of it, and what became of the purchase stays unknown. The
+    row holds the limit of the questions to Razorpay, and what came of them.
+    """
+
+    __tablename__ = "missing_payment_checks"
+    __table_args__ = (
+        CheckConstraint("tries >= 0", name="ck_missing_payment_checks_tries"),
+        CheckConstraint(
+            "num_nonnulls(found_at, given_up_at) <= 1 "
+            "AND (next_try_at IS NULL) = (num_nonnulls(found_at, given_up_at) = 1)",
+            name="ck_missing_payment_checks_state",
+        ),
+        CheckConstraint(
+            "given_up_at IS NULL OR last_problem IS NOT NULL",
+            name="ck_missing_payment_checks_reason",
+        ),
+        Index(
+            "ix_missing_payment_checks_waiting",
+            "next_try_at",
+            postgresql_where=text("next_try_at IS NOT NULL"),
+        ),
+    )
+
+    provider: Mapped[str] = mapped_column(String(32), primary_key=True)
+    provider_payment_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    # Without a foreign key, so that a note never holds the row of a purchase.
+    purchase_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    noted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    tries: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    next_try_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_problem: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    found_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    given_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

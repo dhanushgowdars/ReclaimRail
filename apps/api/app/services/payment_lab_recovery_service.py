@@ -339,7 +339,9 @@ async def _claim_payment_lab_recovery(
         payment_attempt_id=payment_attempt_id,
         opened_at=started_at,
         customer_contact_allowed=customer_contact_allowed,
-        source_incident_id=(active_incident.incident_id if active_incident is not None else None),
+        source_incident_id=(
+            active_incident.own_incident_id if active_incident is not None else None
+        ),
     )
 
     if creation.disposition is RecoveryCaseCreationDisposition.INELIGIBLE:

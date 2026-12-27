@@ -18,6 +18,7 @@ import pytest
 import pytest_asyncio
 from pydantic import SecretStr
 from sqlalchemy import delete, func, literal, select, text, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.models.intelligence import (
@@ -110,9 +111,10 @@ async def set_up(shop: Shop, **changes: Any) -> None:
         )
 
 
-async def decided(shop: Shop) -> UUID:
+async def decided(shop: Shop, *, reported: bool = False) -> UUID:
     """A failed payment that today's rules want to recover with a link."""
-    await shop.webhook("a", "failed", 0)
+    if not reported:
+        await shop.webhook("a", "failed", 0)
     await shop.allow_contact()
     await run_intake(shop, DECIDED)
     async with shop.sessions() as session:
@@ -204,13 +206,13 @@ async def test_without_the_key_nobody_is_drawn(shop: Shop, monkeypatch: pytest.M
 
 def whole_list(monkeypatch: pytest.MonkeyPatch) -> None:
     """Everything that C1 can choose from, as if the product could already carry it out."""
-    real = learning.permitted_options
+    real = learning.options_of_case
 
     async def more(*given: Any, **named: Any) -> Any:
         found = await real(*given, **named)
         return replace(found, allowed=LIST) if found and found.allowed else found
 
-    monkeypatch.setattr(learning, "permitted_options", more)
+    monkeypatch.setattr(learning, "options_of_case", more)
 
 
 async def actions(shop: Shop) -> list[tuple[str, str]]:
@@ -290,6 +292,19 @@ async def test_who_cannot_be_compared_is_never_drawn(shop: Shop, why: str) -> No
     assert await rows(shop, ExperimentAssignment) == []
 
 
+async def true_diagnosis(session: AsyncSession, purchase_id: UUID) -> FailureDiagnosis:
+    """About the facts as they are stored at the decision, so that it still counts then."""
+    _, stored = await payment_intelligence.load_with_downtimes(
+        session, purchase_id=purchase_id, as_of=at(DECIDED)
+    )
+    return diagnosis(
+        purchase_id,
+        rules_version=payment_intelligence.RULES_VERSION,
+        table_version=payment_intelligence.TABLE_VERSION,
+        facts_sha256=payment_intelligence.facts_sha256(stored),
+    )
+
+
 @pytest.mark.asyncio
 async def test_a_stored_diagnosis_gives_the_cause_and_its_hint(
     shop: Shop, monkeypatch: pytest.MonkeyPatch
@@ -298,7 +313,7 @@ async def test_a_stored_diagnosis_gives_the_cause_and_its_hint(
     await decided(shop)
     purchase = await shop.purchase()
     async with shop.sessions.begin() as session:
-        session.add(diagnosis(purchase.id, number=1))
+        session.add(await true_diagnosis(session, purchase.id))
         await session.flush()
         # Known only after the decision.
         session.add(
@@ -360,13 +375,13 @@ async def test_what_happened_since_the_decision_stops_the_choice_and_never_the_d
     if why == "paid":
         await shop.webhook("b", "captured", 30.5)
     if why == "link_is_out":
-        real = learning.permitted_options
+        real = learning.options_of_case
 
         async def done(*given: Any, **named: Any) -> Any:
             found = await real(*given, **named)
             return replace(found, guardrails=("duplicate_payment_link",))
 
-        monkeypatch.setattr(learning, "permitted_options", done)
+        monkeypatch.setattr(learning, "options_of_case", done)
     if why == "join_is_open":
         other = f"order_x{shop.order_id[-20:]}"
         await shop.webhook("x", "failed", 1, order_id=other)
@@ -439,7 +454,7 @@ async def test_every_state_is_stored_with_exactly_its_probabilities(
     await set_up(shop, state=state, allowed_state=state, allowed_by="owner", allowed_at=at(-1))
     await decided(shop)
     async with shop.sessions.begin() as session:
-        session.add(diagnosis((await shop.purchase()).id, number=1))
+        session.add(await true_diagnosis(session, (await shop.purchase()).id))
     before = await actions(shop)
     await jobs(shop)
     (choice,) = await rows(shop, StrategyChoice)
@@ -498,7 +513,7 @@ async def test_the_strategist_is_stored_beside_the_rule_and_moves_nothing(
     whole_list(monkeypatch)
     decision_id = await decided(shop)
     async with shop.sessions.begin() as session:
-        session.add(diagnosis((await shop.purchase()).id, number=1))
+        session.add(await true_diagnosis(session, (await shop.purchase()).id))
         decision = await session.get_one(RecoveryDecisionRecord, decision_id)
         decision.customer_claims = [
             {"claim": "wants_to_pay", "certainty": "certain", "evidence_id": "statement:1"}
@@ -1171,7 +1186,8 @@ async def test_the_cause_that_b2_found_reaches_the_choice(
     clock[0] = 0.2
     await jobs(shop, 1)
     clock[0] = DECIDED + 0.2
-    await decided(shop)
+    # A second report would be a new fact, and the diagnosis from before it would not count.
+    await decided(shop, reported=True)
     await jobs(shop)
     assert [row.causes for row in await rows(shop, FailureDiagnosis)] == [["wrong_details"]]
     (choice,) = await rows(shop, StrategyChoice)

@@ -13,7 +13,9 @@ from app.integrations.gemini import (
 )
 from app.integrations.razorpay.orders import create_razorpay_order_provider
 from app.services.contact_permission_service import contact_key
+from app.services.decision_intelligence import decision_intelligence
 from app.services.failed_payment_recovery_batch import run_failed_payment_recovery_batch
+from app.services.missing_payment_service import MissingPaymentResult, find_missing_payments
 from app.services.order_registration_service import (
     OrderRegistrationCheckResult,
     check_registered_orders,
@@ -118,6 +120,8 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
         while True:
             reconciliation = None
             registrations = OrderRegistrationCheckResult()
+            missing = MissingPaymentResult()
+            missing_payments_failed = False
             receipts = ReceiptBatchResult()
             try:
                 if order_provider is not None:
@@ -193,6 +197,21 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                             reconciliation.persistence_failures,
                             reconciliation.circuit_opened,
                         )
+                    try:
+                        missing = await find_missing_payments(
+                            session_factory, provider=order_provider, now=utc_now()
+                        )
+                    except Exception:
+                        # It only completes our records. Recovery goes on without it.
+                        LOGGER.exception("The look for missing payments failed")
+                        missing_payments_failed = True
+                    if missing.asked or missing.given_up:
+                        LOGGER.info(
+                            "Payments that only a link names: asked=%d found=%d given_up=%d",
+                            missing.asked,
+                            missing.found,
+                            missing.given_up,
+                        )
                     verification = await verify_payment_lab_provider_evidence_batch(
                         session_factory,
                         provider=order_provider,
@@ -246,6 +265,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                         contact_hours=settings.contact_hours,
                         original_order=original_order,
                         only_orders_of=only_orders_of,
+                        intelligence=decision_intelligence(session_factory),
                     )
                     if intake.opened_case_ids or intake.planned_case_ids or intake.failed_ids:
                         LOGGER.info(
@@ -292,6 +312,9 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                     "registered_orders_provider_calls": registrations.provider_calls,
                     "registered_orders_unavailable": registrations.unavailable,
                     "registered_orders_waiting_for_person": registrations.waiting_for_person,
+                    "missing_payments_failed": missing_payments_failed,
+                    "missing_payments_waiting": missing.waiting,
+                    "missing_payments_given_up": missing.given_up_in_all,
                     "truth_reconciliation_enabled": order_provider is not None,
                     "truth_reconciliation_checked": (
                         reconciliation.checked if reconciliation is not None else 0

@@ -461,3 +461,7 @@ _KNOWN_WORDS: Final = frozenset(
 def is_documented_word(value: str) -> bool:
     """A word of the published pages. Anything else could be a name or a number of somebody."""
     return stated(value) in _KNOWN_WORDS
+
+
+# Stored with every diagnosis. A change of the table or of a rule here needs a new one.
+TABLE_VERSION: Final = "razorpay-2026-12-27"

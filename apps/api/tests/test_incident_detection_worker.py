@@ -43,6 +43,7 @@ def create_settings() -> SimpleNamespace:
         outage_resume_first_step_cases=2,
         outage_resume_largest_step_cases=50,
         outage_resume_step_minutes=15,
+        payment_diagnosis_model="off",
     )
 
 
@@ -92,6 +93,8 @@ async def test_run_once_executes_batch_and_closes_database(
 ) -> None:
     forget = AsyncMock(side_effect=[deletion])
     monkeypatch.setattr(incident_detection_worker, "forget_expired_message_texts", forget)
+    in_the_shadow = AsyncMock()
+    monkeypatch.setattr(incident_detection_worker, "run_intelligence", in_the_shadow)
     caplog.set_level("INFO")
     settings = create_settings()
     session_factory = MagicMock()
@@ -131,6 +134,7 @@ async def test_run_once_executes_batch_and_closes_database(
         run_once=True,
     )
 
+    in_the_shadow.assert_awaited_once()
     run_batch.assert_awaited_once_with(
         session_factory,
         payment_methods=("upi", "card"),
@@ -205,3 +209,28 @@ async def test_run_once_closes_database_after_failure(
         )
 
     close_database.assert_awaited_once_with()
+
+
+@pytest.mark.asyncio
+async def test_a_fault_in_the_shadow_stops_neither_the_detection_nor_the_other_steps(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    sweep = SimpleNamespace(run=AsyncMock(side_effect=RuntimeError("first")))
+    reads = AsyncMock(side_effect=ConnectionError("second"))
+    compare = AsyncMock(return_value={"outages_both": 1})
+    monkeypatch.setattr(incident_detection_worker, "reconcile_downtimes", reads)
+    monkeypatch.setattr(incident_detection_worker, "count_outages", compare)
+    heartbeat = SimpleNamespace(record_failure=AsyncMock())
+    caplog.set_level("INFO")
+
+    await incident_detection_worker.run_intelligence(
+        MagicMock(),
+        MagicMock(),
+        sweep,  # type: ignore[arg-type]
+        heartbeat,  # type: ignore[arg-type]
+    )
+
+    assert reads.await_count == compare.await_count == 1
+    heartbeat.record_failure.assert_awaited_once()
+    assert isinstance(heartbeat.record_failure.await_args.args[0], RuntimeError)
+    assert "outages_both" in caplog.text

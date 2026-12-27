@@ -36,6 +36,10 @@ from app.db.models.intelligence import (
     ShadowJob,
     StrategyChoice,
 )
+from app.services.payment_intelligence_parts import (
+    diagnose_after_failed_payment,
+    store_downtime_event,
+)
 
 LOGGER = logging.getLogger("reclaimrail.shadow")
 DOWNTIME_EVENTS: Final = "payment.downtime."
@@ -78,7 +82,10 @@ class ShadowParts:
     every_hour: Part | None = None
 
 
-PARTS = ShadowParts()
+PARTS = ShadowParts(
+    after_failed_payment=diagnose_after_failed_payment,
+    after_downtime_event=store_downtime_event,
+)
 
 
 async def _note(session: AsyncSession, part: str, subject_id: UUID, at: datetime) -> None:

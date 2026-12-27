@@ -3,8 +3,10 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
 from app.core.cache import close_redis
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.database import (
     close_database,
     get_session_factory,
@@ -16,7 +18,15 @@ from app.services.incident_detection_batch import (
     run_incident_detection_batch,
 )
 from app.services.outage_resumption import lifecycle_policy_of
+from app.services.payment_intelligence import (
+    DiagnosisSweep,
+    count_outages,
+    reader_of,
+    reconcile_downtimes,
+)
 from app.services.worker_supervision_service import (
+    NoopWorkerHeartbeatReporter,
+    WorkerHeartbeatReporter,
     WorkerName,
     create_worker_heartbeat_reporter,
 )
@@ -24,6 +34,8 @@ from app.services.worker_supervision_service import (
 LOGGER = logging.getLogger(
     "reclaimrail.incident-detection-worker",
 )
+# One read of the list and ten by ID, each with its own limit, fit into this.
+SECONDS_FOR_A_STEP = 150
 
 
 def utc_now() -> datetime:
@@ -48,6 +60,51 @@ def log_batch_result(
             failure.error_type,
             failure.error_message,
         )
+
+
+async def run_intelligence(
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    sweep: DiagnosisSweep,
+    heartbeat: WorkerHeartbeatReporter | NoopWorkerHeartbeatReporter,
+) -> None:
+    """In the shadow: look at failed purchases again, and keep the downtimes right.
+
+    It runs after the detection. A problem shows in the health of this worker and is tried again
+    at the next pass. It never stops the detection, and each step runs without the others.
+    """
+
+    async def look_again() -> None:
+        result = await sweep.run(now=utc_now())
+        if result.stored or result.failed:
+            LOGGER.info(
+                "Diagnoses: looked=%d stored=%d failed=%d",
+                result.looked,
+                result.stored,
+                result.failed,
+            )
+
+    async def read_list() -> None:
+        report = await reconcile_downtimes(session_factory, settings, now=utc_now())
+        if report is not None and report.needs_person:
+            LOGGER.error("Reading downtimes needs a person: %s", report.outcome.value)
+
+    async def compare() -> None:
+        found = await count_outages(session_factory, now=utc_now())
+        if any(found.values()):
+            LOGGER.info("Outages now: %s", found)
+
+    first_problem: Exception | None = None
+    for step in (look_again, read_list, compare):
+        try:
+            async with asyncio.timeout(SECONDS_FOR_A_STEP):
+                await step()
+        except Exception as error:
+            first_problem = first_problem or error
+            LOGGER.exception("A step in the shadow failed: %s", step.__name__)
+    # Once for each pass, so that one bad moment does not look like three.
+    if first_problem is not None:
+        await heartbeat.record_failure(first_problem)
 
 
 async def run_incident_detection_worker(
@@ -77,6 +134,8 @@ async def run_incident_detection_worker(
         settings.incident_baseline_window_count,
         "once" if run_once else "continuous",
     )
+
+    sweep = DiagnosisSweep(session_factory, reader=reader_of(settings))
 
     await heartbeat.start()
     try:
@@ -135,6 +194,8 @@ async def run_incident_detection_worker(
             else:
                 if forgotten:
                     LOGGER.info("Deleted the text of %d customer messages", forgotten)
+
+            await run_intelligence(session_factory, settings, sweep, heartbeat)
 
             if run_once:
                 return

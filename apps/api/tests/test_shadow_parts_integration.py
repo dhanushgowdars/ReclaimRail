@@ -158,8 +158,8 @@ async def downtime_event(shop: Shop) -> PaymentWebhookDisposition:
 
 
 @pytest.mark.asyncio
-async def test_without_parts_nothing_changes(shop: Shop) -> None:
-    assert ShadowParts() == shadow_parts.PARTS
+async def test_without_parts_nothing_changes(shop: Shop, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shadow_parts, "PARTS", ShadowParts())
     assert await downtime_event(shop) is PaymentWebhookDisposition.SKIPPED
     await shop.failed_case()
     attempt = await shop.attempt("a")

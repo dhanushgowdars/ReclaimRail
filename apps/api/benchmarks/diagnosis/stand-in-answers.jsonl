@@ -1,0 +1,1 @@
+{"prompt_sha256": "18c95601238964b177a7667ca48babb5c4abd2051cfdb85605cd275214e1a1b0", "served_model": "written_by_hand", "text": "{\"cause\": \"wrong_details\", \"citations\": [{\"evidence_id\": \"attempt-2/report-1\", \"field\": \"error_reason\", \"value\": \"authentication_failed\"}], \"sentence\": \"The code was wrong before, so it was perhaps wrong again.\"}"}

@@ -1,7 +1,7 @@
 """Control group, choice and learning, stored beside what the product really does (M9, M5).
 
 Two parts for `services/shadow_parts.py`: `after_decision` draws the group and the choice of a
-purchase, `every_hour` reads finished outcomes and works out the beliefs again.
+purchase, `learning_every_hour` reads finished outcomes and works out the beliefs again.
 
 **Nothing here has an effect.** The step of today is carried out whatever is stored here, no
 customer is left alone, and every row says `in_force = false`. Rows that are not in force teach
@@ -13,15 +13,15 @@ import asyncio
 import hashlib
 import json
 import logging
-from collections.abc import AsyncIterator, Mapping
-from contextlib import asynccontextmanager
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
+from functools import lru_cache
 from time import monotonic
 from typing import Any, Final
 from uuid import UUID, uuid4
 
-from sqlalchemy import exists, func, or_, select, update
+from sqlalchemy import exists, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +31,7 @@ from app.db.models.intelligence import (
     FailureDiagnosis,
     LearningSetting,
     OptionBelief,
+    ShadowJob,
     StrategyChoice,
 )
 from app.db.models.payment import PaymentAttempt, PaymentStateTransition
@@ -46,10 +47,8 @@ from app.domain.strategy import value
 from app.domain.strategy.beliefs import Belief, Observation, beliefs
 from app.domain.strategy.options import (
     NO_CONTACT,
-    Hint,
     RecoveryOption,
     Route,
-    Timing,
 )
 from app.domain.strategy.selection import has_enough
 from app.domain.strategy.states import Authorization, LearningSettings, LearningState
@@ -72,7 +71,7 @@ from app.services.assigned_purchases import (
 )
 from app.services.contact_permission_service import belongs_to_payment_lab
 from app.services.payment_truth_reconciliation import CONTROLLED_SYNTHETIC_EVIDENCE_SOURCES
-from app.services.purchase_outcome_reader import read_outcomes
+from app.services.purchase_outcome_reader import read_outcomes, turn
 from app.services.recovery_strategy_service import (
     StrategyDecision,
     StrategyRequest,
@@ -84,10 +83,12 @@ from app.services.recovery_strategy_service import (
 LOGGER = logging.getLogger("reclaimrail.learning")
 UNCLEAR: Final = "unclear"
 # A part in the shadow has five seconds for everything.
-STATEMENT_LIMIT: Final = "500ms"
 STRATEGIST_SECONDS: Final = 1.0
 REFRESH_SECONDS: Final = 1.0
 REFRESHED_AT_ONCE: Final = 500
+MISSED_AFTER: Final = timedelta(hours=2)
+MISSED_UNTIL: Final = timedelta(days=2)
+MISSED_AT_ONCE: Final = 50
 # After one of these the customer was already treated. A draw would come too late.
 _STARTED: Final = (
     RecoveryActionType.CREATE_PAYMENT_LINK.value,
@@ -154,7 +155,8 @@ async def load_taught(session: AsyncSession, account_id: str) -> Taught:
         if outcome is not None and row.drawn is not None:
             observations.append(
                 observed(
-                    probabilities_ppm=row.options,
+                    # Pairs or an object: both forms of the column.
+                    probabilities_ppm=dict(row.options),
                     drawn=row.drawn,
                     half=DecidedBy(row.half) if row.half else None,
                     cause=row.cause,
@@ -247,19 +249,12 @@ async def _fixed_step(session: AsyncSession, decision: RecoveryDecisionRecord) -
 
 
 def allowed_options(fixed: RecoveryOption) -> frozenset[RecoveryOption]:
-    """What the policy's yes to today's step covers.
+    """What the policy's yes to today's step covers and the product can carry out today.
 
-    Another hint asks for nothing new, a later time is judged again when it comes, and nobody has
-    to be contacted. The other way to pay is not here: the policy was not asked about it. Neither
-    is waiting for an event, because no event is known here.
+    That is the step itself, or no contact. A hint, a later time and the other way to pay cannot
+    be carried out yet. A choice among them would teach something that nobody saw.
     """
-    return frozenset(
-        {
-            NO_CONTACT,
-            RecoveryOption(fixed.route, timing=Timing.NEXT_WINDOW),
-            *(RecoveryOption(fixed.route, hint=hint) for hint in Hint),
-        }
-    )
+    return frozenset({fixed, NO_CONTACT})
 
 
 def _claims(decision: RecoveryDecisionRecord) -> tuple[Evidence, ...]:
@@ -281,15 +276,24 @@ async def after_decision(session: AsyncSession, decision_id: UUID, now: datetime
     await record_choice(session, decision_id, now)
 
 
+@lru_cache
+def _say_once_that_there_is_no_key() -> None:
+    LOGGER.warning("RECLAIMRAIL_LEARNING_DRAW_KEY is not set. No purchase is drawn")
+
+
 async def record_choice(
     session: AsyncSession,
     decision_id: UUID,
     now: datetime,
     *,
     strategist: Strategist | None = None,
-) -> None:
-    """`strategist` plays saved answers. The product passes none: there is no setting for one."""
+    choose: bool = True,
+) -> bool:
+    """True: it was drawn now. `strategist` plays saved answers; the product passes none, and
+    there is no setting for one."""
     key = get_settings().learning_draw_key
+    if key is None:
+        _say_once_that_there_is_no_key()
     decision = await session.get(RecoveryDecisionRecord, decision_id)
     if (
         key is None
@@ -297,16 +301,16 @@ async def record_choice(
         or decision.purchase_id is None
         or decision.intervention != Intervention.SUGGEST_LINK.value
     ):
-        return
+        return False
     group = (await purchase_groups(session, [decision.purchase_id]))[decision.purchase_id]
     purchase = group.root
     if purchase.account_id is None or purchase.amount_minor <= 0:
-        return
+        return False
     if (await draws_by_root(session, [group]))[purchase.id]:
         # Drawn already, for this order or for one that was joined to it. Never a second time.
-        return
+        return False
     if not await _is_real_and_untouched(session, group, before=now):
-        return
+        return False
     settings = await shop_settings(session, purchase.account_id, at=now)
     secret = key.get_secret_value()
     drawn = assign(settings.control, purchase_id=str(purchase.id), secret=secret, now=now)
@@ -314,17 +318,18 @@ async def record_choice(
     # purchase, and a payment that arrives would have to wait for it.
     prepared = None
     try:
-        async with _limited(session):
-            prepared = await _prepare_choice(
-                session,
-                decision,
-                group,
-                drawn,
-                settings.learning,
-                secret=secret,
-                now=now,
-                strategist=strategist,
-            )
+        async with session.begin_nested():
+            if choose:
+                prepared = await _prepare_choice(
+                    session,
+                    decision,
+                    group,
+                    drawn,
+                    settings.learning,
+                    secret=secret,
+                    now=now,
+                    strategist=strategist,
+                )
     except Exception:
         LOGGER.exception("No choice for purchase %s. It is drawn all the same", purchase.id)
     stored = await session.scalar(
@@ -345,31 +350,17 @@ async def record_choice(
         .on_conflict_do_nothing(constraint="uq_experiment_assignments_purchase")
         .returning(ExperimentAssignment.id)
     )
-    if stored is None or prepared is None:
+    if stored is None:
         # Another worker was first, with the same draw. It stores the choice as well.
-        return
+        return False
+    if prepared is None:
+        return True
     try:
-        async with _limited(session):
+        async with session.begin_nested():
             await _store_choice(session, prepared, drawn, purchase.amount_minor, now)
     except Exception:
         LOGGER.exception("The choice for purchase %s was not stored", purchase.id)
-
-
-@asynccontextmanager
-async def _limited(session: AsyncSession) -> AsyncIterator[None]:
-    """What fails or takes too long in here is taken back alone.
-
-    Only a contacted purchase has a table to work out. If its draw were lost with it, the groups
-    would no longer be comparable. The database ends a slow question itself: an end from outside
-    would break the connection and take the draw too.
-    """
-    limit = func.set_config
-    async with session.begin_nested():
-        before = await session.scalar(select(func.current_setting("statement_timeout")))
-        await session.execute(select(limit("statement_timeout", STATEMENT_LIMIT, True)))
-        yield
-        await session.flush()
-        await session.execute(select(limit("statement_timeout", before, True)))
+    return True
 
 
 async def _prepare_choice(
@@ -623,13 +614,46 @@ async def refresh_beliefs(session: AsyncSession, *, now: datetime) -> None:
         )
 
 
-async def every_hour(session: AsyncSession, hour_id: UUID, now: datetime) -> None:
-    """Read what is due. If the tables of beliefs fail, the outcomes stay."""
+async def draw_missed(session: AsyncSession, *, now: datetime) -> int:
+    """Draw for decisions whose own job was lost or gave up.
+
+    Only a contacted purchase has a choice that can fail or take too long, and its draw goes with
+    it. Without this the control group would keep more of its purchases. The draw is the same as
+    it would have been then. The choice is not made up afterwards; the report counts it as missing.
+    """
+    decision, job = RecoveryDecisionRecord, ShadowJob
+    missed = (
+        await session.scalars(
+            select(decision.id).where(
+                decision.intervention == Intervention.SUGGEST_LINK.value,
+                decision.purchase_id.is_not(None),
+                # The tries of a job end after about an hour and a half.
+                decision.decided_at < now - MISSED_AFTER,
+                decision.decided_at > now - MISSED_UNTIL,
+                ~exists().where(
+                    job.part == "after_decision",
+                    job.subject_id == decision.id,
+                    job.done_at.is_not(None),
+                ),
+                ~exists().where(ExperimentAssignment.purchase_id == decision.purchase_id),
+            )
+        )
+    ).all()
+    drawn = 0
+    for decision_id in turn(sorted(missed), now, MISSED_AT_ONCE):
+        row = await session.get_one(decision, decision_id)
+        drawn += await record_choice(session, decision_id, row.decided_at, choose=False)
+    return drawn
+
+
+async def learning_every_hour(session: AsyncSession, hour_id: UUID, now: datetime) -> None:
+    """Read what is due. If something else here fails, the outcomes stay."""
     stored = await read_outcomes(session, now=now)
     if stored:
         LOGGER.info("Outcomes of assigned purchases stored: %d", stored)
-    try:
-        async with _limited(session):
-            await refresh_beliefs(session, now=now)
-    except Exception:
-        LOGGER.exception("The tables of beliefs stay as they were")
+    for work in (draw_missed, refresh_beliefs):
+        try:
+            async with session.begin_nested():
+                await work(session, now=now)
+        except Exception:
+            LOGGER.exception("%s failed. The outcomes stay", work.__name__)

@@ -344,7 +344,7 @@ async def _look_back(session: AsyncSession, now: datetime) -> datetime:
     """At least a week, and further when no hour was finished for longer than that."""
     finished = await session.scalar(
         select(func.max(ShadowJob.happened_at)).where(
-            ShadowJob.part == "every_hour",
+            ShadowJob.part.in_(("every_hour", "learning_every_hour")),
             ShadowJob.done_at.is_not(None),
             # The job of this hour is marked as done before its part runs.
             ShadowJob.happened_at < now,
@@ -369,7 +369,7 @@ async def _take(session: AsyncSession, now: datetime) -> list[ExperimentAssignme
         )
     )
     for wanted in (_changed(await _look_back(session, now)), _unknown()):
-        ids = _turn(sorted(await session.scalars(wanted)), now)
+        ids = turn(sorted(await session.scalars(wanted)), now)
         taken += await session.scalars(
             select(ExperimentAssignment)
             .where(
@@ -382,15 +382,15 @@ async def _take(session: AsyncSession, now: datetime) -> list[ExperimentAssignme
     return taken
 
 
-def _turn(ids: Sequence[UUID], now: datetime) -> Sequence[UUID]:
+def turn(ids: Sequence[UUID], now: datetime, share: int = AT_ONCE) -> Sequence[UUID]:
     """The share of this hour. The next hour goes on behind it, so nobody is held back by those
     that stay as they are, and everybody has a turn while the change is still looked for."""
-    if len(ids) <= AT_ONCE:
+    if len(ids) <= share:
         return ids
-    if len(ids) > AT_ONCE * (LOOK_BACK // HOUR):
-        LOGGER.warning("%d purchases wait for a second look, more than there is time for", len(ids))
-    start = int(now.timestamp() // HOUR.total_seconds()) * AT_ONCE % len(ids)
-    return [*ids, *ids][start : start + AT_ONCE]
+    if len(ids) > share * (LOOK_BACK // HOUR):
+        LOGGER.warning("%d purchases wait for another look, more than there is time for", len(ids))
+    start = int(now.timestamp() // HOUR.total_seconds()) * share % len(ids)
+    return [*ids, *ids][start : start + share]
 
 
 async def read_outcomes(session: AsyncSession, *, now: datetime) -> int:

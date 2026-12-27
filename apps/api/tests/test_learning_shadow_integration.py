@@ -17,7 +17,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 from pydantic import SecretStr
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import delete, func, literal, select, text, update
 
 from app.db.models.intelligence import (
     ExperimentAssignment,
@@ -38,11 +38,11 @@ from app.domain.experiments.estimate import Finding
 from app.domain.strategy.beliefs import Observation
 from app.domain.strategy.options import NO_CONTACT, Hint, RecoveryOption, Route, Timing
 from app.domain.strategy.strategist import Packet
-from app.services import learning_shadow_service as learning
 from app.services import purchase_outcome_reader as reader
+from app.services import shadow_learning as learning
 from app.services import shadow_parts
 from app.services.commercial_measurement_service import measure_shop
-from app.services.learning_shadow_service import Taught, every_hour, record_choice
+from app.services.shadow_learning import Taught, learning_every_hour, record_choice
 from app.services.shadow_parts import ShadowParts, run_shadow_jobs
 from tests.test_purchase_recovery_integration import AMOUNT, Shop, at, run_intake
 from tests.test_purchase_recovery_integration import shop as shop
@@ -61,7 +61,9 @@ async def parts(shop: Shop, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[No
     monkeypatch.setattr(
         shadow_parts,
         "PARTS",
-        ShadowParts(after_decision=learning.after_decision, every_hour=learning.every_hour),
+        ShadowParts(
+            after_decision=learning.after_decision, every_hour=learning.learning_every_hour
+        ),
     )
     use_key(monkeypatch, KEY)
     yield
@@ -132,7 +134,7 @@ async def assigned(shop: Shop) -> ExperimentAssignment:
 
 async def hour(shop: Shop, day: float) -> None:
     async with shop.sessions.begin() as session:
-        await every_hour(session, uuid4(), at(DECIDED + day * DAY))
+        await learning_every_hour(session, uuid4(), at(DECIDED + day * DAY))
 
 
 async def results(shop: Shop) -> list[tuple[int, str, int]]:
@@ -159,9 +161,9 @@ async def test_a_decision_is_drawn_once_with_values_that_can_be_repeated(shop: S
     assert not group.in_force and not choice.in_force
     assert (choice.state, choice.why_fixed) == ("fixed", "set_by_shop")
     assert (choice.drawn, choice.drawn_ppm) == (LINK.key, ONE)
-    # Without a diagnosis the cause is unclear, and no hint fits it.
+    # Only what the product can carry out today.
     assert choice.cause == "unclear"
-    assert choice.options == {LINK.key: ONE, NO_CONTACT.key: 0, LATER.key: 0}
+    assert dict(choice.options) == {LINK.key: ONE, NO_CONTACT.key: 0}
     assert choice.recovery_decision_id == decision_id
 
     # The same decision again, and at the same time from two places.
@@ -194,6 +196,11 @@ async def test_without_the_key_nobody_is_drawn(shop: Shop, monkeypatch: pytest.M
     assert await rows(shop, ExperimentAssignment) == await rows(shop, StrategyChoice) == []
 
 
+def whole_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Everything that C1 can choose from, as if the product could already carry it out."""
+    monkeypatch.setattr(learning, "allowed_options", lambda _: frozenset(LIST))
+
+
 async def actions(shop: Shop) -> list[tuple[str, str]]:
     async with shop.sessions() as session:
         found = await session.execute(
@@ -207,7 +214,6 @@ async def actions(shop: Shop) -> list[tuple[str, str]]:
 
 @pytest.mark.asyncio
 async def test_a_control_group_in_the_shadow_leaves_nobody_alone(shop: Shop) -> None:
-    await set_up(shop, control_ppm=500_000)
     await decided(shop)
     before = await actions(shop)
     # The draw is fixed by key and purchase. Take a generation in which it says "control".
@@ -223,11 +229,11 @@ async def test_a_control_group_in_the_shadow_leaves_nobody_alone(shop: Shop) -> 
         ).group
         == "control"
     )
-    await set_up(shop, version=2, control_ppm=500_000, generation=generation)
+    await set_up(shop, control_ppm=500_000, generation=generation)
     await jobs(shop)
     (group,), (choice,) = await rows(shop, ExperimentAssignment), await rows(shop, StrategyChoice)
     assert (group.arm, group.in_force, choice.arm) == ("control", False, "control")
-    assert (choice.options, choice.drawn, choice.draw) == ({}, None, None)
+    assert (dict(choice.options), choice.drawn, choice.draw) == ({}, None, None)
     assert await actions(shop) == before
     assert ("create_payment_link", "allowed") in before
 
@@ -235,7 +241,7 @@ async def test_a_control_group_in_the_shadow_leaves_nobody_alone(shop: Shop) -> 
 @pytest.mark.asyncio
 async def test_settings_of_later_do_not_change_an_earlier_draw(shop: Shop) -> None:
     await decided(shop)
-    await set_up(shop, control_ppm=500_000, changed_at=at(DECIDED + 1))
+    await set_up(shop, control_ppm=500_000, generation=2, changed_at=at(DECIDED + 1))
     await jobs(shop, 60)
     (group,) = await rows(shop, ExperimentAssignment)
     assert (group.control_ppm, group.arm) == (0, "contacted")
@@ -273,7 +279,10 @@ async def test_who_cannot_be_compared_is_never_drawn(shop: Shop, why: str) -> No
 
 
 @pytest.mark.asyncio
-async def test_a_stored_diagnosis_gives_the_cause_and_its_hint(shop: Shop) -> None:
+async def test_a_stored_diagnosis_gives_the_cause_and_its_hint(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    whole_list(monkeypatch)
     await decided(shop)
     purchase = await shop.purchase()
     async with shop.sessions.begin() as session:
@@ -287,7 +296,7 @@ async def test_a_stored_diagnosis_gives_the_cause_and_its_hint(shop: Shop) -> No
     await jobs(shop)
     (choice,) = await rows(shop, StrategyChoice)
     assert choice.cause == "wrong_details"
-    assert list(sorted(choice.options)) == sorted(
+    assert list(sorted(dict(choice.options))) == sorted(
         (LINK.key, DETAILS.key, NO_CONTACT.key, LATER.key)
     )
     # The value table stands beside the rule and says that it knows nothing yet.
@@ -306,7 +315,7 @@ async def test_a_stored_diagnosis_gives_the_cause_and_its_hint(shop: Shop) -> No
             select(OptionBelief).where(OptionBelief.account_id == shop.account_id)
         )
     assert (kept.cause, kept.band) == ("wrong_details", "1000_to_9999")
-    assert set(kept.beliefs) == set(choice.options)
+    assert set(kept.beliefs) == set(dict(choice.options))
 
 
 @pytest.mark.asyncio
@@ -366,6 +375,7 @@ async def test_every_state_is_stored_with_exactly_its_probabilities(
         return SEEN
 
     monkeypatch.setattr(learning, "load_taught", taught)
+    whole_list(monkeypatch)
     await set_up(shop, state=state, allowed_state=state, allowed_by="owner", allowed_at=at(-1))
     await decided(shop)
     async with shop.sessions.begin() as session:
@@ -374,13 +384,13 @@ async def test_every_state_is_stored_with_exactly_its_probabilities(
     await jobs(shop)
     (choice,) = await rows(shop, StrategyChoice)
     assert (choice.state, choice.why_fixed, choice.failed) == (state, None, None)
-    assert sum(choice.options.values()) == ONE and not choice.in_force
-    assert choice.options[choice.drawn] == choice.drawn_ppm
+    assert sum(dict(choice.options).values()) == ONE and not choice.in_force
+    assert dict(choice.options)[choice.drawn] == choice.drawn_ppm
     if state == "exploring":
-        assert sorted(choice.options.values()) == [50_000, 50_000, 50_000, 850_000]
-        assert choice.options[LINK.key] == 850_000
+        assert sorted(dict(choice.options).values()) == [50_000, 50_000, 50_000, 850_000]
+        assert dict(choice.options)[LINK.key] == 850_000
     else:
-        assert choice.options[DETAILS.key] > 840_000
+        assert dict(choice.options)[DETAILS.key] > 840_000
     assert choice.beliefs[DETAILS.key]["outcomes"] == 100
     assert choice.beliefs[DETAILS.key]["value_minor"] > choice.beliefs[LINK.key]["value_minor"]
     assert await actions(shop) == before
@@ -422,6 +432,7 @@ async def test_the_strategist_is_stored_beside_the_rule_and_moves_nothing(
         return seen
 
     monkeypatch.setattr(learning, "load_taught", taught)
+    whole_list(monkeypatch)
     decision_id = await decided(shop)
     async with shop.sessions.begin() as session:
         session.add(diagnosis((await shop.purchase()).id))
@@ -562,14 +573,12 @@ async def test_a_worker_that_failed_reads_the_same_outcomes_later(
         return await whole(*given)
 
     monkeypatch.setattr(reader, "load_payments", once_broken)
-    due = DECIDED + 8 * DAY
+    due = DECIDED + 8 * DAY + 60
     await jobs(shop, due)
     assert await results(shop) == []
     async with shop.sessions() as session:
         (job,) = await session.scalars(
-            select(ShadowJob).where(
-                ShadowJob.part == "every_hour", ShadowJob.happened_at == at(due)
-            )
+            select(ShadowJob).where(ShadowJob.part == "every_hour", ShadowJob.tries > 0)
         )
     assert (job.tries, job.done_at, job.last_error) == (1, None, "RuntimeError")
     broken = False
@@ -607,7 +616,7 @@ async def changed_at(shop: Shop, minute: float) -> None:
 async def test_a_return_during_a_long_outage_is_found_afterwards(shop: Shop) -> None:
     await assigned(shop)
     await shop.webhook("b", "captured", DAY)
-    await jobs(shop, DECIDED + 8 * DAY)
+    await jobs(shop, DECIDED + 8 * DAY + 60)
     assert await results(shop) == [(1, "paid", AMOUNT)]
     await refund(shop, "b", AMOUNT, 9 * DAY)
     await changed_at(shop, 9 * DAY)
@@ -651,28 +660,66 @@ async def test_a_payment_that_only_the_link_names_is_not_called_unpaid(shop: Sho
 
 def test_every_hour_goes_on_where_the_last_one_stopped() -> None:
     ids = sorted(uuid4() for _ in range(reader.AT_ONCE * 7 + 13))
-    seen = {one for number in range(9) for one in reader._turn(ids, at(60 * number))}
+    seen = {one for number in range(9) for one in reader.turn(ids, at(60 * number))}
     assert seen == set(ids)
-    assert len(reader._turn(ids, at(0))) == reader.AT_ONCE
-    assert reader._turn(ids[:5], at(0)) == ids[:5]
+    assert len(reader.turn(ids, at(0))) == reader.AT_ONCE
+    assert reader.turn(ids[:5], at(0)) == ids[:5]
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("what", ["choice", "beliefs"])
-async def test_a_slow_question_is_ended_alone(
-    shop: Shop, what: str, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("why", ["gave_up", "never_noted"])
+async def test_a_draw_that_was_lost_is_made_up_and_is_the_same(
+    shop: Shop, why: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def slow(session: Any, *_: Any, **__: Any) -> None:
-        await session.execute(select(func.pg_sleep(30)))
+    """Otherwise contacted purchases, which alone have a choice, would be lost more often."""
+    decision_id = await decided(shop)
+    if why == "gave_up":
 
-    if what == "choice":
-        monkeypatch.setattr(learning, "load_taught", slow)
-        await assigned(shop)
-        assert await rows(shop, StrategyChoice) == []
-        return
+        async def slow(*_: Any, **__: Any) -> None:
+            await asyncio.sleep(30)
+
+        monkeypatch.setattr(shadow_parts, "SECONDS_FOR_A_PART", 0.3)
+        monkeypatch.setattr(learning, "decide_strategy", slow)
+        for minute in (31, 33, 40, 60, 125):
+            await jobs(shop, minute)
+        async with shop.sessions() as session:
+            (job,) = await session.scalars(
+                select(ShadowJob).where(ShadowJob.subject_id == decision_id)
+            )
+        assert (job.tries, job.done_at, job.last_error) == (5, None, "TimeoutError")
+        monkeypatch.setattr(shadow_parts, "SECONDS_FOR_A_PART", 5)
+    else:
+        async with shop.sessions.begin() as session:
+            await session.execute(delete(ShadowJob).where(ShadowJob.subject_id == decision_id))
+    assert await rows(shop, ExperimentAssignment) == []
+    await jobs(shop, DECIDED + 180)
+    (group,) = await rows(shop, ExperimentAssignment)
+    same = assign(
+        ControlSettings(shop.account_id),
+        purchase_id=str(group.purchase_id),
+        secret=KEY,
+        now=at(DECIDED),
+    )
+    assert (group.draw, group.arm, group.assigned_at) == (same.draw, "contacted", at(DECIDED))
+    assert await rows(shop, StrategyChoice) == [], "a choice is not made up afterwards"
+    await jobs(shop, DECIDED + 240)
+    assert len(await rows(shop, ExperimentAssignment)) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("broken", ["draw_missed", "refresh_beliefs"])
+async def test_other_work_of_the_hour_never_costs_an_outcome(
+    shop: Shop, broken: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     await assigned(shop)
-    monkeypatch.setattr(learning, "refresh_beliefs", slow)
-    await jobs(shop, DECIDED + 8 * DAY)
+
+    async def fails(session: Any, **_: Any) -> None:
+        # An error of the database, which ends a transaction that is not protected.
+        await session.execute(select(literal(1) / func.char_length("")))
+
+    fails.__name__ = broken
+    monkeypatch.setattr(learning, broken, fails)
+    await jobs(shop, DECIDED + 8 * DAY + 60)
     assert await results(shop) == [(1, "not_paid", 0)]
 
 

@@ -169,7 +169,9 @@ async def load_assigned(
         StoredAssignment(
             item=assigned_purchase(row, outcomes.get(row.purchase_id)),
             in_force=row.in_force,
-            joined_unresolved=draws[groups[row.purchase_id].root.id] > 1,
+            # A purchase that does not exist any more has no other order.
+            joined_unresolved=row.purchase_id in groups
+            and draws[groups[row.purchase_id].root.id] > 1,
         )
         for row in rows
     )

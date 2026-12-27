@@ -8,7 +8,7 @@ the product does to a customer is the same with and without them.
 import asyncio
 import json
 from collections.abc import AsyncIterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -19,6 +19,7 @@ import pytest_asyncio
 from pydantic import SecretStr
 from sqlalchemy import delete, func, literal, select, text, update
 
+from app.core.config import Settings
 from app.db.models.intelligence import (
     ExperimentAssignment,
     LearningSetting,
@@ -62,7 +63,7 @@ async def parts(shop: Shop, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[No
         shadow_parts,
         "PARTS",
         ShadowParts(
-            after_decision=learning.after_decision, every_hour=learning.learning_every_hour
+            after_decision=learning.after_decision, learning_every_hour=learning.learning_every_hour
         ),
     )
     use_key(monkeypatch, KEY)
@@ -70,11 +71,13 @@ async def parts(shop: Shop, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[No
     async with shop.sessions.begin() as session:
         for model in (LearningSetting, OptionBelief):
             await session.execute(delete(model).where(model.account_id == shop.account_id))
-        await session.execute(delete(ShadowJob).where(ShadowJob.part == "every_hour"))
+        await session.execute(delete(ShadowJob).where(ShadowJob.part == "learning_every_hour"))
 
 
 def use_key(monkeypatch: pytest.MonkeyPatch, key: str | None) -> None:
-    found = SimpleNamespace(learning_draw_key=SecretStr(key) if key else None)
+    found = SimpleNamespace(
+        learning_draw_key=SecretStr(key) if key else None, original_order_recovery_enabled=False
+    )
     monkeypatch.setattr(learning, "get_settings", lambda: found)
 
 
@@ -160,7 +163,8 @@ async def test_a_decision_is_drawn_once_with_values_that_can_be_repeated(shop: S
     assert (group.price_minor, group.assigned_at) == (AMOUNT, at(DECIDED))
     assert not group.in_force and not choice.in_force
     assert (choice.state, choice.why_fixed) == ("fixed", "set_by_shop")
-    assert (choice.drawn, choice.drawn_ppm) == (LINK.key, ONE)
+    assert (choice.drawn, choice.drawn_ppm, choice.policy_answer) == (LINK.key, ONE, "allow")
+    assert (choice.settings_used["version"], choice.settings_used["floor_ppm"]) == (0, 50_000)
     # Only what the product can carry out today.
     assert choice.cause == "unclear"
     assert dict(choice.options) == {LINK.key: ONE, NO_CONTACT.key: 0}
@@ -198,7 +202,13 @@ async def test_without_the_key_nobody_is_drawn(shop: Shop, monkeypatch: pytest.M
 
 def whole_list(monkeypatch: pytest.MonkeyPatch) -> None:
     """Everything that C1 can choose from, as if the product could already carry it out."""
-    monkeypatch.setattr(learning, "allowed_options", lambda _: frozenset(LIST))
+    real = learning.permitted_options
+
+    async def more(*given: Any, **named: Any) -> Any:
+        found = await real(*given, **named)
+        return replace(found, allowed=LIST) if found and found.allowed else found
+
+    monkeypatch.setattr(learning, "permitted_options", more)
 
 
 async def actions(shop: Shop) -> list[tuple[str, str]]:
@@ -286,11 +296,16 @@ async def test_a_stored_diagnosis_gives_the_cause_and_its_hint(
     await decided(shop)
     purchase = await shop.purchase()
     async with shop.sessions.begin() as session:
-        session.add(diagnosis(purchase.id))
+        session.add(diagnosis(purchase.id, number=1))
+        await session.flush()
         # Known only after the decision.
         session.add(
             diagnosis(
-                purchase.id, as_of=at(DECIDED + 1), facts_sha256="c" * 64, causes=["risk_check"]
+                purchase.id,
+                number=2,
+                as_of=at(DECIDED + 1),
+                facts_sha256="c" * 64,
+                causes=["risk_check"],
             )
         )
     await jobs(shop)
@@ -331,6 +346,49 @@ async def test_a_choice_that_fails_does_not_take_the_draw_with_it(
     async with shop.sessions() as session:
         found = await measure_shop(session, shop.account_id, as_of=at(60))
     assert (found.without_choice, found.shadow["contacted"].assigned) == (1, 1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("why", ["paid", "link_is_out", "join_is_open"])
+async def test_what_happened_since_the_decision_stops_the_choice_and_never_the_draw(
+    shop: Shop, why: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A purchase that left the groups because it was paid quickly would falsify them."""
+    await decided(shop)
+    if why == "paid":
+        await shop.webhook("b", "captured", 30.5)
+    if why == "link_is_out":
+        real = learning.permitted_options
+
+        async def done(*given: Any, **named: Any) -> Any:
+            found = await real(*given, **named)
+            return replace(found, guardrails=("duplicate_payment_link",))
+
+        monkeypatch.setattr(learning, "permitted_options", done)
+    if why == "join_is_open":
+        other = f"order_x{shop.order_id[-20:]}"
+        await shop.webhook("x", "failed", 1, order_id=other)
+        async with shop.sessions.begin() as session:
+            await session.execute(
+                update(Purchase)
+                .where(Purchase.provider_reference == other)
+                .values(joined_into_id=(await shop.purchase()).id)
+            )
+    await jobs(shop)
+    assert len(await rows(shop, ExperimentAssignment)) == 1
+    found = await rows(shop, StrategyChoice)
+    if why == "paid":
+        assert [(row.options, row.drawn, row.policy_answer) for row in found] == [([], None, None)]
+    else:
+        assert found == []
+
+
+def test_the_switch_finds_both_parts_and_is_off() -> None:
+    assert not Settings.model_fields["shadow_learning_enabled"].default
+    assert shadow_parts._load(*shadow_parts.LEARNING) == {
+        "after_decision": learning.after_decision,
+        "learning_every_hour": learning.learning_every_hour,
+    }
 
 
 # --- Exploring, learned and the strategist: stored, never in force. ------------------------------
@@ -379,13 +437,16 @@ async def test_every_state_is_stored_with_exactly_its_probabilities(
     await set_up(shop, state=state, allowed_state=state, allowed_by="owner", allowed_at=at(-1))
     await decided(shop)
     async with shop.sessions.begin() as session:
-        session.add(diagnosis((await shop.purchase()).id))
+        session.add(diagnosis((await shop.purchase()).id, number=1))
     before = await actions(shop)
     await jobs(shop)
     (choice,) = await rows(shop, StrategyChoice)
     assert (choice.state, choice.why_fixed, choice.failed) == (state, None, None)
     assert sum(dict(choice.options).values()) == ONE and not choice.in_force
     assert dict(choice.options)[choice.drawn] == choice.drawn_ppm
+    # The policy is asked again, and it does not know the hint or the later time.
+    asked = "allow" if choice.drawn in {LINK.key, NO_CONTACT.key} else "refused"
+    assert choice.policy_answer == asked
     if state == "exploring":
         assert sorted(dict(choice.options).values()) == [50_000, 50_000, 50_000, 850_000]
         assert dict(choice.options)[LINK.key] == 850_000
@@ -435,7 +496,7 @@ async def test_the_strategist_is_stored_beside_the_rule_and_moves_nothing(
     whole_list(monkeypatch)
     decision_id = await decided(shop)
     async with shop.sessions.begin() as session:
-        session.add(diagnosis((await shop.purchase()).id))
+        session.add(diagnosis((await shop.purchase()).id, number=1))
         decision = await session.get_one(RecoveryDecisionRecord, decision_id)
         decision.customer_claims = [
             {"claim": "wants_to_pay", "certainty": "certain", "evidence_id": "statement:1"}
@@ -578,7 +639,7 @@ async def test_a_worker_that_failed_reads_the_same_outcomes_later(
     assert await results(shop) == []
     async with shop.sessions() as session:
         (job,) = await session.scalars(
-            select(ShadowJob).where(ShadowJob.part == "every_hour", ShadowJob.tries > 0)
+            select(ShadowJob).where(ShadowJob.part == "learning_every_hour", ShadowJob.tries > 0)
         )
     assert (job.tries, job.done_at, job.last_error) == (1, None, "RuntimeError")
     broken = False
@@ -752,6 +813,34 @@ async def test_a_payment_does_not_wait_while_a_choice_is_worked_out(
     assert (await shop.purchase()).status == "paid"
 
 
+@pytest.mark.asyncio
+async def test_a_purchase_that_does_not_exist_any_more_is_unknown_and_counted(shop: Shop) -> None:
+    gone = uuid4()
+    async with shop.sessions.begin() as session:
+        session.add(
+            ExperimentAssignment(
+                purchase_id=gone,
+                account_id=shop.account_id,
+                generation=1,
+                arm="contacted",
+                control_ppm=0,
+                draw=5,
+                price_minor=AMOUNT,
+                currency="INR",
+                assigned_at=at(DECIDED),
+            )
+        )
+    try:
+        await hour(shop, 8)
+        async with shop.sessions() as session:
+            found = await measure_shop(session, shop.account_id, as_of=at(9 * DAY))
+        assert (found.shadow["contacted"].unknown, found.overdue) == (1, 0)
+    finally:
+        async with shop.sessions.begin() as session:
+            for model in (PurchaseOutcome, ExperimentAssignment):
+                await session.execute(delete(model).where(model.purchase_id == gone))
+
+
 # --- Several orders that are one purchase. -------------------------------------------------------
 
 
@@ -898,7 +987,8 @@ def many(
                     state="exploring",
                     cause="wrong_details",
                     amount_minor=50_000,
-                    options={LINK.key: ONE // 2, DETAILS.key: ONE // 2},
+                    options=[[LINK.key, ONE // 2], [DETAILS.key, ONE // 2]],
+                    settings_used={},
                     fixed_option=LINK.key,
                     drawn=DETAILS.key,
                     drawn_ppm=ONE // 2,

@@ -14,7 +14,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from functools import lru_cache
 from time import monotonic
@@ -45,11 +45,6 @@ from app.domain.recovery import RecoveryActionType
 from app.domain.recovery.intervention import Intervention
 from app.domain.strategy import value
 from app.domain.strategy.beliefs import Belief, Observation, beliefs
-from app.domain.strategy.options import (
-    NO_CONTACT,
-    RecoveryOption,
-    Route,
-)
 from app.domain.strategy.selection import has_enough
 from app.domain.strategy.states import Authorization, LearningSettings, LearningState
 from app.domain.strategy.strategist import (
@@ -70,8 +65,10 @@ from app.services.assigned_purchases import (
     purchase_groups,
 )
 from app.services.contact_permission_service import belongs_to_payment_lab
+from app.services.original_order_service import original_order_rules
 from app.services.payment_truth_reconciliation import CONTROLLED_SYNTHETIC_EVIDENCE_SOURCES
 from app.services.purchase_outcome_reader import read_outcomes, turn
+from app.services.recovery_options import permitted_options, policy_still_allows
 from app.services.recovery_strategy_service import (
     StrategyDecision,
     StrategyRequest,
@@ -82,6 +79,8 @@ from app.services.recovery_strategy_service import (
 
 LOGGER = logging.getLogger("reclaimrail.learning")
 UNCLEAR: Final = "unclear"
+# The product was faster than this part. Its step is done, so there is nothing left to choose.
+DONE_ALREADY: Final = frozenset({"duplicate_payment_link", "pay_address_live"})
 # A part in the shadow has five seconds for everything.
 STRATEGIST_SECONDS: Final = 1.0
 REFRESH_SECONDS: Final = 1.0
@@ -111,6 +110,8 @@ class Taught:
 class ShopSettings:
     control: ControlSettings
     learning: LearningSettings
+    # 0: the shop has no row.
+    version: int = 0
 
 
 async def shop_settings(session: AsyncSession, account_id: str, *, at: datetime) -> ShopSettings:
@@ -131,6 +132,7 @@ async def shop_settings(session: AsyncSession, account_id: str, *, at: datetime)
     return ShopSettings(
         ControlSettings(account_id, row.control_ppm, row.generation),
         LearningSettings(account_id, LearningState(row.state), given, row.floor_ppm),
+        row.version,
     )
 
 
@@ -155,7 +157,6 @@ async def load_taught(session: AsyncSession, account_id: str) -> Taught:
         if outcome is not None and row.drawn is not None:
             observations.append(
                 observed(
-                    # Pairs or an object: both forms of the column.
                     probabilities_ppm=dict(row.options),
                     drawn=row.drawn,
                     half=DecidedBy(row.half) if row.half else None,
@@ -231,32 +232,6 @@ async def _cause(session: AsyncSession, group: PurchaseGroup, *, at: datetime) -
     return KnownCause(word, certain, (Evidence(f"diagnosis:{row.id}", "cause", word),))
 
 
-async def _fixed_step(session: AsyncSession, decision: RecoveryDecisionRecord) -> RecoveryOption:
-    """The way that today's rules chose. Before a plan exists that is the link, which is the word
-    of the decision itself. A plan that was refused is none."""
-    newest = await session.scalar(
-        select(RecoveryAction.action_type)
-        .where(
-            RecoveryAction.recovery_case_id == decision.recovery_case_id,
-            RecoveryAction.action_type.in_(_STARTED[:2]),
-            RecoveryAction.policy_outcome == "allow",
-        )
-        .order_by(RecoveryAction.created_at.desc(), RecoveryAction.id)
-        .limit(1)
-    )
-    original = newest == RecoveryActionType.RESUME_ORIGINAL_ORDER.value
-    return RecoveryOption(Route.ORIGINAL_ORDER if original else Route.PAYMENT_LINK)
-
-
-def allowed_options(fixed: RecoveryOption) -> frozenset[RecoveryOption]:
-    """What the policy's yes to today's step covers and the product can carry out today.
-
-    That is the step itself, or no contact. A hint, a later time and the other way to pay cannot
-    be carried out yet. A choice among them would teach something that nobody saw.
-    """
-    return frozenset({fixed, NO_CONTACT})
-
-
 def _claims(decision: RecoveryDecisionRecord) -> tuple[Evidence, ...]:
     """Kinds of statements that our own rules found, never the customer's words."""
     return tuple(
@@ -302,7 +277,9 @@ async def record_choice(
         or decision.intervention != Intervention.SUGGEST_LINK.value
     ):
         return False
-    group = (await purchase_groups(session, [decision.purchase_id]))[decision.purchase_id]
+    group = (await purchase_groups(session, [decision.purchase_id])).get(decision.purchase_id)
+    if group is None:
+        return False
     purchase = group.root
     if purchase.account_id is None or purchase.amount_minor <= 0:
         return False
@@ -314,8 +291,8 @@ async def record_choice(
     settings = await shop_settings(session, purchase.account_id, at=now)
     secret = key.get_secret_value()
     drawn = assign(settings.control, purchase_id=str(purchase.id), secret=secret, now=now)
-    # Everything is read and worked out before the first row is written: a stored draw holds the
-    # purchase, and a payment that arrives would have to wait for it.
+    # Everything is read and worked out before the first row is written, so that nothing is held.
+    # The draw does not ask what is allowed by now: that may have changed since the decision.
     prepared = None
     try:
         async with session.begin_nested():
@@ -326,6 +303,7 @@ async def record_choice(
                     group,
                     drawn,
                     settings.learning,
+                    settings.version,
                     secret=secret,
                     now=now,
                     strategist=strategist,
@@ -357,7 +335,7 @@ async def record_choice(
         return True
     try:
         async with session.begin_nested():
-            await _store_choice(session, prepared, drawn, purchase.amount_minor, now)
+            await _store_choice(session, prepared, drawn, now)
     except Exception:
         LOGGER.exception("The choice for purchase %s was not stored", purchase.id)
     return True
@@ -369,23 +347,33 @@ async def _prepare_choice(
     group: PurchaseGroup,
     assignment: Assignment,
     learning: LearningSettings,
+    settings_version: int,
     *,
     secret: str,
     now: datetime,
     strategist: Strategist | None,
-) -> tuple[dict[str, Any], Mapping[str, Belief]]:
-    """The row of the choice, and the table of beliefs it rests on."""
+) -> tuple[dict[str, Any], Mapping[str, Belief]] | None:
+    """The row of the choice, and the table of beliefs it rests on. None: nothing to choose."""
     purchase = group.root
+    if any(item.joined_into_id and item.joined_at is None for item in group.members):
+        # Whether these orders are one purchase is still open.
+        return None
+    rules = original_order_rules(get_settings())
+    permitted = await permitted_options(
+        session, decision_id=decision.id, now=now, original_order=rules
+    )
+    if permitted is None or DONE_ALREADY & set(permitted.guardrails):
+        return None
     cause = await _cause(session, group, at=now)
-    fixed = await _fixed_step(session, decision)
+    fixed = permitted.fixed
     claims = _claims(decision)
     request = StrategyRequest(
         assignment=assignment,
-        amount_minor=purchase.amount_minor,
+        amount_minor=permitted.amount_minor,
         cause=cause.word,
         cause_is_certain=cause.certain,
         fixed=fixed,
-        allowed=allowed_options(fixed),
+        allowed=permitted.allowed,
         evidence=(*cause.evidence, *claims),
         statement=bool(claims),
     )
@@ -406,7 +394,12 @@ async def _prepare_choice(
     )
     if chosen.choice is not None and chosen.effective.state is not LearningState.LEARNED:
         chosen = await _beside_the_rule(chosen, request, settings, taught, strategist)
-    record = chosen.as_record()
+    record, choice = chosen.as_record(), chosen.choice
+    still = None
+    if choice is not None:
+        still = await policy_still_allows(
+            session, choice.drawn, decision_id=decision.id, now=now, original_order=rules
+        )
     return {
         "id": uuid4(),
         "purchase_id": purchase.id,
@@ -417,13 +410,19 @@ async def _prepare_choice(
         "state": record["state"],
         "why_fixed": record["why_fixed"],
         "cause": cause.word,
-        "amount_minor": purchase.amount_minor,
-        "options": record["options"],
-        "fixed_option": fixed.key if chosen.choice else None,
+        "amount_minor": permitted.amount_minor,
+        # In the order of the draw. An object would lose it.
+        "options": [list(item) for item in choice.by_key().items()] if choice else [],
+        "settings_used": {
+            "version": settings_version,
+            "floor_ppm": learning.floor_ppm,
+            "costs": asdict(settings.costs),
+        },
+        "fixed_option": fixed.key if choice else None,
         "drawn": record["drawn"],
         "drawn_ppm": record["drawn_ppm"],
         "draw": record["draw"],
-        "beliefs": _table(chosen.beliefs, purchase.amount_minor, settings.costs, chosen),
+        "beliefs": _table(chosen.beliefs, permitted.amount_minor, settings.costs, chosen),
         "wins": record["wins"],
         "basis": record["basis"],
         "value_status": record["value_status"],
@@ -432,6 +431,7 @@ async def _prepare_choice(
         "ruling": record["ruling"],
         "strategist_option": record["strategist_option"],
         "failed": record["failed"],
+        "policy_answer": None if still is None else "allow" if still else "refused",
         "in_force": False,
         "chosen_at": now,
     }, chosen.beliefs
@@ -441,7 +441,6 @@ async def _store_choice(
     session: AsyncSession,
     prepared: tuple[dict[str, Any], Mapping[str, Belief]],
     assignment: Assignment,
-    amount_minor: int,
     now: datetime,
 ) -> None:
     values, found = prepared
@@ -452,7 +451,12 @@ async def _store_choice(
     )
     if found:
         await _store_beliefs(
-            session, assignment.shop_id, values["cause"], amount_band(amount_minor), found, now
+            session,
+            assignment.shop_id,
+            values["cause"],
+            amount_band(values["amount_minor"]),
+            found,
+            now,
         )
 
 
@@ -471,7 +475,8 @@ async def _beside_the_rule(
     assert chosen.choice is not None
     options = chosen.choice.options
     try:
-        table = learn(
+        table = await asyncio.to_thread(
+            learn,
             taught.observations,
             options,
             cause=request.cause,
@@ -595,7 +600,8 @@ async def refresh_beliefs(session: AsyncSession, *, now: datetime) -> None:
             break
         if row.account_id not in taught:
             taught[row.account_id] = await load_taught(session, row.account_id)
-        found = beliefs(
+        found = await asyncio.to_thread(
+            beliefs,
             taught[row.account_id].observations,
             options=tuple(row.beliefs),
             cause=row.cause,

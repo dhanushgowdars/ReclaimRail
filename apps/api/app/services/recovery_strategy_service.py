@@ -243,7 +243,9 @@ async def _by_what_was_learned(
     strategist: Strategist | None,
 ) -> StrategyDecision:
     assignment, floor = request.assignment, settings.learning.floor_ppm
-    table = learn(
+    # It never waits, so a time limit could not end it in the loop of the worker.
+    table = await asyncio.to_thread(
+        learn,
         observations,
         options,
         cause=request.cause,

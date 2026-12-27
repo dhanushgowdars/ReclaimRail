@@ -344,7 +344,7 @@ async def _look_back(session: AsyncSession, now: datetime) -> datetime:
     """At least a week, and further when no hour was finished for longer than that."""
     finished = await session.scalar(
         select(func.max(ShadowJob.happened_at)).where(
-            ShadowJob.part.in_(("every_hour", "learning_every_hour")),
+            ShadowJob.part == "learning_every_hour",
             ShadowJob.done_at.is_not(None),
             # The job of this hour is marked as done before its part runs.
             ShadowJob.happened_at < now,
@@ -415,10 +415,16 @@ async def read_outcomes(session: AsyncSession, *, now: datetime) -> int:
         if before is not None and before.read_at >= now:
             # This hour was late, and a later one has been here.
             continue
-        group = groups[row.purchase_id]
+        group = groups.get(row.purchase_id)
         item = assigned_purchase(row, before)
-        theirs = [payment for member in group.members for payment in payments.get(member.id, ())]
+        theirs = [
+            payment
+            for member in (group.members if group else ())
+            for payment in payments.get(member.id, ())
+        ]
         try:
+            if group is None:
+                raise ValueError("The purchase does not exist any more")
             after = (await _read_one(session, item, group, theirs, now)).outcome
         except ValueError:
             # One purchase with records that contradict themselves must not hold back the others.

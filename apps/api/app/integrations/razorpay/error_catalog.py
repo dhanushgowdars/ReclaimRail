@@ -20,6 +20,7 @@ from app.domain.payments.diagnosis import (
     FailedAttempt,
     FailureCause,
     Gap,
+    stated,
 )
 
 READ_ON: Final = "2026-12-25"
@@ -59,7 +60,6 @@ _LISTED: Final = (
             "invalid_user_details",
             "invalid_vpa",
             "mobile_number_invalid",
-            "otp_expired",
         ),
     ),
     (
@@ -178,6 +178,7 @@ _LISTED: Final = (
         (_S.TRY_AGAIN,),
         (
             "mandate_creation_expired",
+            "otp_expired",
             "payment_collect_request_expired",
             "payment_session_expired",
         ),
@@ -233,14 +234,8 @@ _LISTED: Final = (
         (_S.CORRECT_DETAILS,),
         ("authentication_failed",),
     ),
-    (
-        (
-            _C.CANCELLED_BY_CUSTOMER,
-            _C.BANK_OR_APP_DOWN,
-        ),
-        (_S.TRY_AGAIN,),
-        ("payment_cancelled",),
-    ),
+    # Only the page about cards also names a downtime of the bank. See ``_CARDS``.
+    ((_C.CANCELLED_BY_CUSTOMER,), (_S.TRY_AGAIN,), ("payment_cancelled",)),
     (
         (
             _C.NOT_FINISHED_IN_TIME,
@@ -403,10 +398,6 @@ _ON_THE_CUSTOMERS_SIDE: Final = frozenset(
 _BANK_SOURCES: Final = frozenset({"gateway", "issuer_bank", "customer_psp", "network", "issuer"})
 
 
-def _word(value: str | None) -> str:
-    return (value or "").strip().casefold()
-
-
 def _fits(cause: FailureCause, source: str) -> bool:
     if source == "customer":
         return cause in _ON_THE_CUSTOMERS_SIDE
@@ -417,8 +408,8 @@ def _fits(cause: FailureCause, source: str) -> bool:
 
 def diagnose_attempt(attempt: FailedAttempt) -> AttemptDiagnosis:
     """What Razorpay's documentation says about this failure. Missing fields become gaps."""
-    method, reason = _word(attempt.method), _word(attempt.error_reason)
-    source, step = _word(attempt.error_source), _word(attempt.error_step)
+    method, reason = stated(attempt.method), stated(attempt.error_reason)
+    source, step = stated(attempt.error_source), stated(attempt.error_step)
     # Without a method it could be a card, so the more careful page counts.
     known = (_CARDS.get(reason) if method in {"", "card"} else None) or REASONS.get(reason)
     gaps: list[Gap] = []

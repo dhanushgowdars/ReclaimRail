@@ -180,7 +180,8 @@ python apps\sample-shop\shop.py
 ```
 
 Then set `RECLAIMRAIL_ORIGINAL_ORDER_SHOP_URL=http://127.0.0.1:8100/reclaimrail/messages` and `RECLAIMRAIL_ORIGINAL_ORDER_PAGE_URL=http://127.0.0.1:3000`
-in `apps/api/.env`, and the same secret on both sides. In containers both addresses must be HTTPS or a public tunnel, because
+in `apps/api/.env`, and the same secret on both sides. For a customer who closes the browser after paying, the shop needs a second webhook of its own in the Dashboard: `https://…/razorpay/events` with `payment.captured` and `order.paid`,
+and its secret in `SAMPLE_SHOP_RAZORPAY_WEBHOOK_SECRET`. It is not the webhook of ReclaimRail. In containers both addresses must be HTTPS or a public tunnel, because
 "this computer" is another one inside each container.
 
 ## Containers, on Linux, macOS or Windows

@@ -2358,3 +2358,17 @@ M3-06, M3-12, M3-13, the start of the sample shop, AR-19 (preparation), AR-21, `
 - **Mistakes on the way:** the test for fair turns depended on a random order and failed once; it now sets the times. The whole-way test failed once because the shop was edited while it ran; it passed when repeated.
 - **Open:** the text that B1 and C1 left for the documents (EFF-01, control group arithmetic, method of the range) comes in when they are merged. `Reset-ReclaimRail-DemoData.ps1` deletes cases and will be refused once a shadow table holds a row for them; to be extended with B2 and C2.
 - **GitHub Actions** on `00e0606`: run [52093242981](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52093242981) passed in every job. Run [52093216061](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52093216061) of the same commit failed in one test: a random hash held the five digits that an old privacy test looks for (T-62). The test now leaves IDs and hashes out.
+
+## 27 December 2026: A2, B1 and C1 checked together, and hardening before B2 and C2
+
+`DEC-226` to `DEC-231`; T-63 to T-68; AR-01 to AR-04, AR-09, AR-11, AR-15, AR-21, EFF-01, EFF-03, EFF-04. Base `52579cb`. Not run: Razorpay, outside AI, drand, protected data, live payment.
+
+- **Is everything there?** `463e67f`, `a62642d` and `5f9ce24` are ancestors of `main`. Every file that the three branches changed is the same in `main`. GitHub Actions on `main`: [52095229001](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52095229001), every job passed, 3,114 backend tests.
+- **Independent review** of the tables and places, by a reader who had not written them, with trial tests on PostgreSQL. 14 points; it also ran 720 random downtime steps, all of which came back exactly. Points 1 to 8 and 10 to 13 are corrected, 9 as far as Python allows; 14 is settled for the length of `method`, for the stored settings and by rules in section 37. **Not taken:** a database role of its own for the shadow parts (point 12); it would only guard against intent, and the parts are our own code.
+- **Migration `9c4e17d2b6a0`:** up, down, up; `alembic check` clean. It refuses to run when one of the changed tables holds a row.
+- **Joined test:** four kinds of diagnosis; an announced outage that reaches the diagnosis of a payment; three notices in all six orders; choices in three learning states; a customer left alone; an outcome with a later return; the list of options after the customer has paid. Each result is built again from its row and compared.
+- **Tests changed on purpose:** the pace of links (30 to 120 seconds), the forms of the shadow tables, and the names of the parts. No rule about money was loosened.
+- **Mistakes on the way:** the redirect of the page used a path alone; Next.js needs a whole address and answered 500, which the browser tests showed. It sends only the path to the browser, checked with another host name.
+- **Browser:** 26 tests passed. The page was looked at in a phone size: shop, order, amount and button readable, nothing cut off.
+- **Setup** (`DEC-160`): settings: two new switches in `config.py` and `apps/api/.env.example`, one in `apps/sample-shop/.env.example`. Database: migration as above. Processes, dependencies, images, CI: looked at, not affected; the new test file runs in the parts.
+- **Reset script:** `Reset-ReclaimRail-DemoData.ps1` is no longer refused because of shadow rows, but it leaves them behind. To be extended with B2 and C2.

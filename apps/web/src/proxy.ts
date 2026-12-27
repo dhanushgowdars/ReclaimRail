@@ -53,6 +53,18 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl;
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
   if (PAY_ADDRESS.test(pathname)) return payAddress(request);
+  if (pathname.startsWith("/r/")) {
+    // A damaged address, for example with a full stop behind it. It may still hold the secret, so
+    // it is not carried into the address of another page.
+    return new NextResponse("Please open the link again as the shop gave it to you.", {
+      status: 404,
+      headers: {
+        "Cache-Control": "no-store",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Referrer-Policy": "no-referrer",
+      },
+    });
+  }
 
   const authenticated = await verifyReviewerSessionToken(
     request.cookies.get(reviewerSessionCookieName())?.value,

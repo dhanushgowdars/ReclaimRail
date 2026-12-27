@@ -158,7 +158,7 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 **Joined check and hardening, 27 December 2026.** Automated tests and a simulated Razorpay. No provider and no model was called.
 
 - `main` at `52579cb`: [52095229001](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52095229001), every job passed; 3,114 backend tests, 56 in `studies`, 26 browser tests.
-- This branch, `cf82787`: 3,146 backend tests passed here in four parts, 26 browser tests. GitHub Actions: see the pull request.
+- This branch, `cf82787`: 3,146 backend tests passed here in four parts; GitHub Actions push [52097334343](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52097334343) and pull request [52097469209](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52097469209), every job passed. After the second look of the reviewer: 27 browser tests here; the last result of GitHub stands in the pull request.
 - Migration `9c4e17d2b6a0` up, down and up again; `alembic check`, lint, format and types clean.
 
 **A2, 27 December 2026.** Automated tests and a simulated Razorpay. No provider and no model was called.

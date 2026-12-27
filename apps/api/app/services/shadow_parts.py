@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import visitors
 from sqlalchemy.sql.dml import UpdateBase
+from sqlalchemy.sql.functions import FunctionElement
 
 from app.core.config import get_settings
 from app.db.models.intelligence import (
@@ -128,8 +129,10 @@ async def _note(session: AsyncSession, part: str, subject_id: UUID, at: datetime
     # What the product itself has not sent yet is not part of this. Its errors stay its own.
     await session.flush()
     try:
-        before = await session.scalar(select(func.current_setting("lock_timeout")))
+        # Everything stands inside the savepoint. An error before it would end the transaction of
+        # the payment, and nobody would notice.
         async with session.begin_nested():
+            before = await session.scalar(select(func.current_setting("lock_timeout")))
             await _limit(session, "lock_timeout", f"{LONGEST_WAIT_TO_NOTE_MS}")
             await _insert_note(session, part, subject_id, at)
             await _limit(session, "lock_timeout", str(before))
@@ -177,11 +180,17 @@ async def _note_hour(
                 await _note(session, name, uuid5(HOURS, hour.isoformat()), hour)
 
 
+def _changes_the_connection(function: FunctionElement[Any]) -> bool:
+    """Such a lock or setting can outlive the job on a connection that is used again."""
+    name = str(getattr(function, "name", "")).casefold()
+    return name == "set_config" or name.startswith(("pg_advisory", "pg_try_advisory"))
+
+
 @contextmanager
 def _watched(connection: Connection, session: Session) -> Iterator[None]:
     """Look at everything that a part sends to the database. What it may not do is never sent."""
     refused: list[PermissionError] = []
-    transaction = session.get_transaction()
+    transaction, on_connection = session.get_transaction(), connection.get_transaction()
 
     def refuse(what: str) -> None:
         # Kept, because the part may catch the error itself.
@@ -193,6 +202,10 @@ def _watched(connection: Connection, session: Session) -> Iterator[None]:
         if statement is None or isinstance(statement, TextClause):
             return refuse("send SQL as text")
         for item in visitors.iterate(statement):
+            if isinstance(item, TextClause):
+                refuse("send SQL as text")
+            elif isinstance(item, FunctionElement) and _changes_the_connection(item):
+                refuse(f"call {item.name}")
             if isinstance(item, UpdateBase):
                 touched: list[Any] = [getattr(item, "table", None)]
             elif isinstance(item, Select) and item._for_update_arg is not None:
@@ -209,17 +222,28 @@ def _watched(connection: Connection, session: Session) -> Iterator[None]:
         if ending.get_nested_transaction() is None:
             refuse("end the transaction")
 
-    event.listen(connection, "before_cursor_execute", before_statement)
-    event.listen(session, "before_commit", before_commit)
+    def on_commit(_: Connection) -> None:
+        refuse("end the transaction")
+
+    listeners = (
+        (connection, "before_cursor_execute", before_statement),
+        (connection, "commit", on_commit),
+        (session, "before_commit", before_commit),
+    )
+    for listener in listeners:
+        event.listen(*listener)
     try:
         yield
-        if session.get_transaction() is not transaction:
+        if (
+            session.get_transaction() is not transaction
+            or connection.get_transaction() is not on_connection
+        ):
             refuse("end the transaction")
         if refused:
             raise refused[0]
     finally:
-        event.remove(connection, "before_cursor_execute", before_statement)
-        event.remove(session, "before_commit", before_commit)
+        for listener in listeners:
+            event.remove(*listener)
 
 
 async def run_shadow_jobs(
@@ -253,7 +277,7 @@ async def run_shadow_jobs(
         part = functions[job.part]
         try:
             done += await _run_job(session_factory, job, part, now)
-        except (Exception, asyncio.CancelledError) as error:
+        except (Exception, asyncio.CancelledError, SystemExit) as error:
             task = asyncio.current_task()
             if isinstance(error, asyncio.CancelledError) and task is not None and task.cancelling():
                 raise  # The worker is stopping. The job stays as it was.

@@ -172,6 +172,14 @@ test("a lost report never offers a second payment", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Pay ₹" })).toHaveCount(0);
 });
 
+test("a damaged address is not carried into another page", async ({ request }) => {
+  for (const damaged of [`${"z".repeat(43)}.`, `${"z".repeat(43)}%2F`, `${"z".repeat(43)}/more`]) {
+    const response = await request.get(`/r/${damaged}`, { maxRedirects: 0 });
+    expect(response.status()).toBe(404);
+    expect(JSON.stringify(response.headers()) + (await response.text())).not.toContain("zzz");
+  }
+});
+
 test("an unknown address says nothing, and everything else stays closed", async ({ page }) => {
   await page.goto(`/r/${"x".repeat(43)}`);
   await page.getByRole("button", { name: "Continue" }).click();
@@ -183,7 +191,8 @@ test("an unknown address says nothing, and everything else stays closed", async 
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(title(page, "We cannot check this order right now")).toBeVisible();
 
-  for (const closed of ["/cases", "/r", `/r/${"x".repeat(43)}/more`]) {
+  // A path below an address is refused as a damaged address, see above.
+  for (const closed of ["/cases", "/r"]) {
     await page.goto(closed);
     await expect(page.getByRole("heading", { name: "ReclaimRail access" })).toBeVisible();
   }

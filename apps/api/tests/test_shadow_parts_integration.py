@@ -376,6 +376,15 @@ async def test_a_broken_or_held_job_table_never_costs_a_payment(
         assert monotonic() - before < 5
     assert (await shop.attempt("held")).current_state == "failed"
 
+    # An error of the database itself, also in the first question, ends only the savepoint.
+    def fails(name: str) -> Any:
+        return func.no_such_function(name)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(shadow_parts.func, "current_setting", fails, raising=False)
+        await shop.webhook("early", "failed", 0.5)
+    assert (await shop.attempt("early")).current_state == "failed"
+
     # The table cannot be written at all.
     async def broken(*_: object) -> None:
         raise ProgrammingError("INSERT", None, Exception("no such table"))
@@ -468,6 +477,22 @@ async def commits(session: AsyncSession, row_id: UUID) -> None:
     await session.commit()
 
 
+async def commits_below(session: AsyncSession, row_id: UUID) -> None:
+    await (await session.connection()).commit()
+
+
+async def text_inside(session: AsyncSession, row_id: UUID) -> None:
+    await session.execute(select(text("pg_advisory_lock(1)")))
+
+
+async def lifts_the_limit(session: AsyncSession, row_id: UUID) -> None:
+    await session.execute(select(func.set_config("statement_timeout", "0", True)))
+
+
+async def leaves(session: AsyncSession, row_id: UUID) -> None:
+    raise SystemExit(1)
+
+
 async def cancels_itself(session: AsyncSession, row_id: UUID) -> None:
     raise asyncio.CancelledError
 
@@ -482,6 +507,10 @@ async def cancels_itself(session: AsyncSession, row_id: UUID) -> None:
         holds_a_payment,
         refused_and_hidden,
         commits,
+        commits_below,
+        text_inside,
+        lifts_the_limit,
+        leaves,
         cancels_itself,
     ],
 )

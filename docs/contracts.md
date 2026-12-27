@@ -1685,7 +1685,7 @@ Signature: `50c66dfba7f88e830420b17536211a6c384f233a2cc1fbf9d3df70f2a51c2305`
 `/r/{token}` in the web app (`apps/web/src/components/pay-page.tsx`). Working, not designed; the design is Stage 4.
 
 - **The secret leaves the page before Razorpay's script is loaded** (`DEC-229`). The first request answers 303 to `/r/p-…`, a name made from the token with SHA-256, and puts the token into a cookie: HttpOnly, SameSite strict, one day, only for `/api/pay-addresses`, and Secure outside
-  development. The name opens nothing without the cookie. A browser without cookies reads "Please open the link again". A browser test looks at everything a script can see (address, cookies, referrer, HTML, storage, history, list of requests) and does not find the token.
+  development. The name opens nothing without the cookie. A damaged address, for example with a full stop behind it, gets a plain 404 and is not carried into the address of another page. A browser without cookies reads "Please open the link again". A browser test looks at everything a script can see (address, cookies, referrer, HTML, storage, history, list of requests) and does not find the token.
 - **Limit:** Razorpay's script still runs with the rights of this page. It could ask our two entries for this one purchase, as the customer can. It cannot take the address away and use it elsewhere.
 
 - Loading the page asks nothing. A robot that previews the address opens nothing; only a press on "Continue" does.
@@ -1699,7 +1699,7 @@ Signature: `50c66dfba7f88e830420b17536211a6c384f233a2cc1fbf9d3df70f2a51c2305`
 `apps/sample-shop/shop.py`: one file, nothing beside Python, its own storage. It shares no code and no table with ReclaimRail and does what the list above asks. It starts only with a Test Mode key.
 It also checks a payment in its own Checkout: the signature, and then Razorpay's word. Until that word comes, and after `needs_attention` or `paid_without_us`, its page offers no payment.
 **A closed browser** (T-64): the shop has an entry of its own for Razorpay's events, `POST /razorpay/events`, with its own webhook secret. After the signature it sets the order to "being confirmed", then asks Razorpay itself; only that answer delivers. An event of another account, about another order or about a returned
-payment delivers nothing. Without the secret the entry is closed, and then a closed browser is found only when the customer comes back. **It is an example:** a real shop needs the same.
+payment delivers nothing. While Razorpay's list does not show the payment, the shop answers 503, so the event comes again; for a returned payment it asks for a person. Without the secret the entry is closed, and then a closed browser is found only when the customer comes back. **It is an example:** a real shop needs the same.
 
 ### What is stored
 
@@ -1782,7 +1782,7 @@ and builds them again from the rows; it also shows the smallest correct way from
 | `downtime_read_states` | pace and health of the reads of one shop | counts below zero |
 | `learning_settings` | one version of a shop's settings. Defaults: nobody left alone, fixed rule | a share above one half; a new share without a new `generation`, also as first row (a shop without a row is generation 1, share 0); a version that is left out; half a permission |
 | `experiment_assignments` | the group of a purchase, drawn once, with share and draw | a second draw; a group that does not follow from the draw; **`in_force` = true** |
-| `purchase_outcomes` | what became of an assigned purchase. A later return is a new version | a purchase that was not assigned; a reading before the end of the wait; amounts that contradict the result; another price or currency than at the assignment; a version that is left out or read earlier than the one before |
+| `purchase_outcomes` | what became of an assigned purchase. A later return is a new version | a purchase that was not assigned; a reading before the end of the wait; amounts that contradict the result; another price or currency than at the assignment, so `PurchaseMoney` is built with the price of the assignment; a version that is left out or read earlier than the one before |
 | `strategy_choices` | the allowed options with their probabilities in a million **as a list in the order of the draw**, what was drawn, and the settings needed to work it out again (`settings_used`) | a group that was not drawn like this; an option that does not follow from the draw; more than four options; probabilities that do not add up exactly; an option that was not on the list; "fixed" with another option; a choice in the control group; **`in_force` = true** |
 | `option_beliefs` | the newest table of beliefs, only for a page | - |
 | `shadow_jobs` | something a part should look at | the same thing at the same time twice for one part |
@@ -1813,12 +1813,13 @@ Each is `async def name(session: AsyncSession, subject_id: UUID, happened_at: da
 - The part gets a session and a transaction of its own and 5 seconds. Its rows and the note "done" are stored together. A failure takes only its own rows away. After 10 seconds no further job begins in the same round, so the ledger and the check of links are never kept waiting for long; the rest comes in the next round.
 - **The 5 seconds cannot stop a calculation that never waits.** Work of more than about a tenth of a second goes into `asyncio.to_thread`.
 - After a failure it is tried again after 1, 4, 16 and 64 minutes. After five tries the row stays with the name of the error.
-- It may write to and lock rows of the tables above and nothing else. SQL as text, a commit or a rollback of the transaction are refused too, and a refusal counts as a failure also when the part catches it. This protects against mistakes, not against intent. It calls no provider and no model.
+- It may write to and lock rows of the tables above and nothing else. SQL as text, also inside a query, a commit, a lock by `pg_advisory…` and `set_config` are refused too, and a refusal counts as a failure also when the part catches it. **This protects against mistakes, not against intent:** a part that opens a connection of its own is not stopped. Only a database role of its own would do that. It calls no provider and no model.
 - **Before a choice may decide (A3)**, it needs another place: before the plan, not after it. This place is only good for the shadow.
 
 ### The list of allowed options
 
-`permitted_options` in `app/services/recovery_options.py` is the only source of `allowed`, `fixed`, amount and shop for `decide_strategy`. It asks the policy now. The list is empty when the policy refuses today's step; then nothing is chosen.
+`permitted_options` in `app/services/recovery_options.py` is the only source of `allowed`, `fixed`, amount and shop for `decide_strategy`. It asks the policy now, and the decision of the product, which knows more reasons to hold back, for example a missing permission to contact. The list is empty when either refuses today's step; then nothing is chosen.
+In the shadow the product can be faster than the part: with `duplicate_payment_link` or `pay_address_live` in `guardrails` its step is done already. Then store no choice, because a purchase has only one.
 Today it holds two options at most: **today's step** (the original order where it can be used, else the link, never both) **and no contact.** A hint, a later time and the other route follow when the product can carry them out. `policy_still_allows` asks again after the choice; the answer goes into `policy_answer` as `allow` or `refused`.
 
 ### Settings

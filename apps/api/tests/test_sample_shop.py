@@ -417,7 +417,23 @@ def test_an_event_that_proves_nothing_delivers_nothing(
     paid["amount_refunded"] = paid["amount"]
     assert notify(client, razorpay.notice(paid, "captured", ACCOUNT, EVENTS)) == 200
     assert rows(shop, "fulfilments") == []
+    (kept,) = [row for row in rows(shop, "orders") if row["id"] == order["id"]]
+    assert kept["needs_person"] == "payment_returned", "a person looks, nobody waits for ever"
     assert not offers_payment(shop, order["page_key"])
+
+
+def test_an_event_is_sent_again_until_razorpay_shows_the_payment(
+    listening: tuple[Any, httpx2.Client], razorpay: Razorpay
+) -> None:
+    shop, client = listening
+    order = shop.buy(may_be_contacted=False)
+    payment = razorpay.pay(order["razorpay_order_id"], "authorized")
+    notice = razorpay.notice(payment, "captured", ACCOUNT, EVENTS)
+    assert notify(client, notice) == 503
+    assert rows(shop, "fulfilments") == [] and not offers_payment(shop, order["page_key"])
+    payment["status"] = "captured"
+    assert notify(client, notice) == 200
+    assert len(rows(shop, "fulfilments")) == 1
 
 
 def test_an_event_is_sent_again_while_razorpay_cannot_be_asked(

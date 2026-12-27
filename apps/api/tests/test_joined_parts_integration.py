@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.intelligence import (
@@ -27,6 +27,7 @@ from app.db.models.intelligence import (
     StrategyChoice,
 )
 from app.db.models.payment import PaymentAttempt
+from app.db.models.recovery import RecoveryCase
 from app.db.models.recovery_decision import RecoveryDecisionRecord
 from app.db.models.webhook import WebhookEvent
 from app.domain.experiments.assignment import Assignment, ControlSettings, Group, assign
@@ -680,6 +681,22 @@ async def test_the_list_follows_the_policy_and_never_the_learner(joined: Shop) -
     found, again, silent = await ask(two_days)
     assert found.policy_answer == RecoveryPolicyOutcome.ALLOW.value, found
     assert found.allowed == (found.fixed, NO_CONTACT) and again and silent
+    # The permission to contact the customer is taken back. The policy alone would not notice.
+    attempt = await joined.attempt("a")
+
+    async def permission(given: bool) -> None:
+        async with joined.sessions.begin() as session:
+            await session.execute(
+                update(RecoveryCase)
+                .where(RecoveryCase.payment_attempt_id == attempt.id)
+                .values(customer_contact_allowed=given)
+            )
+
+    await permission(False)
+    found, again, silent = await ask(two_days)
+    assert (found.allowed, again, silent) == ((), False, True)
+    assert found.product_would == "pause_recovery"
+    await permission(True)
     # The customer has paid another way: nothing is allowed any more, whatever was chosen before.
     await joined.webhook("b", "captured", two_days + 1)
     found, again, silent = await ask(two_days + 2)

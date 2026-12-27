@@ -27,9 +27,11 @@ from app.domain.recovery import (
     RecoveryPolicyOutcome,
     evaluate_recovery_proposal,
 )
+from app.domain.recovery.intervention import Intervention
 from app.domain.strategy.options import NO_CONTACT, RecoveryOption, Route
 from app.services.original_order_service import OriginalOrderRules, payable_original_order
 from app.services.purchase_evidence import PurchaseTooLargeError, load_purchase_state
+from app.services.recovery_decision_service import make_decision
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +46,8 @@ class PermittedOptions:
     allowed: tuple[RecoveryOption, ...]
     # The answer of the policy about today's step, and why.
     policy_answer: str
+    # What the product would do now. Only "suggest_recovery_link" puts today's step on the list.
+    product_would: str
     guardrails: tuple[str, ...]
 
 
@@ -87,11 +91,19 @@ async def permitted_options(
         ),
         evaluated_at=now,
     )
-    allowed = answer.outcome is RecoveryPolicyOutcome.ALLOW and (
-        order_id is not None
-        or original_order is None
-        # In the setup with links switched off a person takes over instead.
-        or original_order.link_allowed_for(account_id)
+    # The product knows more reasons to hold back than the policy, for example a missing permission
+    # to contact the customer.
+    draft = await make_decision(session, recovery_case_id=case.id, as_of=now)
+    product_would = draft.decision.selected.intervention is Intervention.SUGGEST_LINK
+    allowed = (
+        product_would
+        and answer.outcome is RecoveryPolicyOutcome.ALLOW
+        and (
+            order_id is not None
+            or original_order is None
+            # In the setup with links switched off a person takes over instead.
+            or original_order.link_allowed_for(account_id)
+        )
     )
     return PermittedOptions(
         purchase_id=purchase.id,
@@ -101,6 +113,7 @@ async def permitted_options(
         fixed=fixed,
         allowed=(fixed, NO_CONTACT) if allowed else (),
         policy_answer=answer.outcome.value,
+        product_would=draft.decision.selected.intervention.value,
         guardrails=tuple(item.value for item in answer.guardrails),
     )
 

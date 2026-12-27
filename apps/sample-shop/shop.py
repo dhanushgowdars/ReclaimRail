@@ -337,8 +337,12 @@ class Shop:
                 "UPDATE orders SET confirming = ? WHERE razorpay_order_id = ? RETURNING page_key",
                 (str(payment["id"]), str(payment["order_id"])),
             ).fetchone()
-        if order is not None:
-            self.look_again(order["page_key"])
+        if order is None or self.look_again(order["page_key"]):
+            return
+        current = self.order(order["page_key"])
+        if current is not None and current["needs_person"] is None:
+            # Razorpay's own list does not show the payment yet. It shall send the event again.
+            raise NotPossible("Razorpay does not show this payment as paid yet")
 
     def look_again(self, page_key: str) -> bool:
         """Ask Razorpay about a payment that is said to exist. True: the order is paid."""
@@ -357,6 +361,14 @@ class Shop:
                         db, order["id"], because="paid_in_the_shop", payment_id=payment["id"]
                     )
                 return True
+        if any(item.get("status") in ("captured", "refunded") for item in found.get("items") or []):
+            # Paid, and at least a part was given back. A person looks before anybody pays again.
+            with self._write() as db:
+                db.execute(
+                    "UPDATE orders SET needs_person = 'payment_returned' "
+                    "WHERE id = ? AND needs_person IS NULL",
+                    (order["id"],),
+                )
         return False
 
     @staticmethod

@@ -11,7 +11,7 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 | Item | State |
 | --- | --- |
 | Branch | `claude/awesome-cerf-4nsti4`, started again from `main` at `6309e92`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | `6309e92`, `main`, the merge of pull request [32](https://github.com/dhanushgowdars/ReclaimRail/pull/32) (M3-01). This branch: M3-02, see "Latest checks" |
+| Latest verified commit | `6309e92`, `main`, the merge of pull request [32](https://github.com/dhanushgowdars/ReclaimRail/pull/32) (M3-01). This branch: M3-02 at `a50b75a`, pull request [33](https://github.com/dhanushgowdars/ReclaimRail/pull/33), all checks passed |
 | Completed task | **M3-02, database of the thin slice**, built, waits for the owner's review. Addresses, credits (one per purchase and payment) and messages to the shop. **No running code writes them.** An action on the original order can be stored only as refused (T-41). M1 stays **not fully accepted** |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** The time of the lock is on record: GitHub Actions run [51501060635](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51501060635) of `8dc10c3` started on 24 December 2026, 03:31:05 UTC, before the limit of 25 December, 12:00 UTC. `draw` needs exactly this time and address, and the owner's approval |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
@@ -161,6 +161,7 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 | Credit once | three workers at the same time store one; a second payment or address adds none |
 | ruff, format, mypy, `alembic check` | passed |
 | Studies, browser, web build | 56 passed in `studies`; browser and web in GitHub Actions |
+| GitHub Actions | on `a50b75a` every job of both runs passed (push [52078200365](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52078200365), pull request [52078203589](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52078203589)). Longest backend part 3:50 |
 | Razorpay, outside AI, drand, protected data, live payment | not called, not opened |
 
 **M3-01**, 27 December 2026, on `claude/awesome-cerf-4nsti4`. TEST only.

@@ -2323,3 +2323,4 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Setup** (`DEC-160`): database: migration as above. Settings, workers, dependencies, images, CI jobs: looked at, none is affected. The new test file runs in the parts.
 - **Not built, on purpose:** nothing writes the tables. No address, page or message, no change of a money rule. What M3-03, M3-08 and M3-11 must do with them stands in their rows of the checklist.
 - **Not run:** Razorpay, outside AI, drand, protected data, live payment.
+- **GitHub Actions:** on `a50b75a` every job of both runs passed (push [52078200365](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52078200365), pull request [52078203589](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52078203589)). Longest backend part 3:50, slowest job "Saved studies and replays" with 5:16.

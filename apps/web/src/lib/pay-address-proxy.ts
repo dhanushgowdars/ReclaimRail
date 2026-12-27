@@ -1,3 +1,6 @@
+import type { NextRequest } from "next/server";
+
+import { PAGE_NAME, cookieName } from "@/lib/pay-address-cookie";
 import { requestHasSameOrigin } from "@/lib/same-origin";
 
 const MAX_REQUEST_BYTES = 2048;
@@ -13,11 +16,11 @@ function answer(body: string, status: number): Response {
 const problem = (detail: string, status: number) => answer(JSON.stringify({ detail }), status);
 
 /**
- * Hands a question of the customer's page to the API. The secret part of the address stands only in
- * the body. No access token of ours goes along: the address itself is the only permission.
+ * Hands a question of the customer's page to the API. The secret comes from the cookie, which no
+ * script can read, and stands only in the body. No access token of ours goes along: the address itself is the only permission.
  */
 export async function forwardPayAddress(
-  request: Request,
+  request: NextRequest,
   path: "open" | "report",
   fields: readonly string[],
 ): Promise<Response> {
@@ -32,7 +35,11 @@ export async function forwardPayAddress(
     return problem("Not valid", 400);
   }
   if (typeof sent !== "object" || sent === null) return problem("Not valid", 400);
-  const known: Record<string, string> = {};
+  const page = (sent as Record<string, unknown>).page;
+  if (typeof page !== "string" || !PAGE_NAME.test(page)) return problem("Not valid", 400);
+  const token = request.cookies.get(cookieName(page))?.value;
+  if (!token) return problem("The address is not known here", 401);
+  const known: Record<string, string> = { token };
   for (const field of fields) {
     const value = (sent as Record<string, unknown>)[field];
     if (typeof value !== "string" || value.length === 0) return problem("Not valid", 400);

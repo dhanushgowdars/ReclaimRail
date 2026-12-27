@@ -105,6 +105,8 @@ class Config:
     key_id: str
     key_secret: str = field(repr=False)
     reclaimrail_url: str
+    # The secret of this shop's own webhook at Razorpay. Empty: its events are not taken.
+    webhook_secret: str = field(default="", repr=False)
     host: str = "127.0.0.1"
     port: int = 8100
 
@@ -115,6 +117,8 @@ class Config:
             raise ValueError("The secret shared with ReclaimRail needs at least 32 characters")
         if not self.account_id.startswith("acc_") or not self.key_secret:
             raise ValueError("The Razorpay account or its key secret is missing")
+        if self.webhook_secret and len(self.webhook_secret) < 16:
+            raise ValueError("The secret of the Razorpay webhook needs at least 16 characters")
 
     @classmethod
     def from_environment(cls, names: Mapping[str, str]) -> "Config":
@@ -133,6 +137,7 @@ class Config:
             reclaimrail_url=(
                 names.get("SAMPLE_SHOP_RECLAIMRAIL_URL") or "http://127.0.0.1:8001"
             ).rstrip("/"),
+            webhook_secret=names.get("SAMPLE_SHOP_RAZORPAY_WEBHOOK_SECRET", "").strip(),
             host=names.get("SAMPLE_SHOP_HOST") or "127.0.0.1",
             port=int(names.get("SAMPLE_SHOP_PORT") or 8100),
         )
@@ -308,6 +313,37 @@ class Shop:
             db.execute("UPDATE orders SET confirming = ? WHERE id = ?", (payment_id, order["id"]))
         return self.look_again(page_key)
 
+    def razorpay_event(self, headers: Mapping[str, str], body: bytes) -> None:
+        """Razorpay says that an order was paid. It also comes when the customer closed the page.
+
+        The event only names the payment. What it is worth now, Razorpay is asked: an old event may
+        speak of a payment that was given back since. Without an answer Razorpay sends it again.
+        """
+        expected = hmac.new(self.config.webhook_secret.encode(), body, hashlib.sha256).hexdigest()
+        signature = headers.get("X-Razorpay-Signature") or ""
+        if not self.config.webhook_secret or not hmac.compare_digest(
+            expected.encode(), signature.encode()
+        ):
+            raise NotGenuine
+        event = json.loads(body)
+        if (
+            event["event"] not in ("payment.captured", "order.paid")
+            or event["account_id"] != self.config.account_id
+        ):
+            return
+        payment = event["payload"]["payment"]["entity"]
+        with self._write() as db:
+            order = db.execute(
+                "UPDATE orders SET confirming = ? WHERE razorpay_order_id = ? RETURNING page_key",
+                (str(payment["id"]), str(payment["order_id"])),
+            ).fetchone()
+        if order is None or self.look_again(order["page_key"]):
+            return
+        current = self.order(order["page_key"])
+        if current is not None and current["needs_person"] is None:
+            # Razorpay's own list does not show the payment yet. It shall send the event again.
+            raise NotPossible("Razorpay does not show this payment as paid yet")
+
     def look_again(self, page_key: str) -> bool:
         """Ask Razorpay about a payment that is said to exist. True: the order is paid."""
         order = self.order(page_key)
@@ -325,6 +361,14 @@ class Shop:
                         db, order["id"], because="paid_in_the_shop", payment_id=payment["id"]
                     )
                 return True
+        if any(item.get("status") in ("captured", "refunded") for item in found.get("items") or []):
+            # Paid, and at least a part was given back. A person looks before anybody pays again.
+            with self._write() as db:
+                db.execute(
+                    "UPDATE orders SET needs_person = 'payment_returned' "
+                    "WHERE id = ? AND needs_person IS NULL",
+                    (order["id"],),
+                )
         return False
 
     @staticmethod
@@ -562,6 +606,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/reclaimrail/messages":
                 answer = self.shop.receive(self.headers, body, time.time())  # type: ignore[arg-type]
                 return self._answer(200, json.dumps(answer).encode(), "application/json")
+            if path == "/razorpay/events":
+                self.shop.razorpay_event(self.headers, body)  # type: ignore[arg-type]
+                return self._answer(200, b"{}", "application/json")
             form = {name: values[0] for name, values in parse_qs(body.decode()).items()}
             if path == "/orders":
                 order = self.shop.buy(may_be_contacted=form.get("contact") == "yes")

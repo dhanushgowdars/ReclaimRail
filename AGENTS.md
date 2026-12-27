@@ -81,6 +81,16 @@ reopen the whole product, and never write another roadmap.
 **Several sessions work at once** (`DEC-217`): `MASTER-ROADMAP.md`, "Three sessions side by side", says who owns which files. Sessions B and C change no document, migration, setting or
 contract; the documents asked for below stand in their pull request under "For session A", and A brings them in.
 
+**Permanent rules for joining the work** (`DEC-230`, set by the owner):
+
+- Session A alone changes shared migrations, database models, configuration, webhook routing, decision services and the governing documents. Every session stays on its own branch and files.
+- Every batch records its base commit, dependencies, requirement IDs and changed files.
+- Before a batch is joined, bring in the newest `main` with a normal merge and keep all commits. Solve a conflict by bringing both implementations together, never by taking one side blindly.
+- Compare the shared interfaces and run the required checks on the updated branch. Results of separate branches do not prove that they work together.
+- Join one dependent pull request at a time and check the resulting `main`. Then bring status and evidence in line.
+- Never delete an open branch or throw away unmerged work. No force push, rebase, squash merge, or merge without the owner.
+- A3 checks B2 and C2 together after both are merged.
+
 The branch `stage2/recovery-benchmark` is frozen at `8dc10c3`: never commit to it, merge into it or move it.
 
 ## Session continuity

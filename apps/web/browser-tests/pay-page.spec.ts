@@ -58,13 +58,15 @@ test("a customer finishes the payment on the original order", async ({ page }) =
   const asked: string[] = [];
   page.on("request", (request) => {
     if (request.method() === "POST") asked.push(new URL(request.url()).pathname);
-    if (!request.url().includes(`/r/${token}`)) {
+    if (!request.url().endsWith(`/r/${token}`)) {
       expect(request.url(), "the secret goes to nobody else").not.toContain(token);
       expect(request.headers().referer ?? "").not.toContain(token);
     }
   });
   await standInForCheckout(page);
   const opened = await page.goto(`/r/${token}`);
+  // The secret is gone before any script of somebody else runs.
+  await expect(page).toHaveURL(/\/r\/p-[0-9a-f]{24}$/u);
   expect(opened?.headers()).toMatchObject({
     "cache-control": expect.stringContaining("no-store"),
     "referrer-policy": "strict-origin",
@@ -87,6 +89,14 @@ test("a customer finishes the payment on the original order", async ({ page }) =
   expect(await page.evaluate(() => (window as unknown as { checkoutOptions: unknown }).checkoutOptions)).toEqual({
     key: "rzp_test_Simulated", order_id, amount: 349_900, retry: { enabled: false },
   });
+  // What Razorpay's script could look at: it runs in this page, with our rights.
+  const visible = await page.evaluate(() => JSON.stringify([
+    location.href, document.cookie, document.referrer, document.documentElement.outerHTML,
+    { ...localStorage }, { ...sessionStorage }, history.state,
+    performance.getEntries().map((entry) => entry.name),
+  ]));
+  expect(visible).toContain("/r/p-");
+  expect(visible).not.toContain(token);
   // The page says "being confirmed" by itself. Only the answer shows that the report arrived.
   const [reported] = await Promise.all([
     page.waitForResponse("**/api/pay-addresses/report"),
@@ -162,6 +172,14 @@ test("a lost report never offers a second payment", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Pay ₹" })).toHaveCount(0);
 });
 
+test("a damaged address is not carried into another page", async ({ request }) => {
+  for (const damaged of [`${"z".repeat(43)}.`, `${"z".repeat(43)}%2F`, `${"z".repeat(43)}/more`]) {
+    const response = await request.get(`/r/${damaged}`, { maxRedirects: 0 });
+    expect(response.status()).toBe(404);
+    expect(JSON.stringify(response.headers()) + (await response.text())).not.toContain("zzz");
+  }
+});
+
 test("an unknown address says nothing, and everything else stays closed", async ({ page }) => {
   await page.goto(`/r/${"x".repeat(43)}`);
   await page.getByRole("button", { name: "Continue" }).click();
@@ -173,12 +191,19 @@ test("an unknown address says nothing, and everything else stays closed", async 
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(title(page, "We cannot check this order right now")).toBeVisible();
 
-  for (const closed of ["/cases", "/r", `/r/${"x".repeat(43)}/more`]) {
+  // A path below an address is refused as a damaged address, see above.
+  for (const closed of ["/cases", "/r"]) {
     await page.goto(closed);
     await expect(page.getByRole("heading", { name: "ReclaimRail access" })).toBeVisible();
   }
   const foreign = await page.request.post("/api/pay-addresses/open", {
-    data: { token: "x".repeat(43) }, headers: { Origin: "https://elsewhere.example" },
+    data: { page: `p-${"0".repeat(24)}` }, headers: { Origin: "https://elsewhere.example" },
   });
   expect(foreign.status()).toBe(403);
+
+  // The name of a page opens nothing without the secret.
+  await page.unroute("**/api/pay-addresses/open");
+  await page.goto(`/r/p-${"0".repeat(24)}`);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(title(page, "Please open the link again")).toBeVisible();
 });

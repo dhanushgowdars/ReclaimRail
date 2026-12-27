@@ -355,10 +355,40 @@ document in `docs/`. B and C write what they need from A, and their results for 
 | Order | Merge, each by the owner | Check when joined |
 | --- | --- | --- |
 | 1 | A1: M3 backend. **Merged**, `77e0dbf` | whole test run |
-| 2 | B1 and C1, in any order: no table, no change for running code. **Built**, pull requests 36 and 35 | whole test run on `main` |
-| 3 | A2: tables and hooks for B and C; pages, sample shop and the test from webhook to ledger. **Built**; containers came with it (`DEC-221`) | migration up, down, up with data |
-| 4 | B2, then C2, both in shadow: stored and shown, decide nothing | one purchase shows diagnosis, list, choice, credit |
-| 5 | A3: joined decision path behind settings; the rest of M7, M10, M12 | M3-13 again, with diagnosis, downtime and choice |
+| 2 | B1 and C1. **Merged**, `105d6d6` and `7a9164a` | done: every job passed on `main` at `52579cb`, [52095229001](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52095229001), with 3,114 backend tests |
+| 3 | A2: tables and hooks for B and C; pages, sample shop and the test from webhook to ledger; containers (`DEC-221`). **Merged**, `52579cb` | done; the joined check found gaps, corrected by migration `9c4e17d2b6a0` before anything was stored (T-65, T-66) |
+| 4 | The integration batch of A (`DEC-226` to `DEC-231`), then B2, then C2, both in shadow: stored and shown, decide nothing | one purchase shows diagnosis, list, choice, credit |
+| 5 | A3: joined decision path behind settings; the rest of M7, M10, M12 | **B2 and C2 checked together:** M3-13 again, with diagnosis, downtime and choice |
+
+#### Permanent rules for working side by side
+
+Set by the owner on 27 December 2026 (`DEC-230`). They hold for every session and every batch. The short form is in `AGENTS.md`.
+
+1. **Session A alone** changes shared migrations, database models, configuration, webhook routing, decision services and the governing documents.
+2. Every session works on its own branch and its own files.
+3. Every batch records its base commit, what it depends on, its requirement IDs and its changed files.
+4. Before a batch is joined, the newest `main` comes in through a normal merge. Existing commits stay.
+5. A conflict is solved by bringing both implementations together, never by taking one side blindly.
+6. Shared interfaces are compared, and the required checks run on the updated branch.
+7. One dependent pull request is joined at a time, and the resulting `main` is checked before the next.
+8. No open branch is deleted and no unmerged work is thrown away.
+9. No force push, rebase, squash merge or merge without the owner.
+10. After each join, status and evidence in the documents are brought in line.
+11. A3 checks B2 and C2 together after both are merged.
+
+#### What B2 and C2 do next
+
+Both: `git fetch origin main`, `git merge origin/main` **after the integration batch of A is merged**, then `alembic upgrade head` (head `9c4e17d2b6a0`). Read `docs/contracts.md`, section 37, and `tests/test_joined_parts_integration.py`. Turn on only the own switch, only in tests. No other shared file needs a change.
+
+| | B2 | C2 |
+| --- | --- | --- |
+| Base | `main` after the batch of A | `main` after B2 is merged; until then, after the batch of A |
+| New file | `app/services/shadow_diagnosis.py` | `app/services/shadow_learning.py` |
+| Functions | `after_failed_payment`, `after_downtime_event`, `diagnosis_every_hour` | `after_decision`, `learning_every_hour` |
+| Writes | `failure_diagnoses`, `failure_hypotheses`, `provider_downtimes`, `provider_downtime_notices` | `experiment_assignments`, `strategy_choices`, `purchase_outcomes`, `option_beliefs` |
+| Must do | next `number` and no row without a change; downtime under its row lock; skip an event without a shop; a constant for the version of the rules; `simulated` as found | `permitted_options` first; store the group, then the choice; `options` as list in the order of the draw, never `as_record()["options"]`; `settings_used`; `chosen_at` also without a choice; `learn()` in a thread; no draw without `RECLAIMRAIL_LEARNING_DRAW_KEY`, then the part does nothing and says so once |
+| Must not | read Razorpay's list of downtimes, ask a model, state `confirmed` from an outage | feed `recovery_credits` into an outcome; count a row that is not in force; choose for a joined purchase while its join is open |
+| Shows it works | purchase with two failures and an outage; a second report; an end that comes first; a part that fails leaves payment and decision as they are | three learning states; control; refusal after the choice; a later return; a part that fails changes no decision |
 
 | Days | A | B | C |
 | --- | --- | --- | --- |
@@ -374,7 +404,7 @@ document in `docs/`. B and C write what they need from A, and their results for 
 
 ## M3, thin slice: checklist
 
-`AR-01`, `AR-07` (Test Mode only), first half of `AR-10`, `AR-15`; F-05, F-25 to F-29, features 1, 2, 10, 11, 12, 14; T-20, T-27, T-28, T-33, T-37, T-40, T-41. `DEC-192`, `DEC-200`, `DEC-211`, `DEC-212`. **M3-01 and M3-02 are merged. The backend, M3-03 to M3-05, M3-07 to M3-11 and M3-14, is built and waits for review (`DEC-218`).** M3-06, M3-12 and M3-13 are next.
+`AR-01`, `AR-07` (Test Mode only), first half of `AR-10`, `AR-15`; F-05, F-25 to F-29, features 1, 2, 10, 11, 12, 14; T-20, T-27, T-28, T-33, T-37, T-40, T-41. `DEC-192`, `DEC-200`, `DEC-211`, `DEC-212`. **M3-01 to M3-16 are built and merged (`52579cb`, `DEC-218`, `DEC-221`).** Open: the Test Mode run and what stops it, see the table below.
 
 **Goal:** one failed purchase of a small sample shop is finished on its **original** Razorpay order, through the real processes, counted once, and fulfilled by the shop. Everything is behind settings that are off by default. Payment links stay as they are.
 
@@ -386,6 +416,7 @@ document in `docs/`. B and C write what they need from A, and their results for 
 | M1: finish it, or allow building on the initial result. `DEC-191` asks for the end of M1 | **start of M3** | building allowed on the initial result, `DEC-212`. M1 stays open. No task below depends on it technically |
 | Review and merge of pull request 31, so that M3 starts from an approved base | **start of M3** | done, `f6d5816` |
 | Exact rules 1 and 2 below | tasks M3-05 (early opening only) and the Test Mode run | open, owner |
+| HTTPS for the page (its cookie needs it), and two webhooks in the Dashboard with two secrets, ours and the shop's | Test Mode run | built and tested offline (T-63, T-64); the owner sets them up |
 | Delayed looks at order d | the Test Mode run with an address older than a few minutes; **with today's 24-hour wait an address opens only after a day, and exactly that is unproven** | no result in the repository |
 | Test Mode keys, a public HTTPS address, a budget for calls and orders (Razorpay answered 429 after four orders) | Test Mode run | the keys are on the owner's computer only; the run needs its own approval |
 | M0 (submissions, README, evaluation page) | nothing in M3 | open, owner; should come first because it decides the goal |
@@ -410,17 +441,17 @@ document in `docs/`. B and C write what they need from A, and their results for 
 | **M3-03** Policy and approval first. **Done, reviewed** | add the new action to the policy **and to the approval rule**, which today returns "no approval" for every action that is not a link (T-41). Same limits, stops, permission, outage and single-recovery rules as for a link | `policy.py`, `recovery_approval_service.py`, `recovery_plan_service.py`, `recovery_limits.py` | each of today's refusals has the same test for the new action; from Rs 10,000 and after an unclear failure a person is asked. Only then the lock `ck_recovery_actions_original_order_locked` of M3-02 goes, in the same change, and the word joins `RecoveryActionType`. That list is also in the form Gemini fills in: decide there that a model cannot name it |
 | **M3-04** Session. **Done, reviewed** | choose the original order if the setting is on and the order is known, unpaid and ours to use; otherwise the link. Save the action, the session and the intent in one transaction. The address is signed, short-lived and for one purchase; only its hash is stored; a repeat builds the same address again. Never in a log | `planner.py`, `recovery_action_executor.py`, single recovery slot | a crash at every step leaves one session and one intent; two workers make one; no Razorpay object is created |
 | **M3-05** Fresh check before opening. **Done, reviewed** | read the order and its payments at Razorpay at **every** opening, then compare with the stored facts under lock. Paid, authorised, in progress, unknown, silent, 429, expired, stopped or joined to another purchase: no Checkout, and a plain sentence why. Rule 1 only if approved | `pre_contact_check.py`, `fetch_order_payments` | a test for each state (`DEC-192`, T-33); silence never counts as unpaid; reads are limited for each address |
-| **M3-06** Page of the customer. **Built, waits for review** | `/r/{token}` opens Checkout on the original order. Shop name, order reference, amount; never an internal ID (AR-20). The page must be reachable without the reviewer's sign-in, and nothing else may become so | `payment-lab-launcher.tsx`, `proxy.ts` | browser test with a stand-in for Checkout; every other page still needs the sign-in |
+| **M3-06** Page of the customer. **Done, reviewed** | `/r/{token}` opens Checkout on the original order. Shop name, order reference, amount; never an internal ID (AR-20). The page must be reachable without the reviewer's sign-in, and nothing else may become so | `payment-lab-launcher.tsx`, `proxy.ts` | browser test with a stand-in for Checkout; every other page still needs the sign-in |
 | **M3-07** Answer of the browser. **Done, reviewed** | check Razorpay's signature, store it as a hint. Only a captured payment from an event or a read counts | webhook projection | a forged, repeated or missing answer changes no money |
 | **M3-08** Credit once. **Done, reviewed** | sale and credit in one transaction. The credit stores its basis: *reported by the address and confirmed*, or *made on this order while the address was open*. Only the first counts as recovered through ReclaimRail; the second is shown beside it. Never called extra money (`DEC-203`) | `record_purchase_success`, `recovery_outcomes`, refund job | T-28's test now expects one credit; repeats, wrong order of events and a refund keep the sum right. Left by M3-02: the credit must move with a purchase that is joined; if both already have one, a person decides; the proof in `outcomes.py` accepts only links so far |
 | **M3-09** Everything that ends it. **Done, reviewed** | payment on any order of the purchase, stop, dispute, newer order or expiry closes the address and unsent intents. A second captured payment goes to a person. A late first payment keeps the mark "possible double payment" until Razorpay reports the return | `recovery_compensation_service.py`, `purchase_service.py` | replays of late success, second order and two tabs: one sale, one credit |
 | **M3-10** Intent to the shop. **Done, reviewed** | signed, with event ID and time, repeated with growing pauses until confirmed, a person after the last try. Direction is part of the signature, so our message cannot be sent back to us as the shop's. Only the configured address, no redirects. No contact data. Sent by the recovery message worker, no new process | `message_signature`, outbox pattern | shop down, slow, wrong answer, lost confirmation, crash: one effect in the shop |
 | **M3-11** Result to the shop. **Done, reviewed** | `purchase.result`: recovered, stopped or needs attention, with the hash of the receipt | receipts, M3-10 | the shop holds the hash outside our database (T-13). The words for `credit` in the contract fit the original order only; a purchase recovered by a link needs its own |
-| **M3-12** Sample shop. **Built, waits for review** | small and separate: makes an order with purchase number and permission, reports it, shows "complete payment" from the intent, marks the order fulfilled **once**, after checking the signature. It uses only our public contract, never our database | signed entry `POST /merchant/orders` | a repeated result fulfils once; a wrong signature does nothing |
-| **M3-13** Test from webhook to ledger. **Built, waits for review** | real processes, PostgreSQL and Redis: a signed `payment.failed` over HTTP, case, intent, fresh check, `payment.captured`, ledger, receipt, result, fulfilment. Simulated Razorpay through a start script that exists only for tests; **no setting that redirects Razorpay** in the product. One worker is killed on the way | `test_runtime_startup_integration.py`; `FakeOrders` and `FakePaymentLinks` of `test_purchase_recovery_integration.py` | passes in CI, also with repeated and swapped events; label TEST. CI was split for it in M3-01 (T-44) |
-| **M3-14** Own Test Mode configuration. **Built, waits for review** | separate example settings and database; one allowed account; a narrow switch that opens cases only for reported orders of the sample shop, with links off in this setup. The general switch and its evidence rule stay untouched (T-40) | `.env.example`, `ops/`, `docs/operations/` | starts only with Test Mode keys; an order of anybody else opens no case |
+| **M3-12** Sample shop. **Done, reviewed** | small and separate: makes an order with purchase number and permission, reports it, shows "complete payment" from the intent, marks the order fulfilled **once**, after checking the signature. It uses only our public contract, never our database | signed entry `POST /merchant/orders` | a repeated result fulfils once; a wrong signature does nothing |
+| **M3-13** Test from webhook to ledger. **Done, reviewed** | real processes, PostgreSQL and Redis: a signed `payment.failed` over HTTP, case, intent, fresh check, `payment.captured`, ledger, receipt, result, fulfilment. Simulated Razorpay through a start script that exists only for tests; **no setting that redirects Razorpay** in the product. One worker is killed on the way | `test_runtime_startup_integration.py`; `FakeOrders` and `FakePaymentLinks` of `test_purchase_recovery_integration.py` | passes in CI, also with repeated and swapped events; label TEST. CI was split for it in M3-01 (T-44) |
+| **M3-14** Own Test Mode configuration. **Done, reviewed** | separate example settings and database; one allowed account; a narrow switch that opens cases only for reported orders of the sample shop, with links off in this setup. The general switch and its evidence rule stay untouched (T-40) | `.env.example`, `ops/`, `docs/operations/` | starts only with Test Mode keys; an order of anybody else opens no case |
 | **M3-15** Fallback kept. **Tests of links pass; no expectation about links was loosened** | nothing about links is removed or loosened | all tests of links | with the setting off, the complete old test run passes unchanged; with it on, an order that cannot be used gets the link with its 24 hours |
-| **M3-16** Evidence and documents. **Written, waits for review** | matrix, tracker, contracts, evidence index, setup table of `AGENTS.md` | - | all checks pass; owner reviews |
+| **M3-16** Evidence and documents. **Done, reviewed** | matrix, tracker, contracts, evidence index, setup table of `AGENTS.md` | - | all checks pass; owner reviews |
 
 **Then, with a separate approval:** a few Test Mode purchases through the sample shop on the owner's computer, with a limit for orders and calls. Kept masked as TEST MODE. After it the 20 purchases of `AR-01`.
 

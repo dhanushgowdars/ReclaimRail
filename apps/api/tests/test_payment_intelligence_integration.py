@@ -78,7 +78,8 @@ from tests.test_purchase_recovery_integration import shop as shop
 from tests.test_sequence_diagnosis_task import GOOD, StandIn
 
 TEST_MODE = NoticeOrigin.PROVIDER_TEST_MODE
-ACTIVE = {"started", "updated"}
+# Before a fixture empties them for every other test.
+JOINED = shadow_parts.PARTS
 
 
 def settings(shop: Shop, **changes: Any) -> Settings:
@@ -95,6 +96,8 @@ def settings(shop: Shop, **changes: Any) -> Settings:
 @pytest_asyncio.fixture
 async def ours(shop: Shop, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Shop]:
     monkeypatch.setattr(payment_intelligence, "get_settings", lambda: settings(shop))
+    monkeypatch.setattr(payment_intelligence, "utc_now", lambda: at(0))
+    monkeypatch.setattr(shadow_parts, "PARTS", JOINED)
     yield shop
     async with shop.sessions.begin() as session:
         records = select(ProviderDowntimeRecord.id).where(
@@ -368,8 +371,85 @@ async def test_a_diagnosis_that_cannot_be_stored_leaves_the_payment(
         job = await session.scalar(select(ShadowJob).where(ShadowJob.subject_id == attempt.id))
     assert job is not None and (job.tries, job.done_at) == (1, None) and job.last_error
 
-    monkeypatch.undo()
+    monkeypatch.setattr(payment_intelligence, "RULES_VERSION", "sequence-v1")
     assert await run_jobs(ours, 62) == 1 and await diagnoses(ours) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_running_job_never_costs_a_payment(
+    ours: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The payment holds the purchase and waits for the job. The job must not wait for it."""
+    await ours.webhook("a", "failed", 0)
+    reached, go_on = asyncio.Event(), asyncio.Event()
+    real = payment_intelligence.diagnose_with_reader
+
+    async def held(*arguments: Any) -> Any:
+        reached.set()
+        await go_on.wait()
+        return await real(*arguments)
+
+    monkeypatch.setattr(payment_intelligence, "diagnose_with_reader", held)
+    job = asyncio.create_task(run_jobs(ours))
+    await reached.wait()
+    payment = asyncio.create_task(ours.webhook("a", "failed", 1))
+    async with ours.sessions() as session:
+        for _ in range(100):
+            waiting = await session.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                    "AND wait_event_type = 'Lock' AND query LIKE '%shadow_jobs%'"
+                )
+            )
+            await session.rollback()
+            if waiting:
+                break
+            await asyncio.sleep(0.02)
+    assert waiting, "the payment waits for the job, or this test proves nothing"
+    go_on.set()
+    assert await payment is PaymentWebhookDisposition.PROJECTED
+    assert await job == 0 and await diagnoses(ours) == 0
+    assert await run_jobs(ours, 62) == 1 and await diagnoses(ours) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_late_job_says_what_is_known_now(
+    ours: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await ours.webhook("a", "failed", 0, extra={"error_reason": None})
+    await ask_razorpay(ours, "a", "insufficient_funds")
+    monkeypatch.setattr(payment_intelligence, "utc_now", lambda: at(26))
+    await run_jobs(ours)
+    found = await evidence(ours)
+    assert (found.as_of, found.causes) == (at(26), (FailureCause.INSUFFICIENT_FUNDS,))
+
+
+@pytest.mark.asyncio
+async def test_a_busy_purchase_is_no_fault(ours: Shop) -> None:
+    await ours.webhook("a", "failed", 0)
+    purchase = await ours.purchase()
+    async with ours.sessions.begin() as session:
+        await session.execute(select(Purchase).where(Purchase.id == purchase.id).with_for_update())
+        result = await DiagnosisSweep(ours.sessions, reader=None).run(now=at(60))
+    assert (result.busy, result.failed, result.stored) == (1, 0, 0)
+    assert await sweep(ours) == 1
+
+
+@pytest.mark.asyncio
+async def test_an_older_answer_is_found_after_a_join(ours: Shop) -> None:
+    other = f"order_n{ours.order_id[-20:]}"
+    await ours.webhook("a", "failed", 0, order_id=other)
+    await run_jobs(ours)
+    await ours.webhook("b", "failed", 5)
+    root = await ours.purchase()
+    async with ours.sessions.begin() as session:
+        joined = await session.scalar(
+            select(Purchase).where(Purchase.account_id == ours.account_id, Purchase.id != root.id)
+        )
+        assert joined is not None
+        joined.joined_into_id = root.id
+    found = await evidence(ours)
+    assert found.purchase_id == joined.id and not found.current
 
 
 @pytest.mark.asyncio
@@ -449,7 +529,7 @@ def test_a_broken_recording_leaves_the_rules(
 ) -> None:
     recorded: Any = SimpleNamespace(payment_diagnosis_model="recorded")
     payment_intelligence._recorded_reader.cache_clear()
-    for content in (None, "", "{}", "no json"):
+    for content in (None, "", "{}", "[1]", "no json"):
         path = tmp_path / "answers.jsonl"
         if content is not None:
             path.write_text(content)
@@ -729,12 +809,13 @@ async def test_a_database_that_fails_in_the_middle_changes_no_record(
     async def broken(*_: object, **__: object) -> None:
         raise ConnectionError("the database is gone")
 
+    asked = SqlDowntimeStore.asked
     monkeypatch.setattr(SqlDowntimeStore, "asked", broken)
     razorpay = Razorpay(by_id={"down_Hdfc1": entity("resolved", 30, end=seconds(29))})
     with pytest.raises(ConnectionError):
         await read(ours, razorpay, 35)
     assert await downtimes(ours) == before
-    monkeypatch.undo()
+    monkeypatch.setattr(SqlDowntimeStore, "asked", asked)
     assert (await read(ours, razorpay, 36)).outcome is DowntimeReadOutcome.NOT_DUE
     assert (await read(ours, razorpay, 40)).ends_recovered == ("down_Hdfc1",)
 
@@ -769,6 +850,5 @@ async def test_stored_notices_are_compared_with_our_own_detector(ours: Shop) -> 
     assert (await count_outages(ours.sessions, now=at(0)))["outages_provider_notice"] >= 1
 
 
-def test_both_parts_are_joined_and_nothing_else_of_ours() -> None:
-    parts = shadow_parts.PARTS
-    assert parts.after_failed_payment is not None and parts.after_downtime_event is not None
+def test_both_parts_are_joined() -> None:
+    assert JOINED.after_failed_payment is not None and JOINED.after_downtime_event is not None

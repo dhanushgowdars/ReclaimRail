@@ -25,6 +25,7 @@ from app.services import (
     recovery_outcome_batch,
     recovery_outcome_reconciler,
     recovery_plan_service,
+    shadow_parts,
 )
 from app.services.recovery_incident_context import Rail
 from app.services.recovery_limits import PurchaseRecoveryLimits
@@ -150,3 +151,10 @@ def purchase_for_scripted_sessions(monkeypatch: pytest.MonkeyPatch) -> None:
 
     for module, name, answer in SCRIPTED_ANSWERS:
         monkeypatch.setattr(module, name, _scripted(getattr(module, name), answer))
+
+
+@pytest.fixture(autouse=True)
+def nothing_is_joined_in_the_shadow(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test that is not about diagnosis or learning leaves no job behind. Real processes and
+    the tests of a part use the joined ones."""
+    monkeypatch.setattr(shadow_parts, "PARTS", shadow_parts.ShadowParts())

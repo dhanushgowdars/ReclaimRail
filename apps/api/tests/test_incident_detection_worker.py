@@ -11,6 +11,7 @@ from app.domain.incidents.lifecycle import LifecyclePolicy
 from app.services.incident_detection_batch import (
     IncidentDetectionBatchResult,
 )
+from app.services.payment_intelligence import SweepResult
 from app.workers import incident_detection_worker
 from app.workers.incident_detection_worker import (
     parse_run_once,
@@ -93,8 +94,8 @@ async def test_run_once_executes_batch_and_closes_database(
 ) -> None:
     forget = AsyncMock(side_effect=[deletion])
     monkeypatch.setattr(incident_detection_worker, "forget_expired_message_texts", forget)
-    in_the_shadow = AsyncMock()
-    monkeypatch.setattr(incident_detection_worker, "run_intelligence", in_the_shadow)
+    in_the_shadow = AsyncMock(return_value={"shadow_problems_in_a_row": 0})
+    monkeypatch.setattr(incident_detection_worker.IntelligenceSteps, "run", in_the_shadow)
     caplog.set_level("INFO")
     settings = create_settings()
     session_factory = MagicMock()
@@ -212,25 +213,24 @@ async def test_run_once_closes_database_after_failure(
 
 
 @pytest.mark.asyncio
-async def test_a_fault_in_the_shadow_stops_neither_the_detection_nor_the_other_steps(
+async def test_a_fault_in_the_shadow_stops_nothing_and_is_counted(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    sweep = SimpleNamespace(run=AsyncMock(side_effect=RuntimeError("first")))
-    reads = AsyncMock(side_effect=ConnectionError("second"))
+    look = AsyncMock(side_effect=[SweepResult(5, 0, 5), RuntimeError("first"), SweepResult(5, 1)])
+    reads = AsyncMock(side_effect=[None, ConnectionError("second"), None])
     compare = AsyncMock(return_value={"outages_both": 1})
+    monkeypatch.setattr(incident_detection_worker.DiagnosisSweep, "run", look)
     monkeypatch.setattr(incident_detection_worker, "reconcile_downtimes", reads)
     monkeypatch.setattr(incident_detection_worker, "count_outages", compare)
-    heartbeat = SimpleNamespace(record_failure=AsyncMock())
-    caplog.set_level("INFO")
-
-    await incident_detection_worker.run_intelligence(
+    steps = incident_detection_worker.IntelligenceSteps(
         MagicMock(),
-        MagicMock(),
-        sweep,  # type: ignore[arg-type]
-        heartbeat,  # type: ignore[arg-type]
+        create_settings(),  # type: ignore[arg-type]
     )
 
-    assert reads.await_count == compare.await_count == 1
-    heartbeat.record_failure.assert_awaited_once()
-    assert isinstance(heartbeat.record_failure.await_args.args[0], RuntimeError)
-    assert "outages_both" in caplog.text
+    first = await steps.run()
+    assert (first["diagnoses_failed"], first["shadow_problems_in_a_row"]) == (5, 1)
+    second = await steps.run()
+    assert second == {"outages_both": 1, "shadow_problems_in_a_row": 2}
+    assert "look_again" in caplog.text and "read_list" in caplog.text
+    third = await steps.run()
+    assert (third["diagnoses_stored"], third["shadow_problems_in_a_row"]) == (1, 0)

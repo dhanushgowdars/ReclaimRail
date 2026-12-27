@@ -25,8 +25,6 @@ from app.services.payment_intelligence import (
     reconcile_downtimes,
 )
 from app.services.worker_supervision_service import (
-    NoopWorkerHeartbeatReporter,
-    WorkerHeartbeatReporter,
     WorkerName,
     create_worker_heartbeat_reporter,
 )
@@ -62,49 +60,50 @@ def log_batch_result(
         )
 
 
-async def run_intelligence(
-    session_factory: async_sessionmaker[AsyncSession],
-    settings: Settings,
-    sweep: DiagnosisSweep,
-    heartbeat: WorkerHeartbeatReporter | NoopWorkerHeartbeatReporter,
-) -> None:
+class IntelligenceSteps:
     """In the shadow: look at failed purchases again, and keep the downtimes right.
 
-    It runs after the detection. A problem shows in the health of this worker and is tried again
-    at the next pass. It never stops the detection, and each step runs without the others.
+    It never stops the detection, and each step runs without the others. What it returns stands in
+    the health of this worker. A problem there does not call the detection itself unhealthy.
     """
 
-    async def look_again() -> None:
-        result = await sweep.run(now=utc_now())
-        if result.stored or result.failed:
-            LOGGER.info(
-                "Diagnoses: looked=%d stored=%d failed=%d",
-                result.looked,
-                result.stored,
-                result.failed,
-            )
+    def __init__(
+        self, session_factory: async_sessionmaker[AsyncSession], settings: Settings
+    ) -> None:
+        self._sessions, self._settings = session_factory, settings
+        self._sweep = DiagnosisSweep(session_factory, reader=reader_of(settings))
+        self._problems_in_a_row = 0
 
-    async def read_list() -> None:
-        report = await reconcile_downtimes(session_factory, settings, now=utc_now())
-        if report is not None and report.needs_person:
-            LOGGER.error("Reading downtimes needs a person: %s", report.outcome.value)
+    async def look_again(self) -> tuple[dict[str, int], bool]:
+        result = await self._sweep.run(now=utc_now())
+        found = {"diagnoses_stored": result.stored, "diagnoses_failed": result.failed}
+        return found, result.failed > 0
 
-    async def compare() -> None:
-        found = await count_outages(session_factory, now=utc_now())
-        if any(found.values()):
-            LOGGER.info("Outages now: %s", found)
+    async def read_list(self) -> tuple[dict[str, int], bool]:
+        report = await reconcile_downtimes(self._sessions, self._settings, now=utc_now())
+        needs_person = report is not None and report.needs_person
+        return {"downtime_reads_need_person": int(needs_person)}, needs_person
 
-    first_problem: Exception | None = None
-    for step in (look_again, read_list, compare):
-        try:
-            async with asyncio.timeout(SECONDS_FOR_A_STEP):
-                await step()
-        except Exception as error:
-            first_problem = first_problem or error
-            LOGGER.exception("A step in the shadow failed: %s", step.__name__)
-    # Once for each pass, so that one bad moment does not look like three.
-    if first_problem is not None:
-        await heartbeat.record_failure(first_problem)
+    async def compare(self) -> tuple[dict[str, int], bool]:
+        return await count_outages(self._sessions, now=utc_now()), False
+
+    async def run(self) -> dict[str, int]:
+        metrics: dict[str, int] = {}
+        problem = False
+        for step in (self.look_again, self.read_list, self.compare):
+            try:
+                async with asyncio.timeout(SECONDS_FOR_A_STEP):
+                    found, needs_attention = await step()
+            except Exception:
+                problem = True
+                LOGGER.exception("A step in the shadow failed: %s", step.__name__)
+            else:
+                metrics |= found
+                problem = problem or needs_attention
+        self._problems_in_a_row = self._problems_in_a_row + 1 if problem else 0
+        if problem:
+            LOGGER.error("Problems in the shadow, passes in a row: %d", self._problems_in_a_row)
+        return metrics | {"shadow_problems_in_a_row": self._problems_in_a_row}
 
 
 async def run_incident_detection_worker(
@@ -135,7 +134,7 @@ async def run_incident_detection_worker(
         "once" if run_once else "continuous",
     )
 
-    sweep = DiagnosisSweep(session_factory, reader=reader_of(settings))
+    intelligence = IntelligenceSteps(session_factory, settings)
 
     await heartbeat.start()
     try:
@@ -170,6 +169,7 @@ async def run_incident_detection_worker(
                 )
                 continue
 
+            in_the_shadow = await intelligence.run()
             await heartbeat.record_success(
                 {
                     "attempted": result.attempted,
@@ -179,6 +179,7 @@ async def run_incident_detection_worker(
                         item.finding.is_outage for item in result.successful_results
                     ),
                     "stale_outages_ended": result.stale_ended,
+                    **in_the_shadow,
                 },
             )
 
@@ -194,8 +195,6 @@ async def run_incident_detection_worker(
             else:
                 if forgotten:
                     LOGGER.info("Deleted the text of %d customer messages", forgotten)
-
-            await run_intelligence(session_factory, settings, sweep, heartbeat)
 
             if run_once:
                 return

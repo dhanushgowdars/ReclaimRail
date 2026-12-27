@@ -79,6 +79,9 @@ def day_of(text: str, *, promise: str | None = None, sent_at: datetime = SENT) -
         ("in two weeks", date(2027, 1, 11)),
         ("exactly a week from today", date(2027, 1, 4)),
         ("aaj se 5 din baad", date(2027, 1, 2)),
+        ("aath din baad", date(2027, 1, 5)),
+        ("jumme ko", date(2027, 1, 1)),
+        ("kal badhiya", date(2026, 12, 29)),
         ("last day of the month", date(2026, 12, 31)),
         ("agle mahine ki 7 ko", date(2027, 1, 7)),
         ("पंद्रह तारीख तक", date(2027, 1, 15)),
@@ -165,6 +168,11 @@ def test_a_day_that_belongs_to_something_else_is_not_taken_for_the_promise() -> 
         "5 or 6 jan",
         "5-7 jan",
         "5 ya 7 tarikh",
+        "around the 5th",
+        "10 tarikh se 15 ke beech",
+        "20 aur 25 ke beech",
+        "20 se pehle",
+        "1 january se kabhi bhi",
         # The 5th, or five o'clock.
         "will pay by 5",
         # Letters that only look like ours.
@@ -184,7 +192,13 @@ def test_a_time_of_day_is_no_day(text: str) -> None:
 
 @pytest.mark.parametrize(
     ("text", "promise"),
-    [("I cannot pay on 5th", "pay on 5th"), ("will pay on 5th but only half", "will pay on 5th")],
+    [
+        ("I cannot pay on 5th", "pay on 5th"),
+        ("will pay on 5th but only half", "will pay on 5th"),
+        ("Only half of it. I will pay on 5th", "I will pay on 5th"),
+        ("I will pay on 5th. Not sure though", "I will pay on 5th"),
+        ("paisa mila to hi, kal kar dunga", "kal kar dunga"),
+    ],
 )
 def test_copied_words_cannot_leave_out_the_not_beside_them(text: str, promise: str) -> None:
     assert day_of(text, promise=promise) is DateProblem.NOT_CERTAIN

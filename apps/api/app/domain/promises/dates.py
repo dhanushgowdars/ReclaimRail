@@ -23,10 +23,10 @@ def _rule(body: str) -> re.Pattern[str]:
 
 _WEEKDAYS: Final = (
     r"mon(?:day)?|somvaar|somwar|somvar|सोमवार",
-    r"tue(?:s(?:day)?)?|mangalvaar|mangalwar|mangalvar|मंगलवार",
+    r"tue(?:s(?:day)?)?|mangalvaar|mangalwar|mangalvar|mangal|मंगलवार|मंगल",
     r"wed(?:nesday)?|budhvaar|budhwar|budhvar|बुधवार",
     r"thu(?:rs?(?:day)?)?|guruvaar|guruwar|guruvar|गुरुवार|गुरूवार",
-    r"fri(?:day)?|shukravaar|shukrawar|shukravar|शुक्रवार",
+    r"fri(?:day)?|shukravaar|shukrawar|shukravar|jumm?[ae]|शुक्रवार|जुम्मे|जुमे",
     r"sat(?:urday)?|shanivaar|shaniwar|shanivar|शनिवार",
     r"sun(?:day)?|ravivaar|raviwar|ravivar|itvaar|itwar|रविवार|इतवार",
 )
@@ -52,6 +52,7 @@ _NUMBERS: Final = {
     **dict.fromkeys(("five", "paanch", "panch", "पांच", "पाँच"), 5),
     **dict.fromkeys(("six", "che", "chhe", "छह"), 6),
     **dict.fromkeys(("seven", "saat", "सात"), 7),
+    **dict.fromkeys(("eight", "aath", "आठ"), 8),
     **dict.fromkeys(("ten", "das", "दस"), 10),
 }
 _NUMBER: Final = rf"\d{{1,3}}|{'|'.join(_NUMBERS)}"
@@ -59,7 +60,6 @@ _NUMBER: Final = rf"\d{{1,3}}|{'|'.join(_NUMBERS)}"
 _DAY_WORDS: Final = {
     **{name: number for name, number in _NUMBERS.items() if name not in {"a", "one"}},
     **dict.fromkeys(("pehli", "पहली", "pahli"), 1),
-    **dict.fromkeys(("aath", "आठ"), 8),
     **dict.fromkeys(("nau", "नौ"), 9),
     **dict.fromkeys(("gyarah", "ग्यारह"), 11),
     **dict.fromkeys(("barah", "बारह"), 12),
@@ -88,6 +88,8 @@ _NO_CERTAIN_DAY: Final = _rule(
     rf"|by\s+{_DAY}(?![\d/-]|[.:]\d|\s*(?:{_ORDINAL}|{_TARIKH}|{_ANY_MONTH}|{_CLOCK})(?!\w))"
     rf"|{_DAY}(?:\s?{_ORDINAL})?(?:\s?(?:{_TARIKH}))?\s(?:ke|के)\s(?:baad|pehle|बाद|पहले)"
     rf"|(?:after|before)\s+(?:{_ANY_WEEKDAY})"
+    rf"|{_DAY}\s(?:aur|and|se|और|से)\s{_DAY}\s(?:ke|के)\s(?:beech|bich|बीच)"
+    rf"|{_DAY}\s(?:se|से)\s(?:pehle|pahle|le|lekar|kabhi|पहले|लेकर|कभी)"
     rf"|(?:next|agle|agla|coming\s+week|अगले)\s+(?:{_ANY_WEEKDAY}|week|month|hafte|mahine|maheene|"
     r"हफ्ते|हफ़्ते|महीने)"
     r"|(?:this|is|इस)\s+(?:week|month|hafte|mahine|हफ्ते|महीने)|(?:month|mahine|महीने)[\s-]*(?:end|"
@@ -158,6 +160,13 @@ _CONDITION: Final = _rule(r"if|unless|provided|agar|agr|yadi|jab\s+bhi|अगर
 # "Half on Monday": the purchase is not paid on that day.
 _ONLY_A_PART: Final = _rule(
     r"half|part|partial|partly|instal?lments?|emi|aadha|adha|aadhi|aadhe|kist|kishton|आधा|आधी|आधे|किस्त|किस्तों"
+)
+# Said anywhere in the message, these take the certainty from every day in it.
+_NOT_SURE: Final = _rule(
+    r"around|about|approx(?:imately)?|roughly|or\s+so|maybe|may\s?be|perhaps|probably|hopefully|might|"
+    r"not\s+sure|not\s+certain|can'?t\s+(?:say|promise)|cannot\s+(?:say|promise)|any\s?time|"
+    r"shayad|lagbhag|kareeb|kabhi\s+bhi|kabhi|pakka\s+(?:nahi+n?|nhi+)|to\s+hi|jab|jaise\s+hi|"
+    r"शायद|लगभग|करीब|कभी\s+भी|कभी|पक्का\s+नहीं|तो\s+ही|जब|जैसे\s+ही"
 )
 # Words in a promise that point at a day named elsewhere.
 _POINTS_BACK: Final = _rule(
@@ -337,7 +346,7 @@ _OPEN_BEFORE: Final = re.compile(
 )
 _OPEN_AFTER: Final = re.compile(
     r"\s?(?:(?:ko|को)\s)?(?:(?:ke|k|के|se|से)\s)?(?:baad|bad|pehle|pahle|बाद|पहले|onwards?|(?:or|ya|या)\s"
-    r"(?:later|after|before|baad|uske|बाद|उसके))(?!\w)",
+    r"(?:later|after|before|baad|uske|बाद|उसके))(?!\w)|\s(?:se|से)\s(?:\d|le|lekar|kabhi|लेकर|कभी|pehle|पहले)",
     re.IGNORECASE,
 )
 
@@ -411,7 +420,7 @@ def named_day(text: str, *, start: int, end: int, sent_at: datetime, timezone: s
     ]
     # The copied words can leave out the "not" before them or the "only half" behind them.
     said = f"{_clause(text, start)} {text[start:end]} {_clause(text, max(start, end - 1))}"
-    if ahead and (_CONDITION.search(text) or _ONLY_A_PART.search(said)):
+    if ahead and (any(rule.search(text) for rule in (_CONDITION, _NOT_SURE, _ONLY_A_PART))):
         return NamedDay(None, DateProblem.NOT_CERTAIN)
     own = [mention for mention in ahead if start <= mention.start < end]
     if own and _NEGATED.search(said):

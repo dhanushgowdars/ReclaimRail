@@ -149,12 +149,30 @@ class RazorpayOrderPayment(BaseModel):
     error_step: str | None = Field(default=None, max_length=128)
     error_reason: str | None = Field(default=None, max_length=128)
     amount_refunded: int | None = Field(default=None, ge=0)
+    # The way the payment took. Without it no outage can be matched for sure (T-83).
+    bank: str | None = Field(default=None, max_length=64)
+    # Only what follows the "@" of a UPI ID. The part before it belongs to the customer.
+    vpa_handle: str | None = Field(
+        default=None, max_length=64, validation_alias="vpa", serialization_alias="vpa_handle"
+    )
     notes: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("currency")
     @classmethod
     def normalize_currency(cls, value: str) -> str:
         return value.upper()
+
+    @field_validator("bank", mode="before")
+    @classmethod
+    def only_a_bank(cls, value: object) -> str | None:
+        """Nothing here may refuse a payment, so an odd value only counts as unknown."""
+        return value if isinstance(value, str) and 0 < len(value) <= 64 else None
+
+    @field_validator("vpa_handle", mode="before")
+    @classmethod
+    def drop_the_customer(cls, value: object) -> str | None:
+        name, at, handle = value.strip().rpartition("@") if isinstance(value, str) else ("", "", "")
+        return handle if name and at and 0 < len(handle) <= 64 else None
 
     @field_validator("notes", mode="before")
     @classmethod

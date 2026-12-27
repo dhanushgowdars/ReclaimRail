@@ -33,6 +33,27 @@ def signature_of(order_id: str, payment_id: str) -> str:
     ).hexdigest()
 
 
+def signed(
+    kind: str, status: str, entity: dict[str, Any], account_id: str, secret: str, *, age: int = 0
+) -> tuple[dict[str, str], bytes]:
+    """One event with its headers."""
+    body = json.dumps(
+        {
+            "entity": "event",
+            "account_id": account_id,
+            "event": f"{kind}.{status}",
+            "contains": [kind],
+            "payload": {kind: {"entity": entity}},
+            "created_at": int(time.time()) - age,
+        }
+    ).encode()
+    return {
+        "Content-Type": "application/json",
+        "X-Razorpay-Event-Id": f"evt_{uuid4().hex}",
+        "X-Razorpay-Signature": hmac.new(secret.encode(), body, hashlib.sha256).hexdigest(),
+    }, body
+
+
 @dataclass
 class Razorpay:
     orders: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -59,7 +80,13 @@ class Razorpay:
         return order
 
     def pay(
-        self, order_id: str, status: str, *, age: int = 0, payment_id: str | None = None
+        self,
+        order_id: str,
+        status: str,
+        *,
+        age: int = 0,
+        payment_id: str | None = None,
+        **paid_with: Any,
     ) -> dict[str, Any]:
         """The customer tries to pay. "authorized" can become "captured" later."""
         order = self.orders[order_id]
@@ -75,6 +102,7 @@ class Razorpay:
             "contact": "+919999999999",
             "notes": [],
             "created_at": int(time.time()) - age,
+            **paid_with,
         }
         self.payments[payment["id"]] = payment
         payment |= {"status": status, "captured": status == "captured"}
@@ -87,30 +115,41 @@ class Razorpay:
             order["status"] = "attempted"
         return payment
 
+    def refund(self, payment_id: str) -> dict[str, Any]:
+        """The shop gives everything back."""
+        payment = self.payments[payment_id]
+        payment |= {"status": "refunded", "amount_refunded": payment["amount"]}
+        return payment
+
     @staticmethod
     def notice(
         payment: dict[str, Any], status: str, account_id: str, secret: str, *, age: int = 0
     ) -> tuple[dict[str, str], bytes]:
         """The signed notice about a payment, as Razorpay sends it to a webhook."""
-        body = json.dumps(
-            {
-                "entity": "event",
-                "account_id": account_id,
-                "event": f"payment.{status}",
-                "contains": ["payment"],
-                "payload": {
-                    "payment": {
-                        "entity": payment | {"status": status, "captured": status == "captured"}
-                    }
-                },
-                "created_at": int(time.time()) - age,
-            }
-        ).encode()
-        return {
-            "Content-Type": "application/json",
-            "X-Razorpay-Event-Id": f"evt_{uuid4().hex}",
-            "X-Razorpay-Signature": hmac.new(secret.encode(), body, hashlib.sha256).hexdigest(),
-        }, body
+        entity = payment | {"status": status, "captured": status == "captured"}
+        return signed("payment", status, entity, account_id, secret, age=age)
+
+    @staticmethod
+    def downtime_notice(
+        status: str, account_id: str, secret: str, *, begun: int, **changes: Any
+    ) -> tuple[dict[str, str], bytes]:
+        """The signed notice about an outage. In Razorpay's Test Mode it says nothing about a real
+        bank, and here it is made up as well."""
+        now = int(time.time())
+        entity = {
+            "id": "down_Simulated1",
+            "entity": "payment.downtime",
+            "method": "netbanking",
+            "begin": begun,
+            "end": now if status == "resolved" else None,
+            "status": status,
+            "scheduled": False,
+            "severity": "high",
+            "instrument": {"bank": "HDFC"},
+            "created_at": begun,
+            "updated_at": now,
+        } | changes
+        return signed("payment.downtime", status, entity, account_id, secret)
 
     def answer(self, method: str, path: str, sent: Any) -> tuple[int, Any]:
         with self.lock:

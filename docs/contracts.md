@@ -1767,8 +1767,8 @@ The five values between `ADDRESS_MINUTES` and `ADDRESS_KEY` are start values of 
 
 ## 37. Diagnosis, downtimes, control group and learning: tables and places
 
-Since 27 December 2026 (`DEC-222`). For sessions B (M4, M11) and C (M9, M5). **All of it runs in the shadow: stored, and it decides nothing.** The tables are empty until B2 and C2.
-Models: `app/db/models/intelligence.py`, migrations `3d5a9e71c84b` and `9c4e17d2b6a0`. Places: `app/services/shadow_parts.py`. The columns follow the types that B1 and C1 built (pull requests 36 and 35). `tests/test_joined_parts_integration.py` stores the results of the real rules
+Since 27 December 2026 (`DEC-222`); filled by B2 and C2, joined with the plan by A3 (`DEC-232`). **All of it runs in the shadow: stored, and it decides nothing.** One thing has a switch of its own to do more: a notice of an outage may pause a recovery, see "An outage that Razorpay announces".
+Models: `app/db/models/intelligence.py`, migrations `3d5a9e71c84b`, `9c4e17d2b6a0` and `b7d20c5e9a31`. Places: `app/services/shadow_parts.py`. The columns follow the types that B1 and C1 built (pull requests 36 and 35). `tests/test_joined_parts_integration.py` stores the results of the real rules
 and builds them again from the rows; it also shows the smallest correct way from each type to its row.
 
 ### Tables
@@ -1786,6 +1786,7 @@ and builds them again from the rows; it also shows the smallest correct way from
 | `strategy_choices` | the allowed options with their probabilities in a million **as a list in the order of the draw**, what was drawn, and the settings needed to work it out again (`settings_used`) | a group that was not drawn like this; an option that does not follow from the draw; more than four options; probabilities that do not add up exactly; an option that was not on the list; "fixed" with another option; a choice in the control group; **`in_force` = true** |
 | `option_beliefs` | the newest table of beliefs, only for a page | - |
 | `shadow_jobs` | something a part should look at | the same thing at the same time twice for one part |
+| `decision_looks` | what was known right before one plan: diagnosis, outages, options, draw, faults and time. Its ID is the ID of the plan | any change; another word than `fixed_rule` for who decided |
 
 - `failure_diagnoses`, `failure_hypotheses`, `provider_downtime_notices`, `learning_settings`, `experiment_assignments` and `purchase_outcomes` are never changed after they are written. In `strategy_choices` only the answer of the second policy check is added, once.
 - **No foreign key to a table of the product.** Such a key holds the row of the purchase while a part works, and a payment for it waited up to 5 seconds (T-65). So a deleted purchase leaves its rows here behind; `purchase_id` may then name nothing.
@@ -1814,7 +1815,43 @@ Each is `async def name(session: AsyncSession, subject_id: UUID, happened_at: da
 - **The 5 seconds cannot stop a calculation that never waits.** Work of more than about a tenth of a second goes into `asyncio.to_thread`.
 - After a failure it is tried again after 1, 4, 16 and 64 minutes. After five tries the row stays with the name of the error.
 - It may write to and lock rows of the tables above and nothing else. SQL as text, also inside a query, a commit, a lock by `pg_advisory…` and `set_config` are refused too, and a refusal counts as a failure also when the part catches it. **This protects against mistakes, not against intent:** a part that opens a connection of its own is not stopped. Only a database role of its own would do that. It calls no provider and no model.
-- **Before a choice may decide (A3)**, it needs another place: before the plan, not after it. This place is only good for the shadow.
+- Since A3 the look before the plan makes the draw. `after_decision` stays for the decisions that had no look, for example after a fault. Whoever comes second finds the draw and changes nothing.
+- `incident-detection` also runs the frequent second look at diagnoses, the reads of downtimes (off) and the comparison with our own detector, behind the switch for the diagnosis.
+
+### The look before a plan
+
+Since A3 (`DEC-232`), `app/services/decision_intelligence.py`. The worker `payment-lab-recovery` asks for it right before it plans a case, when one of the two switches is on. The controlled batch of the Payment Lab has none.
+
+1. **Diagnosis** of the facts of this moment, stored and read back in one transaction. An older one is never taken in its place.
+2. **Outages** at the time that the plan is made for: our own detector and Razorpay's notices. So the look and the plan always give the same answer.
+3. **Allowed steps** (`options_of_case`), then **draw and choice**, stored before the plan exists.
+4. **The plan of the fixed rule.** It gets the ID of the look and nothing else from it.
+
+- Each part has its own transaction and holds no row of a payment, purchase or case. A look has 3 seconds, all looks of a round have 10. A part that is late or fails is stored as `late` or `failed`; the cause is then `unclear`, and the plan goes on.
+- The draw asks only what was known at that moment. A purchase that nobody may be contacted for is not drawn.
+- A decision without a look uses a stored diagnosis only if it is from before the decision and about the very facts of that moment. A payment, a joined order, an answer or a notice since then makes the cause `unclear`.
+- `GET /recovery/dashboard/cases/{id}/looks` shows the looks of a case. `GET /recovery/dashboard/commercial-measurement` shows the counts of the shop **and every reason why no choice may decide yet** (`app/services/learning_activation.py`). Both are for people with the reviewer's token and only read.
+
+**The moment of a plan** is the beginning of the round, or the time at which the newest payment fact of the purchase was stored, if that is later (`failed_payment_recovery_batch.py`, T-80). Orders whose join is on its way count too. A payment stored after this moment was taken is still seen by the plan, which reads the purchase under its lock; then the date of the plan is a little earlier than this payment. A round never replaces a decision that was confirmed after the round began (T-82). Look, plan and decision use the same moment.
+
+### An outage that Razorpay announces
+
+`RECLAIMRAIL_PROVIDER_OUTAGE_PAUSE_ENABLED`, off. It needs a key that begins with `rzp_test_`, no production, and the diagnosis switched on. Off: a notice is stored and shown, and the plan is the same as without it.
+
+- **On, a notice can only pause.** It counts exactly where our own detector counts: plan, policy, approval, and once more right before a link or an address is made. It never starts a step and lifts no other reason to wait.
+- It counts only if it is active, as serious as an incident of our own must be (`high`), from the same shop and the same kind of evidence, not invented for a real payment, and **surely** about this way to pay. If Razorpay names a bank and we do not know the bank of the payment, nothing is paused.
+- **Silence is no outage, and it ends a pause:** a notice that Razorpay did not repeat for 15 minutes stops counting (`domain/incidents/downtime.py`). So a long outage pauses only while updates come. Regular reads would close this, and they are not allowed (`DEC-225`).
+- **Within 60 seconds:** each round of the worker looks for open cases whose shop and method had a notice that changed since the last decision. Only a changed state or severity counts, not a repeated notice.
+- Our own detector stays the second source. A case that a notice paused has no incident of ours as its origin.
+
+The way to pay comes from the event of the payment or from Razorpay's API, whichever is stored first (T-83). Of the API's answer we keep the bank and the part of a UPI ID behind the "@"; it names no card network or issuer, so an outage of these is "not sure" until the event comes.
+
+### A payment that only a link names
+
+`app/services/missing_payment_service.py`, table `missing_payment_checks`. **`RECLAIMRAIL_MISSING_PAYMENT_LOOKUP_ENABLED`, off** (`DEC-236`). Off: the gap is noted, counted in the health of the worker and closed if the event comes after all; Razorpay is not asked and no try is used up. On: as follows. If the event of a payment on our link is lost, the link is `paid` and names a payment that we never stored. The worker waits 2 minutes for the event, then reads the orders of the purchase at Razorpay and stores what it finds through the same code as every payment.
+At most 9 tries in about 4 days, 5 rows a round, 5 orders a try (the next try takes the next ones), never for an invented purchase. After "too many requests" every question rests for a minute. A fault in one row ends only its own question, and a fault in the whole look never stops the recovery after it. After that the row says why it was given up, and the health of the worker counts it. **A link that names no payment stays unknown.**
+
+An order that Razorpay refuses or answers wrongly does not end a question; the next order is asked. An answer about our key (401, 403, 429), a timeout or a server error ends it. A purchase that names another shop than `RECLAIMRAIL_RAZORPAY_ACCOUNT_ID` is given up as `another_account` without a question. If the event of the payment comes during a question, the row is closed as found.
 
 ### The list of allowed options
 
@@ -1824,7 +1861,7 @@ Today it holds two options at most: **today's step** (the original order where i
 
 ### Settings
 
-All off. The two switches are above. The origin of a downtime comes from our own key, never from the event: `rzp_test_` is `provider_test_mode`. `RECLAIMRAIL_DOWNTIME_READS_ENABLED` cannot be switched on before the owner allows these reads at Razorpay; signed events need none. `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL` is `off` or `recorded`.
+All off. The switches are above. The origin of a downtime comes from our own key, never from the event: `rzp_test_` is `provider_test_mode`. `RECLAIMRAIL_DOWNTIME_READS_ENABLED` cannot be switched on before the owner allows these reads at Razorpay; signed events need none. `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL` is `off` or `recorded`.
 `RECLAIMRAIL_LEARNING_DRAW_KEY` makes the draws. If the reads are allowed one day, the worker `incident-detection` does them; no new process is needed.
 
 ## 38. References

@@ -101,6 +101,8 @@ def test_no_example_holds_a_secret_and_outside_ai_is_off() -> None:
     assert settings.recovery_investigator_on_request_enabled is False
     assert not settings.recovery_general_intake_enabled
     assert not settings.incident_test_drill_enabled
+    # Every new read at Razorpay waits for the owner.
+    assert not settings.missing_payment_lookup_enabled and not settings.downtime_reads_enabled
     assert settings.recovery_investigator_max_total_tokens == 12_000
 
 

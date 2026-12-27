@@ -10,7 +10,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -133,6 +133,12 @@ class Everything:
 
 @pytest.fixture
 def everything(copy: Copy, tmp_path: Path) -> Iterator[Everything]:
+    with whole_product(copy, tmp_path) as found:
+        yield found
+
+
+@contextmanager
+def whole_product(copy: Copy, tmp_path: Path, **changes: str) -> Iterator[Everything]:
     configured = get_settings().redis_url
     if configured is None:
         pytest.skip("Redis URL is not configured")
@@ -172,6 +178,7 @@ def everything(copy: Copy, tmp_path: Path) -> Iterator[Everything]:
         "RECOVERY_ACTION_POLL_INTERVAL_SECONDS": "0.3",
         "OUTBOX_POLL_INTERVAL_SECONDS": "0.3",
         "RECOVERY_GENERAL_INTAKE_SETTLE_SECONDS": "5",
+        **changes,
     }
     environment = os.environ | {f"RECLAIMRAIL_{name}": value for name, value in settings.items()}
     environment |= {

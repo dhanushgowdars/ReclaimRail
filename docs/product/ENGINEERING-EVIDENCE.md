@@ -91,12 +91,34 @@ Phases 1 to 13 were built before the documents of today existed. Their evidence 
 | Original order, backend (M3-03 to M3-05, M3-07 to M3-11, M3-14) | from a failed payment to one credit, receipt and signed result, off by default, **simulated Razorpay, services called directly**. Not built: page, sample shop, test through the real processes. An independent read found eight defects in the first version, all corrected (T-46 to T-53). `docs/contracts.md`, section 36; `test_original_order_recovery_integration.py`, `test_original_order_races_integration.py` | [34](https://github.com/dhanushgowdars/ReclaimRail/pull/34), `7b4348f`, `e456138` | push [52085237131](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52085237131), pull request [52085240690](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52085240690) | 2,653 backend tests, 0 skipped, 73 new; 56 in `studies`; migration up, down, up, also with stored data |
 | Original order, page, shop and the whole way (A2: M3-06, M3-12, M3-13, AR-19, AR-21) | a signed failure runs through API, nine worker processes, page entry, sample shop, credit, ledger, receipt and one delivery, **with a simulated Razorpay**. Containers for one computer. Empty tables and places for B2 and C2; results of B1 and C1 were stored in them in a throwaway copy. Two independent reads: 19 points (T-57 to T-60). `test_whole_way_integration.py`, `docs/contracts.md`, sections 36 and 37 | [37](https://github.com/dhanushgowdars/ReclaimRail/pull/37), `00e0606` | pull request [52093242981](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52093242981): all passed. Push [52093216061](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52093216061): one test failed by chance (T-62) | 2,726 backend tests, 0 skipped, 73 new; 56 in `studies`; 26 browser tests |
 | Payment intelligence (B1: M4, M11 first part; AR-02, AR-09, EFF-01) | diagnosis of a stored purchase, failures in a row, downtimes as rules and client. EFF-01 by rules: 24 of 24, 6 of 6 unknown, 0 invented (weak: one author for cases and rules). **Documented reasons missed the 90% in the first run: 83 of 93;** 85 of 93 after two corrections with the labels in view. No model, no Razorpay. `apps/api/benchmarks/diagnosis/results/run-1.json`, `run-2.json`; cases frozen in `dc9b059` | [36](https://github.com/dhanushgowdars/ReclaimRail/pull/36), `463e67f` | [52091659203](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52091659203): all passed | 2,862 backend tests on that branch; 56 in `studies` |
-| Money and learning (C1: M9, M5 first part; AR-03, AR-04, AR-11) | control group, outcomes, estimate with range, options, value, learner, adjudicator. **SIMULATION, declared in `b7e9309`, run once:** 48 of 48 checks; range held the truth in 94.4 to 98.4%. **Against it:** a simple rule beat the learner in one of three worlds; small shops learn little; EFF-03 not met, EFF-04 "no". Seven faults found before the run (T-67). `apps/api/app/simulation/commercial/learning/results/` | [35](https://github.com/dhanushgowdars/ReclaimRail/pull/35), `a62642d` | [52091544270](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52091544270), [52091547668](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52091547668): all passed | whole backend run in CI |
+| Money and learning (C1: M9, M5 first part; AR-03, AR-04, AR-11) | control group, outcomes, estimate with range, options, value, learner, adjudicator. **SIMULATION, declared in `b7e9309`, run once:** 48 of 48 checks; range held the truth in 94.4 to 98.4%. **Against it:** a simple rule beat the learner in one of three worlds; small shops learn little; EFF-03 not met, EFF-04 "no". Seven faults found before the run (T-67). `apps/api/app/simulation/commercial/learning/results/` | [35](https://github.com/dhanushgowdars/ReclaimRail/pull/35), `a62642d` | [52091544270](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52091544270), [52091547668](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52091547668): all passed | 2,832 backend tests on that branch (699, 678, 559, 896); 56 in `studies` |
 | A2, B1 and C1 together (`main` at `52579cb`) | every changed file of the three branches is in `main` unchanged | merges of 36, 35, 37 | [52095229001](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52095229001): all passed | 3,114 backend tests (784, 733, 868, 729), 0 failed; 56 in `studies`; 26 browser tests |
-| Joined check and hardening (A: AR-01, AR-02, AR-03, AR-09, AR-11, AR-21) | an independent review of the shadow tables showed with PostgreSQL how a part could hold up or lose a payment, and nine contradictions the tables accepted (T-65, T-66). Corrected while the tables were empty. The real rules of B1 and C1 go into the tables and come back equal. Secret of the customer page out of reach of scripts (T-63); shop finds a payment after a closed browser (T-64). Simulated Razorpay only. `test_joined_parts_integration.py`, `test_shadow_parts_integration.py` | [38](https://github.com/dhanushgowdars/ReclaimRail/pull/38), `cf82787` | push [52097334343](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52097334343), pull request [52097469209](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52097469209): all passed. The corrections after a second look: result in the pull request | 3,146 backend tests, 0 failed, on `cf82787`; 27 browser tests; migration up, down, up |
+| Joined check and hardening (A: AR-01, AR-02, AR-03, AR-09, AR-11, AR-21) | an independent review of the shadow tables showed with PostgreSQL how a part could hold up or lose a payment, and nine contradictions the tables accepted (T-65, T-66). Corrected while the tables were empty. The real rules of B1 and C1 go into the tables and come back equal. Secret of the customer page out of reach of scripts (T-63); shop finds a payment after a closed browser (T-64). Simulated Razorpay only. `test_joined_parts_integration.py`, `test_shadow_parts_integration.py` | [38](https://github.com/dhanushgowdars/ReclaimRail/pull/38), `cf82787` | push [52097334343](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52097334343), pull request [52097469209](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52097469209): all passed. After a second look, `bd2c7e7`: push [52098212892](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52098212892), pull request [52098216534](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52098216534): all passed | 3,146 backend tests, 0 failed, on `cf82787`; 3,152 (879, 728, 731, 814) on `bd2c7e7`; 27 browser tests; migration up, down, up |
+| Payment intelligence in the shadow (B2: AR-02, AR-09, EFF-01) | diagnoses and downtimes are stored for each change, off by default. EFF-01 by rules unchanged: 24 of 24. **Against it:** no model measured, no real downtime event ever, the 60 seconds of AR-09 not met by B2 alone. An independent read found six weak points, corrected (T-69, T-70) | [39](https://github.com/dhanushgowdars/ReclaimRail/pull/39), `57705c3` | [52100270223](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52100270223): all passed | 3,211 backend tests (703, 828, 988, 692) |
+| Money and learning in the shadow (C2: AR-03, AR-04, AR-11) | one draw and one choice for each purchase, outcomes with later returns, report for a shop, off by default. **SIMULATION, 400 repetitions, prices the declared study did not have:** our range held the truth in 96.3, 96.8, 96.5 and 94.5%, the usual one in 71.3, 77.7, 67.2 and 79.2%. **Against it:** the first version of this check failed with 43% because of a mistake in the check itself; EFF-03 and EFF-04 not met; no real customer. An independent read named ten problems, corrected or bounded (T-71 to T-73) | [40](https://github.com/dhanushgowdars/ReclaimRail/pull/40), `2217756` | `main` after the merge, `e30ee32`: [52102823005](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52102823005): all passed | 3,306 backend tests; 56 in `studies`; 224 for B2 and C2 together |
+| Joined decision path (A3: AR-02, AR-03, AR-09, AR-11, AR-15) | right before each plan: diagnosis, outages, allowed steps, draw. The fixed rule makes the plan. A notice of an outage pauses and lets go within 60 seconds, **behind a switch that is off, with a simulated Razorpay and made-up notices**. Payments that only a link names are noted, and looked up only behind a second switch that is off (T-73), crash by nested JSON corrected (T-74). `test_whole_intelligent_way_integration.py`, `test_decision_look_integration.py`, `test_missing_payments_integration.py`; `docs/contracts.md`, section 37 | [41](https://github.com/dhanushgowdars/ReclaimRail/pull/41), `31a4193` | `db82846`: push [52108133048](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52108133048), pull request [52108136869](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52108136869): all ten jobs passed. `a326e52`, with the switch of `DEC-236`: push [52114465871](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52114465871) passed, pull request [52114470282](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52114470282) **failed, 1 test, a real defect (T-80)**. After its correction: 3,375 backend tests here in four parts (970, 714, 890, 801), 0 failed; GitHub Actions in the pull request | 3,371 backend tests (968, 713, 889, 801), 0 failed; 56 in `studies`; 27 browser tests |
 
 Every listed run ended with success. Test numbers were counted locally by the author of the change. They count test functions with all their cases, and say how much is
 checked, not how good it is. Phases 18 to 23 were not built as phases: Stages 1 to 6 took over their requirements.
+
+## What the parallel sessions built
+
+Added on 27 December 2026. How each part works and where the product calls it. Status: [`ACCEPTANCE-MATRIX.md`](ACCEPTANCE-MATRIX.md), "Built, joined, tested, accepted". Rules and tables: [`contracts.md`](../contracts.md), sections 36 and 37.
+Paths are in `apps/api/app` unless another one is named. **Every part is off by default** except the pace of the link check and noting a missing payment.
+
+| Batch, rows | How it works | Modules | Called from | Pull request |
+| --- | --- | --- | --- | --- |
+| **A1**: AR-01, AR-10; F-25, F-27 | policy and approval as for a link; one transaction stores action, address and message; every opening asks Razorpay first, then compares under lock; one credit for a purchase, with its basis | `services/original_order_*.py`, `services/shop_delivery_service.py`, `domain/recovery/original_order.py`, `db/models/original_order.py` | plan and action services, payment events, the workers `payment-lab-recovery`, `recovery-action`, `recovery-message` and `recovery-outcome` | [32](https://github.com/dhanushgowdars/ReclaimRail/pull/32), [33](https://github.com/dhanushgowdars/ReclaimRail/pull/33), [34](https://github.com/dhanushgowdars/ReclaimRail/pull/34) |
+| **A2**: AR-12, AR-15, AR-19, AR-20, AR-21 | page that opens Checkout on the original order, its secret in a cookie no script can read; sample shop; all workers in one process; fair turns and safe pace of the link check | `apps/web/src/app/r/`, `apps/web/src/proxy.ts`, `apps/sample-shop/shop.py`, `workers/all_workers.py`, `workers/recovery_outcome_worker.py`, `compose.app.yaml` | browser, own processes, CI job "Containers" | [37](https://github.com/dhanushgowdars/ReclaimRail/pull/37), [38](https://github.com/dhanushgowdars/ReclaimRail/pull/38) |
+| **A2**: places for B2 and C2 | a part runs after the payment, in its own transaction, at most 5 seconds; no foreign key to the product | `services/shadow_parts.py`, `db/models/intelligence.py`, `services/recovery_options.py` | payment events, the decision, `recovery-outcome` worker | [37](https://github.com/dhanushgowdars/ReclaimRail/pull/37), [38](https://github.com/dhanushgowdars/ReclaimRail/pull/38) |
+| **B1**: AR-02, AR-09, EFF-01 | facts from stored events, then fixed rules: known cause, hypothesis, evidence missing, cannot be known. Typed notices, the same record in every order | `domain/payments/sequence.py`, `services/payment_diagnosis_service.py`, `integrations/sequence_diagnosis_task.py`, `domain/incidents/downtime.py`, `fusion.py`, `integrations/razorpay/downtimes.py`, `services/provider_downtime_service.py`, `evaluation/diagnosis/` | B2 | [36](https://github.com/dhanushgowdars/ReclaimRail/pull/36) |
+| **B2**: AR-02, AR-09 | one numbered diagnosis for each change of the facts; a model's guess in its own table; notices, pace and limits of reads stored | `services/shadow_diagnosis.py`, `services/payment_intelligence.py`, `services/provider_downtime_store.py` | the places of A2, `incident-detection` worker, A3 | [39](https://github.com/dhanushgowdars/ReclaimRail/pull/39) |
+| **C1**: AR-03, AR-04, AR-11 | repeatable draw; outcome after 7+1 days; difference with range; Beta-Binomial with three levels; Thompson draws with a floor; adjudicator | `domain/experiments/`, `domain/strategy/`, `services/recovery_strategy_service.py`, `simulation/commercial/learning/` | C2 | [35](https://github.com/dhanushgowdars/ReclaimRail/pull/35) |
+| **C2**: AR-03, AR-04, AR-11 | one draw and one choice for a purchase; outcomes from all payments of all known orders, later returns as new versions; report that keeps estimate, shadow counts and credits apart | `services/shadow_learning.py`, `purchase_outcome_reader.py`, `assigned_purchases.py`, `commercial_measurement_service.py` | the places of A2, A3 | [40](https://github.com/dhanushgowdars/ReclaimRail/pull/40) |
+| **A3**: AR-02, AR-03, AR-09, AR-11, AR-15 | before each plan: diagnosis, outages, allowed steps, draw and choice, 3 seconds each, 10 for a round; the plan takes nothing from it but its ID | `services/decision_intelligence.py`, `payment_outage_notices.py`, `missing_payment_service.py`, `learning_activation.py`, `api/routes/recovery_intelligence.py`, `simulation/__init__.py` | `payment-lab-recovery` worker, plan service, policy, last look before a link or an address, API | [41](https://github.com/dhanushgowdars/ReclaimRail/pull/41) |
+
+**Nothing was lost on the way.** Checked on 27 December 2026 for A1 `8df0ad1`, A2 `5f9ce24` and `bd2c7e7`, B1 `463e67f`, B2 `57705c3`, C1 `a62642d` and C2 `2217756`: all are ancestors of this branch, no test of theirs is missing, no requirement has left the matrix, no entry the tracker and no decision the decisions.
+The only files that are gone are three of the customer page; they moved from `r/[token]` to `r/[page]` when the secret left the address (T-63).
 
 ## How the design changed
 
@@ -119,7 +141,7 @@ Longer texts: [`architecture.md`](../architecture.md), [`decisions/`](../decisio
 
 Open weaknesses and failed experiments, with root cause and next correction: [`PRODUCT-IMPROVEMENT-REGISTER.md`](PRODUCT-IMPROVEMENT-REGISTER.md), "Tracker".
 
-The most important ones. All are in the work log at the date given.
+The most important ones up to 25 December. All are in the work log at the date given. **26 and 27 December: T-36 to T-83 in the tracker,** each with before, after, tests and commit.
 
 | Found | Defect | Found by |
 | --- | --- | --- |
@@ -206,6 +228,76 @@ All SIMULATION, on known purchases. Money is what a shop earns beyond doing noth
 That verdict stays. It is not in the product, because three of its four extra sales came from messages at 00:18, 03:00 and 06:12, and because the simulated person never refuses, so
 the study cannot show what losing that person costs. It must be compared again, with hours for messages and a person who refuses some.
 
+## Diagnosis, learning and extra money: methods and scores
+
+No run here used a real model, a real payment or a real shop. Labels as above.
+
+**Diagnosis (B1), TEST on frozen sets.** Cases and expected answers were committed (`dc9b059`) before any code that scores them. A second reader, an AI helper without the answers, agreed on 22 of 24 at first; three unclear inputs were then repaired, still before the freeze.
+
+| Approach on the same 24 cases (EFF-01) | Right | Unknown recognised | Invented causes | Gate |
+| --- | --- | --- | --- | --- |
+| our rules, run 1 and run 2 | 24 | 6 of 6 | 0 | passed |
+| only the newest report | 18 | 6 of 6 | 1 | missed |
+| always "unknown" | 6 | 6 of 6 | 0 | missed |
+| a real model | **not measured** | - | - | - |
+
+| Documented reasons, goal 90% | Result |
+| --- | --- |
+| run 1 | 83 of 93 = 89.2%, **missed** |
+| run 2, after two corrections with the labels in view | 85 of 93 = 91.4%; no independent test |
+
+Both runs: [`benchmarks/diagnosis/results`](../../apps/api/benchmarks/diagnosis/results). Cases, rules and product have one author, so 24 of 24 is weak.
+
+**Methods of learning (C1), SIMULATION against a known truth.** Declared in `b7e9309`, run once, 48 of 48 checks. Raw: [`learning/results`](../../apps/api/app/simulation/commercial/learning/results).
+
+| Question | Result |
+| --- | --- |
+| Do drawn shares match the stored ones? | yes, 200,000 purchases for each of 8 lists and the control group |
+| Truth inside our 95% range (goal 93%), ten cases of 2,000 | share 94.4 to 98.3%, money 95.5 to 98.4% |
+| The same with the usual resampling, three cases | 84.8, 87.7 and 87.4%. So it was not used (`DEC-228`) |
+| No effect, but one was "found" | share 3.5 to 5.4%, money 1.7 to 4.1%; with the usual resampling money 11.7 and 14.6% |
+| Ten looks at a shop without an effect | one was "found" in 14.1% of the runs; with a stricter range in 1.9% |
+| A real rise from 8% to 12%, 4,190 purchases, 10% left alone | seen in the share in 73% of the runs, in the money in 14% |
+
+| Value of one purchase, Rs | Fixed rule | Best single option | Hint that fits the cause | **Learner** | Best possible with the floor |
+| --- | --- | --- | --- | --- | --- |
+| causes differ, 40 runs | 427 | 455 | **635** | 603 | 658 |
+| wrong starting belief, 40 runs | 253 | 508 | 554 | **676** | 716 |
+| no effect, 400 runs | 436 | 436 | 436 | 436 | 436 |
+| small shop, causes differ, 20 runs | 419 | 454 | **623** | 454 | 650 |
+| small shop, wrong starting belief, 20 runs | 259 | 519 | **558** | 470 | 730 |
+
+The learner beat the fixed rule in 40 of 40 runs of the first two worlds and reached 76% and 91% of the possible gain; in small shops 15% and 45%. **Against it:** a simple rule won in one of the two large worlds and in both small shops. All effects are invented and large.
+
+**The same range with other prices (C2), SIMULATION.** 100 left alone, 900 contacted, 400 repetitions each, goal 93%.
+
+| Prices | Effect | Ours | Usual (normal approximation) |
+| --- | --- | --- | --- |
+| many small, 5% thirty times as large | none | 96.3% | 71.3% |
+| same | 10% to 15% | 96.8% | 77.7% |
+| three bands | none | 96.5% | 67.2% |
+| same | 10% to 15% | 94.5% | 79.2% |
+
+The first version of this check gave 43%: it compared with the plain mean price instead of the one weighted by size. **NOT KEPT:** script and raw numbers are not in the repository; the table stands in pull request [40](https://github.com/dhanushgowdars/ReclaimRail/pull/40) only.
+
+**Gates.** EFF-03: **not met**, 3 of 10 sets, Rs +165 a set against today's product, range -405 to +736. EFF-04: **"no"**, Rs +2 a set against fixed rules. EFF-08: not measured with customers. Saved answer: `learning/results/eff-03-04.json`.
+
+## Independent reads of the parallel work
+
+Each by a reader (an AI helper) that had not written the code, several with trial tests on PostgreSQL. Their trial tests are not kept; the corrections have tests of their own.
+
+| Batch | Found | What became of it | Were the corrections read again? |
+| --- | --- | --- | --- |
+| A1 | 8 defects, 5 shown | all corrected, T-46 to T-53 | not recorded |
+| A2, two reads | 19 points | corrected or written down as limits, T-57 to T-60 | the last form of the tables later, in the joined check |
+| B1 | 12 weak points | all corrected in `463e67f`, T-68 | not recorded |
+| C1 | 7 faults, before the declared run | all corrected, T-67 | not recorded |
+| Joined check of A | 14 points, then 8 in a second look | corrected, one not taken with its reason, T-65, T-66 | the first ones yes, those after the second look no |
+| B2, two reads | 10, then 6; the second also tried to lose a payment with 36 events at once and could not | all corrected in `63cd7a5` and `57705c3`, T-69, T-70 | the first ones yes, the last ones not recorded |
+| C2 | 10 problems | corrected or bounded, T-71 to T-73 | not recorded |
+| A3 | 6 defects, 5 shown | all corrected, T-78; one proposal not taken | read again at `ec2a821`, see the next row |
+| A3, last corrections, switch of `DEC-236` and T-80 (`ec2a821`) | nothing that blocks the merge; 5 minor points, each shown | all corrected or, for one date, written down as a limit: T-80, T-81, T-82. It did not find T-83, which GitHub Actions showed after it | no |
+
 ## Safety results
 
 | Check | Result | Kind |
@@ -226,6 +318,8 @@ In `apps/api`, Windows PowerShell. None of these commands asks an AI or Razorpay
 ```powershell
 uv run python -m app.simulation check
 uv run python -m app.simulation.commercial check
+uv run python -m app.simulation.commercial.learning check
+uv run python -m app.evaluation.diagnosis
 uv run python -m app.simulation.resumable check timing
 uv run python -m app.simulation.resumable check diagnosis
 uv run python -m app.simulation.resumable check classification
@@ -239,7 +333,20 @@ uv run python -m app.evaluation.messages.pilot benchmarks/message-pilots/round-2
 uv run pytest tests/test_investigation_pilot_result.py studies
 ```
 
-They rebuild results from saved logs. They do not play the runs again. `studies` needs a database.
+They rebuild results from saved logs. They do not play the runs again. `studies` needs a database. `app.evaluation.diagnosis` scores the frozen cases with today's rules and prints the result; it must equal `run-2.json`, and `test_diagnosis_evaluation.py` checks that.
+
+The work of the parallel sessions, with PostgreSQL and Redis running and the database at the newest version (`uv run alembic upgrade head`). Razorpay is a stand-in on the same computer:
+
+```powershell
+uv run pytest tests/test_whole_way_integration.py
+uv run pytest tests/test_whole_intelligent_way_integration.py
+uv run pytest tests/test_original_order_recovery_integration.py tests/test_original_order_races_integration.py tests/test_sample_shop.py
+uv run pytest tests/test_diagnosis_evaluation.py tests/test_payment_intelligence_integration.py
+uv run pytest tests/test_learning_study.py tests/test_learning_shadow_integration.py
+uv run pytest tests/test_decision_look_integration.py tests/test_missing_payments_integration.py tests/test_joined_parts_integration.py
+```
+
+The crash of T-74 on an older version, for example `e30ee32`: `uv run pytest tests/test_final_evaluation.py tests/test_original_order_contract.py`. Browser tests: `README.md`. Containers: the CI job "Containers".
 
 ## What is missing
 
@@ -252,7 +359,11 @@ They rebuild results from saved logs. They do not play the runs again. `studies`
 - An evaluation of the corrected investigator, and any measurement of what AI adds to recovered money.
 - The final evaluation 2.6, and the benchmark after AI.
 - What contact hours cost or bring.
+- **A real notice of Razorpay about an outage.** All of ours are made up. Nobody knows yet how early, how often and how exactly they come.
 - A commercial simulation that is large enough to compare approaches (T-35), and any result of an AI Recovery Strategist: it does not exist.
+- **A diagnosis by a real model,** and any use of a diagnosis or a learned choice in a plan.
+- **Speed** of the new queries of A3 with very many rows. C2 measured its own: from more than two minutes to 0.4 seconds with 50,000 purchases without payments; script not kept.
+- **The raw numbers of C2's check of the range,** and the trial tests of the independent reads.
 - A receipt of a payment that Razorpay really recovered. All receipts so far come from tests.
 
 ## Keeping it true

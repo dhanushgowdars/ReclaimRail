@@ -49,6 +49,8 @@ class PermittedOptions:
     # What the product would do now. Only "suggest_recovery_link" puts today's step on the list.
     product_would: str
     guardrails: tuple[str, ...]
+    # The IDs and kinds of what the customer or the shop said, never the words.
+    claims: tuple[tuple[str, str], ...] = ()
 
 
 async def permitted_options(
@@ -62,14 +64,34 @@ async def permitted_options(
     decision = await session.get(RecoveryDecisionRecord, decision_id)
     if decision is None or decision.purchase_id is None:
         return None
-    case = await session.get_one(RecoveryCase, decision.recovery_case_id)
+    return await options_of_case(
+        session,
+        recovery_case_id=decision.recovery_case_id,
+        purchase_id=decision.purchase_id,
+        now=now,
+        original_order=original_order,
+    )
+
+
+async def options_of_case(
+    session: AsyncSession,
+    *,
+    recovery_case_id: UUID,
+    now: datetime,
+    original_order: OriginalOrderRules | None,
+    purchase_id: UUID | None = None,
+) -> PermittedOptions | None:
+    """The same before there is a decision. ``purchase_id`` is for a case that names none."""
+    case = await session.get_one(RecoveryCase, recovery_case_id)
+    if (purchase_id := case.purchase_id or purchase_id) is None:
+        return None
     try:
         _, snapshot = await load_purchase_state(session, recovery_case_id=case.id, as_of=now)
     except (ForeignEvidenceError, PurchaseTooLargeError):
         return None
     attempt = await session.get_one(PaymentAttempt, case.payment_attempt_id)
     # An order may have been joined to another purchase since the decision.
-    purchase = await session.get_one(Purchase, case.purchase_id or decision.purchase_id)
+    purchase = await session.get_one(Purchase, purchase_id)
     account_id = purchase.account_id or attempt.account_id
     if account_id is None:
         return None
@@ -115,6 +137,10 @@ async def permitted_options(
         policy_answer=answer.outcome.value,
         product_would=draft.decision.selected.intervention.value,
         guardrails=tuple(item.value for item in answer.guardrails),
+        claims=tuple(
+            (item.evidence_id, item.kind.value)
+            for item in (draft.facts.statements if draft.facts is not None else ())
+        ),
     )
 
 
@@ -129,5 +155,25 @@ async def policy_still_allows(
     """The question again after a choice. A refusal draws nothing new."""
     found = await permitted_options(
         session, decision_id=decision_id, now=now, original_order=original_order
+    )
+    return option == NO_CONTACT or (found is not None and option in found.allowed)
+
+
+async def case_still_allows(
+    session: AsyncSession,
+    option: RecoveryOption,
+    *,
+    recovery_case_id: UUID,
+    purchase_id: UUID,
+    now: datetime,
+    original_order: OriginalOrderRules | None,
+) -> bool:
+    """The same before there is a decision."""
+    found = await options_of_case(
+        session,
+        recovery_case_id=recovery_case_id,
+        purchase_id=purchase_id,
+        now=now,
+        original_order=original_order,
     )
     return option == NO_CONTACT or (found is not None and option in found.allowed)

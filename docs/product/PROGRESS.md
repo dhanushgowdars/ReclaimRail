@@ -10,16 +10,16 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 
 | Item | State |
 | --- | --- |
-| Branch | `claude/awesome-cerf-4nsti4`, moved forward to `main` at `52579cb`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | `52579cb`, `main`, with A2, B1 and C1: [52095229001](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52095229001), every job passed. This branch: `cf82787`, pull request [38](https://github.com/dhanushgowdars/ReclaimRail/pull/38) |
-| Completed task | **Joined check and hardening** (`DEC-226` to `DEC-231`): B1 and C1 brought into the documents; shadow tables corrected before their first row; a part can no longer hold up or lose a payment; list of permitted options for the learner; secret of the page out of reach of scripts; closed browser found by the sample shop; permanent rules for the sessions. **Simulated Razorpay only, every new part off.** Waits for the owner's review. M1 stays **not fully accepted** |
+| Branch | `claude/awesome-cerf-4nsti4`, on top of `main` at `e30ee32`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
+| Latest verified commit | `e30ee32`, `main`, with B2 and C2: [52102823005](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52102823005), every job passed. This branch: the correction of T-83 after `1c62186`, pull request [41](https://github.com/dhanushgowdars/ReclaimRail/pull/41). `db82846`: [52108136869](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52108136869), all ten jobs passed; the result of the last commit stands in the pull request |
+| Completed task | **A3, the joined decision path** (`DEC-232` to `DEC-236`): diagnosis, outages, allowed steps and draw are known and stored right before each plan; the fixed rule makes the plan. A notice of an outage can pause a recovery, behind a switch that is off. Payments that only a link names are noted, and looked up only with a second switch that is off (`DEC-236`); the crash by nested JSON is corrected. The documents of A1 to C2 and A3 are closed. **Simulated Razorpay and made-up notices only.** Waits for the owner's review. M1 stays **not fully accepted** |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** The time of the lock is on record: GitHub Actions run [51501060635](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51501060635) of `8dc10c3` started on 24 December 2026, 03:31:05 UTC, before the limit of 25 December, 12:00 UTC. `draw` needs exactly this time and address, and the owner's approval |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | Owner: review and merge the pull request of this branch. Then **B2**, then **C2**: `MASTER-ROADMAP.md`, "What B2 and C2 do next". Then **A3**: the joined decision path, with B2 and C2 checked together. Beside it, owner only: M0, and look 2 of M1 (`SAME-ORDER-PROOF.md`, "Delayed reopening") |
-| Not approved | the 20-purchase run of same-order recovery, any change of the 24-hour wait or account capture settings, the numbers of `AR-01` to `AR-14` and EFF-01 to EFF-10, a simulation run larger than the smoke run of M2, the waiting rule `proposed` that exists only in the simulation, a Test Mode run of M3, opening the original order early or without a person (conditional, Test Mode only, exact rules open), a control group in a shop, any AI switched to live, the new scope of RR-13 beyond `AR-10` and `AR-12`, switching on an outside AI, running the second pilot, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, paid use, messages to real customers, a page redesign, another 2.5 round |
+| Next exact task | Owner: review and merge the pull request of this branch. Then **B3** and **C3**, first part, side by side: `MASTER-ROADMAP.md`, "What B3 and C3 do next". Then **A4**: tables, settings and entries for both. Beside it, owner only: M0, and look 2 of M1 (`SAME-ORDER-PROOF.md`, "Delayed reopening") |
+| Not approved | switching on the pause by notices of Razorpay or the lookup of missing payments, the 20-purchase run of same-order recovery, any change of the 24-hour wait or account capture settings, the numbers of `AR-01` to `AR-14` and EFF-01 to EFF-10, a simulation run larger than the smoke run of M2, the waiting rule `proposed` that exists only in the simulation, a Test Mode run of M3, opening the original order early or without a person (conditional, Test Mode only, exact rules open), a control group in a shop, any AI switched to live, the new scope of RR-13 beyond `AR-10` and `AR-12`, switching on an outside AI, running the second pilot, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, paid use, messages to real customers, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). Registration closes this **only for orders the shop reports**. Not measured again in the simulation. See "Open points" |
-| Blockers | **B2 and C2:** the merge of this branch; both can already write their file against section 37. **A3:** B2 and C2. Test Mode run of M3: rules 1 and 2, keys, public HTTPS address, two webhooks, budget, delayed look. Production: answers of Razorpay and more, see the table in the checklist. The delayed look needs the folder `ReclaimRail-M1` on the owner's computer; its times have passed and no result is in the repository |
+| Blockers | **B3 and C3:** the merge of this branch. **Any group or choice in force:** the rule for joined purchases (point 31), EFF-03 and EFF-04, a new migration, the owner's yes. **AR-09:** one real notice of Razorpay. Test Mode run of M3: rules 1 and 2, keys, public HTTPS address, two webhooks, budget, delayed look. Production: answers of Razorpay and more, see the table in the checklist. The delayed look needs the folder `ReclaimRail-M1` on the owner's computer; its times have passed and no result is in the repository |
 | Test results | see "Latest checks" |
 | Uncommitted work | none at this commit |
 | Other branches | the older `stage2/` and `stage3/` branches except the locked one are in `main`; all branches on GitHub are kept |
@@ -63,9 +63,11 @@ Pending decisions for the owner:
 28. **Rules 1 and 2 of the checklist**, Test Mode only: when the original order may open, and when a person is asked. Needed before the Test Mode run, not before the start.
 29. **Still open from the specification** (`DECISIONS.md`, "The 19 decisions"): submissions, AI budget, pages before Stage 4, Stage 2.6.
 30. **Start values before M5 and M9:** control group 10%, seven days, floor 5%, 30 and 100 outcomes (`MEASUREMENT-PLAN.md`).
-31. **Two purchases in different groups that turn out to be one:** which draw counts? C1 proposes the older one (`docs/contracts.md`, section 37). Needed before a control group is in force.
+31. **Two purchases in different groups that turn out to be one:** which draw counts? C1 proposes the older one (`docs/contracts.md`, section 37). Needed before a control group is in force. The API names it as a reason why learning may not decide (T-77).
 32. **Regular reads of Razorpay's list of downtimes** (`DEC-225`): may they start, and how often? Not needed for B2; signed events need none.
 33. **Three start values of C1**, not measured: the order of the short list, options are "close" at 20% of the draws, an answer of the strategist gives the largest probability and not certainty. And: may "no contact" stay on the list when exploring? It leaves 5% of the contacted purchases without a message (`MEASUREMENT-PLAN.md`).
+34. **Reads for payments that only our link names** (`DEC-234`, `DEC-236`): at most nine for each such payment, in about four days. They now have a switch, off. When may it be switched on in Test Mode? Until then their outcomes stay unknown.
+35. **The pause by a notice of Razorpay** (`DEC-233`): when may it be switched on in Test Mode? First needed: a notice from the simulator in your Dashboard.
 
 ## Stages
 
@@ -154,6 +156,16 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 | 1.11 Exit gate | done | DEC-057, DEC-058 |
 
 ## Latest checks
+
+**A3, 27 December 2026.** Automated tests and a simulated Razorpay. No provider and no model was called.
+
+- `main` at `e30ee32`: [52102823005](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52102823005), all ten jobs passed.
+- This branch, `31a4193`: 3,371 backend tests passed here in four parts (968, 713, 889, 801), 0 failed, 0 skipped. GitHub Actions on `db82846`: push [52108133048](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52108133048) and pull request [52108136869](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52108136869), all ten jobs passed, with 56 tests in `studies` and 27 browser tests.
+- After the switch of `DEC-236`, `4063e66`: 108 tests of the changed parts here. GitHub Actions on `a326e52`: push [52114465871](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52114465871) passed; pull request [52114470282](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52114470282) **failed, 1 test**: a real defect, T-80, corrected after it.
+- After the correction of T-80: 3,375 backend tests here in four parts (970, 714, 890, 801), 0 failed. GitHub Actions on `ec2a821`: [52115972357](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52115972357) and [52115977245](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52115977245), all ten jobs passed.
+- After the independent read (T-81, T-82): 133 tests of the changed parts here. GitHub Actions on `1c62186`: [52119570805](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52119570805) **failed, 1 test**, the one from before; its very likely cause is T-83, corrected after it.
+- After the correction of T-83: 589 tests of the 22 files that read payments, both tests of the whole way and the forced run passed here; before one last change the full run gave 3,397 passed, 1 failed, corrected. The result of GitHub Actions stands in the pull request.
+- Migration `b7d20c5e9a31` up, down and up again, also with stored rows; `alembic check`, lint, format and types clean.
 
 **Joined check and hardening, 27 December 2026.** Automated tests and a simulated Razorpay. No provider and no model was called.
 
@@ -301,6 +313,7 @@ Run on 23 and 24 December 2026 before the lock was committed. The website did no
 
 | Point | Needed for |
 | --- | --- |
+| **After a notice of an outage ends, every paused case goes on at once.** Steps exist only after an outage that our own detector found (T-78) | before the pause by notices is switched on (`DEC-233`) |
 | **429 dead end: fixed on the Stage 3 branch only** (`DEC-095`). The benchmark branch keeps it, as a stated limitation | measured in the evaluation after AI, with a simulator that sends 429 |
 | **The simulated check queue can be full**, so a few links come late. A limit of the simulator (one pass after each webhook, else every 15 to 60 minutes; the real worker every second) | listed with the final result of 2.6 |
 | **Shops without a purchase number** get no protection across orders: 126 instead of 2 late messages in the simulation, and the rule monitor cannot see it | onboarding rule for Stage 5; what the pitch may claim |

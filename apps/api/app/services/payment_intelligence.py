@@ -591,6 +591,20 @@ class DiagnosisEvidence:
     hypotheses: tuple[HypothesisEvidence, ...]
 
 
+async def is_about_the_facts(
+    session: AsyncSession, row: FailureDiagnosis, *, as_of: datetime
+) -> bool:
+    """Whether a stored diagnosis still fits what is known for that moment. A payment that changed
+    later cannot be turned back, so then the answer is no."""
+    try:
+        _, stored = await load_with_downtimes(session, purchase_id=row.purchase_id, as_of=as_of)
+    except (LookupError, ValueError):
+        # No diagnosis can be about this purchase, for example with a record of another shop.
+        return False
+    said = (row.rules_version, row.table_version, row.facts_sha256)
+    return said == (RULES_VERSION, TABLE_VERSION, facts_sha256(stored))
+
+
 async def load_diagnosis_evidence(
     session: AsyncSession, *, purchase_id: UUID, as_of: datetime
 ) -> DiagnosisEvidence | None:

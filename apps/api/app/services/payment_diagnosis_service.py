@@ -23,7 +23,7 @@ from app.db.models.payment_truth import (
     PaymentTruthSnapshotRecord,
 )
 from app.db.models.webhook import WebhookEvent
-from app.domain.incidents.downtime import Match, PaymentRail, ProviderDowntime, match_payment
+from app.domain.incidents.downtime import Match, ProviderDowntime, match_payment
 from app.domain.payments import PaymentState
 from app.domain.payments.diagnosis import FinancialFacts
 from app.domain.payments.sequence import (
@@ -38,17 +38,16 @@ from app.domain.payments.sequence import (
 )
 from app.domain.purchase_investigation.facts import ForeignEvidenceError
 from app.domain.recovery.contracts import PaymentEvidenceSource
-from app.integrations.razorpay.downtimes import rail_of_payment
 from app.integrations.razorpay.error_catalog import diagnose_attempt
 from app.integrations.sequence_diagnosis_task import ModelReading, SequenceReader
 from app.services.order_registration_facts import load_registered_orders
 from app.services.order_registration_service import ReviewReason
+from app.services.payment_outage_notices import made_up, payment_entity, payment_rail
 from app.services.purchase_evidence import (
     MAXIMUM_PAYMENTS,
     PurchaseTooLargeError,
     load_purchase_group,
 )
-from app.services.recovery_incident_context import SIMULATED_SOURCES
 from app.services.recovery_limits import load_purchase_recovery_limits
 
 # What Razorpay itself said, signed or as an answer to us.
@@ -85,42 +84,9 @@ class PaymentDiagnosis:
     model: ModelReading | None = None
 
 
-def _entity(payload: Mapping[str, object]) -> Mapping[str, object]:
-    found: object = payload
-    for name in ("payload", "payment", "entity"):
-        found = found.get(name) if isinstance(found, dict) else None
-    return found if isinstance(found, dict) else {}
-
-
 def _text(entity: Mapping[str, object], name: str) -> str | None:
     value = entity.get(name)
     return value if isinstance(value, str) else None
-
-
-def _simulated(payload: Mapping[str, object]) -> bool:
-    source = payload.get("reclaimrail_evidence_source")
-    return isinstance(source, str) and source.strip().casefold() in SIMULATED_SOURCES
-
-
-def _rail(attempt: PaymentAttempt, events: Sequence[WebhookEvent]) -> PaymentRail:
-    """The event that tells most. An answer of the API names no bank, so it is not enough."""
-    rails = [
-        rail_of_payment(
-            _entity(event.payload),
-            account_id=attempt.account_id,
-            simulated=_simulated(event.payload),
-        )
-        for event in events
-    ]
-    if not rails:
-        return PaymentRail(method=attempt.method, account_id=attempt.account_id)
-    best = max(rails, key=lambda rail: len(rail.instrument.named))
-    return PaymentRail(
-        method=best.method or attempt.method,
-        instrument=best.instrument,
-        account_id=attempt.account_id,
-        simulated=any(rail.simulated for rail in rails),
-    )
 
 
 def _name(downtime: ProviderDowntime) -> tuple[str | None, str, str]:
@@ -281,7 +247,7 @@ async def load_payment_sequence(
                 continue
             name = f"{label}/report-{len(said) + 1}"
             records[name] = event.provider_event_id
-            entity = _entity(event.payload)
+            entity = payment_entity(event.payload)
             said.append(
                 Report(
                     evidence_id=name,
@@ -306,7 +272,7 @@ async def load_payment_sequence(
         )
         if not said:
             continue
-        rail = _rail(item, [event for _, event in events[item.id]])
+        rail = payment_rail(item, [event for _, event in events[item.id]])
         for downtime in downtimes:
             match, _ = match_payment(downtime, rail)
             if match is Match.NONE or not downtime.covers(item.payment_created_at):
@@ -328,7 +294,7 @@ async def load_payment_sequence(
     if newest is not None:
         row = next(item for item in attempts if item.provider_payment_id == records[newest.label])
         money = await _money(session, row, account_id=root.account_id, as_of=as_of)
-    simulated = any(_simulated(event.payload) for rows in events.values() for _, event in rows)
+    simulated = any(made_up(event.payload) for rows in events.values() for _, event in rows)
     return StoredSequence(sequence, money, records, simulated)
 
 

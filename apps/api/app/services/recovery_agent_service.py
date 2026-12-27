@@ -18,6 +18,7 @@ from app.integrations.gemini import (
     GeminiRecoveryPlanProvider,
     plan_with_gemini_fallback,
 )
+from app.services.decision_intelligence import DecisionIntelligence
 from app.services.original_order_service import OriginalOrderRules
 from app.services.recovery_approval_service import (
     DEFAULT_APPROVAL_THRESHOLD_MINOR,
@@ -65,8 +66,12 @@ async def execute_recovery_agent(
     approval_window: timedelta = DEFAULT_APPROVAL_WINDOW,
     planner_policy: RecoveryPlannerPolicy = DEFAULT_RECOVERY_PLANNER_POLICY,
     original_order: OriginalOrderRules | None = None,
+    intelligence: DecisionIntelligence | None = None,
 ) -> RecoveryAgentExecution:
-    """Plan outside a database transaction, then persist through the policy gate."""
+    """Plan outside a database transaction, then persist through the policy gate.
+
+    ``intelligence`` looks at the purchase before anything is planned. It decides nothing.
+    """
 
     _require_timezone_aware(planned_at)
 
@@ -84,6 +89,12 @@ async def execute_recovery_agent(
             "Shadow evidence investigation failed without affecting recovery case %s",
             recovery_case_id,
         )
+
+    plan_id = (
+        await intelligence.look(recovery_case_id, planned_at=planned_at)
+        if intelligence is not None
+        else None
+    )
 
     async with session_factory() as read_session:
         context = await load_recovery_planning_context(
@@ -120,6 +131,7 @@ async def execute_recovery_agent(
             approval_threshold_minor=approval_threshold_minor,
             approval_window=approval_window,
             original_order=original_order,
+            plan_id=plan_id,
         )
 
     return RecoveryAgentExecution(

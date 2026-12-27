@@ -45,6 +45,15 @@ class NoticeOrigin(StrEnum):
     REPLAY = "replay"
 
 
+NOTICE_LABELS: Final[Mapping[NoticeOrigin, str]] = MappingProxyType(
+    {
+        NoticeOrigin.PROVIDER_LIVE: "Razorpay's own notice of an outage",
+        NoticeOrigin.PROVIDER_TEST_MODE: "TEST MODE: a notice that says nothing about a real bank",
+        NoticeOrigin.REPLAY: "REPLAY: a documented notice that we played ourselves",
+    }
+)
+
+
 class DowntimeState(StrEnum):
     PLANNED = "planned"
     ACTIVE = "active"

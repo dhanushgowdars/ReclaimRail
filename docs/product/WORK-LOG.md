@@ -2374,3 +2374,93 @@ M3-06, M3-12, M3-13, the start of the sample shop, AR-19 (preparation), AR-21, `
 - **Browser:** 27 tests passed. The page was looked at in a phone size: shop, order, amount and button readable, nothing cut off.
 - **Setup** (`DEC-160`): settings: two new switches in `config.py` and `apps/api/.env.example`, one in `apps/sample-shop/.env.example`. Database: migration as above. Processes, dependencies, images, CI: looked at, not affected; the new test file runs in the parts.
 - **Reset script:** `Reset-ReclaimRail-DemoData.ps1` is no longer refused because of shadow rows, but it leaves them behind. To be extended with B2 and C2.
+
+## 27 December 2026: A3, the joined decision path
+
+`DEC-232` to `DEC-235`; T-69 to T-78; AR-02, AR-03, AR-04, AR-09, AR-11, AR-15, EFF-01, EFF-03, EFF-04. Base `e30ee32`. Not run: Razorpay, outside AI, drand, protected data, live payment, large simulation.
+
+- **Is everything there?** `52579cb`, `57705c3`, `2217756` and all merges are ancestors of `main`. GitHub Actions on `main` at `e30ee32`: [52102823005](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52102823005), all ten jobs passed. The notes of pull requests 39 and 40 for session A are now in the matrix, the tracker, the evidence index and section 37.
+- **Look before the plan** (`decision_intelligence.py`, migration `b7d20c5e9a31`): diagnosis, outages, allowed steps, draw and choice, each in its own transaction, all stored before the plan. With both switches off nothing of it runs.
+- **Outages** (`payment_outage_notices.py`): one switch, off. It joins the places that already asked our own detector, so plan, policy, approval and the last look before a link or an address all see it.
+- **Missing payments** (`missing_payment_service.py`): a wait for the event, then at most nine questions.
+- **Crash:** reproduced first with the two files in one run (segmentation fault), then corrected in `simulation/__init__.py`. The files that the locked benchmark hashes are unchanged, and so is every JSON test.
+- **Reasons why learning may not decide:** `learning_activation.py`, shown by the API. It is a list and no switch.
+- **The whole way with real processes** (`test_whole_intelligent_way_integration.py`, two tests). First: an outage that is announced twice, a failed payment at that bank, a pause, the end before a late repeat of the beginning, a new decision within 60 seconds, address, payment, events twice and in the wrong order, one credit, one delivery, a refund twice, a new receipt, the counts of the shadow. Second: the table of diagnoses is gone, two workers plan side by side, one is killed, two customers still get exactly one address each, and one pays late without us and gives us no credit.
+- **AI off:** no key and no model in either test.
+- **Tests changed on purpose:** the list of guards in the migration test, a stand-in for the new part of the worker, and which function the learning test replaces. No expectation about money was loosened.
+- **Mistakes on the way:** the first form of the look lost against a job that stored the same diagnosis at the same moment; it now tries once more in a new transaction. In the first full run 5 of 3,360 tests failed: the two lists above, and invented rows of a new migration test that the database refused.
+- **Independent read** by a reader who had not written the code, with trial tests on PostgreSQL. No way was found to lose money, to hold up a payment, to draw twice or to change anything with the switches off. Six defects, five of them shown, all corrected (T-78). **One proposal not taken:** a try that ends with "too many requests" still counts, so that the questions always come to an end. The corrections were not read independently.
+- **Not checked:** the speed of the new queries with very many rows, and two workers that look for missing payments at the same moment (the row lock was only read).
+- **Setup** (`DEC-160`): settings: one new, `RECLAIMRAIL_PROVIDER_OUTAGE_PAUSE_ENABLED`, off, in `config.py` and `apps/api/.env.example`. Database: migration up, down and up again, also with stored rows; going back is refused once a look, a choice made before a plan or a missing payment is stored. Workers: no new process; `payment-lab-recovery` does more and reports two more numbers. Dependencies, images, web, sample shop: looked at, not affected. CI: the new test files run in the parts.
+- **Checked here** on `31a4193`: 3,371 backend tests passed here in four parts (968, 713, 889, 801), 0 failed, 0 skipped; ruff, format, mypy, `alembic check` clean. In the first full run, before the independent read, 3,355 of 3,360 passed; the five are explained above. Browser tests, `studies` and containers run in GitHub Actions; the result stands in the pull request.
+- **Frontend:** none. Two new read-only answers of the API have no page yet (`DEC-133`).
+
+## 27 December 2026: notes of B1, C1, B2 and C2, brought in at the closure of A3
+
+These four batches wrote no work log; their notes stood only in their pull requests. Copied from there and from their commits, nothing was run again. Scores, baselines and raw files: `ENGINEERING-EVIDENCE.md`, "Diagnosis, learning and extra money".
+None of them called Razorpay, an outside AI or drand, and none opened protected data.
+
+**B1, why a payment failed, and notices of outages** ([36](https://github.com/dhanushgowdars/ReclaimRail/pull/36), `dc9b059`, `0ea1467`, `463e67f`; AR-02, AR-09, EFF-01).
+
+- **Built:** diagnosis of one stored purchase from its events, because a late success deletes the error of an attempt; the five events and a read-only client; a lost end is asked for by ID, at most 12 times, then a person sees it.
+- **Found by an independent read, 12 points, all corrected.** Reads: one entry that did not fit stopped the others; reads by ID had no growing pause, limit or visible end; other refusals than "does not exist" ended an outage; the record depended on the order of the notices; the severity was not the one at the time of the payment.
+  Joining with our detector: a silent notice lost its link, a plan was called "over", two shops could mix. Diagnosis: "newest try" had two meanings, a purchase without a failure "missed" evidence, an order nobody reads any more had no reason of its own, unknown words of Razorpay could go to a model.
+- **A checked citation proves that a field exists, not that the cause is right.** A test keeps two opposite guesses with valid citations that both pass the check.
+- **Left open:** eight reasons that can be read in two ways; the reasons where a model has no question to answer; our detector does not separate card networks or UPI apps; an answer of the API names no bank.
+- **Checked:** 2,862 backend tests, 56 in `studies`, [52091659203](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52091659203).
+
+**C1, control group, extra money, learned choice** ([35](https://github.com/dhanushgowdars/ReclaimRail/pull/35), `b7e9309`, `a62642d`; AR-03, AR-04, AR-11).
+
+- **Declared first, run once.** Seven faults were found by an independent read before the run: range for money too narrow when large purchases pay more often; skipping hard cases froze learning; a change of the shop over time favoured the later option; smallest visible rise too small; total wrong with two shares; goals that could not fail; one purchase could teach twice.
+- **Limits:** one planned look; a customer with several purchases can be in both groups; a payment of any size counts as paid in the share; unknown outcomes teach nothing.
+- **Checked:** 2,832 backend tests in GitHub Actions, [52091544270](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52091544270) and [52091547668](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52091547668). Before the corrections 2,812 had passed locally.
+
+**B2, diagnoses and notices stored in the shadow** ([39](https://github.com/dhanushgowdars/ReclaimRail/pull/39), `cfa7ea7`, `63cd7a5`, `57705c3`; AR-02, AR-09, EFF-01).
+
+- **First independent read, ten points,** the worst: a running job could end a payment by a deadlock (T-69). **Second, six points,** the worst: older facts as the newest diagnosis (T-70). It also sent 36 events at once on 7 purchases, three times, beside a join, two looks and two job runners: no payment was lost.
+- **Conflicts with pull request 38** were solved by keeping both sides; no correction of either was dropped.
+- **Limits:** none of its looks keeps the 60 seconds of AR-09, A3 does; with more than 50 failed purchases in two days a round takes several passes; a guess that could not be stored is not asked for again.
+- One answer for trying the path was written by hand (`benchmarks/diagnosis/stand-in-answers.jsonl`). No model wrote it and it measures none.
+- **Checked:** 3,211 backend tests, [52100270223](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52100270223).
+
+**C2, draws, outcomes and learning in the shadow** ([40](https://github.com/dhanushgowdars/ReclaimRail/pull/40), `08023cd`, `2686306`, `85a924f`, `2217756`; AR-03, AR-04, AR-11, EFF-03, EFF-04).
+
+- **Independent read, ten problems,** corrected or bounded; the four worst: a refund during an outage of more than a week was never found; so was a payment on its way during the reading; a purchase paid through a link could be stored as not paid; a slow choice took its draw along (T-71 to T-73).
+- **Own check of size:** the first query for changes took more than two minutes with 50,000 purchases, now an hour takes 0.4 seconds with 20,000 changed ones. These purchases had no payments. The report takes about 5 seconds for 50,000.
+- **Failed check:** its first check of the range gave 43%; the mistake was in the check.
+- **With B2:** 224 tests with both switches on.
+- **Checked:** 3,306 backend tests; `main` after the merge [52102823005](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52102823005).
+
+## 27 December 2026: closure of A3, documents and the switch for missing payments
+
+`DEC-236`; T-73, T-79, T-80; AR-09, AR-11, AR-21. Same branch and pull request. Not run: Razorpay, outside AI, drand, protected data, live payment, and no old experiment again.
+
+- **Switch:** `RECLAIMRAIL_MISSING_PAYMENT_LOOKUP_ENABLED`, off. Off: the gap is noted, counted in the heartbeat and closed when the event comes after all. The list of reasons why learning may not decide then names the owner. The client for orders accepts Test Mode keys only, as before.
+- **Is everything there?** By script: files, tests and numbers of A1, A2, B1, B2, C1 and C2 against this branch. Nothing is missing; three files of the customer page moved. The branch `stage2/recovery-benchmark` is at `8dc10c3`.
+- **Gaps found in the documents, now closed:** no work log of B1, C1, B2 and C2; scores and baselines of C1 and B1 only in raw files and pull requests; no commands to repeat them; no list of who calls each part; built, joined, tested and accepted were not kept apart; "Final feature inventory", AR-12 and EFF-09 still said that parts were missing which A1 and A2 had built.
+- **Status changed:** AR-21 to `VERIFIED`. Its row asked for GitHub Actions and the owner's review; both happened with pull requests 37 and 38. No other status changed.
+- **Could not be recovered:** script and raw numbers of C2's check of the range, its check of size, and the trial tests of the independent reads.
+- **Two failed tests on the way:** `test_a_part_that_fails_or_hangs_never_costs_the_plan`, twice, because the test was too tight for a busy computer (T-79). Corrected, then 4 times 39 tests at once with every core busy: all passed.
+- **Checked here** on `4063e66`: the tests of the changed parts (66), the look before the plan (39), both tests of the whole way (3); ruff, format, mypy, `alembic check` clean; 256 tests that read documents, settings and the simulation. C1's saved summary still follows from its raw results (`check`; nothing was played again). The full run is left to GitHub Actions; its result stands in the pull request.
+- **Setup** (`DEC-160`): settings: one new in `config.py` and `apps/api/.env.example`, compared by `test_runtime_configuration.py`. The heartbeat has one more field. Database, workers, dependencies, images, CI, web, sample shop: looked at, not affected.
+- **GitHub Actions failed on `a326e52`,** run [52114470282](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52114470282), "Backend tests (2 of 4)": 1 failed, 712 passed. `test_an_outage_holds_the_step_back_and_its_end_lets_it_go` found a plan that knew of no outage. It was no accident of the test: a payment stored while a round runs was planned without its bank (T-80). It was forced on demand first, then corrected in `failed_payment_recovery_batch.py`. The switch of `DEC-236` had no part in it; the runs on `db82846` and the push run of `a326e52`, [52114465871](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52114465871), did not meet this moment.
+- **After it:** 3,375 backend tests here in four parts (970, 714, 890, 801), 0 failed, `alembic check`, ruff, format and mypy clean. No setting, migration, worker or dependency changed.
+
+## 27 December 2026: independent read of the last A3 corrections
+
+Asked for by the owner: one focused read of `ec2a821` by a reader (an AI helper) that had not written the code. T-80 to T-82; AR-09, AR-11. Same branch and pull request. Not run: Razorpay, outside AI, drand, protected data.
+
+- **Result:** nothing blocks the merge. With default settings no payment, plan or credit is lost, nothing is sent wrongly and Razorpay is not asked in a new way. The corrections of T-78 were read again and are in the code.
+- **Five minor points,** shown with trial tests. Three in the lookup and one about its shops (T-81), one about a round that began earlier (T-82), and the limit of T-80. Corrected, except that a plan can still carry a date slightly before a payment that is stored while it is being made; the plan sees that payment, and the text now says so.
+- **Added while correcting:** a refused key (401, 403) comes with the same kind of error as a refused order, so it is told apart and still ends the question.
+- **Checked:** 13 new test cases. On the old code 10 of them fail; the other three keep a behaviour that was right. Here 133 tests of the changed parts passed; ruff, format and mypy clean. The full run is left to GitHub Actions; its result stands in the pull request.
+- **Not checked by the reader:** Razorpay itself, load, forced deadlocks, clocks that differ between machines.
+- **Setup** (`DEC-160`): no setting, migration, worker or dependency changed. The worker now hands the existing `RECLAIMRAIL_RAZORPAY_ACCOUNT_ID` to the lookup.
+
+## 27 December 2026: the same test fails again, T-83
+
+- **GitHub Actions failed on `1c62186`,** run [52119570805](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52119570805), "Backend tests (2 of 4)": 1 failed, 715 passed. It was `test_an_outage_holds_the_step_back_and_its_end_lets_it_go` with the very values of the first failure. **So the entry above that names T-80 as its cause was wrong.** T-80 is a real gap and stays corrected.
+- **Search for the cause:** the first half of that test ran 12 times here, four at a time, and never failed. Then the event was held back until the first plan existed, so that the worker read the payment from Razorpay's API first: the values of GitHub appeared at once, and the stored payment had no bank. Our reader of the API had dropped it. This fits both failures; their logs do not show which way the payment came, so it stays "very likely".
+- **Corrected** in `integrations/razorpay/orders.py` and `downtimes.py`. The same forced run then paused as it should.
+- **Checked:** 12 new test cases. The two that plan a payment read from the API fail on the old code; the full run here in four parts gave 3,397 passed and 1 failed: the first form of the correction loosened the rule that an "@oksbi" without a name is no UPI ID. Now the kept part has a field of its own, `vpa_handle`, and that rule is as before. After that, 589 tests of the 22 files that read payments, both tests of the whole way and the forced run passed. GitHub Actions: result in the pull request.
+- **Setup** (`DEC-160`): no setting, migration, worker or dependency changed. More is stored of a payment that the API tells of: the bank and the UPI app, never the customer's part of a UPI ID. Not run: Razorpay, outside AI, protected data.

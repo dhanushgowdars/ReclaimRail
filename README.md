@@ -246,6 +246,9 @@ Every number, its raw file and how to rebuild it: [`ENGINEERING-EVIDENCE.md`](do
 | One AI call read 31 of 40 invented customer messages exactly right, the written rules 9 | real model, invented messages |
 | **The AI investigator did not pass its pilot:** 1 of 6 answers accepted, nothing added to the rules. Since corrected, not evaluated again | real model, invented purchases |
 | A newer simulation reacts to the cause of a failure. In its first small run (120 invented checkouts) no approach was clearly better than another | simulation, too small to decide |
+| A failed payment runs through API, nine workers, customer page and sample shop to one credit, one delivery and a receipt. Off by default | automated tests with the real processes, simulated Razorpay |
+| Written rules name why an invented purchase failed in 24 of 24 cases. For Razorpay's documented reasons the goal of 90% was **missed first (83 of 93)**, then 85 of 93 after corrections. No decision uses it | automated tests, cases of our own |
+| Our estimate of extra money held a known truth in 94 to 98% of the runs. **No learned choice has been shown to beat today's product,** and in one of two invented worlds a simple rule beat the learner | simulation |
 | One ₹10,001 recovery with approval, on 2 September 2026 with an older version | Razorpay Test Mode, described in pull request 14 |
 
 Not shown yet: real customers or income, a Test Mode run with today's version, and any money that AI adds.

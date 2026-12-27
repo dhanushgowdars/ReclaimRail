@@ -187,7 +187,7 @@ def _changes_the_connection(function: FunctionElement[Any]) -> bool:
 
 
 @contextmanager
-def _watched(connection: Connection, session: Session) -> Iterator[None]:
+def watched(connection: Connection, session: Session) -> Iterator[None]:
     """Look at everything that a part sends to the database. What it may not do is never sent."""
     refused: list[PermissionError] = []
     transaction, on_connection = session.get_transaction(), connection.get_transaction()
@@ -313,7 +313,7 @@ async def _run_job(
         await session.execute(update(ShadowJob).where(ShadowJob.id == job.id).values(done_at=now))
         connection = (await session.connection()).sync_connection
         assert connection is not None
-        with _watched(connection, session.sync_session):
+        with watched(connection, session.sync_session):
             await part(session, job.subject_id, job.happened_at)
             await session.flush()
         # An error that the part caught itself has ended the transaction. This makes it visible.

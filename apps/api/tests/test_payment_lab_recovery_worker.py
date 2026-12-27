@@ -8,6 +8,7 @@ import pytest
 
 from app.domain.investigation import InvestigationBudgets
 from app.domain.recovery import ContactHoursPolicy, RecoveryPlannerPolicy
+from app.services.missing_payment_service import MissingPaymentResult
 from app.services.order_registration_service import OrderRegistrationCheckResult
 from app.services.payment_lab_provider_verification import ProviderVerificationResult
 from app.services.payment_lab_recovery_batch import PaymentLabRecoveryBatchResult
@@ -25,6 +26,7 @@ def create_settings() -> SimpleNamespace:
     return SimpleNamespace(
         contact_hours=ContactHoursPolicy(),
         original_order_recovery_enabled=False,
+        missing_payment_lookup_enabled=False,
         razorpay_account_id=" acc_ours ",
         payment_lab_recovery_batch_size=25,
         payment_lab_recovery_poll_interval_seconds=1.0,
@@ -205,6 +207,8 @@ async def test_reconciliation_settings_and_persisted_control_counts_reach_heartb
         ),
     )
     calls.attach_mock(registrations, "registrations")
+    missing = AsyncMock(return_value=MissingPaymentResult(asked=1, waiting=6, given_up_in_all=7))
+    monkeypatch.setattr(payment_lab_recovery_worker, "find_missing_payments", missing)
     calls.attach_mock(reconciliation, "reconciliation")
     monkeypatch.setattr(payment_lab_recovery_worker, "check_registered_orders", registrations)
     monkeypatch.setattr(
@@ -253,7 +257,15 @@ async def test_reconciliation_settings_and_persisted_control_counts_reach_heartb
         max_attempts=5,
         failure_threshold=3,
     )
+    # Its switch is off, so it gets no way to ask Razorpay.
+    missing.assert_awaited_once_with(
+        session_factory, provider=None, own_account_id="acc_ours", now=NOW
+    )
+    assert settings.missing_payment_lookup_enabled is False
     metrics = heartbeat.record_success.await_args.args[0]
+    assert metrics["missing_payments_failed"] is False
+    assert metrics["missing_payments_waiting"] == 6
+    assert metrics["missing_payments_given_up"] == 7
     assert metrics["registered_orders_checked"] == 3
     assert metrics["registered_orders_provider_calls"] == 4
     assert metrics["registered_orders_unavailable"] == 1

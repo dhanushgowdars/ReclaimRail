@@ -5,6 +5,8 @@ number is round 1000 of drand, published on 23 August 2023.
 """
 
 import json
+import subprocess
+import sys
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from math import gamma, pi, sqrt
@@ -355,3 +357,31 @@ def test_the_lock_covers_the_code_that_judges() -> None:
     # The old command line and the comparison of two product versions play no part.
     assert files - covered == {"__init__.py", "__main__.py", "versions.py"}
     assert len(digest(final.lock_content("0" * 64, DAY))) == 64
+
+
+def test_checking_the_signature_keeps_deeply_nested_json_harmless() -> None:
+    """The library for the signature raised the limit of the whole process. Nested JSON from a
+    shop then ended the process instead of giving an error. In a process of its own, because the
+    old mistake would take this one along."""
+    program = (
+        "import json, sys\n"
+        "before = sys.getrecursionlimit()\n"
+        "from app.simulation import randomness\n"
+        "from tests.test_final_evaluation import ANSWER\n"
+        "assert randomness.signature_is_valid(1000, ANSWER['signature'])\n"
+        "assert not randomness.signature_is_valid(1001, ANSWER['signature'])\n"
+        "assert sys.getrecursionlimit() == before\n"
+        "try:\n"
+        "    json.loads('[' * 200_000)\n"
+        "except RecursionError:\n"
+        "    print('refused')\n"
+    )
+    done = subprocess.run(  # noqa: S603 - our own interpreter and our own text
+        [sys.executable, "-c", program],
+        cwd=Path(__file__).parents[1],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert (done.returncode, done.stdout.strip()) == (0, "refused"), done.stderr[-500:]

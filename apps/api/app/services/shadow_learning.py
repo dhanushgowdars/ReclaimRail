@@ -1,7 +1,9 @@
 """Control group, choice and learning, stored beside what the product really does (M9, M5).
 
-Two parts for `services/shadow_parts.py`: `after_decision` draws the group and the choice of a
-purchase, `learning_every_hour` reads finished outcomes and works out the beliefs again.
+`choose_before_the_plan` draws the group and the choice of a purchase before anything is planned
+for it (`services/decision_intelligence.py`). Two parts for `services/shadow_parts.py`:
+`after_decision` makes up a draw that is missing, `learning_every_hour` reads finished outcomes and
+works out the beliefs again.
 
 **Nothing here has an effect.** The step of today is carried out whatever is stored here, no
 customer is left alone, and every row says `in_force = false`. Rows that are not in force teach
@@ -13,7 +15,7 @@ import asyncio
 import hashlib
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from functools import lru_cache
@@ -66,9 +68,10 @@ from app.services.assigned_purchases import (
 )
 from app.services.contact_permission_service import belongs_to_payment_lab
 from app.services.original_order_service import original_order_rules
+from app.services.payment_intelligence import is_about_the_facts
 from app.services.payment_truth_reconciliation import CONTROLLED_SYNTHETIC_EVIDENCE_SOURCES
 from app.services.purchase_outcome_reader import read_outcomes, turn
-from app.services.recovery_options import permitted_options, policy_still_allows
+from app.services.recovery_options import PermittedOptions, case_still_allows, options_of_case
 from app.services.recovery_strategy_service import (
     StrategyDecision,
     StrategyRequest,
@@ -217,27 +220,31 @@ class KnownCause:
     evidence: tuple[Evidence, ...] = ()
 
 
+def cause_of(
+    diagnosis_id: UUID, answer: str, causes: Sequence[str], favoured: str | None
+) -> KnownCause:
+    certain = answer == "known_cause"
+    word = causes[0] if certain else favoured or UNCLEAR
+    return KnownCause(word, certain, (Evidence(f"diagnosis:{diagnosis_id}", "cause", word),))
+
+
 async def _cause(session: AsyncSession, group: PurchaseGroup, *, at: datetime) -> KnownCause:
-    """The newest stored diagnosis of what was known at the decision. Without one: unclear."""
+    """The newest diagnosis from before the decision, if it is about the very facts of that moment.
+    A payment, a joined order, an answer or a notice since then makes the cause unclear."""
     row = await session.scalar(
         select(FailureDiagnosis)
         .where(FailureDiagnosis.purchase_id.in_(group.ids), FailureDiagnosis.as_of <= at)
         .order_by(FailureDiagnosis.as_of.desc(), FailureDiagnosis.diagnosed_at.desc())
         .limit(1)
     )
-    if row is None:
+    if row is None or not await is_about_the_facts(session, row, as_of=at):
         return KnownCause()
-    certain = row.answer == "known_cause"
-    word = row.causes[0] if certain else row.favoured_cause or UNCLEAR
-    return KnownCause(word, certain, (Evidence(f"diagnosis:{row.id}", "cause", word),))
+    return cause_of(row.id, row.answer, row.causes, row.favoured_cause)
 
 
-def _claims(decision: RecoveryDecisionRecord) -> tuple[Evidence, ...]:
+def _claims(claims: Iterable[tuple[str, str]]) -> tuple[Evidence, ...]:
     """Kinds of statements that our own rules found, never the customer's words."""
-    return tuple(
-        Evidence(str(item["evidence_id"]), "customer_claim", str(item["claim"]))
-        for item in decision.customer_claims
-    )
+    return tuple(Evidence(evidence_id, "customer_claim", kind) for evidence_id, kind in claims)
 
 
 # --- The two parts. ------------------------------------------------------------------------------
@@ -256,6 +263,45 @@ def _say_once_that_there_is_no_key() -> None:
     LOGGER.warning("RECLAIMRAIL_LEARNING_DRAW_KEY is not set. No purchase is drawn")
 
 
+@dataclass(frozen=True, slots=True)
+class ToChoose:
+    """The moment for which a step is chosen: a decision that exists, or a plan that comes next."""
+
+    recovery_case_id: UUID
+    purchase_id: UUID
+    # When the draw counts. A repeat gives the same rows.
+    now: datetime
+    decision_id: UUID | None = None
+    plan_id: UUID | None = None
+    # What was found right before a plan. None: read what is stored.
+    cause: KnownCause | None = None
+    outages: tuple[Evidence, ...] = ()
+    claims: tuple[tuple[str, str], ...] = ()
+    permitted: PermittedOptions | None = None
+
+
+async def choose_before_the_plan(session: AsyncSession, about: ToChoose) -> bool:
+    """True: it was drawn now. Only for a purchase to which today's rules would send a way to pay.
+
+    Whoever is drawn here stays drawn, also if the plan fails or a payment arrives in between. Both
+    groups are treated alike in this.
+    """
+    if (
+        about.permitted is None
+        or about.permitted.product_would != Intervention.SUGGEST_LINK.value
+        or not learning_is_ready()
+    ):
+        return False
+    return await _draw_and_choose(session, about)
+
+
+def learning_is_ready() -> bool:
+    if get_settings().learning_draw_key is None:
+        _say_once_that_there_is_no_key()
+        return False
+    return True
+
+
 async def record_choice(
     session: AsyncSession,
     decision_id: UUID,
@@ -265,19 +311,37 @@ async def record_choice(
     choose: bool = True,
 ) -> bool:
     """True: it was drawn now. `strategist` plays saved answers; the product passes none, and
-    there is no setting for one."""
-    key = get_settings().learning_draw_key
-    if key is None:
-        _say_once_that_there_is_no_key()
+    there is no setting for one. Usually the draw stands already since before the plan."""
     decision = await session.get(RecoveryDecisionRecord, decision_id)
     if (
-        key is None
+        not learning_is_ready()
         or decision is None
         or decision.purchase_id is None
         or decision.intervention != Intervention.SUGGEST_LINK.value
     ):
         return False
-    group = (await purchase_groups(session, [decision.purchase_id])).get(decision.purchase_id)
+    about = ToChoose(
+        recovery_case_id=decision.recovery_case_id,
+        purchase_id=decision.purchase_id,
+        now=now,
+        decision_id=decision.id,
+        claims=tuple(
+            (str(item["evidence_id"]), str(item["claim"])) for item in decision.customer_claims
+        ),
+    )
+    return await _draw_and_choose(session, about, strategist=strategist, choose=choose)
+
+
+async def _draw_and_choose(
+    session: AsyncSession,
+    about: ToChoose,
+    *,
+    strategist: Strategist | None = None,
+    choose: bool = True,
+) -> bool:
+    key, now = get_settings().learning_draw_key, about.now
+    assert key is not None
+    group = (await purchase_groups(session, [about.purchase_id])).get(about.purchase_id)
     if group is None:
         return False
     purchase = group.root
@@ -299,13 +363,12 @@ async def record_choice(
             if choose:
                 prepared = await _prepare_choice(
                     session,
-                    decision,
+                    about,
                     group,
                     drawn,
                     settings.learning,
                     settings.version,
                     secret=secret,
-                    now=now,
                     strategist=strategist,
                 )
     except Exception:
@@ -343,30 +406,34 @@ async def record_choice(
 
 async def _prepare_choice(
     session: AsyncSession,
-    decision: RecoveryDecisionRecord,
+    about: ToChoose,
     group: PurchaseGroup,
     assignment: Assignment,
     learning: LearningSettings,
     settings_version: int,
     *,
     secret: str,
-    now: datetime,
     strategist: Strategist | None,
 ) -> tuple[dict[str, Any], Mapping[str, Belief]] | None:
     """The row of the choice, and the table of beliefs it rests on. None: nothing to choose."""
-    purchase = group.root
+    purchase, now = group.root, about.now
     if any(item.joined_into_id and item.joined_at is None for item in group.members):
         # Whether these orders are one purchase is still open.
         return None
     rules = original_order_rules(get_settings())
-    permitted = await permitted_options(
-        session, decision_id=decision.id, now=now, original_order=rules
+
+    permitted = about.permitted or await options_of_case(
+        session,
+        recovery_case_id=about.recovery_case_id,
+        purchase_id=about.purchase_id,
+        now=now,
+        original_order=rules,
     )
     if permitted is None or DONE_ALREADY & set(permitted.guardrails):
         return None
-    cause = await _cause(session, group, at=now)
+    cause = about.cause or await _cause(session, group, at=now)
     fixed = permitted.fixed
-    claims = _claims(decision)
+    claims = _claims(about.claims)
     request = StrategyRequest(
         assignment=assignment,
         amount_minor=permitted.amount_minor,
@@ -374,7 +441,7 @@ async def _prepare_choice(
         cause_is_certain=cause.certain,
         fixed=fixed,
         allowed=permitted.allowed,
-        evidence=(*cause.evidence, *claims),
+        evidence=(*cause.evidence, *about.outages, *claims),
         statement=bool(claims),
     )
     settings = StrategySettings(
@@ -397,13 +464,19 @@ async def _prepare_choice(
     record, choice = chosen.as_record(), chosen.choice
     still = None
     if choice is not None:
-        still = await policy_still_allows(
-            session, choice.drawn, decision_id=decision.id, now=now, original_order=rules
+        still = await case_still_allows(
+            session,
+            choice.drawn,
+            recovery_case_id=about.recovery_case_id,
+            purchase_id=about.purchase_id,
+            now=now,
+            original_order=rules,
         )
     return {
         "id": uuid4(),
         "purchase_id": purchase.id,
-        "recovery_decision_id": decision.id,
+        "recovery_decision_id": about.decision_id,
+        "agent_run_id": about.plan_id,
         "account_id": assignment.shop_id,
         "version": record["version"],
         "arm": record["group"],

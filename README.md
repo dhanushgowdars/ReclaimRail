@@ -104,8 +104,9 @@ Detailed trust boundaries and failure handling are documented in
 |---|---|
 | **Recovery receipts** | One hashed document for a whole recovery: payments, claims, decision, approval, action, outcome, AI. An address checks it: valid, changed, or incomplete. It is not signed; its limits are written down |
 | **Two futures** | 1,200 **simulated** purchases with ReclaimRail and with a simpler approach. ReclaimRail earns less there and causes fewer double payments and late messages. No real income |
+| **Recovery on the original order** | A failed payment is finished on the same order instead of a second one, credited once, and the shop gets a signed result. **Off by default, tested with a simulated Razorpay only.** The page for the customer does not exist yet |
 
-Both: [`docs/contracts.md`](docs/contracts.md), sections 33 and 34.
+All: [`docs/contracts.md`](docs/contracts.md), sections 33, 34 and 36.
 
 ## Technology
 

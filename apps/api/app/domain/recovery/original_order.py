@@ -1,7 +1,7 @@
 """The contract for finishing a purchase on its original order (docs/contracts.md, section 36).
 
 It says which states an address of ours has, how the address is made, and what the customer reads.
-Nothing here decides, reads Razorpay or stores anything, and no running code uses it yet.
+Nothing here decides, reads Razorpay or stores anything.
 """
 
 import base64

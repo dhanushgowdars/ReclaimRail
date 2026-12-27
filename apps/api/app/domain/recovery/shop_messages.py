@@ -1,7 +1,6 @@
 """The two signed messages from ReclaimRail to a shop (docs/contracts.md, section 36).
 
-Only their form, signature and confirmation. Nothing here sends anything, and no running code uses
-it yet.
+Only their form, signature and confirmation. Nothing here sends anything.
 """
 
 import hashlib
@@ -31,10 +30,11 @@ class Result(StrEnum):
 
 
 class Credit(StrEnum):
-    """Why a payment counts. Only the first is "recovered through ReclaimRail" (DEC-203)."""
+    """Why a payment counts. The second is never "recovered through ReclaimRail" (DEC-203)."""
 
     REPORTED_BY_ADDRESS = "reported_by_address"
     PAID_WHILE_ADDRESS_OPEN = "paid_while_address_open"
+    PAID_ON_LINK = "paid_on_link"
 
 
 class Reason(StrEnum):
@@ -43,6 +43,7 @@ class Reason(StrEnum):
     NO_CONFIRMED_PAYMENT = "no_confirmed_payment"
     ENDED_BY_PERSON = "ended_by_person"
     POSSIBLE_DOUBLE_PAYMENT = "possible_double_payment"
+    PAYMENT_RETURNED = "payment_returned"
     CONFLICTING_EVIDENCE = "conflicting_evidence"
     DISPUTE = "dispute"
     OTHER = "other"
@@ -61,6 +62,7 @@ _REASONS = {
     Result.NEEDS_ATTENTION: frozenset[Reason | None](
         {
             Reason.POSSIBLE_DOUBLE_PAYMENT,
+            Reason.PAYMENT_RETURNED,
             Reason.CONFLICTING_EVIDENCE,
             Reason.DISPUTE,
             Reason.OTHER,

@@ -221,13 +221,17 @@ class Settings(BaseSettings):
     recovery_general_intake_evidence_ref: str | None = Field(default=None, max_length=300)
 
     # Finishing a purchase on its original order instead of a second one (M3, DEC-200, DEC-211).
-    # Test Mode and one shop only. No running code reads these yet. The rules for a start
-    # stand in "original_order_problems" below.
+    # Test Mode and one shop only. It also opens a case for a failed payment on an order that
+    # this shop reported, and for no other. The rules for a start stand in
+    # "original_order_problems" below.
     original_order_recovery_enabled: bool = False
     # These two wait for a decision of the owner (DEC-200). Until then the product refuses to
     # start with them: an original order keeps today's 24 hours and today's approvals.
     original_order_early_opening_enabled: bool = False
     original_order_fewer_approvals_enabled: bool = False
+    # Where the original order cannot be used, the shop's customer gets a payment link as before.
+    # Off: a person takes over instead.
+    original_order_link_fallback_enabled: bool = True
     # How long a customer can use an address. A start value that nobody has measured.
     original_order_address_minutes: int = Field(default=60, ge=5, le=24 * 60)
     # Makes the secret part of each address. Only a hash of the result is stored.

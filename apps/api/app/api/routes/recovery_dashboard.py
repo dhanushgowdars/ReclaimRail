@@ -77,6 +77,12 @@ class RecoveryDashboardSummaryResponse(BaseModel):
     active_case_count: int = Field(ge=0)
     recovered_case_count: int = Field(ge=0)
     pending_outcome_count: int = Field(ge=0)
+    paid_while_address_open_minor: int = Field(
+        ge=0,
+        description="Paid on the original order while our address was open, without its report. "
+        "It is no part of the verified recovered amount",
+    )
+    paid_while_address_open_count: int = Field(ge=0)
     open_incident_count: int = Field(ge=0)
     generated_at: datetime
 
@@ -139,6 +145,8 @@ async def get_recovery_dashboard_summary(
         active_case_count=summary.active_case_count,
         recovered_case_count=summary.recovered_case_count,
         pending_outcome_count=summary.pending_outcome_count,
+        paid_while_address_open_minor=summary.paid_while_address_open_minor,
+        paid_while_address_open_count=summary.paid_while_address_open_count,
         open_incident_count=summary.open_incident_count,
         generated_at=datetime.now(UTC),
     )

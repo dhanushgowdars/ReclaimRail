@@ -1,7 +1,7 @@
 """Addresses, credits and messages in PostgreSQL. Made-up payments, no call to Razorpay.
 
-Nothing in the product writes these tables yet. The tests write them directly and show what the
-database itself refuses, whatever the code above it does.
+The tests write the tables directly and show what the database itself refuses, whatever the code
+above it does.
 """
 
 import asyncio
@@ -14,12 +14,11 @@ from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.db.models.order_registration import OrderRegistration
 from app.db.models.original_order import (
-    RESUME_ACTION,
     CreditRoute,
     DeliveryKind,
     DeliveryStatus,
@@ -28,7 +27,7 @@ from app.db.models.original_order import (
     ResumeSession,
 )
 from app.db.models.purchase import Purchase
-from app.db.models.recovery import RecoveryAction, RecoveryActionStatus
+from app.db.models.recovery import RecoveryAction
 from app.db.models.recovery_outcome import RecoveryOutcome
 from app.domain.recovery.models import RecoveryActionType
 from app.domain.recovery.original_order import (
@@ -55,12 +54,10 @@ KEY = "k" * 32
 OPENED, REPORTED, ENDED = at(1450), at(1455), at(1501)
 MADE, EXPIRES = at(1441), at(1501)
 
-REFUSED = {"blocked": "block", "escalated": "escalate", "stopped": "stop"}
-
 
 @dataclass
 class Kit:
-    """An unpaid purchase whose case has an action on the original order that nobody can run."""
+    """An unpaid purchase whose case has an action on the original order."""
 
     shop: Shop
     case_id: UUID
@@ -160,6 +157,16 @@ class Kit:
         }
         return MerchantDelivery(**values | changes)
 
+    async def captured(self, *names: str) -> None:
+        """Razorpay took the money. The credit our code makes for it is removed again, so that
+        the test meets the rules of the database alone."""
+        for minute, name in enumerate(names, 1455):
+            await self.shop.webhook(name, "captured", minute)
+        async with self.shop.sessions.begin() as session:
+            await session.execute(
+                delete(RecoveryCredit).where(RecoveryCredit.purchase_id == self.purchase_id)
+            )
+
     async def count(self, model: type[Any]) -> int:
         async with self.shop.sessions() as session:
             return len(
@@ -193,7 +200,7 @@ async def add_action(session: Any, case_id: UUID) -> UUID:
             "id": uuid4(),
             "sequence_number": planned.sequence_number + 1,
             "idempotency_key": f"resume:{uuid4()}",
-            "action_type": RESUME_ACTION,
+            "action_type": RecoveryActionType.RESUME_ORIGINAL_ORDER.value,
             "status": "blocked",
             "policy_outcome": "block",
             "policy_guardrails": ["not_built_yet"],
@@ -231,33 +238,6 @@ async def kit(shop: Shop) -> AsyncIterator[Kit]:
         )
         action_id = await add_action(session, case_id)
     yield Kit(shop, case_id, purchase.id, action_id)
-
-
-# The action stays locked until M3-03 (T-41)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("status", [status.value for status in RecoveryActionStatus])
-async def test_an_action_on_the_original_order_can_be_refused_but_never_run(
-    kit: Kit, status: str
-) -> None:
-    async def move() -> None:
-        async with kit.shop.sessions.begin() as session:
-            await session.execute(
-                update(RecoveryAction)
-                .where(RecoveryAction.id == kit.action_id)
-                .values(status=status, policy_outcome=REFUSED.get(status, "allow"))
-            )
-
-    if status in REFUSED:
-        await move()
-    else:
-        with pytest.raises(IntegrityError, match="original_order_locked|_completion"):
-            await move()
-
-
-def test_no_planner_or_model_can_name_the_action_yet() -> None:
-    assert RESUME_ACTION not in {action.value for action in RecoveryActionType}
 
 
 # Addresses
@@ -498,7 +478,7 @@ async def test_an_expired_address_ends_neither_the_purchase_nor_the_order(kit: K
 @pytest.mark.asyncio
 async def test_two_workers_store_one_credit(kit: Kit) -> None:
     address = await kit.opened()
-    await kit.shop.webhook("b", "captured", 1455)
+    await kit.captured("b")
 
     done = await asyncio.gather(
         *(kit.add(kit.credit(address)) for _ in range(3)), return_exceptions=True
@@ -513,8 +493,7 @@ async def test_a_second_payment_or_address_adds_no_second_credit(kit: Kit) -> No
     later = kit.address(recovery_action_id=await kit.another_action())
     await kit.add(later)
     await kit.change(later.id, state="opened", opened_at=OPENED)
-    await kit.shop.webhook("b", "captured", 1455)
-    await kit.shop.webhook("c", "captured", 1456)
+    await kit.captured("b", "c")
     await kit.add(kit.credit(address))
 
     for credit in (kit.credit(later, "c"), kit.credit(later)):
@@ -545,7 +524,7 @@ async def test_a_credit_needs_its_payment_route_and_basis(
     kit: Kit, changes: dict[str, Any], refused_by: str
 ) -> None:
     address = await kit.opened()
-    await kit.shop.webhook("b", "captured", 1455)
+    await kit.captured("b")
     with pytest.raises(IntegrityError, match=refused_by):
         await kit.add(kit.credit(address, **changes))
     await kit.add(kit.credit(address))
@@ -559,7 +538,7 @@ async def test_only_money_that_razorpay_took_after_an_opening_is_credited(kit: K
         await kit.add(kit.credit(address, "a"))  # Known, but failed.
     with pytest.raises(IntegrityError, match="No captured payment"):
         await kit.add(kit.credit(address, "b"))  # Never heard of.
-    await kit.shop.webhook("b", "captured", 1455)
+    await kit.captured("b")
     with pytest.raises(IntegrityError, match="No captured payment"):
         await kit.add(kit.credit(address))  # The address was never opened.
     await kit.change(address.id, state="closed", ended_at=REPORTED, close_reason="purchase_paid")
@@ -574,12 +553,12 @@ async def test_a_reported_and_confirmed_payment_is_credited_as_such(kit: Kit) ->
     # A hint alone is no money.
     with pytest.raises(IntegrityError):
         await kit.add(kit.credit(address, basis="reported_by_address"))
-    await kit.shop.webhook("b", "captured", 1455)
+    await kit.captured("b")
     before = await ledger(kit.shop)
     credit = kit.credit(address, basis="reported_by_address")
     await kit.add(credit)
 
-    # T-28 stays open until M3-08: the row alone changes no number that anybody reads.
+    # The row alone changes no number. The Outcome Ledger counts its proof, once.
     assert await ledger(kit.shop) == before
     async with kit.shop.sessions.begin() as session:
         with pytest.raises(IntegrityError, match="not rewritten"):
@@ -598,7 +577,7 @@ def test_a_credit_has_no_place_for_a_claim_about_extra_money() -> None:
 @pytest.mark.asyncio
 async def test_a_credit_moves_only_with_a_joined_purchase(kit: Kit) -> None:
     address = await kit.opened()
-    await kit.shop.webhook("b", "captured", 1455)
+    await kit.captured("b")
     credit = kit.credit(address)
     root = Purchase(
         provider="razorpay",

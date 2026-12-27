@@ -23,7 +23,9 @@ from app.domain.recovery.contracts import (
     RecoveryReceipt,
 )
 from app.domain.recovery.models import (
+    CONTACT_RULE_ACTIONS,
     CUSTOMER_CONTACT_ACTIONS,
+    MONEY_REQUEST_ACTIONS,
     TEMPORARY_GUARDRAILS,
     RecoveryActionProposal,
     RecoveryActionType,
@@ -69,7 +71,9 @@ __all__ = [
     "AUTOMATED_INTERVENTION_ACTIONS",
     "AIClaim",
     "ApprovalGrant",
+    "CONTACT_RULE_ACTIONS",
     "CUSTOMER_CONTACT_ACTIONS",
+    "MONEY_REQUEST_ACTIONS",
     "ContactAnswer",
     "ContactRefusal",
     "DEFAULT_REMINDER_POLICY",

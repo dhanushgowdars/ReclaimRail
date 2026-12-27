@@ -26,8 +26,9 @@ async def test_a_second_attempt_on_the_same_order_counts_once(shop: Shop) -> Non
     assert (purchase.status, purchase.paid_source) == ("paid", "customer_payment")
     assert purchase.paid_provider_payment_id == shop.payment_id("b")
     assert purchase.possible_double_payment_at is None
-    # Known gap T-28: without a link nothing says that WE brought the customer back. The purchase
-    # leaves "at risk" and counts as no recovery. Same-order recovery needs its own evidence.
+    # Without an address of ours nothing says that WE brought the customer back. The purchase
+    # leaves "at risk" and counts as no recovery. With an address it is credited once (T-28),
+    # see test_original_order_recovery_integration.py.
     assert await ledger(shop) == {}
 
     guarded = await shop.guard(case_id, 5)

@@ -1452,7 +1452,7 @@ A receipt says what is known about one recovery and names every record behind it
 | `uncertainty`, `missing` | what nobody knows yet, and which parts were not recorded |
 | `sources` | every bound record: kind, ID, version, hash |
 
-**Kinds:** `recovered`, `recovery_reversed`, `already_paid`, `no_action_needed`, `action_rejected`, `escalated`, `contact_stopped`, `waiting`, `recovery_in_progress`,
+**Kinds:** `recovered`, `paid_while_address_open` (section 36), `recovery_reversed`, `already_paid`, `no_action_needed`, `action_rejected`, `escalated`, `contact_stopped`, `waiting`, `recovery_in_progress`,
 `closed_without_payment`, `undecided`. **Stage:** `in_progress` or `closed`. Closed is not the last word: a late payment leads to a new receipt.
 
 **When:** at the end of each pass of the recovery worker, only if the content changed. The older receipt stays as it is; the new one names its hash. A purchase that was paid
@@ -1536,8 +1536,16 @@ Code: `app/domain/payments/diagnosis.py` (neutral) and `app/integrations/razorpa
 
 ## 36. Finishing a purchase on its original order
 
-Since 27 December 2026 (M3-01, `DEC-213`; tables M3-02, `DEC-216`). **This is the contract. No running code uses it yet:** no address is made, no page exists, no message is sent and the tables stay empty. Test Mode and one shop only.
-Code: `app/domain/recovery/original_order.py` (states, address, page) and `shop_messages.py` (messages, signature); settings in `app/core/config.py`; tables in `app/db/models/original_order.py`, migration `5b2e7c9a4d13`.
+Since 27 December 2026 (M3-01, `DEC-213`; tables M3-02, `DEC-216`; running backend M3-03 to M3-05, M3-07 to M3-11 and M3-14, `DEC-218`). **Off by default**, Test Mode and one shop only. The page of the
+customer and the sample shop do not exist yet (M3-06, M3-12), and no real call to Razorpay was made.
+Rules of form: `app/domain/recovery/original_order.py` (states, address, page) and `shop_messages.py` (messages, signature). Tables: `app/db/models/original_order.py`, migrations `5b2e7c9a4d13` and `8e41d0b7c2f6`.
+
+| What | Where |
+| --- | --- |
+| Which order may be used; making an address | `app/services/original_order_service.py`, run by the action worker |
+| Opening, answer of the browser, end of an address | `app/services/original_order_address.py`; entry `app/api/routes/pay_addresses.py`; the regular look runs in the message worker |
+| Credit | `app/services/original_order_credit.py`, in the transaction that marks the purchase as paid |
+| Messages to the shop | `app/services/shop_delivery_service.py`, run by the message worker |
 
 What stays as it is: the 24-hour wait, the approvals, every stop, the permission of the customer, and the payment link as fallback. An address is one more way to pay for a purchase
 that recovery may already touch. It allows nothing by itself.
@@ -1584,15 +1592,49 @@ Every opening gives exactly one answer. The words are fixed.
 - Beside the words: name of the shop, the shop's own number of the purchase, amount, currency, and the mark "Test Mode". Never our name alone, a contact, or an ID of ours or Razorpay's. If the shop used an ID of Razorpay as its number, no number is shown.
 - `open` is the only answer with the data that Razorpay Checkout needs in the browser: the public Test Mode key and the order. They are not shown as text.
 - `not_found` is the same for every unknown address and shows nothing about any order.
+- **Entry for the page:** `POST /pay-addresses/open` with `{"token": "…"}`, and `POST /pay-addresses/report` with `token`, `razorpay_payment_id` and `razorpay_signature`. Both give one answer of this table. The token stands in the body, so it is in no access log, and reading the page alone opens nothing. A signature that is not Razorpay's gives 400 and changes nothing. With the switch off both give 503.
 - A page that was closed says "paid" if it is paid. Every other reason stays with us.
 - No answer says that the customer has not paid. We know only what Razorpay told us.
+
+### How an opening is decided
+
+1. What is stored and certain comes first: paid, reported, closed, over.
+2. One address asks Razorpay at most 30 times and not twice within 3 seconds. Beyond that the answer is `cannot_check`.
+3. Razorpay is asked for the order and every payment on every known order of the purchase, without holding a lock. Checkout needs: the order unpaid, with the same amount, and **every** payment on it failed and known to us.
+4. Under lock everything stored is read again and compared with that answer, which may be 10 seconds old at most. Then all rules of recovery run again. Four are left out because they are about making or announcing a way to pay, and that is done: number of tries, number of messages, pause between messages, and the amount above which a person must agree first.
+
+| Found | Answer |
+| --- | --- |
+| a captured or authorised payment that we do not know yet | `being_confirmed`; the orders are checked soon |
+| a failed payment that we do not know yet, or a wait after an uncertain failure (**the 24 hours stay**), or evidence that disagrees | `wait` |
+| no answer, an incomplete one, a stop by an operator, an outage | `cannot_check` |
+| a lasting reason | the address closes: `closed`, or `already_paid` |
+
+### When an address ends
+
+One function gives the reason, and the opening, every try to send and the regular look use it: paid without this address, the customer's stop, a dispute, a newer order of the shop, joined purchase, a person has the case, recovery is over. The unsent message is taken back.
+After the end the case gets its next step: four hours after the last contact, or its end when the customer said stop or the limits of 3 tries or 2 messages are reached. A dispute goes to a person. A payment that the browser reported, or that was only authorised, and that Razorpay does not confirm within 60 minutes (a start value) goes to a person.
+The regular look also runs with the switch off, so an address made before still ends.
+
+### Which payments count as ours
+
+| The payment on the original order | Credit |
+| --- | --- |
+| began after the opening, and the browser reported it with a valid signature | `reported_by_address` |
+| began after the opening and before the end, without that report | `paid_while_address_open`, shown beside "recovered" and never inside it |
+| began before the opening, or after the end without a report | none. It is the customer's own payment |
+
+Razorpay's event is often faster than the browser. When the report comes later, the credit goes from the second kind to the first, never back. The receipt has its own kind for the second one, `paid_while_address_open`, and names the basis of both. "Recovered" is written into the Outcome Ledger once for each credit; a refund takes it back there.
 
 ### Messages to the shop
 
 ReclaimRail sends two messages as `POST` to the one configured address of the shop. No redirect is followed.
 
 **`recovery.intent`:** the customer may complete the payment; the shop tells its customer.
-**`purchase.result`:** how it ended.
+**`purchase.result`:** how it ended. It is written when the case is over or with a person, its receipt is up to date, and it says something new. A later change, such as a late confirmation or a second payment, leads to a new message with a higher `sequence`. Before every try the message is compared with what is true now; one that is no longer true is taken back and the new one follows.
+
+**Before `recovery.intent` leaves**, everything of an opening is checked again, and also: the customer's yes, a "stop" of the same person on any other purchase, and contact hours. From the first try on, it counts as one contact with the customer.
+**Repeats:** each try is counted before it leaves. Pauses after a try without confirmation: 1, 3, 5, 10, 15 minutes for the intent; 1, 5, 15, 60, 240, 720 minutes for the result. Then a person takes over. Start values, not measured.
 
 | Field | In | Meaning |
 | --- | --- | --- |
@@ -1604,9 +1646,9 @@ ReclaimRail sends two messages as `POST` to the one configured address of the sh
 | `amount_minor`, `currency` | both | amount of the purchase, in the smallest unit |
 | `pay_url`, `pay_until` | intent | the address and its end |
 | `result` | result | `recovered`, `stopped` or `needs_attention` |
-| `credit` | recovered only | `reported_by_address`, or `paid_while_address_open`. Only the first is "recovered through ReclaimRail" (`DEC-203`). Neither is extra money |
+| `credit` | recovered only | `reported_by_address`, `paid_on_link` (the separate link), or `paid_while_address_open`. The last is not "recovered through ReclaimRail" (`DEC-203`). None is extra money |
 | `payment_id` | recovered only | the captured payment |
-| `reason` | the other two | `stopped`: `paid_without_us`, `customer_stopped`, `no_confirmed_payment`, `ended_by_person`. `needs_attention`: `possible_double_payment`, `conflicting_evidence`, `dispute`, `other` |
+| `reason` | the other two | `stopped`: `paid_without_us`, `customer_stopped`, `no_confirmed_payment`, `ended_by_person`. `needs_attention`: `possible_double_payment`, `payment_returned` (the payment that counted was refunded in full), `conflicting_evidence`, `dispute`, `other` |
 | `receipt_sha256` | result | hash of the receipt (section 33). The shop keeps it outside our database |
 
 There is no field for a name, phone number, e-mail address or an ID of ours, and unknown fields are refused.
@@ -1644,7 +1686,7 @@ Three tables. The rules below are kept by PostgreSQL itself, so a mistake in the
 | Table | One row is | The database refuses |
 | --- | --- | --- |
 | `resume_sessions` | one address, with the SHA-256 of its token | a second address for the same action; a second live address for the same purchase or order; an order that the shop did not report, that is not confirmed and checked, or that has another amount; a purchase that is already paid; every change of state that is not in the table above; a later change of purchase, order, amount or end |
-| `recovery_credits` | one payment that came back by one of our routes | a second credit for the same purchase, payment or action; a payment that Razorpay has not captured, or with another amount; an address that was never opened; `reported_by_address` for a payment the browser did not report; any later change. Only the purchase may change, when two purchases are joined |
+| `recovery_credits` | one payment that came back by one of our routes | a second credit for the same purchase, payment or action; a payment that Razorpay has not captured, or with another amount; an address that was never opened; `reported_by_address` for a payment the browser did not report; any later change. Only two things may change: the purchase, when two are joined, and `paid_while_address_open` to `reported_by_address`, when the browser reported this payment |
 | `merchant_deliveries` | one message to the shop, with its tries | the same message twice, a second intent for an address, a used `sequence`; a stored address; a changed message; a try that is not counted; "confirmed" without a try |
 
 **Three times that never decide for each other**
@@ -1670,8 +1712,8 @@ only if they give the same hash. A changed key or page address therefore stops a
 
 If a worker dies, its time runs out and another one takes the message; the late answer of the first changes nothing.
 
-**Locked until M3-03.** The action `resume_original_order` can be stored only as refused (`blocked`, `escalated`, `stopped`). The approval rule still knows only links (T-41), so the database lets no such action wait, run or succeed.
-No planner and no model can name it. **Going back** to the older version is refused while one of the new tables or values holds a row.
+**The action `resume_original_order`** has every rule of a payment link and every rule of a message, because the shop writes to the customer. It needs the same approval as a link (T-41, `DEC-218`). Only the fixed rules can choose it; an answer of a model that names it is refused.
+**Going back** to the older version is refused while one of the new tables or values holds a row, or while such an action was allowed.
 
 ### Settings
 
@@ -1682,6 +1724,7 @@ All off or empty by default. With the switch on, one wrong or missing line stops
 | `RECOVERY_ENABLED` | `false` | on needs all lines below, a Test Mode key with its secret, the key for "stop" (`CONTACT_FINGERPRINT_KEY`), and no production |
 | `EARLY_OPENING_ENABLED` | `false` | **cannot be switched on.** It waits for the owner (`DEC-200`, rule 1) |
 | `FEWER_APPROVALS_ENABLED` | `false` | **cannot be switched on.** It waits for the owner (`DEC-200`, rule 2) |
+| `LINK_FALLBACK_ENABLED` | `true` | where the original order cannot be used: `true` makes a separate link as before, `false` gives the case to a person |
 | `ADDRESS_MINUTES` | `60` | 5 minutes to one day. Approved as first value for Test Mode, not as the best one (`DEC-215`) |
 | `ADDRESS_KEY` | empty | at least 32 characters |
 | `PAGE_URL` | empty | HTTPS without a path; HTTP only on the same computer |
@@ -1689,8 +1732,8 @@ All off or empty by default. With the switch on, one wrong or missing line stops
 | `SHOP_NAME` | empty | what customers read |
 | `SHOP_URL` | empty | HTTPS; HTTP only on the same computer. No sign-in data, question mark or fragment |
 
-The switch for all shops (`RECOVERY_GENERAL_INTAKE_ENABLED`) must stay off beside it. It asks for evidence that M1 did not give (T-40), and this setup is no way around it. The switch here opens no case; a narrow one
-for the reported orders of this shop comes with M3-14.
+The switch for all shops (`RECOVERY_GENERAL_INTAKE_ENABLED`) must stay off beside it. It asks for evidence that M1 did not give (T-40), and this setup is no way around it. The switch here opens cases
+only for failed payments on orders that this one shop reported and Razorpay confirmed (M3-14).
 
 ## 37. References
 

@@ -23,6 +23,8 @@ class RecoveryCaseStatus(StrEnum):
 
 class RecoveryActionType(StrEnum):
     CREATE_PAYMENT_LINK = "create_payment_link"
+    # An address on the order that already exists. Only the rules may choose it, never a model.
+    RESUME_ORIGINAL_ORDER = "resume_original_order"
     SEND_RECOVERY_MESSAGE = "send_recovery_message"
     OFFER_ALTERNATE_METHOD = "offer_alternate_method"
     WAIT = "wait"
@@ -58,6 +60,7 @@ class RecoveryGuardrail(StrEnum):
     UNCERTAIN_FAILURE_HOLD = "uncertain_failure_hold"
     PURCHASE_JOIN_PENDING = "purchase_join_pending"
     DUPLICATE_PAYMENT_LINK = "duplicate_payment_link"
+    PAY_ADDRESS_LIVE = "pay_address_live"
     CONTACT_CONSENT_MISSING = "contact_consent_missing"
     CONTACT_LIMIT_REACHED = "contact_limit_reached"
     DISPUTE_REPORTED = "dispute_reported"
@@ -87,6 +90,7 @@ TEMPORARY_GUARDRAILS: Final = frozenset(
         RecoveryGuardrail.PAYMENT_EVIDENCE_CONFLICT,
         RecoveryGuardrail.ORDER_REGISTRATION_OPEN,
         RecoveryGuardrail.NEW_ORDER_STARTED,
+        RecoveryGuardrail.PAY_ADDRESS_LIVE,
     },
 )
 
@@ -96,6 +100,17 @@ CUSTOMER_CONTACT_ACTIONS: Final = frozenset(
         RecoveryActionType.OFFER_ALTERNATE_METHOD,
     },
 )
+# Both ask the customer for the money of the purchase, so both follow the same rules about amount,
+# approval, stop and a second way to pay (T-41).
+MONEY_REQUEST_ACTIONS: Final = frozenset(
+    {
+        RecoveryActionType.CREATE_PAYMENT_LINK,
+        RecoveryActionType.RESUME_ORIGINAL_ORDER,
+    },
+)
+# The shop writes to its customer about an address, so an address counts as contact. It has no
+# channel, because the shop chooses it.
+CONTACT_RULE_ACTIONS: Final = CUSTOMER_CONTACT_ACTIONS | {RecoveryActionType.RESUME_ORIGINAL_ORDER}
 
 
 def _require_timezone_aware(
@@ -169,6 +184,8 @@ class RecoveryCaseSnapshot:
     outage_resume_at: datetime | None = None
     # The last answer about contact is a stop. A missing yes alone is not one.
     customer_asked_to_stop: bool = False
+    # An address on the original order can still be used or has a payment on its way.
+    pay_address_live: bool = False
 
     def __post_init__(self) -> None:
         provider_payment_id = _normalize_required_text(
@@ -310,11 +327,11 @@ class RecoveryActionProposal:
                 field_name="Execution time",
             )
 
-        if self.action_type is RecoveryActionType.CREATE_PAYMENT_LINK and (
+        if self.action_type in MONEY_REQUEST_ACTIONS and (
             self.amount_minor is None or self.currency is None
         ):
             raise ValueError(
-                "Payment-link proposal requires amount and currency",
+                "A proposal that asks for money requires amount and currency",
             )
 
         if self.action_type in CUSTOMER_CONTACT_ACTIONS and self.channel is None:

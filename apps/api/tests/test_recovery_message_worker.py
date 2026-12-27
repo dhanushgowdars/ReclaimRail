@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 
 from app.domain.recovery import ContactHoursPolicy
+from app.services.original_order_address import AddressLookResult
 from app.services.recovery_message_batch import (
     RecoveryMessageBatchFailure,
     RecoveryMessageBatchResult,
@@ -19,6 +20,7 @@ HOURS = ContactHoursPolicy()
 
 def build_settings() -> SimpleNamespace:
     return SimpleNamespace(
+        original_order_recovery_enabled=False,
         recovery_action_batch_size=25,
         recovery_action_claim_timeout_seconds=120,
         recovery_action_max_attempts=3,
@@ -39,6 +41,11 @@ def reminders(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
         monkeypatch.setattr(recovery_message_worker, name, MagicMock())
     run = AsyncMock(return_value=RecoveryReminderBatchResult())
     monkeypatch.setattr(recovery_message_worker, "run_recovery_reminder_batch", run)
+    monkeypatch.setattr(
+        recovery_message_worker,
+        "look_after_addresses",
+        AsyncMock(return_value=AddressLookResult()),
+    )
     return run
 
 

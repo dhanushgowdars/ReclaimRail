@@ -15,12 +15,13 @@ export default async function OutcomesPage({
 }) {
   const requested = (await searchParams).entry;
   const entry = LEDGER_ENTRIES.find((candidate) => candidate === requested) ?? "recovered";
-  const [data, outcomes, recoveredPurchases, openedPurchases] = await Promise.all([
+  const [data, outcomes, recoveredPurchases, paidWhileOpen, openedPurchases] = await Promise.all([
     loadRecoveryDashboard(),
     loadRecoveryOutcomeHistory(),
     loadLedgerPurchases("recovered"),
+    loadLedgerPurchases("paid_while_address_open"),
     entry === "recovered" ? null : loadLedgerPurchases(entry),
   ]);
-  return <OperationsPage section="outcomes" summary={data.summary} cases={data.cases.items} outcomes={outcomes} incidents={data.incidents} ledger={{ entry, purchases: openedPurchases ?? recoveredPurchases, recovered: recoveredPurchases }} />;
+  return <OperationsPage section="outcomes" summary={data.summary} cases={data.cases.items} outcomes={outcomes} incidents={data.incidents} ledger={{ entry, purchases: openedPurchases ?? recoveredPurchases, recovered: recoveredPurchases, paidWhileOpen }} />;
 }
 

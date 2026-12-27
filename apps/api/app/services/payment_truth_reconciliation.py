@@ -38,6 +38,7 @@ from app.integrations.razorpay.references import (
 )
 from app.services.contact_permission_service import record_shop_permission
 from app.services.order_registration_facts import check_registered_orders_soon
+from app.services.original_order_credit import lock_recovery_of_order
 from app.services.payment_truth_service import (
     PaymentEvidenceWrite,
     canonical_sha256,
@@ -778,6 +779,17 @@ async def _reconcile_one(
     circuit_failure_threshold: int = CIRCUIT_FAILURE_THRESHOLD,
     circuit_open_duration: timedelta = DEFAULT_CIRCUIT_OPEN_DURATION,
 ) -> str:
+    known = (
+        await session.execute(
+            select(PaymentAttempt.provider, PaymentAttempt.provider_order_id).where(
+                PaymentAttempt.id == attempt_id
+            )
+        )
+    ).first()
+    if known is not None:
+        await lock_recovery_of_order(
+            session, provider=known.provider, provider_order_id=known.provider_order_id
+        )
     attempt = await session.scalar(
         select(PaymentAttempt).where(PaymentAttempt.id == attempt_id).with_for_update(),
     )

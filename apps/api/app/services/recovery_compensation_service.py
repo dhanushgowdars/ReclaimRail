@@ -163,7 +163,7 @@ def _payment_requires_recovery_stop(
     )
 
 
-async def _lock_actions_before_case(session: AsyncSession, recovery_case_id: UUID) -> None:
+async def lock_actions_before_case(session: AsyncSession, recovery_case_id: UUID) -> None:
     """Take locks in the application-wide order: approval, action, then case."""
     await session.execute(
         select(RecoveryApproval.id)
@@ -226,7 +226,7 @@ def _next_link_search_at(
     return min(searched_at + UNCONFIRMED_LINK_SEARCH_INTERVAL, expired_at)
 
 
-async def _cancel_pending_actions(
+async def cancel_pending_actions(
     session: AsyncSession,
     *,
     actions: tuple[RecoveryAction, ...],
@@ -283,7 +283,7 @@ async def prepare_late_authorization_compensation(
 ) -> RecoveryCompensationPreparation:
     _require_timezone_aware(detected_at)
 
-    await _lock_actions_before_case(session, recovery_case_id)
+    await lock_actions_before_case(session, recovery_case_id)
     case_result = await session.execute(
         select(RecoveryCase)
         .where(
@@ -339,9 +339,15 @@ async def prepare_late_authorization_compensation(
         observed_at=detected_at,
     )
 
-    payment_succeeded = _payment_requires_recovery_stop(
-        payment_attempt
-    ) or purchase_blocks_recovery(purchase, recovery_case_id=recovery_case.id)
+    payment_succeeded = (
+        _payment_requires_recovery_stop(payment_attempt)
+        or purchase_blocks_recovery(purchase, recovery_case_id=recovery_case.id)
+        # The case's own address was paid, but a link of it is open beside it.
+        or (
+            purchase.paid_source == PurchasePaidSource.RESUMED_ORDER.value
+            and recovery_case.active_payment_link_id is not None
+        )
+    )
     if not payment_succeeded and recovery_case.link_withdrawal_reason is None:
         raise RecoveryCompensationNotRequiredError(
             f"Payment {payment_attempt.id} does not require recovery compensation",
@@ -382,7 +388,7 @@ async def prepare_late_authorization_compensation(
             None,
         )
 
-    cancelled_action_ids = await _cancel_pending_actions(
+    cancelled_action_ids = await cancel_pending_actions(
         session,
         actions=actions,
         keep_action_id=payment_link_action.id if payment_link_action is not None else None,
@@ -535,7 +541,7 @@ async def complete_late_authorization_compensation(
     elif prepared.payment_link_id is not None:
         raise ValueError("A recorded Payment Link cannot be reported as never created")
 
-    await _lock_actions_before_case(session, prepared.recovery_case_id)
+    await lock_actions_before_case(session, prepared.recovery_case_id)
     case_result = await session.execute(
         select(RecoveryCase)
         .where(
@@ -830,7 +836,7 @@ async def record_late_authorization_compensation_failure(
             "Recovery compensation retry delay must be positive",
         )
 
-    await _lock_actions_before_case(session, prepared.recovery_case_id)
+    await lock_actions_before_case(session, prepared.recovery_case_id)
     case_result = await session.execute(
         select(RecoveryCase)
         .where(

@@ -6,7 +6,8 @@ from typing import Final
 from app.domain.incidents import IncidentSeverity
 from app.domain.payments import STOP_RECOVERY_STATES
 from app.domain.recovery.models import (
-    CUSTOMER_CONTACT_ACTIONS,
+    CONTACT_RULE_ACTIONS,
+    MONEY_REQUEST_ACTIONS,
     RecoveryActionProposal,
     RecoveryActionType,
     RecoveryCaseSnapshot,
@@ -27,6 +28,7 @@ TERMINAL_CASE_STATUSES: Final = frozenset(
 AUTOMATED_INTERVENTION_ACTIONS: Final = frozenset(
     {
         RecoveryActionType.CREATE_PAYMENT_LINK,
+        RecoveryActionType.RESUME_ORIGINAL_ORDER,
         RecoveryActionType.SEND_RECOVERY_MESSAGE,
         RecoveryActionType.OFFER_ALTERNATE_METHOD,
     },
@@ -277,7 +279,7 @@ def evaluate_recovery_proposal(
         ):
             block_guardrails.append(RecoveryGuardrail.UNCERTAIN_FAILURE_HOLD)
 
-    if proposal.action_type is RecoveryActionType.CREATE_PAYMENT_LINK:
+    if proposal.action_type in MONEY_REQUEST_ACTIONS:
         if case.customer_asked_to_stop:
             # The link was planned before the stop. Nobody could send it any more.
             block_guardrails.append(RecoveryGuardrail.CUSTOMER_ASKED_TO_STOP)
@@ -286,6 +288,9 @@ def evaluate_recovery_proposal(
             block_guardrails.append(
                 RecoveryGuardrail.DUPLICATE_PAYMENT_LINK,
             )
+
+        if case.pay_address_live:
+            block_guardrails.append(RecoveryGuardrail.PAY_ADDRESS_LIVE)
 
         if proposal.amount_minor != case.amount_minor:
             block_guardrails.append(
@@ -305,7 +310,7 @@ def evaluate_recovery_proposal(
                 RecoveryGuardrail.AUTOMATIC_AMOUNT_LIMIT,
             )
 
-    if proposal.action_type in CUSTOMER_CONTACT_ACTIONS:
+    if proposal.action_type in CONTACT_RULE_ACTIONS:
         if not case.customer_contact_allowed:
             block_guardrails.append(
                 RecoveryGuardrail.CONTACT_CONSENT_MISSING,
@@ -554,12 +559,12 @@ def build_recovery_policy_checks(
             "Applies to automated provider or customer interventions",
         )
 
-    if proposal.action_type is RecoveryActionType.CREATE_PAYMENT_LINK:
+    if proposal.action_type in MONEY_REQUEST_ACTIONS:
         append(
             "customer_did_not_stop",
             "Customer did not ask us to stop",
             "Asked to stop" if case.customer_asked_to_stop else "No stop recorded",
-            "No link is made for a customer who asked us to stop",
+            "A customer who asked us to stop is not asked for money again",
             not case.customer_asked_to_stop,
         )
         append(
@@ -570,17 +575,24 @@ def build_recovery_policy_checks(
             case.active_payment_link_id is None,
         )
         append(
+            "no_live_pay_address",
+            "No open address on the original order",
+            "One is still open" if case.pay_address_live else "None open",
+            "The customer never gets two ways to pay for one purchase at the same time",
+            not case.pay_address_live,
+        )
+        append(
             "amount_matches_original",
             "Recovery amount matches original payment",
             f"Proposed {proposal.amount_minor}; original {case.amount_minor}",
-            "Payment-link amount must exactly match the original payment",
+            "The amount must exactly match the original payment",
             proposal.amount_minor == case.amount_minor,
         )
         append(
             "currency_matches_original",
             "Recovery currency matches original payment",
             f"Proposed {proposal.currency}; original {case.currency}",
-            "Payment-link currency must exactly match the original payment",
+            "The currency must exactly match the original payment",
             proposal.currency == case.currency,
         )
         append(
@@ -595,30 +607,35 @@ def build_recovery_policy_checks(
         not_applicable(
             "customer_did_not_stop",
             "Customer did not ask us to stop",
-            "Applies only when creating a payment link",
+            "Applies only when asking for the money",
         )
         not_applicable(
             "no_duplicate_payment_link",
             "No existing payment link",
-            "Applies only when creating a payment link",
+            "Applies only when asking for the money",
+        )
+        not_applicable(
+            "no_live_pay_address",
+            "No open address on the original order",
+            "Applies only when asking for the money",
         )
         not_applicable(
             "amount_matches_original",
             "Recovery amount matches original payment",
-            "Applies only when creating a payment link",
+            "Applies only when asking for the money",
         )
         not_applicable(
             "currency_matches_original",
             "Recovery currency matches original payment",
-            "Applies only when creating a payment link",
+            "Applies only when asking for the money",
         )
         not_applicable(
             "automatic_amount_limit",
             "Automatic amount boundary",
-            "Applies only when creating a payment link",
+            "Applies only when asking for the money",
         )
 
-    if proposal.action_type in CUSTOMER_CONTACT_ACTIONS:
+    if proposal.action_type in CONTACT_RULE_ACTIONS:
         append(
             "customer_contact_consent",
             "Customer contact consent",

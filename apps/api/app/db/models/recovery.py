@@ -504,13 +504,6 @@ class RecoveryAction(Base):
             ),
             name="ck_recovery_actions_payment_link_shape",
         ),
-        # Until M3-03 the approval rule knows only links (T-41), so an action on the original
-        # order can be refused but never carried out. M3-03 removes this with the correction.
-        CheckConstraint(
-            "action_type <> 'resume_original_order' "
-            "OR status IN ('blocked', 'escalated', 'stopped')",
-            name="ck_recovery_actions_original_order_locked",
-        ),
         CheckConstraint(
             (
                 "(action_type IN "

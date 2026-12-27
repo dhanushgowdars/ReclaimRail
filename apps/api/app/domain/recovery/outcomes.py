@@ -17,12 +17,17 @@ class RecoveryOutcomeStatus(StrEnum):
 
 class RecoveryOutcomeAttribution(StrEnum):
     DIRECT_PAYMENT_LINK = "direct_payment_link"
-    # Stored since M3-02. The proof below accepts it only from M3-08 on.
     ORIGINAL_ORDER = "original_order"
     LATE_AUTHORIZATION_SAFETY = "late_authorization_safety"
     NONE = "none"
 
 
+RECOVERY_ROUTES: Final = frozenset(
+    {
+        RecoveryOutcomeAttribution.DIRECT_PAYMENT_LINK,
+        RecoveryOutcomeAttribution.ORIGINAL_ORDER,
+    },
+)
 ZERO_IMPACT_OUTCOMES: Final = frozenset(
     {
         RecoveryOutcomeStatus.PAYMENT_LINK_PENDING,
@@ -199,18 +204,14 @@ class RecoveryOutcomeProof:
                     "Recovered outcome requires a positive recovered amount",
                 )
 
-            if self.attribution is not (RecoveryOutcomeAttribution.DIRECT_PAYMENT_LINK):
+            if self.attribution not in RECOVERY_ROUTES:
                 raise ValueError(
-                    ("Recovered outcome requires direct Payment Link attribution"),
+                    "Recovered outcome requires the Payment Link or the original order",
                 )
 
-            if (
-                self.recovery_action_id is None
-                or self.payment_link_id is None
-                or not self.evidence_event_ids
-            ):
+            if self.recovery_action_id is None or not self.evidence_event_ids:
                 raise ValueError(
-                    ("Recovered outcome requires action, Payment Link, and evidence"),
+                    "Recovered outcome requires its action and evidence",
                 )
 
         if self.status is RecoveryOutcomeStatus.REVERSED:
@@ -254,6 +255,13 @@ class RecoveryOutcomeProof:
                 raise ValueError(
                     "Zero-impact outcome requires no revenue attribution",
                 )
+
+        if self.attribution in RECOVERY_ROUTES and (self.payment_link_id is None) != (
+            self.attribution is RecoveryOutcomeAttribution.ORIGINAL_ORDER
+        ):
+            raise ValueError(
+                "A Payment Link belongs to its own route and never to the original order",
+            )
 
     @property
     def net_recovered_minor(self) -> int:

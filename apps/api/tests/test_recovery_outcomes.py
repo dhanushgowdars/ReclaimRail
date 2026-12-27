@@ -137,7 +137,7 @@ def test_recovered_proof_rejects_reversal_above_recovered_amount() -> None:
 def test_recovered_outcome_requires_direct_link_attribution_and_evidence() -> None:
     with pytest.raises(
         ValueError,
-        match="direct Payment Link attribution",
+        match="Payment Link or the original order",
     ):
         build_recovered_proof(
             attribution=RecoveryOutcomeAttribution.NONE,
@@ -145,11 +145,20 @@ def test_recovered_outcome_requires_direct_link_attribution_and_evidence() -> No
 
     with pytest.raises(
         ValueError,
-        match="action, Payment Link, and evidence",
+        match="belongs to its own route",
     ):
         build_recovered_proof(
             payment_link_id=None,
         )
+
+
+def test_a_recovery_on_the_original_order_names_no_link() -> None:
+    proof = build_recovered_proof(
+        attribution=RecoveryOutcomeAttribution.ORIGINAL_ORDER, payment_link_id=None
+    )
+    assert proof.has_recovered_revenue
+    with pytest.raises(ValueError, match="never to the original order"):
+        build_recovered_proof(attribution=RecoveryOutcomeAttribution.ORIGINAL_ORDER)
 
 
 def test_duplicate_collection_prevention_is_not_counted_as_recovered_revenue() -> None:

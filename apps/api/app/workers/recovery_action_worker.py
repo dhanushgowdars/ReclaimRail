@@ -15,6 +15,7 @@ from app.integrations.razorpay.payment_customers import (
 from app.integrations.razorpay.payment_links import (
     create_razorpay_payment_link_provider,
 )
+from app.services.original_order_service import original_order_rules
 from app.services.recovery_action_batch import (
     RecoveryActionBatchResult,
     run_recovery_action_batch,
@@ -97,6 +98,7 @@ async def run_recovery_action_worker(
     payment_link_lifetime = timedelta(
         hours=settings.recovery_payment_link_expiry_hours,
     )
+    original_order = original_order_rules(settings)
 
     LOGGER.info(
         (
@@ -125,6 +127,8 @@ async def run_recovery_action_worker(
                     claim_timeout=claim_timeout,
                     maximum_attempts=settings.recovery_action_max_attempts,
                     payment_link_lifetime=payment_link_lifetime,
+                    original_order=original_order,
+                    contact_hours=settings.contact_hours,
                 )
             except asyncio.CancelledError:
                 raise

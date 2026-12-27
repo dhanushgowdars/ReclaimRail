@@ -4,6 +4,7 @@ import pytest
 from pydantic import SecretStr, ValidationError
 
 from app.core.config import Settings
+from app.services.original_order_service import original_order_rules
 
 KEY = "k" * 32
 COMPLETE: dict[str, object] = {
@@ -29,11 +30,18 @@ def test_everything_new_is_off_and_needs_nothing() -> None:
     assert settings.original_order_early_opening_enabled is False
     assert settings.original_order_fewer_approvals_enabled is False
     assert settings.original_order_address_key is None
+    assert original_order_rules(settings) is None
+    # The separate link stays the way out unless a setup says otherwise.
+    assert settings.original_order_link_fallback_enabled is True
 
 
 def test_a_complete_test_mode_setup_starts_and_changes_no_safeguard() -> None:
     settings, usual = Settings(**COMPLETE), Settings(_env_file=None)
     assert settings.original_order_recovery_enabled
+    rules = original_order_rules(settings)
+    assert rules is not None
+    assert rules.link_allowed_for("acc_sample") and rules.link_allowed_for("acc_other")
+    assert KEY not in repr(rules)
     assert settings.recovery_general_intake_enabled is False
     for name in (
         "recovery_approval_threshold_minor",

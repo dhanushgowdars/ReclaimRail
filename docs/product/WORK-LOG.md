@@ -2324,3 +2324,22 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Not built, on purpose:** nothing writes the tables. No address, page or message, no change of a money rule. What M3-03, M3-08 and M3-11 must do with them stands in their rows of the checklist.
 - **Not run:** Razorpay, outside AI, drand, protected data, live payment.
 - **GitHub Actions:** on `a50b75a` every job of both runs passed (push [52078200365](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52078200365), pull request [52078203589](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52078203589)). Longest backend part 3:50, slowest job "Saved studies and replays" with 5:16.
+
+## 27 December 2026: three sessions, and the backend of the original order
+
+`DEC-217` to `DEC-220`. AR-01, AR-10, AR-15 (not done); T-27, T-28, T-33, T-40, T-41, T-46 to T-53. Branch `claude/awesome-cerf-4nsti4`, started again from `main` at `bd787a3`.
+
+- **Checkpoint:** pull request 33 is merged. `stage2/recovery-benchmark` at `8dc10c3`.
+- **Split of the work:** owners of files, order of merges, days and what decides the date: `MASTER-ROADMAP.md`, "Three sessions side by side".
+- **Built:** the parts and files stand in `docs/contracts.md`, section 36. Order of work: policy and approval first, with the lock of the database in the same step; then the address, the check at every opening, the credit, the ends, the messages, the narrow switch.
+- **Used again, not built twice:** single recovery slot, limits, check before contact, outbox, receipts, refund job, order registration, signature of messages.
+- **Seen while building:** (1) Razorpay's event can be faster than the browser's report, so the basis of a credit may improve once, and the database allows only that change; (2) a failed try that Razorpay knows and we do not must not be read as "unpaid", because its wait has not begun;
+  (3) a "stop" on one purchase counts for every channel, because the shop chooses it; (4) looking for results to send began with the oldest case, so many finished cases could have held back a new one: now the newest comes first.
+- **Tests changed on purpose:** tests that wrote a credit by hand, because the code now makes it; two that pinned the lock of M3-02; one text of an error. No expectation about a payment link was loosened.
+- **Tests:** `test_original_order_recovery_integration.py` with PostgreSQL, for the whole way and each way it can stop; `test_original_order_races_integration.py`, two things at the same moment and money that goes back; `test_the_original_order_is_never_easier_than_a_link`.
+- **Checked here:** 2,653 backend tests in the four parts (554, 701, 700 and 698); 56 in `studies`; ruff, format, mypy, `alembic check`; type check and lint of the web app.
+- **Independent read:** an independent read of the first version (`7b4348f`) found eight defects, T-46 to T-53, five of them shown with PostgreSQL. All are corrected. Of the 11 new tests, 10 fail on the old code: eight because of its behaviour, two only because a function they replace did not exist. It found no way to pay twice and no way around the rules of links and messages
+- **Setup** (`DEC-160`): settings: one new, `RECLAIMRAIL_ORIGINAL_ORDER_LINK_FALLBACK_ENABLED`, in `apps/api/.env.example`; sample setup in `docs/operations/local-control-plane.md`. Workers: no new process; two work more, with new fields in the heartbeat. Database: migration as above. Dependencies, images, CI: not touched.
+- **Not run:** Razorpay, outside AI, drand, protected data, live payment. **Not built:** page, sample shop, test through the real processes.
+- **GitHub Actions, first push of this branch:** on `9214f8c`, documents only, one backend part never started: GitHub could not download the action `setup-uv` in three tries. No test ran in it. Every other job passed. On `7b4348f` every job passed, run [52083294892](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52083294892).
+- **GitHub Actions, finished batch:** on `e456138` every job of both runs passed (push [52085237131](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52085237131), pull request [52085240690](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52085240690)).

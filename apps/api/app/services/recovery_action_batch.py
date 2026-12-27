@@ -15,12 +15,17 @@ from app.db.models.recovery import (
     RecoveryActionStatus,
     RecoveryCase,
 )
-from app.domain.recovery import RecoveryActionType, RecoveryCaseStatus
+from app.domain.recovery import ContactHoursPolicy, RecoveryActionType, RecoveryCaseStatus
 from app.integrations.razorpay.payment_customers import (
     RazorpayPaymentCustomerProvider,
 )
 from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProvider,
+)
+from app.services.original_order_service import (
+    OriginalOrderRules,
+    discover_due_original_order_actions,
+    make_pay_address,
 )
 from app.services.recovery_action_executor import (
     DEFAULT_ACTION_CLAIM_TIMEOUT,
@@ -249,6 +254,8 @@ async def run_recovery_action_batch(
     claim_timeout: timedelta = (DEFAULT_ACTION_CLAIM_TIMEOUT),
     maximum_attempts: int = (DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS),
     payment_link_lifetime: timedelta = DEFAULT_PAYMENT_LINK_LIFETIME,
+    original_order: OriginalOrderRules | None = None,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> RecoveryActionBatchResult:
     _require_timezone_aware(
         reference_time,
@@ -273,6 +280,12 @@ async def run_recovery_action_batch(
             reference_time=reference_time,
             batch_size=batch_size,
         )
+        # Also with the switch off: an action from before must not wait for ever.
+        address_ids = await discover_due_original_order_actions(
+            discovery_session,
+            reference_time=reference_time,
+            batch_size=batch_size,
+        )
 
     execution_results: list[RecoveryActionExecutionResult] = []
 
@@ -280,9 +293,19 @@ async def run_recovery_action_batch(
 
     skipped_action_ids: list[UUID] = []
 
-    for action_id in (*search_ids, *action_ids):
+    for action_id in (*address_ids, *search_ids, *action_ids):
         try:
-            if action_id in search_ids:
+            if action_id in address_ids:
+                async with session_factory.begin() as session:
+                    result = await make_pay_address(
+                        session,
+                        action_id=action_id,
+                        rules=original_order,
+                        made_at=reference_time,
+                        maximum_attempts=maximum_attempts,
+                        contact_hours=contact_hours,
+                    )
+            elif action_id in search_ids:
                 result = await search_unconfirmed_payment_link(
                     session_factory,
                     action_id=action_id,
@@ -336,7 +359,7 @@ async def run_recovery_action_batch(
             )
 
     return RecoveryActionBatchResult(
-        discovered_action_ids=(*search_ids, *action_ids),
+        discovered_action_ids=(*address_ids, *search_ids, *action_ids),
         execution_results=tuple(
             execution_results,
         ),

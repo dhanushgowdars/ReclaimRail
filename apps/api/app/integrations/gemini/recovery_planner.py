@@ -4,11 +4,11 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import Protocol, Self
+from typing import Annotated, Protocol, Self
 
 from google import genai
 from google.genai import types
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from app.core.config import Settings
 from app.domain.recovery import (
@@ -255,6 +255,15 @@ class RecoveryPlannerSource(StrEnum):
     GEMINI = "gemini"
 
 
+def _refuse_what_only_the_rules_choose(action: RecoveryActionType) -> RecoveryActionType:
+    if action is RecoveryActionType.RESUME_ORIGINAL_ORDER:
+        raise ValueError("A model cannot choose the original order")
+    return action
+
+
+ModelActionType = Annotated[RecoveryActionType, AfterValidator(_refuse_what_only_the_rules_choose)]
+
+
 class GeminiPlannerProviderError(RuntimeError):
     pass
 
@@ -262,7 +271,7 @@ class GeminiPlannerProviderError(RuntimeError):
 class GeminiRecoveryActionPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    action_type: RecoveryActionType
+    action_type: ModelActionType
     reason: str = Field(min_length=1, max_length=500)
     amount_minor: int | None = Field(default=None, gt=0)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
@@ -333,7 +342,7 @@ class GeminiRecoveryReasoningItemPayload(BaseModel):
 class GeminiRecoveryAlternativePayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    action_type: RecoveryActionType
+    action_type: ModelActionType
     disposition: str = Field(pattern="^(not_selected|not_applicable)$")
     reason: str = Field(min_length=1, max_length=240)
     evidence_references: tuple[str, ...] = Field(min_length=1, max_length=2)
@@ -730,9 +739,10 @@ def _analysis_uses_only_supplied_evidence(
 
 
 def _anything_allowed(context: RecoveryPlanningContext, *, policy: RecoveryPlannerPolicy) -> bool:
-    """Whether the rules would let any link or message through at this moment."""
+    """Whether the rules would let a link or message through that a model may plan."""
     return any(
         proposal.action_type in AUTOMATED_INTERVENTION_ACTIONS
+        and proposal.action_type is not RecoveryActionType.RESUME_ORIGINAL_ORDER
         and evaluate_recovery_proposal(
             context.case, proposal, evaluated_at=context.planned_at
         ).outcome

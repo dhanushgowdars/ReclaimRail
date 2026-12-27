@@ -436,6 +436,212 @@ async def _mark_link_unconfirmed(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class LockedAction:
+    """An action that may run now. Its case, payment and purchase are locked."""
+
+    recovery_case: RecoveryCase
+    payment_attempt: PaymentAttempt
+    purchase: Purchase
+
+
+async def recheck_locked_action(
+    session: AsyncSession,
+    *,
+    approval: RecoveryApproval | None,
+    action: RecoveryAction,
+    executed_at: datetime,
+    maximum_attempts: int,
+    window_check: dict[str, str],
+) -> LockedAction | RecoveryActionExecutionResult:
+    """Every rule and the approval once more, with the facts of this moment.
+
+    A link and an address on the original order both pass through here, so neither can skip a
+    stop, a limit or a person. The caller holds the approval and the action.
+    """
+    case_result = await session.execute(
+        select(RecoveryCase)
+        .where(
+            RecoveryCase.id == action.recovery_case_id,
+        )
+        .with_for_update(),
+    )
+    recovery_case = case_result.scalar_one_or_none()
+
+    if recovery_case is None:
+        raise RecoveryActionCaseNotFoundError(
+            f"Recovery case {action.recovery_case_id} does not exist",
+        )
+
+    payment_result = await session.execute(
+        select(PaymentAttempt)
+        .where(
+            PaymentAttempt.id == recovery_case.payment_attempt_id,
+        )
+        .with_for_update(),
+    )
+    payment_attempt = payment_result.scalar_one_or_none()
+
+    if payment_attempt is None:
+        raise RecoveryActionPaymentNotFoundError(
+            f"Payment attempt {recovery_case.payment_attempt_id} does not exist",
+        )
+
+    # Locking the purchase makes a success on another attempt either visible here
+    # or strictly later, where the late-success guard withdraws the link.
+    purchase = await lock_purchase_for_attempt(
+        session,
+        payment_attempt,
+        observed_at=executed_at,
+    )
+    incident_context = await _load_active_incident_context(
+        session,
+        recovery_case=recovery_case,
+        as_of=executed_at,
+    )
+
+    snapshot = build_recovery_case_snapshot(
+        recovery_case,
+        payment_attempt,
+        incident_severity=(incident_context.severity if incident_context is not None else None),
+        purchase_paid=purchase.status == PurchaseStatus.PAID.value,
+        limits=await load_purchase_recovery_limits(
+            session,
+            purchase_id=purchase.id,
+            account_id=payment_attempt.account_id,
+        ),
+    )
+    proposal = _build_proposal(action)
+
+    decision = evaluate_recovery_proposal(snapshot, proposal, evaluated_at=executed_at)
+
+    if (
+        purchase.status == PurchaseStatus.PAID.value
+        and action.action_type == RecoveryActionType.CREATE_PAYMENT_LINK.value
+        and action.execution_attempt_count > 0
+        and action.provider_action_id is None
+    ):
+        # An earlier request may have created a link whose answer was lost. Stopping
+        # here would leave that link payable, so the late-success guard takes over:
+        # it looks the link up by reference and withdraws it.
+        raise RecoveryActionNotExecutableError(
+            f"Recovery action {action.id} is left to the late-success guard",
+        )
+
+    action.policy_outcome = decision.outcome.value
+    action.policy_guardrails = [guardrail.value for guardrail in decision.guardrails]
+    approval_checks = [
+        check
+        for check in (action.policy_check_results or [])
+        if check.get("code") == "human_approval_boundary"
+    ]
+    action.policy_check_results = [
+        check.as_dict()
+        for check in build_recovery_policy_checks(
+            snapshot,
+            proposal,
+            evaluated_at=executed_at,
+        )
+    ] + approval_checks
+    action.policy_check_results.append(window_check)
+    action.policy_explanation = decision.explanation
+    action.policy_evaluated_at = decision.evaluated_at
+
+    if decision.outcome is not RecoveryPolicyOutcome.ALLOW:
+        action.status = _policy_status(
+            decision.outcome,
+        ).value
+        action.completed_at = executed_at
+
+        _apply_denied_case_projection(
+            recovery_case,
+            outcome=decision.outcome,
+            executed_at=executed_at,
+            recheck_at=temporary_refusal_recheck_at(decision, snapshot),
+        )
+        if approval is not None and approval.status == RecoveryApprovalStatus.APPROVED.value:
+            mark_approval_invalidated(
+                approval,
+                reason=RecoveryApprovalInvalidation.POLICY_REFUSED,
+                changes=[
+                    {"fact": "policy", "before": "allow", "after": guardrail.value}
+                    for guardrail in decision.guardrails
+                ],
+                invalidated_at=executed_at,
+            )
+
+        await append_recovery_audit_event(
+            session,
+            recovery_case_id=recovery_case.id,
+            request=RecoveryAuditAppendRequest(
+                event_type="action.execution.denied",
+                actor_type=RecoveryAuditActor.POLICY,
+                recovery_action_id=action.id,
+                agent_run_id=action.agent_run_id,
+                event_data={
+                    "action_type": action.action_type,
+                    "policy_outcome": (decision.outcome.value),
+                    "guardrails": [guardrail.value for guardrail in decision.guardrails],
+                    "policy_check_results": action.policy_check_results,
+                    "policy_version": action.policy_version,
+                    "active_incident": (
+                        {
+                            "incident_id": str(incident_context.incident_id),
+                            "scope": incident_context.scope,
+                            "dimension_value": incident_context.dimension_value,
+                            "severity": incident_context.severity.value,
+                        }
+                        if incident_context is not None
+                        else None
+                    ),
+                },
+                occurred_at=executed_at,
+            ),
+        )
+
+        return RecoveryActionExecutionResult(
+            action_id=action.id,
+            recovery_case_id=recovery_case.id,
+            disposition=_policy_disposition(
+                decision.outcome,
+            ),
+        )
+
+    if used_execution_attempts(action) >= maximum_attempts:
+        await _hand_exhausted_action_to_person(
+            session,
+            action=action,
+            recovery_case=recovery_case,
+            exhausted_at=executed_at,
+        )
+        return RecoveryActionExecutionResult(
+            action_id=action.id,
+            recovery_case_id=recovery_case.id,
+            disposition=RecoveryActionExecutionDisposition.NEEDS_PERSON,
+        )
+
+    if approval is not None and not await _approval_still_holds(
+        session,
+        approval=approval,
+        action=action,
+        recovery_case=recovery_case,
+        purchase=purchase,
+        snapshot=snapshot,
+        executed_at=executed_at,
+    ):
+        return RecoveryActionExecutionResult(
+            action_id=action.id,
+            recovery_case_id=recovery_case.id,
+            disposition=RecoveryActionExecutionDisposition.APPROVAL_INVALIDATED,
+        )
+    if approval is None and _review_was_required(action):
+        raise RecoveryActionNotExecutableError(
+            f"Recovery action {action.id} requires an approval and has none",
+        )
+
+    return LockedAction(recovery_case, payment_attempt, purchase)
+
+
 async def prepare_recovery_payment_link_action(
     session: AsyncSession,
     *,
@@ -523,96 +729,13 @@ async def prepare_recovery_payment_link_action(
             f"Recovery action {action_id} cannot execute from {action.status}",
         )
 
-    case_result = await session.execute(
-        select(RecoveryCase)
-        .where(
-            RecoveryCase.id == action.recovery_case_id,
-        )
-        .with_for_update(),
-    )
-    recovery_case = case_result.scalar_one_or_none()
-
-    if recovery_case is None:
-        raise RecoveryActionCaseNotFoundError(
-            f"Recovery case {action.recovery_case_id} does not exist",
-        )
-
-    payment_result = await session.execute(
-        select(PaymentAttempt)
-        .where(
-            PaymentAttempt.id == recovery_case.payment_attempt_id,
-        )
-        .with_for_update(),
-    )
-    payment_attempt = payment_result.scalar_one_or_none()
-
-    if payment_attempt is None:
-        raise RecoveryActionPaymentNotFoundError(
-            f"Payment attempt {recovery_case.payment_attempt_id} does not exist",
-        )
-
-    # Locking the purchase makes a success on another attempt either visible here
-    # or strictly later, where the late-success guard withdraws the link.
-    purchase = await lock_purchase_for_attempt(
+    locked = await recheck_locked_action(
         session,
-        payment_attempt,
-        observed_at=executed_at,
-    )
-    incident_context = await _load_active_incident_context(
-        session,
-        recovery_case=recovery_case,
-        as_of=executed_at,
-    )
-
-    snapshot = build_recovery_case_snapshot(
-        recovery_case,
-        payment_attempt,
-        incident_severity=(incident_context.severity if incident_context is not None else None),
-        purchase_paid=purchase.status == PurchaseStatus.PAID.value,
-        limits=await load_purchase_recovery_limits(
-            session,
-            purchase_id=purchase.id,
-            account_id=payment_attempt.account_id,
-        ),
-    )
-    proposal = _build_proposal(action)
-
-    decision = evaluate_recovery_proposal(snapshot, proposal, evaluated_at=executed_at)
-
-    if (
-        purchase.status == PurchaseStatus.PAID.value
-        and action.execution_attempt_count > 0
-        and action.provider_action_id is None
-    ):
-        # An earlier request may have created a link whose answer was lost. Stopping
-        # here would leave that link payable, so the late-success guard takes over:
-        # it looks the link up by reference and withdraws it.
-        raise RecoveryActionNotExecutableError(
-            f"Recovery action {action_id} is left to the late-success guard",
-        )
-
-    action.policy_outcome = decision.outcome.value
-    action.policy_guardrails = [guardrail.value for guardrail in decision.guardrails]
-    approval_checks = [
-        check
-        for check in (action.policy_check_results or [])
-        if check.get("code") == "human_approval_boundary"
-    ]
-    action.policy_check_results = [
-        check.as_dict()
-        for check in build_recovery_policy_checks(
-            snapshot,
-            proposal,
-            evaluated_at=executed_at,
-        )
-    ] + approval_checks
-    action.policy_check_results = [
-        check
-        for check in action.policy_check_results
-        if check.get("code") != "payment_link_expiry_window"
-    ]
-    action.policy_check_results.append(
-        {
+        approval=approval,
+        action=action,
+        executed_at=executed_at,
+        maximum_attempts=maximum_attempts,
+        window_check={
             "code": "payment_link_expiry_window",
             "label": "Recovery payment-link expiry",
             "actual_value": (
@@ -623,112 +746,15 @@ async def prepare_recovery_payment_link_action(
             "result": "passed",
         },
     )
-    action.policy_explanation = decision.explanation
-    action.policy_evaluated_at = decision.evaluated_at
-
-    if decision.outcome is not RecoveryPolicyOutcome.ALLOW:
-        action.status = _policy_status(
-            decision.outcome,
-        ).value
-        action.completed_at = executed_at
-
-        _apply_denied_case_projection(
-            recovery_case,
-            outcome=decision.outcome,
-            executed_at=executed_at,
-            recheck_at=temporary_refusal_recheck_at(decision, snapshot),
-        )
-        if approval is not None and approval.status == RecoveryApprovalStatus.APPROVED.value:
-            mark_approval_invalidated(
-                approval,
-                reason=RecoveryApprovalInvalidation.POLICY_REFUSED,
-                changes=[
-                    {"fact": "policy", "before": "allow", "after": guardrail.value}
-                    for guardrail in decision.guardrails
-                ],
-                invalidated_at=executed_at,
-            )
-
-        await append_recovery_audit_event(
-            session,
-            recovery_case_id=recovery_case.id,
-            request=RecoveryAuditAppendRequest(
-                event_type="action.execution.denied",
-                actor_type=RecoveryAuditActor.POLICY,
-                recovery_action_id=action.id,
-                agent_run_id=action.agent_run_id,
-                event_data={
-                    "action_type": action.action_type,
-                    "policy_outcome": (decision.outcome.value),
-                    "guardrails": [guardrail.value for guardrail in decision.guardrails],
-                    "policy_check_results": action.policy_check_results,
-                    "policy_version": action.policy_version,
-                    "active_incident": (
-                        {
-                            "incident_id": str(incident_context.incident_id),
-                            "scope": incident_context.scope,
-                            "dimension_value": incident_context.dimension_value,
-                            "severity": incident_context.severity.value,
-                        }
-                        if incident_context is not None
-                        else None
-                    ),
-                },
-                occurred_at=executed_at,
-            ),
-        )
-
-        return RecoveryActionPreparation(
-            terminal_result=RecoveryActionExecutionResult(
-                action_id=action.id,
-                recovery_case_id=recovery_case.id,
-                disposition=_policy_disposition(
-                    decision.outcome,
-                ),
-            ),
-        )
-
-    if used_execution_attempts(action) >= maximum_attempts:
-        await _hand_exhausted_action_to_person(
-            session,
-            action=action,
-            recovery_case=recovery_case,
-            exhausted_at=executed_at,
-        )
-        return RecoveryActionPreparation(
-            terminal_result=RecoveryActionExecutionResult(
-                action_id=action.id,
-                recovery_case_id=recovery_case.id,
-                disposition=RecoveryActionExecutionDisposition.NEEDS_PERSON,
-            ),
-        )
-
-    if approval is not None and not await _approval_still_holds(
-        session,
-        approval=approval,
-        action=action,
-        recovery_case=recovery_case,
-        purchase=purchase,
-        snapshot=snapshot,
-        executed_at=executed_at,
-    ):
-        return RecoveryActionPreparation(
-            terminal_result=RecoveryActionExecutionResult(
-                action_id=action.id,
-                recovery_case_id=recovery_case.id,
-                disposition=RecoveryActionExecutionDisposition.APPROVAL_INVALIDATED,
-            ),
-        )
-    if approval is None and _review_was_required(action):
-        raise RecoveryActionNotExecutableError(
-            f"Recovery action {action_id} requires an approval and has none",
-        )
+    if isinstance(locked, RecoveryActionExecutionResult):
+        return RecoveryActionPreparation(terminal_result=locked)
+    recovery_case, payment_attempt = locked.recovery_case, locked.payment_attempt
 
     if action.link_reference_action_id is None and action.execution_attempt_count == 0:
         action.link_reference_action_id = await _unproven_link_reference(
             session,
             action=action,
-            purchase_id=purchase.id,
+            purchase_id=locked.purchase.id,
         )
 
     action.status = RecoveryActionStatus.EXECUTING.value

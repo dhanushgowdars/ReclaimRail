@@ -146,3 +146,29 @@ Approval releases only the gated action. The action worker still reloads provide
 incident context and deterministic policy before any money-facing call. Rejection or
 expiry cancels the action and escalates the case; it never silently falls through to
 execution.
+
+## Original order, sample setup in Test Mode
+
+Off by default. For one sample shop only, with a database of its own, so that nothing mixes with other data.
+The sample shop and the page of the customer do not exist yet (M3-06, M3-12); until then an address can be made
+but no customer can use it. A run against Razorpay needs the owner's separate approval.
+
+Set these in a copy of `apps/api/.env`. A missing or wrong line stops the start and is named:
+
+```text
+RECLAIMRAIL_DATABASE_URL=                              a separate, empty database
+RECLAIMRAIL_ORIGINAL_ORDER_RECOVERY_ENABLED=true
+RECLAIMRAIL_ORIGINAL_ORDER_LINK_FALLBACK_ENABLED=false  no separate link in this setup; a person instead
+RECLAIMRAIL_ORIGINAL_ORDER_ADDRESS_KEY=                at least 32 characters, its own secret
+RECLAIMRAIL_ORIGINAL_ORDER_PAGE_URL=                   where customers reach the page
+RECLAIMRAIL_ORIGINAL_ORDER_SHOP_URL=                   where the shop receives signed messages
+RECLAIMRAIL_ORIGINAL_ORDER_SHOP_ACCOUNT_ID=            the same as RECLAIMRAIL_RAZORPAY_ACCOUNT_ID
+RECLAIMRAIL_ORIGINAL_ORDER_SHOP_NAME=
+RECLAIMRAIL_MERCHANT_MESSAGE_KEYS=                     the shared secret of this shop
+RECLAIMRAIL_CONTACT_FINGERPRINT_KEY=
+RECLAIMRAIL_RECOVERY_GENERAL_INTAKE_ENABLED=false      must stay off
+```
+
+No new process is needed. `payment-lab-recovery` opens cases for reported orders of this shop only, the action worker
+makes the address, and the `recovery-message` worker sends the messages and ends addresses. It also ends old
+addresses after the switch is turned off.

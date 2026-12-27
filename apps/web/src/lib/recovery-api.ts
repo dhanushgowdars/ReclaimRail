@@ -11,6 +11,8 @@
   active_case_count: number;
   recovered_case_count: number;
   pending_outcome_count: number;
+  paid_while_address_open_minor: number;
+  paid_while_address_open_count: number;
   open_incident_count: number;
   generated_at: string;
 };
@@ -249,6 +251,7 @@ export type RecoveryStop = {
 export const LEDGER_ENTRIES = [
   "at_risk",
   "recovered",
+  "paid_while_address_open",
   "link_withdrawn",
   "possible_double_payment",
 ] as const;

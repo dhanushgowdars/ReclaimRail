@@ -78,6 +78,9 @@ each priority to its features, requirement IDs and stage. It removes nothing. In
 **The research phase is closed** (`DEC-198`). Follow the adopted specification and the roadmap. Investigate only a concrete blocker of the task in hand; never
 reopen the whole product, and never write another roadmap.
 
+**Several sessions work at once** (`DEC-217`): `MASTER-ROADMAP.md`, "Three sessions side by side", says who owns which files. Sessions B and C change no document, migration, setting or
+contract; the documents asked for below stand in their pull request under "For session A", and A brings them in.
+
 The branch `stage2/recovery-benchmark` is frozen at `8dc10c3`: never commit to it, merge into it or move it.
 
 ## Session continuity

@@ -64,6 +64,10 @@ class RecoveryPlanningContext:
     available_channels: tuple[RecoveryChannel, ...]
     alternate_payment_methods: tuple[str, ...]
     planned_at: datetime
+    # The checked order of the shop that the customer can still pay, or None.
+    original_order_id: str | None = None
+    # Off in a setup where only the original order may be used. Then a person takes over.
+    payment_link_allowed: bool = True
 
     def __post_init__(self) -> None:
         if self.planned_at.tzinfo is None or self.planned_at.utcoffset() is None:
@@ -172,6 +176,8 @@ def build_recovery_evidence_codes(
         evidence.append(f"incident:{context.case.active_incident_severity.value}")
     if context.case.active_payment_link_id is not None:
         evidence.append("active_payment_link:true")
+    if context.original_order_id is not None:
+        evidence.append("original_order:payable")
 
     return tuple(evidence)
 
@@ -289,6 +295,21 @@ def build_deterministic_recovery_plan(
             policy=policy,
         )
 
+    if case.pay_address_live:
+        return _bounded_plan(
+            decision=RecoveryPlanDecision.WAIT,
+            reasoning_summary="The customer still has an open address on the original order",
+            proposals=(
+                RecoveryActionProposal(
+                    action_type=RecoveryActionType.WAIT,
+                    reason="Wait until the open address is paid, closed or over",
+                    execute_after=context.planned_at + policy.incident_recheck_delay,
+                ),
+            ),
+            context=context,
+            policy=policy,
+        )
+
     new_order_active = (
         case.new_order_until is not None and context.planned_at < case.new_order_until
     )
@@ -356,6 +377,26 @@ def build_deterministic_recovery_plan(
             context=context,
             policy=policy,
         )
+
+    if context.original_order_id is not None:
+        # One order, one payment: nothing new to pay on, and no message of ours. The shop writes.
+        return _bounded_plan(
+            decision=RecoveryPlanDecision.RECOVER,
+            reasoning_summary="The original order can still be paid; let the customer finish it",
+            proposals=(
+                RecoveryActionProposal(
+                    action_type=RecoveryActionType.RESUME_ORIGINAL_ORDER,
+                    reason="Offer one address on the original order for the original amount",
+                    amount_minor=case.amount_minor,
+                    currency=case.currency,
+                ),
+            ),
+            context=context,
+            policy=policy,
+        )
+
+    if not context.payment_link_allowed:
+        return _escalation(context, policy)
 
     proposals: list[RecoveryActionProposal] = [
         RecoveryActionProposal(

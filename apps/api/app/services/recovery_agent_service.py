@@ -18,6 +18,7 @@ from app.integrations.gemini import (
     GeminiRecoveryPlanProvider,
     plan_with_gemini_fallback,
 )
+from app.services.original_order_service import OriginalOrderRules
 from app.services.recovery_approval_service import (
     DEFAULT_APPROVAL_THRESHOLD_MINOR,
     DEFAULT_APPROVAL_WINDOW,
@@ -63,6 +64,7 @@ async def execute_recovery_agent(
     approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
     approval_window: timedelta = DEFAULT_APPROVAL_WINDOW,
     planner_policy: RecoveryPlannerPolicy = DEFAULT_RECOVERY_PLANNER_POLICY,
+    original_order: OriginalOrderRules | None = None,
 ) -> RecoveryAgentExecution:
     """Plan outside a database transaction, then persist through the policy gate."""
 
@@ -90,6 +92,7 @@ async def execute_recovery_agent(
             available_channels=available_channels,
             alternate_payment_methods=alternate_payment_methods,
             planned_at=planned_at,
+            original_order=original_order,
         )
 
     # The provider call happens outside the write transaction. Capture its real
@@ -116,6 +119,7 @@ async def execute_recovery_agent(
             agent_completed_at=planner_completed_at,
             approval_threshold_minor=approval_threshold_minor,
             approval_window=approval_window,
+            original_order=original_order,
         )
 
     return RecoveryAgentExecution(

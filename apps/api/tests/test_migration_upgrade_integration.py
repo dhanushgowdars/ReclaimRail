@@ -303,6 +303,50 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
 
 
 @pytest.mark.asyncio
+async def test_going_back_never_locks_out_an_allowed_action_on_an_original_order(
+    copy: Copy,
+) -> None:
+    locked = "5b2e7c9a4d13"
+    copy.alembic("upgrade", locked)
+    event = await copy.add("webhook_events", processing_status="received")
+    money = {"currency": "INR", "amount_minor": 500}
+    attempt = await copy.add("payment_attempts", state_webhook_event_id=event, **money)
+    case = await copy.add("recovery_cases", payment_attempt_id=attempt, **money)
+    run = await copy.add(
+        "recovery_agent_runs",
+        recovery_case_id=case,
+        status="succeeded",
+        planner_provider="deterministic",
+        completed_at=NOW,
+    )
+    action = {
+        "recovery_case_id": case,
+        "agent_run_id": run,
+        "action_type": "resume_original_order",
+        **money,
+    }
+    refused = await copy.add(
+        "recovery_actions",
+        status="blocked",
+        policy_outcome="block",
+        policy_guardrails=["not_built_yet"],
+        **action,
+    )
+    copy.alembic("upgrade", "head")
+    copy.alembic("downgrade", locked)
+    copy.alembic("upgrade", "head")
+
+    allowed = await copy.add(
+        "recovery_actions",
+        status="allowed",
+        policy_outcome="allow",
+        **action | {"sequence_number": 2},
+    )
+    copy.alembic("downgrade", locked, refused_with="allowed actions on an original order")
+    assert set(await copy.read("SELECT id, status FROM recovery_actions")) == {refused, allowed}
+
+
+@pytest.mark.asyncio
 async def test_a_new_database_goes_up_down_and_up(copy: Copy) -> None:
     copy.alembic("upgrade", "head")
     copy.alembic("check")

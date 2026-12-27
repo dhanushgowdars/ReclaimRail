@@ -22,9 +22,9 @@ from app.db.models.recovery import (
 )
 from app.domain.incidents import IncidentSeverity
 from app.domain.recovery import (
+    MONEY_REQUEST_ACTIONS,
     PaymentFailureEvidence,
     RecoveryActionProposal,
-    RecoveryActionType,
     RecoveryCaseStatus,
     RecoveryChannel,
     RecoveryPlan,
@@ -42,6 +42,7 @@ from app.integrations.gemini import (
     RecoveryPlannerSource,
     build_recovery_evidence_tools,
 )
+from app.services.original_order_service import OriginalOrderRules, payable_original_order
 from app.services.purchase_service import lock_purchase_for_attempt
 from app.services.recovery_approval_service import (
     DEFAULT_APPROVAL_THRESHOLD_MINOR,
@@ -118,6 +119,8 @@ def _build_planning_context(
     available_channels: Sequence[RecoveryChannel],
     alternate_payment_methods: Sequence[str],
     planned_at: datetime,
+    original_order_id: str | None = None,
+    payment_link_allowed: bool = True,
 ) -> RecoveryPlanningContext:
     failure_timestamp = payment_attempt.state_event_created_at
 
@@ -141,6 +144,8 @@ def _build_planning_context(
         available_channels=tuple(available_channels),
         alternate_payment_methods=tuple(alternate_payment_methods),
         planned_at=planned_at,
+        original_order_id=original_order_id,
+        payment_link_allowed=payment_link_allowed,
     )
 
 
@@ -176,6 +181,8 @@ def _input_snapshot(context: RecoveryPlanningContext) -> dict[str, object]:
         "purchase_join_pending": case.purchase_join_pending,
         "order_registration_open": case.order_registration_open,
         "new_order_until": _serialize_timestamp(case.new_order_until),
+        "pay_address_live": case.pay_address_live,
+        "original_order_payable": context.original_order_id is not None,
     }
 
 
@@ -297,13 +304,13 @@ def _append_approval_policy_check(
 ) -> None:
     """Persist the separate human-review boundary beside policy checks."""
 
-    if action.action_type != RecoveryActionType.CREATE_PAYMENT_LINK.value:
+    if action.action_type not in MONEY_REQUEST_ACTIONS:
         action.policy_check_results.append(
             {
                 "code": "human_approval_boundary",
                 "label": "Human approval boundary",
                 "actual_value": "Not applicable to this action",
-                "rule": "Payment-link actions are assessed against approval triggers",
+                "rule": "Actions that ask for money are assessed against approval triggers",
                 "result": "not_applicable",
             },
         )
@@ -315,7 +322,7 @@ def _append_approval_policy_check(
                 "code": "human_approval_boundary",
                 "label": "Human approval boundary",
                 "actual_value": "Policy escalation required",
-                "rule": "An escalated payment-link action cannot execute automatically",
+                "rule": "An escalated action cannot execute automatically",
                 "result": "requires_review",
             },
         )
@@ -412,6 +419,7 @@ async def load_recovery_planning_context(
     available_channels: Sequence[RecoveryChannel],
     alternate_payment_methods: Sequence[str],
     planned_at: datetime,
+    original_order: OriginalOrderRules | None = None,
 ) -> RecoveryPlanningContext:
     """Load a read-only planning snapshot without holding row locks."""
 
@@ -457,18 +465,16 @@ async def load_recovery_planning_context(
     )
 
     # No lock is needed here: persistence re-reads this under the purchase lock.
-    purchase_paid = (
-        payment_attempt.purchase_id is not None
-        and await session.scalar(
-            select(Purchase.status).where(Purchase.id == payment_attempt.purchase_id),
-        )
-        == PurchaseStatus.PAID.value
+    purchase = (
+        await session.get(Purchase, payment_attempt.purchase_id)
+        if payment_attempt.purchase_id is not None
+        else None
     )
 
     return _build_planning_context(
         recovery_case,
         payment_attempt,
-        purchase_paid=purchase_paid,
+        purchase_paid=purchase is not None and purchase.status == PurchaseStatus.PAID.value,
         limits=await load_purchase_recovery_limits(
             session,
             purchase_id=payment_attempt.purchase_id,
@@ -478,6 +484,15 @@ async def load_recovery_planning_context(
         available_channels=available_channels,
         alternate_payment_methods=alternate_payment_methods,
         planned_at=planned_at,
+        original_order_id=await payable_original_order(
+            session,
+            recovery_case=recovery_case,
+            attempt=payment_attempt,
+            purchase=purchase,
+            rules=original_order,
+        ),
+        payment_link_allowed=original_order is None
+        or original_order.link_allowed_for(payment_attempt.account_id),
     )
 
 
@@ -507,6 +522,7 @@ async def plan_and_persist_recovery_case(
     agent_completed_at: datetime | None = None,
     approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
     approval_window: timedelta = DEFAULT_APPROVAL_WINDOW,
+    original_order: OriginalOrderRules | None = None,
 ) -> PersistedRecoveryPlan:
     _require_timezone_aware(planned_at)
     if agent_started_at is not None:
@@ -586,6 +602,15 @@ async def plan_and_persist_recovery_case(
         available_channels=available_channels,
         alternate_payment_methods=alternate_payment_methods,
         planned_at=planned_at,
+        original_order_id=await payable_original_order(
+            session,
+            recovery_case=recovery_case,
+            attempt=payment_attempt,
+            purchase=purchase,
+            rules=original_order,
+        ),
+        payment_link_allowed=original_order is None
+        or original_order.link_allowed_for(payment_attempt.account_id),
     )
 
     if planner_result is None:

@@ -197,6 +197,8 @@ async def load_payment_sequence(
             )
             .order_by(PaymentAttempt.payment_created_at, PaymentAttempt.provider_payment_id)
             .limit(MAXIMUM_PAYMENTS + 1)
+            # A caller may have read them before somebody changed them.
+            .execution_options(populate_existing=True)
         )
     )
     if len(attempts) > MAXIMUM_PAYMENTS:

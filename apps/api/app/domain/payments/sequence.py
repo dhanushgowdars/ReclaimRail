@@ -481,6 +481,8 @@ class CheckedHypothesis:
 
 
 LONGEST_SENTENCE: Final = 240
+# Stored with every diagnosis. A change of a rule needs a new one.
+RULES_VERSION: Final = "sequence-v1"
 _SECOND_SENTENCE: Final = re.compile(r"[.!?]\s+\S")
 # An address, a link or an ID of the provider. None of them was in the question.
 _NOT_OURS: Final = re.compile(r"@|://|www\.|\b(?:pay|order|plink|rfnd|cust|acc|down|evt)_\w", re.I)

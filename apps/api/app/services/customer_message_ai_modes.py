@@ -1,0 +1,240 @@
+"""Keeps the mode of each AI part, refuses what has no gate, and sends a bad reader back.
+
+``ModeStore`` says what has to be kept, ``ModesInMemory`` is for tests. When the store cannot be
+read, the part is off: the product then runs on its rules, as it does today.
+"""
+
+import logging
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from datetime import datetime
+from typing import Protocol
+
+from app.domain.customer_messages.ai_modes import (
+    AIMode,
+    AIPart,
+    AnswerFate,
+    DemotionRule,
+    Gate,
+    GatePass,
+    ModeRefusal,
+    PartMode,
+    lower_of,
+    missing_gates,
+    refusal_of,
+)
+
+LOGGER = logging.getLogger("reclaimrail.ai-modes")
+TOO_MANY_REFUSED = "too_many_answers_refused"
+
+
+@dataclass(frozen=True, slots=True)
+class AnswerRecord:
+    """What became of one answer. No words of the customer and none of the model."""
+
+    call_id: str
+    account_id: str
+    part: AIPart
+    # The mode, and its version, when the call began.
+    mode: AIMode
+    mode_version: int
+    fate: AnswerFate
+    reason: str | None
+    answered_at: datetime
+
+
+class ModeStore(Protocol):
+    async def get(self, account_id: str, part: AIPart) -> PartMode | None: ...
+
+    async def save(self, mode: PartMode) -> bool:
+        """False: the stored version is not the one before."""
+        ...
+
+    async def add_answer(self, answer: AnswerRecord) -> bool:
+        """False: this call is recorded already."""
+        ...
+
+    async def latest_live(
+        self, account_id: str, part: AIPart, *, since_version: int, limit: int
+    ) -> tuple[AnswerFate, ...]:
+        """Answers that came, no missing ones, of calls that began in live at this version of the
+        mode or later. The newest first."""
+        ...
+
+
+class ModesInMemory:
+    def __init__(self) -> None:
+        self.modes: dict[tuple[str, AIPart], PartMode] = {}
+        self.answers: list[AnswerRecord] = []
+
+    async def get(self, account_id: str, part: AIPart) -> PartMode | None:
+        return self.modes.get((account_id, part))
+
+    async def save(self, mode: PartMode) -> bool:
+        key = (mode.account_id, mode.part)
+        stored = self.modes.get(key)
+        if (stored.version if stored is not None else 0) != mode.version - 1:
+            return False
+        self.modes[key] = mode
+        return True
+
+    async def add_answer(self, answer: AnswerRecord) -> bool:
+        if any(item.call_id == answer.call_id for item in self.answers):
+            return False
+        self.answers.append(answer)
+        return True
+
+    async def latest_live(
+        self, account_id: str, part: AIPart, *, since_version: int, limit: int
+    ) -> tuple[AnswerFate, ...]:
+        found = [
+            item
+            for item in self.answers
+            if (item.account_id, item.part, item.mode) == (account_id, part, AIMode.LIVE)
+            and item.mode_version >= since_version
+            and item.fate is not AnswerFate.NO_ANSWER
+        ]
+        newest = sorted(found, key=lambda item: item.answered_at, reverse=True)
+        return tuple(item.fate for item in newest[:limit])
+
+
+Gates = Callable[[AIPart], Sequence[GatePass]]
+
+
+def no_gate_has_passed(_: AIPart) -> Sequence[GatePass]:
+    """The state today. No setting and no request changes it: a result has to be added in code."""
+    return ()
+
+
+class ModeRefusedError(RuntimeError):
+    def __init__(self, refusal: ModeRefusal, missing: tuple[Gate, ...]) -> None:
+        super().__init__(f"{refusal.value}: {', '.join(missing)}" if missing else refusal.value)
+        self.refusal, self.missing = refusal, missing
+
+
+class ModeConflictError(RuntimeError):
+    """Somebody else changed the mode in the meantime."""
+
+
+class AIModes:
+    def __init__(
+        self,
+        store: ModeStore,
+        *,
+        ceiling: AIMode = AIMode.OFF,
+        gates: Gates = no_gate_has_passed,
+        rule: DemotionRule | None = None,
+    ) -> None:
+        self._store, self._ceiling, self._gates = store, ceiling, gates
+        self._rule = rule or DemotionRule()
+
+    async def current(self, account_id: str, part: AIPart, *, reader_version: str) -> PartMode:
+        """The mode that holds now. Whatever is missing, unreadable or for another reader is off."""
+        try:
+            stored = await self._store.get(account_id, part)
+        except Exception as error:
+            LOGGER.error("The mode of %s cannot be read: %s", part, type(error).__name__)
+            stored = None
+        if stored is None:
+            return PartMode(account_id, part)
+        mode = lower_of(self._ceiling, stored.mode)
+        if mode.asks_a_provider and (
+            stored.reader_version != reader_version
+            # Asked again each time: a gate that was taken back ends the mode with it.
+            or missing_gates(
+                mode, part=part, reader_version=reader_version, passed=self._gates(part)
+            )
+        ):
+            mode = AIMode.OFF
+        return replace(stored, mode=mode)
+
+    async def set_mode(
+        self,
+        account_id: str,
+        part: AIPart,
+        to: AIMode,
+        *,
+        reader_version: str,
+        expected_version: int,
+        by: str,
+        reason: str,
+        now: datetime,
+    ) -> PartMode:
+        """A person moves one part. No other part moves with it."""
+        if not (by.strip() and reason.strip()):
+            raise ValueError("A change names the person and the reason")
+        stored = await self._store.get(account_id, part) or PartMode(account_id, part)
+        if stored.version != expected_version:
+            raise ModeConflictError("The mode is not the one that the person saw")
+        refused = refusal_of(stored, to, reader_version=reader_version, passed=self._gates(part))
+        if refused is not None:
+            raise ModeRefusedError(*refused)
+        changed = replace(
+            stored,
+            mode=to,
+            reader_version=reader_version,
+            changed_at=now,
+            changed_by=by,
+            reason=reason,
+            version=stored.version + 1,
+        )
+        if not await self._store.save(changed):
+            raise ModeConflictError("The mode is not the one that the person saw")
+        return changed
+
+    async def close_notice(
+        self, account_id: str, part: AIPart, *, expected_version: int, by: str, now: datetime
+    ) -> PartMode:
+        """A person has looked at why the part went back. The mode stays where it is."""
+        if not by.strip():
+            raise ValueError("A change names the person")
+        stored = await self._store.get(account_id, part)
+        if stored is None or stored.version != expected_version or stored.open_notice is None:
+            raise ModeConflictError("There is no such notice")
+        changed = replace(
+            stored,
+            open_notice=None,
+            changed_at=now,
+            changed_by=by,
+            reason="notice_was_read",
+            version=stored.version + 1,
+        )
+        if not await self._store.save(changed):
+            raise ModeConflictError("The mode is not the one that the person saw")
+        return changed
+
+    async def answered(self, answer: AnswerRecord) -> PartMode | None:
+        """Keep what became of an answer. Returns the new mode when the part went back to shadow."""
+        if not await self._store.add_answer(answer) or answer.fate is not AnswerFate.REFUSED:
+            return None
+        for _ in range(3):
+            stored = await self._store.get(answer.account_id, answer.part)
+            if stored is None or stored.mode is not AIMode.LIVE:
+                return None
+            latest = await self._store.latest_live(
+                answer.account_id,
+                answer.part,
+                since_version=stored.version,
+                limit=self._rule.window,
+            )
+            if not self._rule.exceeded(latest):
+                return None
+            changed = replace(
+                stored,
+                mode=AIMode.SHADOW,
+                changed_at=answer.answered_at,
+                changed_by="system",
+                reason=TOO_MANY_REFUSED,
+                open_notice=TOO_MANY_REFUSED,
+                version=stored.version + 1,
+            )
+            if await self._store.save(changed):
+                return changed
+        raise ModeConflictError("The mode keeps changing")
+
+    async def may_count(
+        self, account_id: str, part: AIPart, *, reader_version: str, began: PartMode
+    ) -> bool:
+        """Asked again just before an answer has an effect: the part may have been moved since."""
+        now = await self.current(account_id, part, reader_version=reader_version)
+        return now.mode.answers_count and (now.mode, now.version) == (began.mode, began.version)

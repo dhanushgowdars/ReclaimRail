@@ -1,0 +1,180 @@
+"""Off, recorded, shadow, live: what one part of the AI may do at one shop.
+
+| Mode | Asks a provider | Effect of an answer |
+| --- | --- | --- |
+| off | no | none. The product runs on its rules |
+| recorded | no, saved answers are played again | only what holds back, never what allows |
+| shadow | yes | none. Stored beside the answer of the rules |
+| live | yes | inside the limits of the part |
+
+Each part has its own mode. A shop or part without a stored mode is off. Shadow costs money, so it
+needs an approved budget. Live needs every gate, and today none has passed.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import Final
+
+
+class AIPart(StrEnum):
+    MESSAGE_READER = "message_reader"
+    PROMISE_READER = "promise_reader"
+    FAILURE_EXPLANATION = "failure_explanation"
+    PURCHASE_INVESTIGATOR = "purchase_investigator"
+
+
+class AIMode(StrEnum):
+    OFF = "off"
+    RECORDED = "recorded"
+    SHADOW = "shadow"
+    LIVE = "live"
+
+    @property
+    def asks_a_provider(self) -> bool:
+        return self in {AIMode.SHADOW, AIMode.LIVE}
+
+    @property
+    def answers_count(self) -> bool:
+        """May an answer have the effect that its part is allowed at most?"""
+        return self in {AIMode.RECORDED, AIMode.LIVE}
+
+
+_ORDER: Final = tuple(AIMode)
+
+
+def lower_of(ceiling: AIMode, stored: AIMode) -> AIMode:
+    """The setting of the installation is a ceiling. No stored mode can go above it."""
+    return min(ceiling, stored, key=_ORDER.index)
+
+
+class Gate(StrEnum):
+    BUDGET = "budget_approved_by_the_owner"
+    # On messages that other people wrote and labelled.
+    QUALITY = "quality_on_independent_cases"
+    SHADOW_RUN = "shadow_run_reviewed"
+    OWNER = "live_approved_by_the_owner"
+
+
+GATES: Final[Mapping[AIMode, tuple[Gate, ...]]] = {
+    AIMode.OFF: (),
+    AIMode.RECORDED: (),
+    AIMode.SHADOW: (Gate.BUDGET,),
+    AIMode.LIVE: tuple(Gate),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class GatePass:
+    """A gate that was passed: for one part and one version of the reader, with its evidence."""
+
+    gate: Gate
+    part: AIPart
+    reader_version: str
+    # Where the result can be read.
+    evidence: str
+    approved_by: str
+    passed_at: datetime
+
+    def __post_init__(self) -> None:
+        if not (self.evidence.strip() and self.approved_by.strip()):
+            raise ValueError("A passed gate names its evidence and who approved it")
+
+
+def missing_gates(
+    mode: AIMode, *, part: AIPart, reader_version: str, passed: Sequence[GatePass]
+) -> tuple[Gate, ...]:
+    """A result of another part or another version of the reader does not count."""
+    have = {
+        item.gate for item in passed if (item.part, item.reader_version) == (part, reader_version)
+    }
+    return tuple(gate for gate in GATES[mode] if gate not in have)
+
+
+class ModeRefusal(StrEnum):
+    GATES_MISSING = "gates_missing"
+    # Live follows on shadow, never on off or recorded.
+    NOT_FROM_SHADOW = "live_only_after_shadow"
+    # The part was sent back to shadow and no person has looked at why.
+    NOTICE_OPEN = "a_person_has_to_look_first"
+
+
+@dataclass(frozen=True, slots=True)
+class PartMode:
+    """The mode of one part at one shop."""
+
+    account_id: str
+    part: AIPart
+    mode: AIMode = AIMode.OFF
+    # Of the reader that the mode was given to. Another version has to earn its own.
+    reader_version: str = ""
+    changed_at: datetime | None = None
+    changed_by: str | None = None
+    reason: str = "never_switched_on"
+    # Set when it went back by itself. A person clears it.
+    open_notice: str | None = None
+    # 0: nothing is stored.
+    version: int = 0
+
+
+def refusal_of(
+    current: PartMode, to: AIMode, *, reader_version: str, passed: Sequence[GatePass]
+) -> tuple[ModeRefusal, tuple[Gate, ...]] | None:
+    """Why the mode may not be set. Going down is always possible."""
+    if to is not AIMode.LIVE and _ORDER.index(to) <= _ORDER.index(current.mode):
+        return None
+    missing = missing_gates(to, part=current.part, reader_version=reader_version, passed=passed)
+    if missing:
+        return ModeRefusal.GATES_MISSING, missing
+    if to is AIMode.LIVE:
+        if current.open_notice is not None:
+            return ModeRefusal.NOTICE_OPEN, ()
+        if current.mode not in {AIMode.SHADOW, AIMode.LIVE} or (
+            current.reader_version != reader_version
+        ):
+            return ModeRefusal.NOT_FROM_SHADOW, ()
+    return None
+
+
+# --- Answers that had to be refused. ------------------------------------------------------------
+
+
+class AnswerFate(StrEnum):
+    USED = "used"
+    # The answer came and could not be used: words that are not in the message, a conclusion
+    # that our records do not support, a broken form.
+    REFUSED = "refused"
+    # No answer: a time limit, a quota, an outage. The rules answer; the reader is not to blame.
+    NO_ANSWER = "no_answer"
+
+
+@dataclass(frozen=True, slots=True)
+class DemotionRule:
+    """Start values, not measured."""
+
+    window: int = 50
+    refused_share: float = 0.2
+
+    def __post_init__(self) -> None:
+        if self.window < 1 or not 0 < self.refused_share < 1:
+            raise ValueError("The window has answers and the share is between 0 and 1")
+
+    def exceeded(self, latest: Sequence[AnswerFate]) -> bool:
+        """``latest``: the last answers in live, the newest first.
+
+        Counted against the whole window from the first answer on. So a bad start does not have to
+        wait for 50 answers, and one bad answer out of two does not end it either.
+        """
+        answers = [item for item in latest if item is not AnswerFate.NO_ANSWER][: self.window]
+        return answers.count(AnswerFate.REFUSED) > self.window * self.refused_share
+
+
+_REFUSED: Final = ("invalid_reading", "malformed_answer", "limit_reached")
+
+
+def fate_of(failure: str | None, *, refused_conclusions: int = 0) -> AnswerFate:
+    """From what ``attempt_reading`` reports and what the claim checker refused."""
+    if failure is None:
+        return AnswerFate.REFUSED if refused_conclusions else AnswerFate.USED
+    return AnswerFate.REFUSED if failure.startswith(_REFUSED) else AnswerFate.NO_ANSWER

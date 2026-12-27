@@ -1,0 +1,590 @@
+"""A day a customer named for paying: which day it is, when it counts, what it holds back.
+
+The readings are written by hand. No model is called, and nothing here says how good one is.
+"""
+
+import asyncio
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+
+from app.domain.customer_messages.baseline import read_by_rules
+from app.domain.customer_messages.claims import (
+    Certainty,
+    ClaimKind,
+    CustomerClaim,
+    MessageReading,
+    PaymentFact,
+    ReadingOutcome,
+)
+from app.domain.promises.dates import DateProblem, named_day
+from app.domain.promises.promise import (
+    LOOK_AGAIN_AFTER,
+    PaymentAnswer,
+    Promise,
+    PromiseReason,
+    PromiseState,
+    PurchaseSignals,
+    ReadingAnswer,
+)
+from app.domain.recovery.contracts import PaymentTruthState
+from app.services.payment_promise_service import (
+    PaymentPromises,
+    PromiseConflictError,
+    PromiseMessage,
+    PromisesInMemory,
+    UnknownPromiseError,
+    answer_from,
+)
+
+KOLKATA = "Asia/Kolkata"
+# A Monday, 11:30 in Kolkata.
+SENT = datetime(2026, 12, 28, 6, 0, tzinfo=UTC)
+PURCHASE = UUID(int=7)
+SHOP = "acc_promise"
+
+
+def day_of(text: str, *, promise: str | None = None, sent_at: datetime = SENT) -> object:
+    words = promise or text
+    start = text.index(words)
+    found = named_day(text, start=start, end=start + len(words), sent_at=sent_at, timezone=KOLKATA)
+    return found.day or found.problem
+
+
+# --- Which day. --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "day"),
+    [
+        ("I will pay tomorrow", date(2026, 12, 29)),
+        ("kal kar dunga", date(2026, 12, 29)),
+        ("कल भुगतान कर दूंगा", date(2026, 12, 29)),
+        ("parso pakka", date(2026, 12, 30)),
+        ("will pay on Friday", date(2027, 1, 1)),
+        ("shaniwar ko karunga", date(2027, 1, 2)),
+        ("5 tarikh ko dunga", date(2027, 1, 5)),
+        ("१ तारीख को दूंगा", date(2027, 1, 1)),
+        ("I'll pay on 31st", date(2026, 12, 31)),
+        ("15 jan ko", date(2027, 1, 15)),
+        ("January 5th", date(2027, 1, 5)),
+        ("13/01/2027", date(2027, 1, 13)),
+        ("2027-01-05", date(2027, 1, 5)),
+        ("in 3 days", date(2026, 12, 31)),
+        ("teen din baad", date(2026, 12, 31)),
+        ("in two weeks", date(2027, 1, 11)),
+        ("today evening", date(2026, 12, 28)),
+        ("Rs 500 by 6 pm tomorrow", date(2026, 12, 29)),
+    ],
+)
+def test_one_certain_day_is_found(text: str, day: date) -> None:
+    assert day_of(text) == day
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("I'll pay next week", DateProblem.NOT_CERTAIN),
+        ("after the 5th", DateProblem.NOT_CERTAIN),
+        ("5 ke baad", DateProblem.NOT_CERTAIN),
+        ("2-3 din me", DateProblem.NOT_CERTAIN),
+        ("month end tak", DateProblem.NOT_CERTAIN),
+        # The 5th of January here, the 1st of May elsewhere.
+        ("on 5/1", DateProblem.NOT_CERTAIN),
+        # It is Monday the 28th: today, or a week or a month from now.
+        ("on monday", DateProblem.NOT_CERTAIN),
+        ("on 28th", DateProblem.NOT_CERTAIN),
+        ("tomorrow or on friday", DateProblem.SEVERAL_DAYS),
+        ("on 30 feb", DateProblem.IMPOSSIBLE),
+        ("I will pay soon", DateProblem.NO_DAY),
+        ("I will pay", DateProblem.NO_DAY),
+        # A person may not mean the day by "sun".
+        ("the sun is hot, will pay", DateProblem.NO_DAY),
+    ],
+)
+def test_words_that_name_no_certain_day_give_none(text: str, problem: DateProblem) -> None:
+    assert day_of(text) is problem
+
+
+def test_the_day_may_stand_outside_the_copied_words() -> None:
+    assert day_of("Salary comes on 1st. Will pay then", promise="Will pay then") == date(2027, 1, 1)
+
+
+def test_a_day_that_is_ruled_out_or_over_does_not_disturb() -> None:
+    text = "Can't pay today, will pay on 5th"
+    assert day_of(text, promise="will pay on 5th") == date(2027, 1, 5)
+    text = "It failed on 25 December, will pay on 5th"
+    assert day_of(text, promise="will pay on 5th") == date(2027, 1, 5)
+
+
+def test_a_correction_in_the_next_words_is_seen() -> None:
+    text = "will pay on 1st. No wait, on 5th"
+    assert day_of(text, promise="will pay on 1st") is DateProblem.SEVERAL_DAYS
+
+
+def test_late_in_the_evening_tomorrow_is_counted_in_the_shops_time_zone() -> None:
+    # 19:00 UTC on the 28th is already the 29th in Kolkata.
+    late = datetime(2026, 12, 28, 19, 0, tzinfo=UTC)
+    assert day_of("will pay tomorrow", sent_at=late) == date(2026, 12, 30)
+
+
+# --- When it counts. ---------------------------------------------------------------------------
+
+
+def reading(
+    text: str,
+    words: str | None = None,
+    *others: tuple[ClaimKind, str],
+    certainty: Certainty = Certainty.STATED,
+    complete: bool = True,
+) -> MessageReading:
+    claims = [(ClaimKind.PROMISE_TO_PAY, words, certainty)] if words else []
+    return MessageReading(
+        outcome=ReadingOutcome.READ,
+        complete=complete,
+        claims=tuple(
+            CustomerClaim(kind=kind, quote=quote, start=text.index(quote), certainty=sure)
+            for kind, quote, sure in (
+                *claims,
+                *((kind, quote, Certainty.STATED) for kind, quote in others),
+            )
+        ),
+    )
+
+
+def three(item: MessageReading | None, *rest: MessageReading | None) -> list[ReadingAnswer]:
+    readings = [item, *rest] if rest else [item] * 3
+    return [
+        ReadingAnswer(f"call-{number}", "stand_in", "v1", value)
+        for number, value in enumerate(readings)
+    ]
+
+
+@dataclass
+class Payments:
+    """What the records say, set by the test."""
+
+    now: PurchaseSignals = field(default_factory=PurchaseSignals)
+    says: PaymentAnswer = PaymentAnswer.UNKNOWN
+    asked: list[datetime] = field(default_factory=list)
+    broken: bool = False
+    since: list[datetime] = field(default_factory=list)
+
+    async def signals(self, purchase_id: UUID) -> PurchaseSignals:
+        if self.broken:
+            raise ConnectionError("down")
+        return self.now
+
+    async def ask(self, purchase_id: UUID, *, at: datetime) -> None:
+        self.asked.append(at)
+
+    async def answer(self, purchase_id: UUID, *, since: datetime) -> PaymentAnswer:
+        self.since.append(since)
+        return self.says
+
+
+@dataclass
+class Desk:
+    payments: Payments = field(default_factory=Payments)
+    store: PromisesInMemory = field(default_factory=PromisesInMemory)
+
+    @property
+    def service(self) -> PaymentPromises:
+        return PaymentPromises(self.store, self.payments)
+
+    async def say(
+        self,
+        text: str,
+        answers: Sequence[ReadingAnswer] = (),
+        *,
+        counts: bool = True,
+        sent_at: datetime = SENT,
+        message_id: UUID | None = None,
+    ) -> Promise | None:
+        return await self.service.consider(
+            PromiseMessage(message_id or uuid4(), SHOP, PURCHASE, text, sent_at),
+            by_rules=read_by_rules(text),
+            answers=answers,
+            readings_count=counts,
+            now=sent_at + timedelta(minutes=1),
+        )
+
+    async def run(self, moment: datetime) -> dict[str, int]:
+        return dict(await self.service.run_due(clock=lambda: moment))
+
+
+@pytest.fixture
+def desk() -> Desk:
+    return Desk()
+
+
+FIRST = "Salary comes on 1st, I will pay on 1st"
+FIRST_WORDS = "I will pay on 1st"
+# 1 January 2027, 09:00 in Kolkata.
+OPENING = datetime(2027, 1, 1, 3, 30, tzinfo=UTC)
+
+
+async def accepted(desk: Desk, **changes: datetime) -> Promise:
+    promise = await desk.say(FIRST, three(reading(FIRST, FIRST_WORDS)), **changes)  # type: ignore[arg-type]
+    assert promise is not None
+    assert promise.state is PromiseState.WAITING
+    return promise
+
+
+@pytest.mark.asyncio
+async def test_three_readings_that_agree_pause_contact_until_the_day(desk: Desk) -> None:
+    promise = await accepted(desk)
+    assert promise.reason is PromiseReason.READINGS_AGREE
+    assert promise.day == date(2027, 1, 1)
+    assert promise.due_at == OPENING
+    assert promise.call_ids == ("call-0", "call-1", "call-2")
+    hold = await desk.service.contact_hold(PURCHASE)
+    assert hold is not None
+    assert hold.until == OPENING
+
+
+@pytest.mark.asyncio
+async def test_the_same_day_in_other_words_is_agreement(desk: Desk) -> None:
+    text = "I will pay on Friday"
+    whole, part = reading(text, text), reading(text, "pay on Friday")
+    promise = await desk.say(text, three(whole, part, whole))
+    assert promise is not None
+    assert promise.state is PromiseState.WAITING
+
+
+UNSURE = reading(FIRST, FIRST_WORDS, certainty=Certainty.UNSURE)
+SURE = reading(FIRST, FIRST_WORDS)
+
+
+@pytest.mark.parametrize(
+    ("answers", "reason"),
+    [
+        ([], PromiseReason.TOO_FEW_READINGS),
+        (three(SURE, SURE), PromiseReason.TOO_FEW_READINGS),
+        # One saved answer that is played three times is one answer.
+        ([three(SURE)[0]] * 3, PromiseReason.TOO_FEW_READINGS),
+        (three(SURE, SURE, None), PromiseReason.READING_FAILED),
+        (three(SURE, SURE, reading(FIRST)), PromiseReason.READINGS_DIFFER),
+        # Three readers that leave out what the rules see.
+        (three(reading(FIRST)), PromiseReason.READINGS_DIFFER),
+        (three(SURE, SURE, UNSURE), PromiseReason.READINGS_DIFFER),
+        (three(UNSURE), PromiseReason.UNSURE),
+        (three(reading(FIRST, FIRST_WORDS, complete=False)), PromiseReason.NOT_ALL_UNDERSTOOD),
+        (
+            [*three(SURE, SURE), ReadingAnswer("call-9", "another", "v1", SURE)],
+            PromiseReason.READINGS_DIFFER,
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_anything_less_than_agreement_waits_for_a_person(
+    desk: Desk, answers: list[ReadingAnswer], reason: PromiseReason
+) -> None:
+    promise = await desk.say(FIRST, answers)
+    assert promise is not None
+    assert (promise.state, promise.reason) == (PromiseState.NEEDS_PERSON, reason)
+    # The person sees the day that the readings name, and contact waits with them.
+    assert promise.day == date(2027, 1, 1)
+    hold = await desk.service.contact_hold(PURCHASE)
+    assert hold is not None
+    assert hold.until is None
+
+
+@pytest.mark.asyncio
+async def test_readings_that_name_two_days_wait_for_a_person(desk: Desk) -> None:
+    text = "pay on 1st, pay on 5th"
+    first, second = reading(text, "pay on 1st"), reading(text, "pay on 5th")
+    promise = await desk.say(text, three(first, first, second))
+    assert promise is not None
+    assert promise.state is PromiseState.NEEDS_PERSON
+    assert promise.day is None
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("I will pay next week", PromiseReason.NO_CERTAIN_DAY),
+        ("I will pay on 15 March 2027", PromiseReason.TOO_FAR),
+        ("I will pay on 20 December 2026", PromiseReason.DAY_IS_OVER),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_day_that_cannot_be_waited_for_goes_to_a_person(
+    desk: Desk, text: str, reason: PromiseReason
+) -> None:
+    promise = await desk.say(text, three(reading(text, text)))
+    assert promise is not None
+    assert (promise.state, promise.reason) == (PromiseState.NEEDS_PERSON, reason)
+
+
+@pytest.mark.asyncio
+async def test_a_promise_without_a_day_changes_nothing(desk: Desk) -> None:
+    text = "I will pay soon"
+    assert await desk.say(text, three(reading(text, text))) is None
+    assert await desk.service.contact_hold(PURCHASE) is None
+
+
+@pytest.mark.asyncio
+async def test_with_the_ai_off_a_person_confirms_the_day(desk: Desk) -> None:
+    promise = await desk.say(FIRST)
+    assert promise is not None
+    assert promise.state is PromiseState.NEEDS_PERSON
+    confirmed = await desk.service.decide(
+        promise.promise_id,
+        account_id=SHOP,
+        expected_version=promise.version,
+        day=promise.day,
+        operator_id="asha",
+        now=SENT + timedelta(hours=1),
+    )
+    assert (confirmed.state, confirmed.due_at) == (PromiseState.WAITING, OPENING)
+    assert confirmed.decided_by == "asha"
+
+
+@pytest.mark.asyncio
+async def test_agreeing_readings_without_effect_only_suggest_the_day(desk: Desk) -> None:
+    promise = await desk.say(FIRST, three(SURE), counts=False)
+    assert promise is not None
+    assert promise.reason is PromiseReason.AI_HAS_NO_EFFECT
+    assert (promise.state, promise.day) == (PromiseState.NEEDS_PERSON, date(2027, 1, 1))
+
+
+@pytest.mark.asyncio
+async def test_readings_that_come_later_can_still_count(desk: Desk) -> None:
+    message_id = uuid4()
+    first = await desk.say(FIRST, message_id=message_id)
+    later = await desk.say(FIRST, three(SURE), message_id=message_id)
+    again = await desk.say(FIRST, three(SURE), message_id=message_id)
+    assert first is not None
+    assert later is not None
+    assert (first.state, later.state) == (PromiseState.NEEDS_PERSON, PromiseState.WAITING)
+    assert again == later
+    assert len(desk.store.promises) == 1
+
+
+@pytest.mark.asyncio
+async def test_what_a_person_decided_is_not_judged_again(desk: Desk) -> None:
+    message_id = uuid4()
+    promise = await desk.say(FIRST, message_id=message_id)
+    assert promise is not None
+    refused = await desk.service.decide(
+        promise.promise_id,
+        account_id=SHOP,
+        expected_version=1,
+        day=None,
+        operator_id="asha",
+        now=SENT + timedelta(hours=1),
+    )
+    assert await desk.say(FIRST, three(SURE), message_id=message_id) == refused
+    assert await desk.service.contact_hold(PURCHASE) is None
+
+
+@pytest.mark.asyncio
+async def test_a_decision_needs_the_state_that_the_person_saw(desk: Desk) -> None:
+    promise = await desk.say(FIRST)
+    assert promise is not None
+    decide = desk.service.decide
+    now = SENT + timedelta(hours=1)
+    with pytest.raises(PromiseConflictError):
+        await decide(promise.promise_id, account_id=SHOP, expected_version=2, day=None,
+                     operator_id="asha", now=now)  # fmt: skip
+    with pytest.raises(UnknownPromiseError):
+        await decide(promise.promise_id, account_id="acc_other", expected_version=1, day=None,
+                     operator_id="asha", now=now)  # fmt: skip
+    with pytest.raises(ValueError, match="over"):
+        await decide(promise.promise_id, account_id=SHOP, expected_version=1,
+                     day=date(2026, 12, 27), operator_id="asha", now=now)  # fmt: skip
+
+
+# --- What comes first. -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("Stop messaging me. I will pay on 1st", PromiseReason.STOP_FIRST),
+        ("I want a refund. I will pay on 1st", PromiseReason.DISPUTE_FIRST),
+        ("I already paid. I will pay on 1st", PromiseReason.SAYS_PAID_FIRST),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_stop_a_dispute_and_already_paid_come_before_the_promise(
+    desk: Desk, text: str, reason: PromiseReason
+) -> None:
+    # The readers see only the promise. The rules see the other sentence, and that is enough.
+    promise = await desk.say(text, three(reading(text, "I will pay on 1st")))
+    assert promise is not None
+    assert (promise.state, promise.reason) == (PromiseState.OVERRULED, reason)
+
+
+@pytest.mark.asyncio
+async def test_a_stop_that_only_a_model_sees_keeps_contact_waiting(desk: Desk) -> None:
+    text = "enough of this na, I will pay on 1st"
+    seen = reading(text, "I will pay on 1st", (ClaimKind.STOP_CONTACT, "enough of this"))
+    plain = reading(text, "I will pay on 1st")
+    promise = await desk.say(text, three(plain, seen, plain))
+    assert promise is not None
+    # Nothing else would hold contact back, so the promise may not just end.
+    assert (promise.state, promise.reason) == (PromiseState.NEEDS_PERSON, PromiseReason.STOP_FIRST)
+    assert await desk.service.contact_hold(PURCHASE) is not None
+
+
+@pytest.mark.parametrize(
+    ("signals", "state", "reason"),
+    [
+        (PurchaseSignals(asked_to_stop=True), PromiseState.OVERRULED, PromiseReason.STOP_FIRST),
+        (PurchaseSignals(disputed=True), PromiseState.OVERRULED, PromiseReason.DISPUTE_FIRST),
+        (PurchaseSignals(paid=True), PromiseState.PAID, PromiseReason.PURCHASE_PAID),
+    ],
+)
+@pytest.mark.asyncio
+async def test_what_comes_later_ends_the_promise_at_once(
+    desk: Desk, signals: PurchaseSignals, state: PromiseState, reason: PromiseReason
+) -> None:
+    promise = await accepted(desk)
+    desk.payments.now = signals
+    assert await desk.service.give_way(PURCHASE, now=SENT + timedelta(hours=2)) == 1
+    ended = desk.store.promises[promise.promise_id]
+    assert (ended.state, ended.reason) == (state, reason)
+
+
+@pytest.mark.asyncio
+async def test_already_paid_later_keeps_the_pause_until_it_is_checked(desk: Desk) -> None:
+    await accepted(desk)
+    desk.payments.now = PurchaseSignals(says_paid=True)
+    assert await desk.service.give_way(PURCHASE, now=SENT + timedelta(hours=2)) == 0
+    assert await desk.service.contact_hold(PURCHASE) is not None
+
+
+# --- More than one. ----------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_newer_day_replaces_the_older_one(desk: Desk) -> None:
+    old = await accepted(desk)
+    text = "I will pay on 5th"
+    new = await desk.say(text, three(reading(text, text)), sent_at=SENT + timedelta(hours=3))
+    assert new is not None
+    assert desk.store.promises[old.promise_id].state is PromiseState.REPLACED
+    hold = await desk.service.contact_hold(PURCHASE)
+    assert hold is not None
+    assert hold.until == new.due_at
+
+
+@pytest.mark.asyncio
+async def test_an_older_message_that_arrives_late_does_not_replace_a_newer_day(desk: Desk) -> None:
+    newer = await accepted(desk, sent_at=SENT + timedelta(hours=3))
+    late = await desk.say(FIRST, three(SURE), sent_at=SENT)
+    assert late is not None
+    assert late.state is PromiseState.REPLACED
+    assert desk.store.promises[newer.promise_id].state is PromiseState.WAITING
+
+
+@pytest.mark.asyncio
+async def test_an_unclear_new_day_keeps_the_old_one_until_a_person_decides(desk: Desk) -> None:
+    old = await accepted(desk)
+    text = "I will pay next week"
+    unclear = await desk.say(text, three(reading(text, text)), sent_at=SENT + timedelta(hours=1))
+    assert unclear is not None
+    assert desk.store.promises[old.promise_id].state is PromiseState.WAITING
+    hold = await desk.service.contact_hold(PURCHASE)
+    assert hold is not None
+    assert hold.until is None
+
+
+@pytest.mark.asyncio
+async def test_a_third_promise_goes_to_a_person(desk: Desk) -> None:
+    for hours in (0, 1):
+        await accepted(desk, sent_at=SENT + timedelta(hours=hours))
+    third = await desk.say(FIRST, three(SURE), sent_at=SENT + timedelta(hours=2))
+    assert third is not None
+    assert (third.state, third.reason) == (PromiseState.NEEDS_PERSON, PromiseReason.TOO_MANY)
+
+
+# --- The day comes. ----------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_nothing_is_asked_before_the_day(desk: Desk) -> None:
+    await accepted(desk)
+    assert await desk.run(OPENING - timedelta(minutes=1)) == {}
+    assert desk.payments.asked == []
+
+
+@pytest.mark.asyncio
+async def test_on_the_day_the_payment_is_asked_about_before_contact_can_go_on(desk: Desk) -> None:
+    promise = await accepted(desk)
+    assert await desk.run(OPENING) == {"looking": 1}
+    assert desk.payments.asked == [OPENING]
+    # The day has come, and contact still waits for the answer.
+    assert await desk.service.contact_hold(PURCHASE) is not None
+    desk.payments.says = PaymentAnswer.NOT_PAID
+    assert await desk.run(OPENING + LOOK_AGAIN_AFTER[0]) == {"not_paid": 1}
+    assert desk.payments.since == [OPENING]
+    assert desk.store.promises[promise.promise_id].state is PromiseState.NOT_PAID
+    assert await desk.service.contact_hold(PURCHASE) is None
+
+
+@pytest.mark.asyncio
+async def test_today_ends_with_the_opening_of_the_next_day(desk: Desk) -> None:
+    text = "I will pay today"
+    promise = await desk.say(text, three(reading(text, text)))
+    assert promise is not None
+    assert promise.due_at == datetime(2026, 12, 29, 3, 30, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("broken", [False, True])
+@pytest.mark.asyncio
+async def test_without_an_answer_the_looks_end_with_a_person(desk: Desk, broken: bool) -> None:
+    promise = await accepted(desk)
+    desk.payments.broken = broken
+    moment, rounds = OPENING, 0
+    while desk.store.promises[promise.promise_id].next_look_at is not None:
+        await desk.run(moment)
+        rounds += 1
+        moment = desk.store.promises[promise.promise_id].next_look_at or moment
+        assert rounds < 20
+    ended = desk.store.promises[promise.promise_id]
+    assert (ended.state, ended.reason) == (
+        PromiseState.NEEDS_PERSON,
+        PromiseReason.NO_ANSWER_ON_THE_DAY,
+    )
+    assert rounds == len(LOOK_AGAIN_AFTER) + 1
+    assert await desk.service.contact_hold(PURCHASE) is not None
+
+
+@pytest.mark.asyncio
+async def test_two_workers_look_once(desk: Desk) -> None:
+    await accepted(desk)
+    rounds = await asyncio.gather(desk.run(OPENING), desk.run(OPENING))
+    assert sorted(key for item in rounds for key in item) in (
+        ["changed_meanwhile", "looking"],
+        ["looking"],
+    )
+    assert len(desk.payments.asked) == 1
+
+
+FACT = PaymentFact(("e1",), SHOP, PURCHASE, "pay_1", PaymentTruthState.PAYMENT_FAILED, 100, OPENING)
+
+
+@pytest.mark.parametrize(
+    ("facts", "answer"),
+    [
+        ((), PaymentAnswer.UNKNOWN),
+        ((FACT,), PaymentAnswer.NOT_PAID),
+        # An answer from before the question, and none at all.
+        ((replace(FACT, seen_at=OPENING - timedelta(seconds=1)),), PaymentAnswer.UNKNOWN),
+        ((replace(FACT, seen_at=None),), PaymentAnswer.UNKNOWN),
+        ((replace(FACT, evidence_ids=()),), PaymentAnswer.UNKNOWN),
+        ((FACT, replace(FACT, truth=None)), PaymentAnswer.UNKNOWN),
+        ((FACT, replace(FACT, truth=PaymentTruthState.SOURCE_CONFLICT)), PaymentAnswer.UNKNOWN),
+        ((FACT, replace(FACT, truth=PaymentTruthState.PAYMENT_CONFIRMED)), PaymentAnswer.PAID),
+    ],
+)
+def test_only_new_evidence_of_every_payment_says_not_paid(
+    facts: tuple[PaymentFact, ...], answer: PaymentAnswer
+) -> None:
+    assert answer_from(facts, since=OPENING) is answer

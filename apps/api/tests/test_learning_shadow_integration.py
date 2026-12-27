@@ -22,6 +22,7 @@ from sqlalchemy import delete, func, literal, select, text, update
 from app.core.config import Settings
 from app.db.models.intelligence import (
     ExperimentAssignment,
+    FailureDiagnosis,
     LearningSetting,
     OptionBelief,
     PurchaseOutcome,
@@ -39,10 +40,11 @@ from app.domain.experiments.estimate import Finding
 from app.domain.strategy.beliefs import Observation
 from app.domain.strategy.options import NO_CONTACT, Hint, RecoveryOption, Route, Timing
 from app.domain.strategy.strategist import Packet
+from app.services import payment_intelligence, shadow_diagnosis, shadow_parts
 from app.services import purchase_outcome_reader as reader
 from app.services import shadow_learning as learning
-from app.services import shadow_parts
 from app.services.commercial_measurement_service import measure_shop
+from app.services.payment_intelligence import DiagnosisSweep
 from app.services.shadow_learning import Taught, learning_every_hour, record_choice
 from app.services.shadow_parts import ShadowParts, run_shadow_jobs
 from tests.test_purchase_recovery_integration import AMOUNT, Shop, at, run_intake
@@ -1112,3 +1114,144 @@ async def test_the_report_names_what_is_missing(shop: Shop) -> None:
     assert late.shadow["contacted"].waiting == 1
     assert nobody.extra == () and nobody.shadow["control"].assigned == 0
     assert nobody.as_record()["extra_money_says"] == "Not measured against a control group."
+
+
+# --- Beside the diagnosis of B2. -----------------------------------------------------------------
+
+
+def both(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch, *, diagnosis: bool = True, learn: bool = True
+) -> None:
+    """The real switches and the real files, as the worker finds them."""
+    found = Settings(
+        _env_file=None, shadow_diagnosis_enabled=diagnosis, shadow_learning_enabled=learn
+    )
+    monkeypatch.setattr(shadow_parts, "PARTS", None)
+    monkeypatch.setattr(shadow_parts, "get_settings", lambda: found)
+    monkeypatch.setattr(payment_intelligence, "get_settings", lambda: found)
+
+
+@pytest_asyncio.fixture
+async def clock(shop: Shop, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[list[float]]:
+    """The minute at which a job really runs. B2 dates a diagnosis with it."""
+    minute = [DECIDED + 0.2]
+    monkeypatch.setattr(payment_intelligence, "utc_now", lambda: at(minute[0]))
+    yield minute
+    async with shop.sessions.begin() as session:
+        await session.execute(delete(ShadowJob).where(ShadowJob.part == "diagnosis_every_hour"))
+
+
+@pytest.mark.parametrize("diagnosis", [True, False])
+@pytest.mark.parametrize("learn", [True, False])
+def test_each_switch_brings_only_its_own_parts(
+    shop: Shop, diagnosis: bool, learn: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    both(shop, monkeypatch, diagnosis=diagnosis, learn=learn)
+    found = shadow_parts.parts()
+    assert (found.after_failed_payment, found.after_downtime_event, found.diagnosis_every_hour) == (
+        (
+            shadow_diagnosis.after_failed_payment,
+            shadow_diagnosis.after_downtime_event,
+            shadow_diagnosis.diagnosis_every_hour,
+        )
+        if diagnosis
+        else (None, None, None)
+    )
+    assert (found.after_decision, found.learning_every_hour) == (
+        (learning.after_decision, learning.learning_every_hour) if learn else (None, None)
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_cause_that_b2_found_reaches_the_choice(
+    shop: Shop, clock: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    both(shop, monkeypatch)
+    await shop.webhook("a", "failed", 0)
+    clock[0] = 0.2
+    await jobs(shop, 1)
+    clock[0] = DECIDED + 0.2
+    await decided(shop)
+    await jobs(shop)
+    assert [row.causes for row in await rows(shop, FailureDiagnosis)] == [["wrong_details"]]
+    (choice,) = await rows(shop, StrategyChoice)
+    assert (choice.cause, choice.failed, choice.in_force) == ("wrong_details", None, False)
+    assert len(await rows(shop, ExperimentAssignment)) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("late", [0.2, 60])
+async def test_a_diagnosis_from_after_the_decision_is_not_used(
+    shop: Shop, late: float, clock: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A choice made at the decision could not have known it, so the shadow does not claim it."""
+    both(shop, monkeypatch)
+    await decided(shop)
+    clock[0] = DECIDED + late
+    await jobs(shop, DECIDED + max(late, 1))
+    assert len(await rows(shop, FailureDiagnosis)) == 1
+    (choice,) = await rows(shop, StrategyChoice)
+    assert (choice.cause, choice.failed) == ("unclear", None)
+
+
+@pytest.mark.asyncio
+async def test_workers_looks_and_a_payment_at_the_same_moment(
+    shop: Shop, clock: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two workers with all five parts, the look of the incident worker, and a payment."""
+    both(shop, monkeypatch)
+    await decided(shop)
+    looks = [DiagnosisSweep(shop.sessions, reader=None) for _ in range(2)]
+    async with asyncio.timeout(30):
+        await asyncio.gather(
+            jobs(shop),
+            jobs(shop),
+            *(look.run(now=at(clock[0])) for look in looks),
+            shop.webhook("b", "captured", DECIDED + 0.1),
+        )
+        await jobs(shop, 90)
+    assert (await shop.purchase()).status == "paid"
+    assert len(await rows(shop, ExperimentAssignment)) == len(await rows(shop, StrategyChoice)) == 1
+    numbers = sorted(row.number for row in await rows(shop, FailureDiagnosis))
+    assert numbers == list(range(1, len(numbers) + 1)) and numbers
+    async with shop.sessions() as session:
+        left = await session.scalar(
+            select(func.count()).select_from(ShadowJob).where(ShadowJob.done_at.is_(None))
+        )
+    assert left == 0
+    await hour(shop, 8)
+    assert await results(shop) == [(1, "paid", AMOUNT)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("broken", ["diagnosis", "learning"])
+async def test_a_fault_in_one_part_stays_there(
+    shop: Shop, broken: str, clock: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fault(session: Any, *_: Any, **__: Any) -> None:
+        await session.execute(select(literal(1) / func.char_length("")))
+
+    if broken == "diagnosis":
+        monkeypatch.setattr(payment_intelligence, "diagnose_and_store", fault)
+    else:
+        monkeypatch.setattr(learning, "assign", fault_now := lambda *_, **__: 1 / 0)
+        monkeypatch.setattr(learning, "read_outcomes", fault_now)
+    both(shop, monkeypatch)
+    await decided(shop)
+    before = await actions(shop)
+    await jobs(shop)
+    diagnosed, drawn = await rows(shop, FailureDiagnosis), await rows(shop, ExperimentAssignment)
+    async with shop.sessions() as session:
+        failed = {
+            job.part for job in await session.scalars(select(ShadowJob).where(ShadowJob.tries > 0))
+        }
+    if broken == "diagnosis":
+        assert (len(diagnosed), len(drawn)) == (0, 1)
+        assert failed == {"after_failed_payment", "diagnosis_every_hour"}
+        assert (await rows(shop, StrategyChoice))[0].cause == "unclear"
+    else:
+        assert (len(diagnosed), len(drawn)) == (1, 0)
+        assert failed == {"after_decision", "learning_every_hour"}
+    assert await actions(shop) == before, "the product goes on as without them"
+    await shop.webhook("b", "captured", 40)
+    assert (await shop.purchase()).status == "paid"

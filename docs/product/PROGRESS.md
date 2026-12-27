@@ -10,16 +10,16 @@ Updated after every completed task. Plan: [`MASTER-ROADMAP.md`](MASTER-ROADMAP.m
 
 | Item | State |
 | --- | --- |
-| Branch | `claude/awesome-cerf-4nsti4`, from `main` at `c1dcddc`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
-| Latest verified commit | `c1dcddc`, `main`, the merge of pull request [30](https://github.com/dhanushgowdars/ReclaimRail/pull/30). This branch: M2 at `9e7e466` and `4fb3f25`, eight checks passed on both; after them the adoption of the specification, `9fbfd46` (documents only): seven of eight checks passed, one was stopped by a time limit (T-44). Pull request [31](https://github.com/dhanushgowdars/ReclaimRail/pull/31): open, no conflicts, no review, **not merged** |
-| Completed task | **The final specification is adopted and the research phase is closed** (`DEC-198` to `DEC-211`). Both documents of 27 December stand unchanged in `research/`; ten corrections of the owner win over them. Order: four passes. Feature inventory, checklist for M3, conditions, questions and decisions are recorded. No code, simulation or provider call. Before it: **M2**, built, waits for the owner's review; **M1**, initial result, **not fully accepted** |
+| Branch | `claude/awesome-cerf-4nsti4`, started again from `main` at `f6d5816`. Locked for 2.6: `stage2/recovery-benchmark` at `8dc10c3` |
+| Latest verified commit | `f6d5816`, `main`, the merge of pull request [31](https://github.com/dhanushgowdars/ReclaimRail/pull/31) (M2 and the final specification). This branch: M3-01 at `8e6e85e`, `7fd3a35`, pull request [32](https://github.com/dhanushgowdars/ReclaimRail/pull/32), all checks passed |
+| Completed task | **M3-01, contract and settings of the thin slice**, built, waits for the owner's review. States of an address, words of the page, two signed messages and nine settings, all off. **No running code uses them.** Also: CI in four parts (T-44), a secret in a start error (T-45). M1 stays **not fully accepted** |
 | Designated round | drand quicknet 35,161,012: 26 December 2026, 12:00 UTC, 17:30 IST. **Not drawn.** The time of the lock is on record: GitHub Actions run [51501060635](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/51501060635) of `8dc10c3` started on 24 December 2026, 03:31:05 UTC, before the limit of 25 December, 12:00 UTC. `draw` needs exactly this time and address, and the owner's approval |
 | Frozen until 2.6 is finished | the branch `stage2/recovery-benchmark`: product, policies, assumptions, scoring, statistics, libraries. This branch has other product code, so the lock refuses to play here. That is intended |
-| Next exact task | **M3-01, contract and settings of the thin slice** (`MASTER-ROADMAP.md`, "M3, thin slice: checklist"). It is next in the adopted order and **starts only after three answers of the owner:** (1) pull request 31 reviewed and merged; (2) M1 finished, or building allowed on its initial result; (3) start of M3 approved. Beside it, owner only: M0, and look 2 of M1 on the owner's computer (`SAME-ORDER-PROOF.md`, "Delayed reopening") |
-| Not approved | the 20-purchase run of same-order recovery, any change of the 24-hour wait or account capture settings, the numbers of `AR-01` to `AR-14` and EFF-01 to EFF-10, a simulation run larger than the smoke run of M2, the waiting rule `proposed` that exists only in the simulation, starting M3 or any later milestone, opening the original order early or without a person (conditional, Test Mode only, exact rules open), a control group in a shop, any AI switched to live, the new scope of RR-13 beyond `AR-10` and `AR-12`, switching on an outside AI, running the second pilot, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, paid use, messages to real customers, a page redesign, another 2.5 round |
+| Next exact task | **M3-02, database:** `resume_sessions`, `recovery_credits`, `merchant_deliveries` and the new values beside the old ones (`MASTER-ROADMAP.md`, "M3, thin slice: checklist"). Only after the owner has reviewed M3-01. Then M3-03, which corrects T-41 before the new action can run. Beside it, owner only: M0, and look 2 of M1 (`SAME-ORDER-PROOF.md`, "Delayed reopening") |
+| Not approved | the 20-purchase run of same-order recovery, any change of the 24-hour wait or account capture settings, the numbers of `AR-01` to `AR-14` and EFF-01 to EFF-10, a simulation run larger than the smoke run of M2, the waiting rule `proposed` that exists only in the simulation, any task of M3 after M3-01 and any later milestone, opening the original order early or without a person (conditional, Test Mode only, exact rules open), a control group in a shop, any AI switched to live, the new scope of RR-13 beyond `AR-10` and `AR-12`, switching on an outside AI, running the second pilot, the full run of 24 cases, a higher token limit, no question for small amounts, approving several cases together, any change of the expiry of approvals, releasing a language-only pause, drawing the random number, new seeds, opening final or after-AI purchases, 2.6, paid use, messages to real customers, a page redesign, another 2.5 round |
 | Retained baseline | 24-hour wait and one reminder. The wait also covers vague, unknown and missing reasons (option B, **provisional**, `DEC-087`) |
 | Open safety finding | 2 messages were sent after a payment on an order we did not know (3 before). Registration closes this **only for orders the shop reports**. Not measured again in the simulation. See "Open points" |
-| Blockers | **Start of M3:** the three answers above. **Technically: none.** Test Mode run of M3: rules 1 and 2, keys, public address, budget, delayed look. Production: answers of Razorpay and more, see the table in the checklist. The delayed look needs the folder `ReclaimRail-M1` on the owner's computer; its times have passed and no result is in the repository |
+| Blockers | **M3-02:** review of M3-01; technically none. Test Mode run of M3: rules 1 and 2, keys, public address, budget, delayed look. Production: answers of Razorpay and more, see the table in the checklist. The delayed look needs the folder `ReclaimRail-M1` on the owner's computer; its times have passed and no result is in the repository |
 | Test results | see "Latest checks" |
 | Uncommitted work | none at this commit |
 | Other branches | the older `stage2/` and `stage3/` branches except the locked one are in `main`; all branches on GitHub are kept |
@@ -53,13 +53,14 @@ Pending decisions for the owner:
 18. **Check your own `apps/api/.env`:** if it was copied from the old example, `RECLAIMRAIL_RECOVERY_APPROVAL_TTL_SECONDS` is 900 and approvals end after 15 minutes. The rule is 86400.
 19. **Receipts:** decided, the hash goes to the shop with each result (M3-11). Today it can ask for it. Cases older than 7 days get no receipt.
 20. **Gates EFF-01 to EFF-10** (`DEC-183`): approve, or change the numbers, before the first run that uses them.
-21. **Order of work**: decided by `DEC-199`, "Final order: four passes". Next is M3, thin slice. Each milestone still needs a start approval.
+21. **Order of work**: decided by `DEC-199`, "Final order: four passes". M3 has begun with the thin slice (`DEC-212`). Each milestone still needs a start approval.
 22. **Sample shop** (RR-13): result back to the shop, purchase no longer valid and setup are now approved scope (`AR-10`, `AR-12`). Setup by somebody outside the project is still open.
 23. **Questions for Razorpay**, `SAME-ORDER-PROOF.md`, now twelve: may they be sent, and by whom? They include whether submissions are still open (M0).
 24. **README and evaluation page** claim too much or show old totals (T-29). Correct them in M0?
 25. **Older evidence on the owner's computer** (`ENGINEERING-EVIDENCE.md`, "What is missing"): what of it may be cleaned and brought in? It may answer T-07.
 26. **Larger commercial simulation** (T-35): roughly 20 to 60 new sets of 40 checkouts, no AI and no Razorpay. May it be declared? First needed: a rule for "better", and your view of the assumptions in `MEASUREMENT-PLAN.md`, above all how long customers wait and how many respond. The specification advises against it; deferred.
-27. **Start M3?** The three answers under "Next exact task".
+27. **M3-01:** review it, and may M3-02 start?
+    Start value to confirm: an address lives 60 minutes (`DEC-213`).
 28. **Rules 1 and 2 of the checklist**, Test Mode only: when the original order may open, and when a person is asked. Needed before the Test Mode run, not before the start.
 29. **Still open from the specification** (`DECISIONS.md`, "The 19 decisions"): submissions, AI budget, pages before Stage 4, Stage 2.6.
 30. **Start values before M5 and M9:** control group 10%, seven days, floor 5%, 30 and 100 outcomes (`MEASUREMENT-PLAN.md`).
@@ -151,6 +152,17 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 | 1.11 Exit gate | done | DEC-057, DEC-058 |
 
 ## Latest checks
+
+**M3-01**, 27 December 2026, on `claude/awesome-cerf-4nsti4`. TEST only.
+
+| Check | Result |
+| --- | --- |
+| Backend tests | 2,518 passed, 0 failed, 0 skipped, in the four parts of CI. 91 are new |
+| Contract and settings | defaults off; 15 unsafe or incomplete setups, the general switch beside it and both undecided rules stop the start; example signature worked out without our code |
+| ruff, format, mypy, `alembic check` | passed; no migration |
+| Studies, browser, web build | 56 passed in `studies`; browser and web in GitHub Actions |
+| GitHub Actions | on `7fd3a35` every job of both runs passed (push [52075202254](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52075202254), pull request [52075224802](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52075224802)). Longest backend part 3:47 and 4:41, before up to 12:51 and once stopped; the slowest job is now "Saved studies and replays" with 5:06 |
+| Razorpay, outside AI, drand, protected data, live payment | not called, not opened |
 
 **Adoption of the specification**, 27 December 2026. Documents only, on `claude/awesome-cerf-4nsti4`.
 

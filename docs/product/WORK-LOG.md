@@ -2293,3 +2293,18 @@ expected. **No request was sent**, and `APPROVED_PLAN` is still `None`.
 - **Setup** (`DEC-160`): settings, workers, database, dependencies, images and CI looked at; none is affected.
 - **Not done:** any code, test, simulation, research on the web, call to Razorpay or an AI, random number, protected data, README, merge.
 - **GitHub Actions** on `9fbfd46`: pull request run 52050283129, all four checks passed. Push run 52050279460: three passed, the backend job was stopped after 15 minutes, 2,382 of 2,427 tests had passed and none had failed. New T-44; the workflow was not changed.
+
+## 27 December 2026: M3-01, contract and settings for the original order
+
+`DEC-212` to `DEC-214`. AR-01, AR-07, AR-10, AR-20; T-40, T-41, T-44, T-45. Branch `claude/awesome-cerf-4nsti4`, started again from `main` at `f6d5816`.
+
+- **Checkpoint:** pull request 31 merged at 07:17 UTC; the content of `main` equals `b961acb`. `stage2/recovery-benchmark` at `8dc10c3`.
+- **Built:** `original_order.py` (six states and their changes, why an address closes, the address and its stored hash, eight fixed answers for the customer, form of the page), `shop_messages.py` (`recovery.intent`, `purchase.result`,
+  signature, headers, confirmation), nine settings with their rules, section 36 of `docs/contracts.md` with an example that a shop can test against.
+- **Not built, on purpose:** no address, page, message, database table or action. T-41 is M3-03 and T-40 is M3-14; both come before an original order can be used.
+- **Before and after, T-45:** `Settings(contact_fingerprint_key='short-private')` printed the value before the correction and does not after it.
+- **Split of CI, T-44:** test times were read from the log of run 52050283129: 710 of about 770 seconds are tests; the slowest file needs 171. In four parts by turns: 239, 204, 98 and 169 seconds. Every collected test is in exactly one part.
+- **Checked here:** all 2,518 backend tests passed in the four parts (570, 632, 680, 636; none skipped, 91 new), each part with its own databases, about 3 minutes together; one after another they took about 12 in GitHub Actions. ruff, format, mypy, `alembic check`. The API was really started three times: half configured and with an undecided rule it refused and named the settings, with a complete invented setup it answered. No worker was started and no request left the machine.
+- **Setup** (`DEC-160`): settings: `apps/api/.env.example` has all nine, compared by a test; the root and web examples, README and `docs/operations/` need none of them until M3-14. Workers, database, dependencies and images: not touched. CI: new test files run in the parts.
+- **GitHub Actions:** on `7fd3a35` every job of both runs passed (push [52075202254](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52075202254), pull request [52075224802](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52075224802)). Longest backend part 3:47 and 4:41, before up to 12:51 and once stopped; the slowest job is now "Saved studies and replays" with 5:06
+- **Not run:** Razorpay, outside AI, simulation studies beyond the test suite, drand, protected data, live payment.

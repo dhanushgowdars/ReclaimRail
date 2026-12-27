@@ -336,7 +336,7 @@ Details of design: [`research/RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md`]
 
 ## M3, thin slice: checklist
 
-`AR-01`, `AR-07` (Test Mode only), first half of `AR-10`, `AR-15`; F-05, F-25 to F-29, features 1, 2, 10, 11, 12, 14; T-20, T-27, T-28, T-33, T-37, T-40, T-41. `DEC-192`, `DEC-200`, `DEC-211`. **Not started.**
+`AR-01`, `AR-07` (Test Mode only), first half of `AR-10`, `AR-15`; F-05, F-25 to F-29, features 1, 2, 10, 11, 12, 14; T-20, T-27, T-28, T-33, T-37, T-40, T-41. `DEC-192`, `DEC-200`, `DEC-211`, `DEC-212`. **Started. M3-01 is built;** M3-02 is next.
 
 **Goal:** one failed purchase of a small sample shop is finished on its **original** Razorpay order, through the real processes, counted once, and fulfilled by the shop. Everything is behind settings that are off by default. Payment links stay as they are.
 
@@ -344,9 +344,9 @@ Details of design: [`research/RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md`]
 
 | Condition | Stops | State on 27 December 2026 |
 | --- | --- | --- |
-| Start approval for M3 (`DEC-186`, `DEC-191`) | **start of M3** | open, owner |
-| M1: finish it, or allow building on the initial result. `DEC-191` asks for the end of M1 | **start of M3** | open, owner. No task below depends on it technically |
-| Review and merge of pull request 31, so that M3 starts from an approved base | **start of M3** | open, owner |
+| Start approval for M3 (`DEC-186`, `DEC-191`) | **start of M3** | given, `DEC-212` |
+| M1: finish it, or allow building on the initial result. `DEC-191` asks for the end of M1 | **start of M3** | building allowed on the initial result, `DEC-212`. M1 stays open. No task below depends on it technically |
+| Review and merge of pull request 31, so that M3 starts from an approved base | **start of M3** | done, `f6d5816` |
 | Exact rules 1 and 2 below | tasks M3-05 (early opening only) and the Test Mode run | open, owner |
 | Delayed looks at order d | the Test Mode run with an address older than a few minutes; **with today's 24-hour wait an address opens only after a day, and exactly that is unproven** | no result in the repository |
 | Test Mode keys, a public HTTPS address, a budget for calls and orders (Razorpay answered 429 after four orders) | Test Mode run | the keys are on the owner's computer only; the run needs its own approval |
@@ -367,7 +367,7 @@ Details of design: [`research/RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md`]
 
 | Task | Build | Reuses | Done when |
 | --- | --- | --- | --- |
-| **M3-01** Contract and settings | new section in `docs/contracts.md`: states of an address, both signed messages, words of the page. Settings: original order on or off (off), early opening on or off (off), lifetime of an address, address of the shop, allowed account. Refused with other than Test Mode keys | `config.py`, `test_runtime_configuration.py` | defaults are off; wrong combinations stop the start; examples match |
+| **M3-01** Contract and settings. **Built, waits for review** | new section in `docs/contracts.md`: states of an address, both signed messages, words of the page. Settings: original order on or off (off), early opening on or off (off), lifetime of an address, address of the shop, allowed account. Refused with other than Test Mode keys | `config.py`, `test_runtime_configuration.py` | defaults are off; wrong combinations stop the start; examples match |
 | **M3-02** Database | `resume_sessions`, `recovery_credits` (one per purchase and one per payment), `merchant_deliveries`. New values beside the old ones: action `resume_original_order`, source of payment `resumed_order`, attribution `original_order` | models, migration tests | up, down, up, also with stored data; old rows unchanged |
 | **M3-03** Policy and approval first | add the new action to the policy **and to the approval rule**, which today returns "no approval" for every action that is not a link (T-41). Same limits, stops, permission, outage and single-recovery rules as for a link | `policy.py`, `recovery_approval_service.py`, `recovery_plan_service.py`, `recovery_limits.py` | each of today's refusals has the same test for the new action; from Rs 10,000 and after an unclear failure a person is asked |
 | **M3-04** Session | choose the original order if the setting is on and the order is known, unpaid and ours to use; otherwise the link. Save the action, the session and the intent in one transaction. The address is signed, short-lived and for one purchase; only its hash is stored; a repeat builds the same address again. Never in a log | `planner.py`, `recovery_action_executor.py`, single recovery slot | a crash at every step leaves one session and one intent; two workers make one; no Razorpay object is created |
@@ -379,7 +379,7 @@ Details of design: [`research/RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md`]
 | **M3-10** Intent to the shop | signed, with event ID and time, repeated with growing pauses until confirmed, a person after the last try. Direction is part of the signature, so our message cannot be sent back to us as the shop's. Only the configured address, no redirects. No contact data. Sent by the recovery message worker, no new process | `message_signature`, outbox pattern | shop down, slow, wrong answer, lost confirmation, crash: one effect in the shop |
 | **M3-11** Result to the shop | `purchase.result`: recovered, stopped or needs attention, with the hash of the receipt | receipts, M3-10 | the shop holds the hash outside our database (T-13) |
 | **M3-12** Sample shop | small and separate: makes an order with purchase number and permission, reports it, shows "complete payment" from the intent, marks the order fulfilled **once**, after checking the signature. It uses only our public contract, never our database | signed entry `POST /merchant/orders` | a repeated result fulfils once; a wrong signature does nothing |
-| **M3-13** Test from webhook to ledger | real processes, PostgreSQL and Redis: a signed `payment.failed` over HTTP, case, intent, fresh check, `payment.captured`, ledger, receipt, result, fulfilment. Simulated Razorpay through a start script that exists only for tests; **no setting that redirects Razorpay** in the product. One worker is killed on the way | `test_runtime_startup_integration.py`; `FakeOrders` and `FakePaymentLinks` of `test_purchase_recovery_integration.py` | passes in CI, also with repeated and swapped events; label TEST. CI is split first, because it is close to its time limit (T-44) |
+| **M3-13** Test from webhook to ledger | real processes, PostgreSQL and Redis: a signed `payment.failed` over HTTP, case, intent, fresh check, `payment.captured`, ledger, receipt, result, fulfilment. Simulated Razorpay through a start script that exists only for tests; **no setting that redirects Razorpay** in the product. One worker is killed on the way | `test_runtime_startup_integration.py`; `FakeOrders` and `FakePaymentLinks` of `test_purchase_recovery_integration.py` | passes in CI, also with repeated and swapped events; label TEST. CI was split for it in M3-01 (T-44) |
 | **M3-14** Own Test Mode configuration | separate example settings and database; one allowed account; a narrow switch that opens cases only for reported orders of the sample shop, with links off in this setup. The general switch and its evidence rule stay untouched (T-40) | `.env.example`, `ops/`, `docs/operations/` | starts only with Test Mode keys; an order of anybody else opens no case |
 | **M3-15** Fallback kept | nothing about links is removed or loosened | all tests of links | with the setting off, the complete old test run passes unchanged; with it on, an order that cannot be used gets the link with its 24 hours |
 | **M3-16** Evidence and documents | matrix, tracker, contracts, evidence index, setup table of `AGENTS.md` | - | all checks pass; owner reviews |

@@ -223,6 +223,7 @@ stateDiagram-v2
     CAPTURED --> PARTIALLY_REFUNDED
     CAPTURED --> REFUNDED
     PARTIALLY_REFUNDED --> REFUNDED
+    REFUNDED --> CAPTURED: the refund failed
     REFUNDED --> [*]
 ```
 
@@ -243,8 +244,10 @@ stateDiagram-v2
 3. `FAILED → AUTHORIZED` is permitted only as a late-authorization transition.
 4. `AUTHORIZED` or `CAPTURED` immediately stops active recovery.
 5. `CAPTURED` is required before revenue is counted as confirmed recovered.
-6. Refunds reduce or reverse attributed recovered revenue.
-7. Invalid transitions are recorded but never applied silently.
+6. Refunds reduce or reverse attributed recovered revenue. A refund counts when it was processed and did not fail.
+   One that fails puts the money back, with new entries (`docs/contracts.md`, section 45).
+7. `REFUNDED → CAPTURED` only by what is known about the refunds, never by a late or repeated event about the payment. It starts no recovery.
+8. Invalid transitions are recorded but never applied silently.
 
 ## 6. Incident
 
@@ -525,7 +528,7 @@ Records measurable revenue outcomes.
 
 - `AT_RISK` is recorded once per recovery case.
 - `RECOVERED` is recorded only after verified capture.
-- A refund creates a `REVERSAL`; historical records are not deleted.
+- A refund creates a `REVERSAL`; historical records are not deleted. If it fails, a further entry takes the reversal back.
 - The same payment cannot be counted twice in batch results.
 - Baseline and ReclaimRail evaluation use the same seeded payment batch.
 

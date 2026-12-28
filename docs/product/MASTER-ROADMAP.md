@@ -361,7 +361,7 @@ document in `docs/`. B and C write what they need from A, and their results for 
 | 5 | A3: joined decision path behind settings (`DEC-232` to `DEC-236`). **Merged**, `ee4555d` | **B2 and C2 checked together:** M3-13 again, with diagnosis, downtime and choice: `test_whole_intelligent_way_integration.py` |
 | 6 | C3 and B3, first part. **Merged**, `f13d56c` and `b0d3f63` | done: 580 tests of both together; every job passed on `main` |
 | 7 | A4: tables, settings, entries, workers for both (`DEC-237` to `DEC-243`). **Merged**, `8875dbc` | done: every job passed on `main`, [52248212075](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52248212075); the whole way with all of them, `test_whole_runtime_integration.py`, `test_shop_acceptance_integration.py` |
-| 8 | **A4.1**, alone. See "A4.1: financial safety" (`DEC-244`) | whole test run; one migration |
+| 8 | **A4.1**, alone. **Built, waits for the owner's merge** ([45](https://github.com/dhanushgowdars/ReclaimRail/pull/45), `DEC-246`, `DEC-247`). See "A4.1: financial safety" | whole test run: see `PROGRESS.md`, "Latest checks"; one migration, `e6a4c1d95b70` |
 | 9 | B4 and C4, in any order, after A4.1 is in `main`. See "What B4 and C4 do" | each on its own files; no migration |
 | 10 | A5, small: the setting for the e-mail transport of C4 and the entry that shows the measure of B4 | whole test run; no new table expected |
 | 11 | **Final backend acceptance**. See below | whole test run; then pages (M13) and the Test Mode run (M14) |
@@ -384,7 +384,7 @@ Set by the owner on 27 December 2026 (`DEC-230`). They hold for every session an
 
 #### A4.1: financial safety
 
-**Sequence set by the owner on 28 December 2026 (`DEC-244`): A4.1, then B4 and C4 side by side, then the final backend acceptance. The scope below waits for the owner's start.** It comes from the audit of A4,
+**Sequence set by the owner on 28 December 2026 (`DEC-244`): A4.1, then B4 and C4 side by side, then the final backend acceptance.** **Built on 28 December 2026 with the owner's approval of the refund rules (`DEC-246`); not merged yet.** The plan stands as it was approved; what became different is under "What was built". It comes from the audit of A4,
 [`research/a4-audit-2026-12-28/`](research/a4-audit-2026-12-28/AXIOMPAY-AUDIT-RECLAIMRAIL-2026-12-28.md). It adds no product, feature, requirement ID, setting, worker or dependency, and changes no gate and no rule of `INVARIANTS.md`. **ReclaimRail still refunds nothing.**
 Rows: F-27, F-34, AR-10, AR-11, EFF-10; for the 15 scenarios also F-22, F-24, F-25. Tracker: T-112 to T-114. Base: `main` at `8875dbc`. Head of the database: `c3f81a6d2e47`. Only session A works until it is merged.
 
@@ -447,7 +447,16 @@ The time of the event decides, never the order of arrival. A payment whose refun
 
 Another file is touched only for a reason that the pull request names.
 
-**Needs:** the merge of A4 (done), the owner's start. Nothing of B or C, no key, no model. **Not proved by it:** when Razorpay really raises or lowers the total. That needs one refund in Test Mode, with the owner's approval, at the run of M3. If Razorpay's "failed" never reaches us, a return stays "started" on the page; it does not go away by itself.
+**What was built, and what differs from the plan**
+
+- All six tasks and all ten points are done, as tests with a simulated Razorpay. The six consequences were tested before their correction: **five were real, the first went away** as soon as failed refunds were read (T-118).
+- The rule for "total beside known refunds" is finer than the table: rises and drops of the total are followed through time (`DEC-247`). The first form was wrong in four ways, which the independent read showed (T-119, T-120).
+- Six columns on `payment_attempts` instead of three: also the reason, the time of the newest total and the time of the last news about a refund.
+- Point 8: the refund itself asks nothing. When the state of a payment changes, its usual checks begin once more, a limited number, as with every other event.
+- Two existing tests in `test_purchase_outcome_reader.py` changed: they gave a payment whose events told a refund and whose own amount did not. `test_migration_upgrade_integration.py` lists one more guard and leaves the new columns out of its comparison. No other existing test changed its expectation.
+- Files beside the list: `db/models/purchase_ending.py` (one *open* row for each late payment), `tests/simulated_razorpay.py` (a notice about one refund). Not needed: `payment_webhook_processor.py`, `recovery_dashboard_service.py`, `test_payment_state_machine.py` and `test_payment_projector.py`; the last two pass unchanged.
+
+**Needs:** the merge of A4 (done), the owner's start (given). Nothing of B or C, no key, no model. **Not proved by it:** when Razorpay really raises or lowers the total. That needs one refund in Test Mode, with the owner's approval, at the run of M3. If Razorpay's "failed" never reaches us, a return stays "started" on the page; it does not go away by itself.
 **Unchanged:** T-81 to T-83 and T-104 to T-111 still need an independent read before those parts are switched on.
 
 #### Final backend acceptance
@@ -463,7 +472,7 @@ After B4, C4 and A5; before the Test Mode run. Session A. Rows: F-27, F-34, AR-1
 
 #### What B4 and C4 do
 
-**Proposed on 28 December 2026, waits for the owner's start.** Base: `main` after the pull request of **A4.1** (`DEC-244`; before: of A4). Head of the database: the migration of A4.1. They share no file and do not wait for each other. A4 already joined what B3 and C3 had built, so this is what is really left, not another phase.
+**Ready to start once A4.1 is in `main` and the owner says so.** Base: `main` after [45](https://github.com/dhanushgowdars/ReclaimRail/pull/45) (`DEC-244`; before: of A4). Head of the database: `e6a4c1d95b70`. They share no file and do not wait for each other. A4 already joined what B3 and C3 had built, so this is what is really left, not another phase.
 
 | | B4: proof for words, modes and the guard | C4: shop, notices and the study of approvals |
 | --- | --- | --- |
@@ -484,7 +493,7 @@ The pairs, the fact that differs and the expected answer are written down and ha
 
 **Do B4 and C4 get in each other's way? No,** checked against the code on 28 December 2026, under these conditions:
 
-- `main` holds A4.1 first. It changes a test that B4 owns, and the meaning of "returned" that both read.
+- `main` holds A4.1 first. It changes a test that B4 owns (`test_collect_guard.py`), and the meaning of "returned" that both read: `amount_refunded_minor` is only what was processed and did not fail; `refund_started_minor` and `refund_unclear_minor` stand beside it.
 - **B4's own tests:** `test_collect_guard*.py`, `test_ai_modes.py`, `test_payment_promises.py`, `test_customer_message_*.py`, `test_shadow_parts_integration.py`, `test_requested_investigation_integration.py`. **C4's own tests:** `test_exception_rules.py`, `test_approval_notices.py`, `test_sample_shop.py`, and those in `studies/exception_approvals/`. New tests go into new files.
 - **Changed by neither:** `conftest.py`, `simulated_razorpay.py`, `test_shop_*`, `test_whole_*`, `test_apart_and_bounded_integration.py`, `test_exceptions_and_endings_integration.py`, `test_guard_beside_endings_integration.py`, `test_migration_upgrade_integration.py`, manifests and lockfiles, CI. What they need there stands under "For session A".
 - C4 (3) needs a person and hours in the simulation. They go into new files in `studies/exception_approvals/`. The files of `app/simulation/` stay as they are, because saved results are rebuilt from them. B4's agent run does not use that folder.

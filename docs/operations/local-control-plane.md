@@ -50,6 +50,9 @@ Cloudflare tunnel startup remains separate because the public URL changes and mu
 copied into the Razorpay webhook configuration. ReclaimRail still treats only the signed
 webhook ingress as payment truth.
 
+Switch these refund events on there as well: `refund.created`, `refund.processed` and `refund.failed`. Without `refund.failed`
+nobody notices that a return did not reach the customer (`docs/contracts.md`, section 45).
+
 ## Outages
 
 The `incident-detection` worker finds outages, ends them and plans the steps after them. The

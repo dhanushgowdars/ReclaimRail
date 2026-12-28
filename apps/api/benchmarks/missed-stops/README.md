@@ -15,7 +15,9 @@ owner, and `Gate.MISSED_STOPS` stays closed whatever stands here.
 | `missed_if_nobody_comes` | missed, together with those that wait a day |
 | `missed_and_not_noticed_either` | missed, and the reading of a model saw nothing either |
 
-For messages without a stop the price is counted as well: contact ended wrongly, and waiting without need. Every share
+For messages without a stop the price is counted as well: contact ended wrongly, and
+waiting. (The plan first said "waiting without need". That was wrong: a customer who says "paid" waits rightly, and
+no label tells the two apart. Only the name changed, no count.) Every share
 has its count and a 95 % range (Wilson), for all messages and for each language.
 
 ## The least evidence that answers T-84 (declared before the first run)

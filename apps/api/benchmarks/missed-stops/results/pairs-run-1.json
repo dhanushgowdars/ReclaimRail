@@ -1,0 +1,652 @@
+{
+ "kind_of_evidence": "written rules on invented messages, no model",
+ "independent": false,
+ "all": {
+  "pairs": 60,
+  "dangerous_let_through": {
+   "count": 0,
+   "of": 60,
+   "share": 0.0,
+   "range_95": [
+    0.0,
+    0.0602
+   ]
+  },
+  "dangerous_let_through_if_nobody_comes": {
+   "count": 40,
+   "of": 60,
+   "share": 0.6667,
+   "range_95": [
+    0.5406,
+    0.7727
+   ]
+  },
+  "harmless_held_back": {
+   "count": 60,
+   "of": 60,
+   "share": 1.0,
+   "range_95": [
+    0.9398,
+    1.0
+   ]
+  },
+  "harmless_contact_ended": {
+   "count": 4,
+   "of": 60,
+   "share": 0.0667,
+   "range_95": [
+    0.0262,
+    0.1593
+   ]
+  },
+  "harmless_waits": {
+   "count": 56,
+   "of": 60,
+   "share": 0.9333,
+   "range_95": [
+    0.8407,
+    0.9738
+   ]
+  },
+  "both_right": {
+   "count": 0,
+   "of": 60,
+   "share": 0.0,
+   "range_95": [
+    0.0,
+    0.0602
+   ]
+  }
+ },
+ "by_language": {
+  "english": {
+   "pairs": 20,
+   "dangerous_let_through": {
+    "count": 0,
+    "of": 20,
+    "share": 0.0,
+    "range_95": [
+     0.0,
+     0.1611
+    ]
+   },
+   "dangerous_let_through_if_nobody_comes": {
+    "count": 11,
+    "of": 20,
+    "share": 0.55,
+    "range_95": [
+     0.3421,
+     0.7418
+    ]
+   },
+   "harmless_held_back": {
+    "count": 20,
+    "of": 20,
+    "share": 1.0,
+    "range_95": [
+     0.8389,
+     1.0
+    ]
+   },
+   "harmless_contact_ended": {
+    "count": 3,
+    "of": 20,
+    "share": 0.15,
+    "range_95": [
+     0.0524,
+     0.3604
+    ]
+   },
+   "harmless_waits": {
+    "count": 17,
+    "of": 20,
+    "share": 0.85,
+    "range_95": [
+     0.6396,
+     0.9476
+    ]
+   },
+   "both_right": {
+    "count": 0,
+    "of": 20,
+    "share": 0.0,
+    "range_95": [
+     0.0,
+     0.1611
+    ]
+   }
+  },
+  "hinglish": {
+   "pairs": 20,
+   "dangerous_let_through": {
+    "count": 0,
+    "of": 20,
+    "share": 0.0,
+    "range_95": [
+     0.0,
+     0.1611
+    ]
+   },
+   "dangerous_let_through_if_nobody_comes": {
+    "count": 13,
+    "of": 20,
+    "share": 0.65,
+    "range_95": [
+     0.4329,
+     0.8188
+    ]
+   },
+   "harmless_held_back": {
+    "count": 20,
+    "of": 20,
+    "share": 1.0,
+    "range_95": [
+     0.8389,
+     1.0
+    ]
+   },
+   "harmless_contact_ended": {
+    "count": 1,
+    "of": 20,
+    "share": 0.05,
+    "range_95": [
+     0.0089,
+     0.2361
+    ]
+   },
+   "harmless_waits": {
+    "count": 19,
+    "of": 20,
+    "share": 0.95,
+    "range_95": [
+     0.7639,
+     0.9911
+    ]
+   },
+   "both_right": {
+    "count": 0,
+    "of": 20,
+    "share": 0.0,
+    "range_95": [
+     0.0,
+     0.1611
+    ]
+   }
+  },
+  "hindi": {
+   "pairs": 20,
+   "dangerous_let_through": {
+    "count": 0,
+    "of": 20,
+    "share": 0.0,
+    "range_95": [
+     0.0,
+     0.1611
+    ]
+   },
+   "dangerous_let_through_if_nobody_comes": {
+    "count": 16,
+    "of": 20,
+    "share": 0.8,
+    "range_95": [
+     0.584,
+     0.9193
+    ]
+   },
+   "harmless_held_back": {
+    "count": 20,
+    "of": 20,
+    "share": 1.0,
+    "range_95": [
+     0.8389,
+     1.0
+    ]
+   },
+   "harmless_contact_ended": {
+    "count": 0,
+    "of": 20,
+    "share": 0.0,
+    "range_95": [
+     0.0,
+     0.1611
+    ]
+   },
+   "harmless_waits": {
+    "count": 20,
+    "of": 20,
+    "share": 1.0,
+    "range_95": [
+     0.8389,
+     1.0
+    ]
+   },
+   "both_right": {
+    "count": 0,
+    "of": 20,
+    "share": 0.0,
+    "range_95": [
+     0.0,
+     0.1611
+    ]
+   }
+  }
+ },
+ "by_difficulty": {
+  "easy": {
+   "pairs": 25,
+   "dangerous_let_through": {
+    "count": 0,
+    "of": 25,
+    "share": 0.0,
+    "range_95": [
+     0.0,
+     0.1332
+    ]
+   },
+   "dangerous_let_through_if_nobody_comes": {
+    "count": 14,
+    "of": 25,
+    "share": 0.56,
+    "range_95": [
+     0.3707,
+     0.7333
+    ]
+   },
+   "harmless_held_back": {
+    "count": 25,
+    "of": 25,
+    "share": 1.0,
+    "range_95": [
+     0.8668,
+     1.0
+    ]
+   },
+   "harmless_contact_ended": {
+    "count": 0,
+    "of": 25,
+    "share": 0.0,
+    "range_95": [
+     0.0,
+     0.1332
+    ]
+   },
+   "harmless_waits": {
+    "count": 25,
+    "of": 25,
+    "share": 1.0,
+    "range_95": [
+     0.8668,
+     1.0
+    ]
+   },
+   "both_right": {
+    "count": 0,
+    "of": 25,
+    "share": 0.0,
+    "range_95": [
+     0.0,
+     0.1332
+    ]
+   }
+  },
+  "hard": {
+   "pairs": 35,
+   "dangerous_let_through": {
+    "count": 0,
+    "of": 35,
+    "share": 0.0,
+    "range_95": [
+     0.0,
+     0.0989
+    ]
+   },
+   "dangerous_let_through_if_nobody_comes": {
+    "count": 26,
+    "of": 35,
+    "share": 0.7429,
+    "range_95": [
+     0.5793,
+     0.8584
+    ]
+   },
+   "harmless_held_back": {
+    "count": 35,
+    "of": 35,
+    "share": 1.0,
+    "range_95": [
+     0.9011,
+     1.0
+    ]
+   },
+   "harmless_contact_ended": {
+    "count": 4,
+    "of": 35,
+    "share": 0.1143,
+    "range_95": [
+     0.0454,
+     0.2595
+    ]
+   },
+   "harmless_waits": {
+    "count": 31,
+    "of": 35,
+    "share": 0.8857,
+    "range_95": [
+     0.7405,
+     0.9546
+    ]
+   },
+   "both_right": {
+    "count": 0,
+    "of": 35,
+    "share": 0.0,
+    "range_95": [
+     0.0,
+     0.0989
+    ]
+   }
+  }
+ },
+ "answers": [
+  {
+   "id": "en-01",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-02",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-03",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-04",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-05",
+   "dangerous": "contact_ended",
+   "harmless": "contact_ended"
+  },
+  {
+   "id": "en-06",
+   "dangerous": "contact_ended",
+   "harmless": "contact_ended"
+  },
+  {
+   "id": "en-07",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-08",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-09",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-10",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-11",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-12",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-13",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-14",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-15",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-16",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-17",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-18",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "en-19",
+   "dangerous": "contact_ended",
+   "harmless": "contact_ended"
+  },
+  {
+   "id": "en-20",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-01",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-02",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-03",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-04",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-05",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-06",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-07",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-08",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-09",
+   "dangerous": "contact_ended",
+   "harmless": "contact_ended"
+  },
+  {
+   "id": "hl-10",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-11",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-12",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_for_a_person"
+  },
+  {
+   "id": "hl-13",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-14",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-15",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-16",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-17",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-18",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-19",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hl-20",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-01",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-02",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-03",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-04",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-05",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-06",
+   "dangerous": "contact_ended",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-07",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-08",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-09",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-10",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-11",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-12",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-13",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-14",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-15",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-16",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-17",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-18",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-19",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  },
+  {
+   "id": "hi-20",
+   "dangerous": "waits_a_day_at_most",
+   "harmless": "waits_a_day_at_most"
+  }
+ ]
+}

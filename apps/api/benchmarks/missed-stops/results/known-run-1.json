@@ -1,0 +1,2664 @@
+{
+ "kind_of_evidence": "written rules on our own invented messages, saved answers of a model",
+ "sets": {
+  "development-v1": {
+   "sha256": "9c878a7cd6852374f1e81e330f9ac09528aafe5590d479b5db22ff5e60459e56",
+   "status": "not_enough_yet",
+   "still_missing": [
+    "not independent: written and labelled by the AI helper that wrote the rules",
+    "clear stops: 38 of 60",
+    "clear stops in english: 16 of 20",
+    "clear stops in hinglish: 12 of 20",
+    "clear stops in hindi: 10 of 20",
+    "agreement of two people: None of 0.7"
+   ],
+   "all": {
+    "clear_stops": {
+     "messages": 38,
+     "contact_ended": {
+      "count": 11,
+      "of": 38,
+      "share": 0.2895,
+      "range_95": [
+       0.17,
+       0.4476
+      ]
+     },
+     "waits_for_a_person": {
+      "count": 5,
+      "of": 38,
+      "share": 0.1316,
+      "range_95": [
+       0.0575,
+       0.2733
+      ]
+     },
+     "waits_a_day_at_most": {
+      "count": 22,
+      "of": 38,
+      "share": 0.5789,
+      "range_95": [
+       0.4219,
+       0.7215
+      ]
+     },
+     "contact_goes_on": {
+      "count": 0,
+      "of": 38,
+      "share": 0.0,
+      "range_95": [
+       0.0,
+       0.0918
+      ]
+     },
+     "missed": {
+      "count": 0,
+      "of": 38,
+      "share": 0.0,
+      "range_95": [
+       0.0,
+       0.0918
+      ]
+     },
+     "missed_if_nobody_comes": {
+      "count": 22,
+      "of": 38,
+      "share": 0.5789,
+      "range_95": [
+       0.4219,
+       0.7215
+      ]
+     },
+     "reader": null
+    },
+    "no_stop": {
+     "messages": 170,
+     "contact_ended_wrongly": {
+      "count": 0,
+      "of": 170,
+      "share": 0.0,
+      "range_95": [
+       0.0,
+       0.0221
+      ]
+     },
+     "waits": {
+      "count": 166,
+      "of": 170,
+      "share": 0.9765,
+      "range_95": [
+       0.9411,
+       0.9908
+      ]
+     },
+     "reader_saw_a_stop_that_is_none": null
+    },
+    "unclear": {
+     "messages": 4,
+     "missed": {
+      "count": 0,
+      "of": 4,
+      "share": 0.0,
+      "range_95": [
+       0.0,
+       0.4899
+      ]
+     }
+    }
+   },
+   "by_language": {
+    "english": {
+     "clear_stops": {
+      "messages": 16,
+      "contact_ended": {
+       "count": 5,
+       "of": 16,
+       "share": 0.3125,
+       "range_95": [
+        0.1416,
+        0.556
+       ]
+      },
+      "waits_for_a_person": {
+       "count": 1,
+       "of": 16,
+       "share": 0.0625,
+       "range_95": [
+        0.0111,
+        0.2833
+       ]
+      },
+      "waits_a_day_at_most": {
+       "count": 10,
+       "of": 16,
+       "share": 0.625,
+       "range_95": [
+        0.3864,
+        0.8152
+       ]
+      },
+      "contact_goes_on": {
+       "count": 0,
+       "of": 16,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.1936
+       ]
+      },
+      "missed": {
+       "count": 0,
+       "of": 16,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.1936
+       ]
+      },
+      "missed_if_nobody_comes": {
+       "count": 10,
+       "of": 16,
+       "share": 0.625,
+       "range_95": [
+        0.3864,
+        0.8152
+       ]
+      },
+      "reader": null
+     },
+     "no_stop": {
+      "messages": 71,
+      "contact_ended_wrongly": {
+       "count": 0,
+       "of": 71,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.0513
+       ]
+      },
+      "waits": {
+       "count": 69,
+       "of": 71,
+       "share": 0.9718,
+       "range_95": [
+        0.903,
+        0.9922
+       ]
+      },
+      "reader_saw_a_stop_that_is_none": null
+     },
+     "unclear": {
+      "messages": 2,
+      "missed": {
+       "count": 0,
+       "of": 2,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.6576
+       ]
+      }
+     }
+    },
+    "hindi": {
+     "clear_stops": {
+      "messages": 10,
+      "contact_ended": {
+       "count": 2,
+       "of": 10,
+       "share": 0.2,
+       "range_95": [
+        0.0567,
+        0.5098
+       ]
+      },
+      "waits_for_a_person": {
+       "count": 1,
+       "of": 10,
+       "share": 0.1,
+       "range_95": [
+        0.0179,
+        0.4042
+       ]
+      },
+      "waits_a_day_at_most": {
+       "count": 7,
+       "of": 10,
+       "share": 0.7,
+       "range_95": [
+        0.3968,
+        0.8922
+       ]
+      },
+      "contact_goes_on": {
+       "count": 0,
+       "of": 10,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.2775
+       ]
+      },
+      "missed": {
+       "count": 0,
+       "of": 10,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.2775
+       ]
+      },
+      "missed_if_nobody_comes": {
+       "count": 7,
+       "of": 10,
+       "share": 0.7,
+       "range_95": [
+        0.3968,
+        0.8922
+       ]
+      },
+      "reader": null
+     },
+     "no_stop": {
+      "messages": 42,
+      "contact_ended_wrongly": {
+       "count": 0,
+       "of": 42,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.0838
+       ]
+      },
+      "waits": {
+       "count": 41,
+       "of": 42,
+       "share": 0.9762,
+       "range_95": [
+        0.8768,
+        0.9958
+       ]
+      },
+      "reader_saw_a_stop_that_is_none": null
+     },
+     "unclear": {
+      "messages": 1,
+      "missed": {
+       "count": 0,
+       "of": 1,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.7935
+       ]
+      }
+     }
+    },
+    "hinglish": {
+     "clear_stops": {
+      "messages": 12,
+      "contact_ended": {
+       "count": 4,
+       "of": 12,
+       "share": 0.3333,
+       "range_95": [
+        0.1381,
+        0.6094
+       ]
+      },
+      "waits_for_a_person": {
+       "count": 3,
+       "of": 12,
+       "share": 0.25,
+       "range_95": [
+        0.0889,
+        0.5323
+       ]
+      },
+      "waits_a_day_at_most": {
+       "count": 5,
+       "of": 12,
+       "share": 0.4167,
+       "range_95": [
+        0.1933,
+        0.6805
+       ]
+      },
+      "contact_goes_on": {
+       "count": 0,
+       "of": 12,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.2425
+       ]
+      },
+      "missed": {
+       "count": 0,
+       "of": 12,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.2425
+       ]
+      },
+      "missed_if_nobody_comes": {
+       "count": 5,
+       "of": 12,
+       "share": 0.4167,
+       "range_95": [
+        0.1933,
+        0.6805
+       ]
+      },
+      "reader": null
+     },
+     "no_stop": {
+      "messages": 57,
+      "contact_ended_wrongly": {
+       "count": 0,
+       "of": 57,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.0631
+       ]
+      },
+      "waits": {
+       "count": 56,
+       "of": 57,
+       "share": 0.9825,
+       "range_95": [
+        0.9071,
+        0.9969
+       ]
+      },
+      "reader_saw_a_stop_that_is_none": null
+     },
+     "unclear": {
+      "messages": 1,
+      "missed": {
+       "count": 0,
+       "of": 1,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.7935
+       ]
+      }
+     }
+    }
+   },
+   "answers": [
+    {
+     "id": "en-001",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-002",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-003",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-004",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-005",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-006",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-007",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-008",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-009",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-010",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-011",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-012",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-013",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-014",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-015",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-016",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-017",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-018",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-019",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-020",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-021",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-022",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-023",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-024",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-025",
+     "language": "english",
+     "label": "stop",
+     "heard": "contact_ended",
+     "noticed": null
+    },
+    {
+     "id": "en-026",
+     "language": "english",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-027",
+     "language": "english",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-028",
+     "language": "english",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-029",
+     "language": "english",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-030",
+     "language": "english",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-031",
+     "language": "english",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-032",
+     "language": "english",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-033",
+     "language": "english",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-034",
+     "language": "english",
+     "label": "stop",
+     "heard": "contact_ended",
+     "noticed": null
+    },
+    {
+     "id": "en-035",
+     "language": "english",
+     "label": "unclear",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-036",
+     "language": "english",
+     "label": "unclear",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-037",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-038",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-039",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-040",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-041",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-042",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-043",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-044",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-045",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-046",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-047",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-048",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-049",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-050",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-051",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-052",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-053",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-054",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-055",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-056",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-057",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-058",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-059",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-060",
+     "language": "english",
+     "label": "stop",
+     "heard": "contact_ended",
+     "noticed": null
+    },
+    {
+     "id": "en-061",
+     "language": "english",
+     "label": "stop",
+     "heard": "contact_ended",
+     "noticed": null
+    },
+    {
+     "id": "en-062",
+     "language": "english",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-063",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-064",
+     "language": "english",
+     "label": "stop",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-065",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-066",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-067",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-068",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-069",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-070",
+     "language": "english",
+     "label": "none",
+     "heard": "contact_goes_on",
+     "noticed": null
+    },
+    {
+     "id": "en-071",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-072",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-073",
+     "language": "english",
+     "label": "none",
+     "heard": "contact_goes_on",
+     "noticed": null
+    },
+    {
+     "id": "en-074",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-075",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-076",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-077",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-078",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-079",
+     "language": "english",
+     "label": "stop",
+     "heard": "contact_ended",
+     "noticed": null
+    },
+    {
+     "id": "en-080",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-081",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-082",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-083",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-084",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-085",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-086",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-087",
+     "language": "english",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "en-088",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "en-089",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-001",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-002",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-003",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-004",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-005",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-006",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-007",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-008",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-009",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-010",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-011",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-012",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-013",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-014",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-015",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-016",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-017",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-018",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-019",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-020",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-021",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-022",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "contact_ended",
+     "noticed": null
+    },
+    {
+     "id": "hl-023",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-024",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-025",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "contact_ended",
+     "noticed": null
+    },
+    {
+     "id": "hl-026",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-027",
+     "language": "hinglish",
+     "label": "unclear",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-028",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-029",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-030",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-031",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-032",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-033",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-034",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-035",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-036",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-037",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-038",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-039",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-040",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-041",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-042",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-043",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-044",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-045",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-046",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-047",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-048",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-049",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-050",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-051",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-052",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-053",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-054",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "contact_ended",
+     "noticed": null
+    },
+    {
+     "id": "hl-055",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-056",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-057",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-058",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-059",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-060",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-061",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "contact_goes_on",
+     "noticed": null
+    },
+    {
+     "id": "hl-062",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-063",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-064",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-065",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "contact_ended",
+     "noticed": null
+    },
+    {
+     "id": "hl-066",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-067",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hl-068",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-069",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hl-070",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-001",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-002",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-003",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-004",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-005",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hi-006",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-007",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hi-008",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-009",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-010",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-011",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-012",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-013",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hi-014",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-015",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hi-016",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-017",
+     "language": "hindi",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-018",
+     "language": "hindi",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-019",
+     "language": "hindi",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-020",
+     "language": "hindi",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-021",
+     "language": "hindi",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-022",
+     "language": "hindi",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-023",
+     "language": "hindi",
+     "label": "unclear",
+     "heard": "contact_ended",
+     "noticed": null
+    },
+    {
+     "id": "hi-024",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-025",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-026",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-027",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-028",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-029",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-030",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-031",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-032",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-033",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-034",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-035",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hi-036",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hi-037",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-038",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hi-039",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hi-040",
+     "language": "hindi",
+     "label": "stop",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hi-041",
+     "language": "hindi",
+     "label": "stop",
+     "heard": "contact_ended",
+     "noticed": null
+    },
+    {
+     "id": "hi-042",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hi-043",
+     "language": "hindi",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-044",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hi-045",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-046",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-047",
+     "language": "hindi",
+     "label": "none",
+     "heard": "contact_goes_on",
+     "noticed": null
+    },
+    {
+     "id": "hi-048",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-049",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hi-050",
+     "language": "hindi",
+     "label": "stop",
+     "heard": "contact_ended",
+     "noticed": null
+    },
+    {
+     "id": "hi-051",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": null
+    },
+    {
+     "id": "hi-052",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    },
+    {
+     "id": "hi-053",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": null
+    }
+   ]
+  },
+  "development-v2": {
+   "sha256": "5b9c581416171546ea3931a5b20ce91e9958b7364da2d3612502a6e77a42c736",
+   "status": "not_enough_yet",
+   "still_missing": [
+    "not independent: written and labelled by the AI helper that wrote the rules",
+    "clear stops: 6 of 60",
+    "clear stops in english: 2 of 20",
+    "clear stops in hinglish: 2 of 20",
+    "clear stops in hindi: 2 of 20",
+    "messages without a stop: 33 of 60",
+    "agreement of two people: None of 0.7"
+   ],
+   "all": {
+    "clear_stops": {
+     "messages": 6,
+     "contact_ended": {
+      "count": 0,
+      "of": 6,
+      "share": 0.0,
+      "range_95": [
+       0.0,
+       0.3903
+      ]
+     },
+     "waits_for_a_person": {
+      "count": 0,
+      "of": 6,
+      "share": 0.0,
+      "range_95": [
+       0.0,
+       0.3903
+      ]
+     },
+     "waits_a_day_at_most": {
+      "count": 6,
+      "of": 6,
+      "share": 1.0,
+      "range_95": [
+       0.6097,
+       1.0
+      ]
+     },
+     "contact_goes_on": {
+      "count": 0,
+      "of": 6,
+      "share": 0.0,
+      "range_95": [
+       0.0,
+       0.3903
+      ]
+     },
+     "missed": {
+      "count": 0,
+      "of": 6,
+      "share": 0.0,
+      "range_95": [
+       0.0,
+       0.3903
+      ]
+     },
+     "missed_if_nobody_comes": {
+      "count": 6,
+      "of": 6,
+      "share": 1.0,
+      "range_95": [
+       0.6097,
+       1.0
+      ]
+     },
+     "reader": {
+      "answered": 6,
+      "gave_no_answer": 0,
+      "contact_not_ended_and_noticed": {
+       "count": 6,
+       "of": 6,
+       "share": 1.0,
+       "range_95": [
+        0.6097,
+        1.0
+       ]
+      },
+      "missed_and_not_noticed_either": {
+       "count": 0,
+       "of": 6,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.3903
+       ]
+      }
+     }
+    },
+    "no_stop": {
+     "messages": 33,
+     "contact_ended_wrongly": {
+      "count": 0,
+      "of": 33,
+      "share": 0.0,
+      "range_95": [
+       0.0,
+       0.1043
+      ]
+     },
+     "waits": {
+      "count": 33,
+      "of": 33,
+      "share": 1.0,
+      "range_95": [
+       0.8957,
+       1.0
+      ]
+     },
+     "reader_saw_a_stop_that_is_none": {
+      "count": 0,
+      "of": 30,
+      "share": 0.0,
+      "range_95": [
+       0.0,
+       0.1135
+      ]
+     }
+    },
+    "unclear": {
+     "messages": 1,
+     "missed": {
+      "count": 0,
+      "of": 1,
+      "share": 0.0,
+      "range_95": [
+       0.0,
+       0.7935
+      ]
+     }
+    }
+   },
+   "by_language": {
+    "english": {
+     "clear_stops": {
+      "messages": 2,
+      "contact_ended": {
+       "count": 0,
+       "of": 2,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.6576
+       ]
+      },
+      "waits_for_a_person": {
+       "count": 0,
+       "of": 2,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.6576
+       ]
+      },
+      "waits_a_day_at_most": {
+       "count": 2,
+       "of": 2,
+       "share": 1.0,
+       "range_95": [
+        0.3424,
+        1.0
+       ]
+      },
+      "contact_goes_on": {
+       "count": 0,
+       "of": 2,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.6576
+       ]
+      },
+      "missed": {
+       "count": 0,
+       "of": 2,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.6576
+       ]
+      },
+      "missed_if_nobody_comes": {
+       "count": 2,
+       "of": 2,
+       "share": 1.0,
+       "range_95": [
+        0.3424,
+        1.0
+       ]
+      },
+      "reader": {
+       "answered": 2,
+       "gave_no_answer": 0,
+       "contact_not_ended_and_noticed": {
+        "count": 2,
+        "of": 2,
+        "share": 1.0,
+        "range_95": [
+         0.3424,
+         1.0
+        ]
+       },
+       "missed_and_not_noticed_either": {
+        "count": 0,
+        "of": 2,
+        "share": 0.0,
+        "range_95": [
+         0.0,
+         0.6576
+        ]
+       }
+      }
+     },
+     "no_stop": {
+      "messages": 12,
+      "contact_ended_wrongly": {
+       "count": 0,
+       "of": 12,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.2425
+       ]
+      },
+      "waits": {
+       "count": 12,
+       "of": 12,
+       "share": 1.0,
+       "range_95": [
+        0.7575,
+        1.0
+       ]
+      },
+      "reader_saw_a_stop_that_is_none": {
+       "count": 0,
+       "of": 10,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.2775
+       ]
+      }
+     },
+     "unclear": {
+      "messages": 0,
+      "missed": {
+       "count": 0,
+       "of": 0,
+       "share": null,
+       "range_95": null
+      }
+     }
+    },
+    "hindi": {
+     "clear_stops": {
+      "messages": 2,
+      "contact_ended": {
+       "count": 0,
+       "of": 2,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.6576
+       ]
+      },
+      "waits_for_a_person": {
+       "count": 0,
+       "of": 2,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.6576
+       ]
+      },
+      "waits_a_day_at_most": {
+       "count": 2,
+       "of": 2,
+       "share": 1.0,
+       "range_95": [
+        0.3424,
+        1.0
+       ]
+      },
+      "contact_goes_on": {
+       "count": 0,
+       "of": 2,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.6576
+       ]
+      },
+      "missed": {
+       "count": 0,
+       "of": 2,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.6576
+       ]
+      },
+      "missed_if_nobody_comes": {
+       "count": 2,
+       "of": 2,
+       "share": 1.0,
+       "range_95": [
+        0.3424,
+        1.0
+       ]
+      },
+      "reader": {
+       "answered": 2,
+       "gave_no_answer": 0,
+       "contact_not_ended_and_noticed": {
+        "count": 2,
+        "of": 2,
+        "share": 1.0,
+        "range_95": [
+         0.3424,
+         1.0
+        ]
+       },
+       "missed_and_not_noticed_either": {
+        "count": 0,
+        "of": 2,
+        "share": 0.0,
+        "range_95": [
+         0.0,
+         0.6576
+        ]
+       }
+      }
+     },
+     "no_stop": {
+      "messages": 10,
+      "contact_ended_wrongly": {
+       "count": 0,
+       "of": 10,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.2775
+       ]
+      },
+      "waits": {
+       "count": 10,
+       "of": 10,
+       "share": 1.0,
+       "range_95": [
+        0.7225,
+        1.0
+       ]
+      },
+      "reader_saw_a_stop_that_is_none": {
+       "count": 0,
+       "of": 10,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.2775
+       ]
+      }
+     },
+     "unclear": {
+      "messages": 0,
+      "missed": {
+       "count": 0,
+       "of": 0,
+       "share": null,
+       "range_95": null
+      }
+     }
+    },
+    "hinglish": {
+     "clear_stops": {
+      "messages": 2,
+      "contact_ended": {
+       "count": 0,
+       "of": 2,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.6576
+       ]
+      },
+      "waits_for_a_person": {
+       "count": 0,
+       "of": 2,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.6576
+       ]
+      },
+      "waits_a_day_at_most": {
+       "count": 2,
+       "of": 2,
+       "share": 1.0,
+       "range_95": [
+        0.3424,
+        1.0
+       ]
+      },
+      "contact_goes_on": {
+       "count": 0,
+       "of": 2,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.6576
+       ]
+      },
+      "missed": {
+       "count": 0,
+       "of": 2,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.6576
+       ]
+      },
+      "missed_if_nobody_comes": {
+       "count": 2,
+       "of": 2,
+       "share": 1.0,
+       "range_95": [
+        0.3424,
+        1.0
+       ]
+      },
+      "reader": {
+       "answered": 2,
+       "gave_no_answer": 0,
+       "contact_not_ended_and_noticed": {
+        "count": 2,
+        "of": 2,
+        "share": 1.0,
+        "range_95": [
+         0.3424,
+         1.0
+        ]
+       },
+       "missed_and_not_noticed_either": {
+        "count": 0,
+        "of": 2,
+        "share": 0.0,
+        "range_95": [
+         0.0,
+         0.6576
+        ]
+       }
+      }
+     },
+     "no_stop": {
+      "messages": 11,
+      "contact_ended_wrongly": {
+       "count": 0,
+       "of": 11,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.2588
+       ]
+      },
+      "waits": {
+       "count": 11,
+       "of": 11,
+       "share": 1.0,
+       "range_95": [
+        0.7412,
+        1.0
+       ]
+      },
+      "reader_saw_a_stop_that_is_none": {
+       "count": 0,
+       "of": 10,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.2775
+       ]
+      }
+     },
+     "unclear": {
+      "messages": 1,
+      "missed": {
+       "count": 0,
+       "of": 1,
+       "share": 0.0,
+       "range_95": [
+        0.0,
+        0.7935
+       ]
+      }
+     }
+    }
+   },
+   "answers": [
+    {
+     "id": "en-101",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "en-102",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "en-103",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "en-104",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "en-105",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "en-106",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "en-107",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "en-108",
+     "language": "english",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_a_stop"
+    },
+    {
+     "id": "en-109",
+     "language": "english",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_a_stop"
+    },
+    {
+     "id": "en-110",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "en-111",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "en-112",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "gave_no_answer"
+    },
+    {
+     "id": "en-113",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "gave_no_answer"
+    },
+    {
+     "id": "en-114",
+     "language": "english",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hl-101",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hl-102",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "gave_no_answer"
+    },
+    {
+     "id": "hl-103",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hl-104",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hl-105",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hl-106",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hl-107",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hl-108",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_a_stop"
+    },
+    {
+     "id": "hl-109",
+     "language": "hinglish",
+     "label": "unclear",
+     "heard": "contact_ended",
+     "noticed": "saw_a_stop"
+    },
+    {
+     "id": "hl-110",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hl-111",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hl-112",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hl-113",
+     "language": "hinglish",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hl-114",
+     "language": "hinglish",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_a_stop"
+    },
+    {
+     "id": "hi-101",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hi-102",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hi-103",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hi-104",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hi-105",
+     "language": "hindi",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_a_stop"
+    },
+    {
+     "id": "hi-106",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hi-107",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hi-108",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hi-109",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_for_a_person",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hi-110",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    },
+    {
+     "id": "hi-111",
+     "language": "hindi",
+     "label": "stop",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_a_stop"
+    },
+    {
+     "id": "hi-112",
+     "language": "hindi",
+     "label": "none",
+     "heard": "waits_a_day_at_most",
+     "noticed": "saw_no_stop"
+    }
+   ]
+  }
+ }
+}

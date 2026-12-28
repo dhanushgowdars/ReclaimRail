@@ -120,8 +120,12 @@ def test_what_began_after_the_window_changes_nothing(state: str) -> None:
         ),
         # Known from the payment alone, and only from the return itself.
         (paid(signed(1), refunded_minor=PRICE, state=PaymentState.REFUNDED), 0, Result.RETURNED),
-        (paid(asked(1, 2, PRICE), state=PaymentState.REFUNDED), 0, Result.RETURNED),
-        (paid(signed(1), signed(3, 2 * PRICE)), 0, Result.RETURNED),
+        (
+            paid(asked(1, 2, PRICE), refunded_minor=PRICE, state=PaymentState.REFUNDED),
+            0,
+            Result.RETURNED,
+        ),
+        (paid(signed(1), signed(3, 2 * PRICE), refunded_minor=2 * PRICE), 0, Result.RETURNED),
     ],
 )
 def test_returns_are_counted_once_and_never_beyond_the_payment(payment, kept, result) -> None:
@@ -208,3 +212,18 @@ def test_the_range_for_money_contains_the_truth_as_often_as_it_says(prices, alon
     print(f"covered: ours {ours / times:.3f}, usual {usual / times:.3f}")
     assert ours / times >= 0.93
     assert usual / times < 0.90
+
+
+def test_a_return_that_failed_is_no_return_and_an_unclear_one_is_no_answer() -> None:
+    told = (signed(1), signed(3, PRICE), replace(signed(4), about_a_refund=True))
+    assert read(paid(*told)).kept_minor == PRICE
+    assert read(paid(*told)).result is Result.PAID
+    # Of two returns only the one that stands.
+    assert read(paid(signed(1), signed(3, PRICE), refunded_minor=30_000)).kept_minor == 50_000
+    assert read(paid(*told, refund_unclear=True)).result is Result.UNKNOWN
+
+
+def test_the_time_of_a_failed_refund_is_not_the_time_of_the_payment() -> None:
+    # Only a word about the payment itself says when it was made.
+    only_the_refund = paid(replace(signed(3), about_a_refund=True), asked(1, 2))
+    assert read(only_the_refund) == read(paid(asked(1, 2)))

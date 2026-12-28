@@ -559,6 +559,40 @@ def _provider_event(payment: RazorpayOrderPayment, observed_at: datetime) -> Web
     )
 
 
+async def _stored_event(session: AsyncSession, provider_event_id: str) -> WebhookEvent | None:
+    found: WebhookEvent | None = await session.scalar(
+        select(WebhookEvent)
+        .where(
+            WebhookEvent.provider == "razorpay",
+            WebhookEvent.provider_event_id == provider_event_id,
+        )
+        .with_for_update(),
+    )
+    return found
+
+
+def _told_total(payment: RazorpayOrderPayment) -> int | None:
+    if payment.status.value == PaymentState.REFUNDED.value:
+        return payment.amount_minor
+    return payment.amount_refunded
+
+
+async def _contradicted_total(session: AsyncSession, payment: RazorpayOrderPayment) -> str | None:
+    """Total and time of the newest word that names another total than this answer."""
+    told = _told_total(payment)
+    said, said_at = (
+        await session.execute(
+            select(PaymentAttempt.refund_said_minor, PaymentAttempt.refund_said_at).where(
+                PaymentAttempt.provider == "razorpay",
+                PaymentAttempt.provider_payment_id == payment.payment_id,
+            )
+        )
+    ).one_or_none() or (None, None)
+    if told is None or said is None or said_at is None or told == said:
+        return None
+    return f"{said}-{int(said_at.timestamp())}"
+
+
 async def project_provider_payment(
     session: AsyncSession,
     *,
@@ -571,14 +605,15 @@ async def project_provider_payment(
     rejected because an earlier version built it wrongly is rebuilt once.
     """
     event = _provider_event(payment, observed_at)
-    existing = await session.scalar(
-        select(WebhookEvent)
-        .where(
-            WebhookEvent.provider == "razorpay",
-            WebhookEvent.provider_event_id == event.provider_event_id,
-        )
-        .with_for_update(),
-    )
+    existing = await _stored_event(session, event.provider_event_id)
+    if existing is not None and existing.processing_status != WebhookProcessingStatus.FAILED.value:
+        # The same words as before, but in between we were told something else, for example
+        # because a refund failed. The answer is new then. Its name says what it contradicts, so
+        # that asking again adds nothing.
+        contradicts = await _contradicted_total(session, payment)
+        if contradicts is not None:
+            event.provider_event_id += f":after-{contradicts}"
+            existing = await _stored_event(session, event.provider_event_id)
     if existing is None:
         session.add(event)
     elif (
@@ -605,18 +640,21 @@ async def payment_is_stored(session: AsyncSession, payment: RazorpayOrderPayment
         await session.execute(
             select(
                 PaymentAttempt.current_state,
-                PaymentAttempt.amount_refunded_minor,
+                # What Razorpay said last, not what we made of it: a refund that is only started
+                # may already be part of its total.
+                func.coalesce(
+                    PaymentAttempt.refund_said_minor, PaymentAttempt.amount_refunded_minor
+                ).label("said_minor"),
             ).where(
                 PaymentAttempt.provider == "razorpay",
                 PaymentAttempt.provider_payment_id == payment.payment_id,
             ),
         )
     ).first()
-    return (
-        known is not None
-        and known.current_state == payment.status.value
-        and known.amount_refunded_minor >= (payment.amount_refunded or 0)
-    )
+    if known is None or known.current_state != payment.status.value:
+        return False
+    told = _told_total(payment)
+    return told is None or bool(known.said_minor == told)
 
 
 async def _project_sibling_payments(

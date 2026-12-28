@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
+from app.domain.payments.refunds import RefundNotice
 from app.domain.payments.state_machine import PaymentState
 
 
@@ -32,4 +33,6 @@ class PaymentLifecycleEvent:
 
     merchant_reference: str | None = None
     recovery_action_id: UUID | None = None
-    amount_refunded_minor: int = 0
+    # The total on the payment itself. None: this word names none.
+    amount_refunded_minor: int | None = None
+    refund: RefundNotice | None = None

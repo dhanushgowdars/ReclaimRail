@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import ColumnElement, and_, exists, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 
 from app.db.models.order_registration import OrderRegistration, OrderRegistrationStatus
 from app.db.models.original_order import (
@@ -518,6 +519,15 @@ async def _cases_with_news(
         MerchantDelivery.kind == DeliveryKind.RESULT.value,
         MerchantDelivery.status != DeliveryStatus.CANCELLED.value,
     )
+    # A refund can be processed or fail long after the case ended.
+    refunded = aliased(PaymentAttempt)
+    refund_news = exists().where(
+        refunded.provider == Purchase.provider,
+        refunded.provider_payment_id.in_(
+            (Purchase.paid_provider_payment_id, Purchase.possible_double_payment_id)
+        ),
+        refunded.refund_changed_at >= now - RESULT_LOOK_BACK,
+    )
     last_word = select(func.max(MerchantDelivery.created_at)).where(told).scalar_subquery()
     found = await session.execute(
         select(RecoveryCase.id, RecoveryCase.updated_at)
@@ -536,7 +546,7 @@ async def _cases_with_news(
             RecoveryCase.status.in_(
                 (*TERMINAL_CASE_STATUS_VALUES, RecoveryCaseStatus.ESCALATED.value)
             ),
-            RecoveryCase.updated_at >= now - RESULT_LOOK_BACK,
+            or_(RecoveryCase.updated_at >= now - RESULT_LOOK_BACK, refund_news),
             PaymentAttempt.account_id == rules.account_id,
             exists().where(
                 order.provider == PaymentAttempt.provider,
@@ -678,6 +688,14 @@ def _paid_twice(purchase: Purchase, returned: Sequence[str]) -> bool:
     return purchase.possible_double_payment_at is not None and not returned
 
 
+def _is_on_its_way_back(payment: PaymentAttempt) -> bool:
+    """All of it will be back with the customer when the refunds that were made are processed."""
+    return (
+        payment.refund_started_minor > 0
+        and payment.amount_refunded_minor + payment.refund_started_minor >= payment.amount_minor
+    )
+
+
 async def _paid_against_the_shop(
     session: AsyncSession, recovery_case: RecoveryCase, purchase: Purchase, standing: Standing
 ) -> Reason | None:
@@ -708,31 +726,45 @@ async def _what_happened(
     limits = await load_purchase_recovery_limits(
         session, purchase_id=purchase.id, account_id=purchase.account_id
     )
-    returned = (
-        await session.scalars(
-            select(PaymentAttempt.provider_payment_id).where(
+    paid = {
+        item.provider_payment_id: item
+        for item in await session.scalars(
+            select(PaymentAttempt)
+            .where(
                 PaymentAttempt.provider == purchase.provider,
                 PaymentAttempt.provider_payment_id.in_(
                     (purchase.paid_provider_payment_id, purchase.possible_double_payment_id)
                 ),
-                PaymentAttempt.amount_refunded_minor >= PaymentAttempt.amount_minor,
             )
+            .execution_options(populate_existing=True)
         )
-    ).all()
+    }
+    returned = [
+        payment_id
+        for payment_id, item in paid.items()
+        if item.amount_refunded_minor >= item.amount_minor
+    ]
     if _paid_twice(purchase, returned):
         return _Said(Result.NEEDS_ATTENTION, reason=Reason.POSSIBLE_DOUBLE_PAYMENT)
     if recovery_case.status == RecoveryCaseStatus.RECOVERED.value:
         credit = await session.scalar(
             select(RecoveryCredit).where(RecoveryCredit.purchase_id == purchase.id)
         )
-        if (
+        counted = (
             purchase.paid_provider_payment_id if credit is None else credit.provider_payment_id
-        ) in (returned):
+        )
+        if counted in returned:
             # The money went back. The shop must not hand out goods for it.
             return _Said(Result.NEEDS_ATTENTION, reason=Reason.PAYMENT_RETURNED)
+        payment = paid.get(counted) if counted is not None else None
+        if payment is not None and payment.refund_unclear_minor:
+            # Razorpay contradicts itself about a refund of it. A person has to look.
+            return _Said(Result.NEEDS_ATTENTION, reason=Reason.CONFLICTING_EVIDENCE)
         against = await _paid_against_the_shop(session, recovery_case, purchase, limits.standing)
         if against is not None:
             return _Said(Result.NEEDS_ATTENTION, reason=against)
+        if payment is not None and _is_on_its_way_back(payment):
+            return None
         if credit is None and purchase.paid_source == PurchasePaidSource.RECOVERY_LINK.value:
             # The Outcome Ledger holds the evidence of a link. It keeps no row for its credit.
             return _Said(

@@ -68,6 +68,8 @@ class SeenEvent:
     seen_at: datetime
     # The total given back so far.
     refunded_minor: int
+    # A word about a refund. Its time is the time of the refund, not of the payment.
+    about_a_refund: bool = False
 
     @property
     def by(self) -> datetime:
@@ -83,6 +85,8 @@ class SeenPayment:
     state: PaymentState
     began_at: datetime
     refunded_minor: int = 0
+    # Nobody can say whether a refund of it was returned.
+    refund_unclear: bool = False
     # Failed, but the newest payment truth does not say that this is certain.
     undecided: bool = False
     events: tuple[SeenEvent, ...] = ()
@@ -90,7 +94,11 @@ class SeenPayment:
 
 def _captured_at(payment: SeenPayment, until: datetime) -> datetime | None:
     """None: money came, but not known whether before or after the end of the window."""
-    exact = [event.at for event in payment.events if event.signed and not event.refunded_minor]
+    exact = [
+        event.at
+        for event in payment.events
+        if event.signed and not event.refunded_minor and not event.about_a_refund
+    ]
     if exact:
         return min(exact)
     latest = min((event.by for event in payment.events), default=None)
@@ -100,12 +108,15 @@ def _captured_at(payment: SeenPayment, until: datetime) -> datetime | None:
 
 
 def _returns(payment: SeenPayment, captured_at: datetime, read_at: datetime) -> list[Return]:
-    """Each growth of the total that was given back is one return."""
+    """Each growth of the total that was given back is one return.
+
+    Never more than what counts as returned now: a refund that was told can still fail.
+    """
     seen, found = 0, []
     totals = [(event.by, event.refunded_minor) for event in payment.events]
     # What the payment says and no event explains. Its time is not known, only that it is so now.
     for at, total in [*sorted(totals), (read_at, payment.refunded_minor)]:
-        total = min(total, payment.amount_minor)
+        total = min(total, payment.amount_minor, payment.refunded_minor)
         if total > seen:
             found.append(
                 Return(
@@ -143,8 +154,9 @@ def money_of(
         if payment.state is PaymentState.FAILED:
             known = known and not payment.undecided
             continue
-        if payment.state not in _SETTLED or payment.currency != currency:
-            # In progress, only authorised, or money that cannot be compared with the price.
+        if payment.state not in _SETTLED or payment.currency != currency or payment.refund_unclear:
+            # In progress, only authorised, or money that cannot be compared with the price, or
+            # that may have been returned.
             known = False
             continue
         captured_at = _captured_at(payment, until)
@@ -184,10 +196,11 @@ async def load_payments(
         )
     ).all()
     events: dict[UUID, list[SeenEvent]] = defaultdict(list)
-    for attempt_id, at, seen_at, payload in (
+    for attempt_id, event_type, at, seen_at, payload in (
         await session.execute(
             select(
                 PaymentStateTransition.payment_attempt_id,
+                PaymentStateTransition.event_type,
                 PaymentStateTransition.event_created_at,
                 PaymentStateTransition.processed_at,
                 WebhookEvent.payload,
@@ -200,7 +213,15 @@ async def load_payments(
         )
     ).tuples():
         signed = "reclaimrail_evidence_source" not in payload
-        events[attempt_id].append(SeenEvent(at, signed, seen_at, _refunded(_entity(payload))))
+        events[attempt_id].append(
+            SeenEvent(
+                at,
+                signed,
+                seen_at,
+                _refunded(_entity(payload)),
+                about_a_refund=event_type.startswith("refund."),
+            )
+        )
     truths = {
         attempt_id: state
         for attempt_id, state in (
@@ -237,6 +258,7 @@ async def load_payments(
                 state=PaymentState(attempt.current_state),
                 began_at=attempt.payment_created_at,
                 refunded_minor=attempt.amount_refunded_minor,
+                refund_unclear=attempt.refund_unclear_minor > 0,
                 undecided=truth is None or truth in UNDECIDED_TRUTH,
                 events=tuple(events[attempt.id]),
             )

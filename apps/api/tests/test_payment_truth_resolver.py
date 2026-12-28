@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -178,6 +179,25 @@ def test_provider_scan_without_matching_payment_fails_closed() -> None:
     )
 
     assert decision.state is PaymentTruthState.MANUAL_INVESTIGATION_REQUIRED
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_only_the_newest_list_says_whether_a_payment_is_missing(order: int) -> None:
+    """A payment that was missing at first and is listed later is not missing any more."""
+
+    def lists(earlier: str, later: str) -> PaymentTruthState:
+        scans = [
+            replace(
+                fact(f"ev_scan_{number}", "provider.matching_payment_count", count),
+                observed_at=NOW - timedelta(minutes=10 - number),
+            )
+            for number, count in enumerate((earlier, later))
+        ]
+        evidence = (fact("ev_failed", "payment.status", "failed"), *scans[::order])
+        return resolve_payment_truth(evidence, resolved_at=NOW).state
+
+    assert lists("0", "1") is PaymentTruthState.PAYMENT_FAILED
+    assert lists("1", "0") is PaymentTruthState.MANUAL_INVESTIGATION_REQUIRED
 
 
 def test_evidence_requires_a_valid_sha256_digest() -> None:

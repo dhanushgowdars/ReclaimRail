@@ -95,6 +95,8 @@ class PurchaseAttemptResponse(_View):
     state: str
     amount_minor: int
     refunded_minor: int
+    refund_started_minor: int
+    refund_unclear_minor: int
     payment_method: str | None
     created_at: datetime
     failure_reason: str | None

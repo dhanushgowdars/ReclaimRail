@@ -175,6 +175,8 @@ export type RecoveryPurchase = {
     state: string;
     amount_minor: number;
     refunded_minor: number;
+    refund_started_minor: number;
+    refund_unclear_minor: number;
     payment_method: string | null;
     created_at: string;
     failure_reason: string | null;

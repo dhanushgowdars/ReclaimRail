@@ -34,16 +34,23 @@ def signature_of(order_id: str, payment_id: str) -> str:
 
 
 def signed(
-    kind: str, status: str, entity: dict[str, Any], account_id: str, secret: str, *, age: int = 0
+    kind: str,
+    status: str,
+    entity: dict[str, Any],
+    account_id: str,
+    secret: str,
+    *,
+    age: int = 0,
+    **beside: dict[str, Any],
 ) -> tuple[dict[str, str], bytes]:
-    """One event with its headers."""
+    """One event with its headers. ``beside``: what else it is about."""
     body = json.dumps(
         {
             "entity": "event",
             "account_id": account_id,
             "event": f"{kind}.{status}",
-            "contains": [kind],
-            "payload": {kind: {"entity": entity}},
+            "contains": [kind, *beside],
+            "payload": {name: {"entity": item} for name, item in {kind: entity, **beside}.items()},
             "created_at": int(time.time()) - age,
         }
     ).encode()
@@ -128,6 +135,28 @@ class Razorpay:
         """The signed notice about a payment, as Razorpay sends it to a webhook."""
         entity = payment | {"status": status, "captured": status == "captured"}
         return signed("payment", status, entity, account_id, secret, age=age)
+
+    def refund_notice(
+        self, payment_id: str, status: str, account_id: str, secret: str, *, refund_id: str
+    ) -> tuple[dict[str, str], bytes]:
+        """The signed notice about one refund of everything. How Razorpay shows the payment after a
+        refund failed is not documented. Here it stands there as paid again."""
+        payment = self.payments[payment_id]
+        back = status == "processed"
+        payment |= {
+            "status": "refunded" if back else "captured",
+            "amount_refunded": payment["amount"] if back else 0,
+        }
+        refund = {
+            "id": refund_id,
+            "entity": "refund",
+            "amount": payment["amount"],
+            "currency": payment["currency"],
+            "payment_id": payment_id,
+            "status": status,
+            "created_at": int(time.time()) - 60,
+        }
+        return signed("refund", status, refund, account_id, secret, payment=payment)
 
     @staticmethod
     def downtime_notice(

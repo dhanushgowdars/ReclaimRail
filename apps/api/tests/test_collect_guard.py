@@ -223,6 +223,19 @@ def test_after_a_charge_nobody_charges_until_the_payments_were_checked_again() -
     assert ask(checked, earlier=three).reason is GuardReason.CHARGE_LIMIT
 
 
+@pytest.mark.parametrize("seconds", [-119, 0, 60, 119])
+def test_an_answer_from_before_the_end_of_a_charge_shows_nothing(seconds: int) -> None:
+    """The first agent may charge for two minutes, so only a later answer can show its payment."""
+    charge = EarlierAllow(CHARGE, NOW - timedelta(minutes=10))
+
+    def looked(at: datetime) -> GuardFacts:
+        return replace(OPEN, payments=(replace(FAILED, last_answer_at=at),))
+
+    too_early = ask(looked(charge.at + timedelta(seconds=seconds)), earlier=(charge,))
+    assert (too_early.verdict, too_early.reason) == (Verdict.WAIT, GuardReason.JUST_ALLOWED)
+    assert ask(looked(charge.at + VALID_FOR), earlier=(charge,)).verdict is Verdict.ALLOW
+
+
 def test_a_refund_is_named_although_the_purchase_keeps_its_mark() -> None:
     refunded = replace(paid_with(PaymentStatus.REFUNDED), marked_paid=True)
     assert ask(refunded).reason is GuardReason.REFUNDED

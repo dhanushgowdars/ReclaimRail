@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models.customer_message import CustomerMessage, CustomerMessageReading
 from app.db.models.payment_promise import NoticedStopReview
 from app.domain.customer_messages.baseline import RuleReader
-from app.evaluation.missed_stops.measure import counted
+from app.evaluation.guard.pairs import counted
 from app.services.noticed_stop_service import list_noticed_stops
 
 # More than this is not listed. The report then says that its counts are too small.

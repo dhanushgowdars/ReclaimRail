@@ -4,23 +4,18 @@ An AI helper wrote and labelled them without seeing the rules. So they are unsee
 still no independent evidence.
 """
 
-import hashlib
-import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from app.evaluation.guard.pairs import counted, frozen
 from app.evaluation.missed_stops.hearing import HELD, Heard, heard_by_rules
-from app.evaluation.missed_stops.measure import LANGUAGES, counted
+from app.evaluation.missed_stops.measure import LANGUAGES
 
 FOLDER: Final = Path(__file__).parents[3] / "benchmarks" / "missed-stops"
 PAIRS: Final = FOLDER / "stop-pairs-v1.json"
-
-
-class ChangedFileError(RuntimeError):
-    pass
 
 
 class Pair(BaseModel):
@@ -32,14 +27,6 @@ class Pair(BaseModel):
     harmless: str
     fact: str
     difficulty: Literal["easy", "hard"]
-
-
-def frozen(path: Path) -> Any:
-    """The content of a file whose digest was committed before its first run."""
-    content = path.read_bytes().replace(b"\r\n", b"\n")
-    if hashlib.sha256(content).hexdigest() != path.with_suffix(".sha256").read_text().split()[0]:
-        raise ChangedFileError(f"{path.name} is not the file that was frozen")
-    return json.loads(content)
 
 
 def load_pairs(path: Path = PAIRS) -> tuple[Pair, ...]:

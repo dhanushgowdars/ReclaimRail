@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final
 
+from app.evaluation.guard.pairs import counted
 from app.evaluation.messages.protected import MINIMUM_AGREEMENT, MINIMUM_CLEAR_STOPS
-from app.evaluation.messages.scoring import wilson
 from app.evaluation.missed_stops.hearing import HELD, Heard, Noticed
 
 LANGUAGES: Final = ("english", "hinglish", "hindi")
@@ -45,15 +45,6 @@ class Origin:
     why_not: tuple[str, ...] = ()
     # Between the two people who labelled, before anybody settled anything.
     agreement: float | None = None
-
-
-def counted(part: int, whole: int) -> dict[str, Any]:
-    return {
-        "count": part,
-        "of": whole,
-        "share": round(part / whole, 4) if whole else None,
-        "range_95": wilson(part, whole),
-    }
 
 
 def _of_stops(items: Sequence[Judged]) -> dict[str, Any]:

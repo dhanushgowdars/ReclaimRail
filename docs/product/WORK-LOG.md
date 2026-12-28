@@ -2566,3 +2566,59 @@ Asked for by the owner: one focused read of `ec2a821` by a reader (an AI helper)
 **Setup** (`DEC-160`): no setting, worker, image, dependency or CI job. Events to switch on in the Dashboard: `README.md`, `docs/operations/local-control-plane.md`. Migration up, down and up again, also with stored rows; going down is refused while a refund notice or an unclear refund is stored.
 
 **Left open:** how Razorpay really changes the total (one refund in Test Mode, pending decision 42); the page was not looked at in a browser with a failed refund, only built and typed; T-115 to T-117; the independent read of T-81 to T-83 and T-104 to T-111.
+
+## 28 December 2026: A4.1, C4 and B4 are in `main`
+
+All three were merged by the owner with normal merges: `a44c7ac` ([45](https://github.com/dhanushgowdars/ReclaimRail/pull/45)), `818a183` ([46](https://github.com/dhanushgowdars/ReclaimRail/pull/46)), `c6176c4` ([47](https://github.com/dhanushgowdars/ReclaimRail/pull/47)).
+
+| Batch | Checked | Result |
+| --- | --- | --- |
+| A4.1, last commit `7b03ad4` | push [52261519623](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52261519623), pull request [52261527550](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52261527550), `main` [52263816230](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52263816230) | all ten jobs, 4,220 backend tests, 71 in `studies`, 27 browser tests |
+| C4, `e0baaca`, last commit `b61e6d1` | [52270734557](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52270734557), [52273245385](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52273245385) | all passed, 4,327 and 94. One part took 14 min 12 s of 15; one file was renamed for that |
+| `main` at `818a183` | [52280211415](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52280211415) | **failed:** two processes of one start test got the same port (T-129). The job was not started again |
+| B4, `c9c5a81`, last commit `5f4d16d` | [52271227537](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52271227537), [52282468450](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52282468450), [52282476946](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52282476946) | all passed, 4,387 and 94 |
+| `main` at `c6176c4` | [52292836572](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52292836572) | all ten jobs passed |
+
+- **C4** (AR-06, AR-12, AR-16, EFF-05, EFF-09): commands and results in [46](https://github.com/dhanushgowdars/ReclaimRail/pull/46). Nine defects by its reader and one by its whole-way test, all in the sample shop, corrected. EFF-05 not run, declaration `68cc84c6f3aeaa253d500d561c6062ce6707370e7ca5ca4c52bb955e342d33b3` unchanged. Failed approaches: a choice that opens an order again (could charge twice, removed); comparing single columns (missed failed refunds).
+- **One slip in C4:** an early script that was never committed pressed "Buy" once in a container with network, with made-up keys. One `POST /v1/orders` most likely reached `api.razorpay.com` and was refused. The committed script has no network.
+- **B4** (AR-13, AR-14, AR-17): commands, two runs and twelve points of its reader in [47](https://github.com/dhanushgowdars/ReclaimRail/pull/47). Results as in `ENGINEERING-EVIDENCE.md`; run 1 with its own mistake in the set-up stands unchanged beside run 2. No model was asked.
+- **Nothing was lost:** between `8875dbc` and `c6176c4` files under `benchmarks/`, `studies/`, `simulation/`, `evaluation/` and `research/` were only added; of the older ones only `benchmarks/guard/README.md` got new results. The locked branch stands at `8dc10c3`.
+
+## 28 December 2026: A5, the last shared parts of the backend
+
+`DEC-249` to `DEC-253`; AR-13, AR-14, AR-16, AR-17, F-27, EFF-09; T-39, T-84, T-117, T-123 to T-134. Base `c6176c4`, handovers of [46](https://github.com/dhanushgowdars/ReclaimRail/pull/46) and [47](https://github.com/dhanushgowdars/ReclaimRail/pull/47). Simulated Razorpay, a stand-in for the mail server, saved answers. Not run: Razorpay, outside AI, real e-mail, EFF-05, any study, drand, protected data.
+
+**1. Joined**
+
+- **Modes of the AI:** the two newer parts are known to the entries of the modes. The look after a payment, the frequent and the hourly round and the look before a plan get their reader from one place, `explaining(settings)`, which asks the mode of the shop each time. If that fails, the rules answer alone. A step of `incident-detection` notes what became of each explanation. A reader that nobody reviewed is refused with 409 and no longer breaks the page.
+- **E-mail for notices:** five settings, default `simulated`; the start refuses `email` in production, without the four values, with a key used elsewhere, without HTTPS. At most two e-mails a round.
+- **Missed stops:** `GET /recovery/missed-stops` for one shop, with every saved result and `not_enough_yet`. Its page is Stage 4 (`DEC-133`).
+- **Simulated Razorpay** knows a payment's list of refunds; two tests of C4 no longer add it themselves.
+
+**2. Corrected**
+
+- **The refund in the same second** (T-128). Eight of the new tests failed on the old code, 137 passed; now 145. Two causes: the look counted as later than the refund, and an answer from before the event used up the name of the one after it. 120,000 invented stories with looks inside the second (three seeds, by hand): none wrong. The test of B4 that waited a second no longer waits.
+- **The ports** (T-129). A number is given once for each test run and held on its UDP side.
+- **The split of CI** (T-130): the times come from [52282468450](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52282468450) and [52282476946](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52282476946). By alphabet the parts were about 582, 510, 273 and 601 seconds; by the table 493 each. Every file is in exactly one part; a test checks it. `ci.yml` is unchanged.
+
+**3. Independent read** of `2001ab8` by an AI helper that had not written it, with trial tests on a database of its own. **Nothing blocks; one real defect, one older error about money, two limits.**
+
+| Found | Before → after |
+| --- | --- |
+| the mode cannot be read (table gone): the diagnosis by the rules is lost as well. My own test had used a stand-in that failed in another way, so it proved less than its name | 0 of 3 looks stored it → 3 of 3 (T-133) |
+| refund A fails after one second, refund B is made after four: 600 returned, true 300. In `main` since A4.1 | 551 of 72,000 invented quick stories wrong → 0 (T-134) |
+| in the second of an event its higher total wins, until the next look | kept, written down |
+| after a change to `email`, approvals that already have a notice get no e-mail | kept, written down |
+
+The five new test cases fail on the first form `2001ab8`. The reader tried and could not break: names of stored answers in about 1,050 stories with the real services, one shop seeing another, any way to shadow or live, an e-mail without its setting, keys in errors, the split (4,432 tests, none missing, none twice). **The two corrections were read by nobody else.**
+
+**4. Checks here**
+
+- Before the read: 145 tests of the refund rule and its storage; 157 of reconciliation, outcomes, random stories and changed amounts; 207 of shadow parts, diagnosis, investigations, missed stops, notices and settings; 5 with real processes (staff page, both whole ways, 202 s); 13 with real processes (`test_whole_runtime_integration.py`, `test_shop_acceptance_integration.py`, 286 s). All passed.
+- After it: 86 and 62 of the refund rule and its storage, 36 of the AI parts, 370 of messages, promises, modes, investigations, shadow parts and looks, 141 of diagnosis, the shop's entries, joined parts, random stories and changed amounts, 2 with real processes. All passed.
+- `ruff check`, `ruff format --check`, `mypy app` (390 files), `alembic check`: clean. Links and table columns of the changed documents: no new fault.
+- GitHub Actions: `931d4fa`, push [52299850239](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52299850239) and pull request [52299855943](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52299855943): all ten jobs passed in both, 4,437 backend tests (815, 1,963, 897 and 762), 94 in `studies`, 27 browser tests. The four parts: tests of the longest part 601 and 599 seconds before → 541 and 570; between longest and shortest part 328 and 283 seconds → 61 and 131. The number of tests grew by 50. The machines of GitHub differ, so the parts are never equal
+
+**Changed tests of others,** each because its subject changed: `test_approval_notice_email.py` (nothing could make the transport → only the setting can, and it is off); `reader=None` → `reader_for=None` in four files; `test_ai_parts_in_use_integration.py` (an answer that came while off, new name and the ways that did not ask before); `test_guard_runtime_agent_integration.py` (waiting second removed). No test was removed or loosened.
+
+**Setup** (`DEC-160`): `apps/api/.env.example` has the five settings with the same defaults; root and web examples need nothing; `README.md` and `docs/operations/local-control-plane.md` say what is new, also the shop's staff password and its event `refund.failed`. No worker, table, migration, image, dependency or CI job changed.

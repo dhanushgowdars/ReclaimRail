@@ -361,9 +361,9 @@ document in `docs/`. B and C write what they need from A, and their results for 
 | 5 | A3: joined decision path behind settings (`DEC-232` to `DEC-236`). **Merged**, `ee4555d` | **B2 and C2 checked together:** M3-13 again, with diagnosis, downtime and choice: `test_whole_intelligent_way_integration.py` |
 | 6 | C3 and B3, first part. **Merged**, `f13d56c` and `b0d3f63` | done: 580 tests of both together; every job passed on `main` |
 | 7 | A4: tables, settings, entries, workers for both (`DEC-237` to `DEC-243`). **Merged**, `8875dbc` | done: every job passed on `main`, [52248212075](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52248212075); the whole way with all of them, `test_whole_runtime_integration.py`, `test_shop_acceptance_integration.py` |
-| 8 | **A4.1**, alone. **Built, waits for the owner's merge** ([45](https://github.com/dhanushgowdars/ReclaimRail/pull/45), `DEC-246`, `DEC-247`). See "A4.1: financial safety" | whole test run: see `PROGRESS.md`, "Latest checks"; one migration, `e6a4c1d95b70` |
-| 9 | B4 and C4, in any order, after A4.1 is in `main`. See "What B4 and C4 do" | each on its own files; no migration |
-| 10 | A5, small: the setting for the e-mail transport of C4 and the entry that shows the measure of B4 | whole test run; no new table expected |
+| 8 | **A4.1**, alone ([45](https://github.com/dhanushgowdars/ReclaimRail/pull/45), `DEC-246`, `DEC-247`). **Merged**, `a44c7ac`. See "A4.1: financial safety" | done: every job passed on `main`, [52263816230](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52263816230); one migration, `e6a4c1d95b70` |
+| 9 | C4, then B4. **Merged**, `818a183` ([46](https://github.com/dhanushgowdars/ReclaimRail/pull/46)) and `c6176c4` ([47](https://github.com/dhanushgowdars/ReclaimRail/pull/47)). See "What B4 and C4 do" | done: no conflict, no file changed by both. `main` failed once at `818a183` by the port race (T-129) and passed at `c6176c4`, [52292836572](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52292836572) |
+| 10 | **A5** (`DEC-249` to `DEC-253`): the setting for the e-mail transport of C4, the entry that shows the measure of B4, the modes of all four AI parts, and five defects (T-128 to T-130, T-133, T-134). **Built, waits for the owner's merge** ([48](https://github.com/dhanushgowdars/ReclaimRail/pull/48)) | whole test run: see `PROGRESS.md`, "Latest checks"; no new table |
 | 11 | **Final backend acceptance**. See below | whole test run; then pages (M13) and the Test Mode run (M14) |
 
 #### Permanent rules for working side by side
@@ -384,7 +384,7 @@ Set by the owner on 27 December 2026 (`DEC-230`). They hold for every session an
 
 #### A4.1: financial safety
 
-**Sequence set by the owner on 28 December 2026 (`DEC-244`): A4.1, then B4 and C4 side by side, then the final backend acceptance.** **Built on 28 December 2026 with the owner's approval of the refund rules (`DEC-246`); not merged yet.** The plan stands as it was approved; what became different is under "What was built". It comes from the audit of A4,
+**Sequence set by the owner on 28 December 2026 (`DEC-244`): A4.1, then B4 and C4 side by side, then the final backend acceptance.** **Built on 28 December 2026 with the owner's approval of the refund rules (`DEC-246`) and merged the same day (`a44c7ac`).** The plan stands as it was approved; what became different is under "What was built". It comes from the audit of A4,
 [`research/a4-audit-2026-12-28/`](research/a4-audit-2026-12-28/AXIOMPAY-AUDIT-RECLAIMRAIL-2026-12-28.md). It adds no product, feature, requirement ID, setting, worker or dependency, and changes no gate and no rule of `INVARIANTS.md`. **ReclaimRail still refunds nothing.**
 Rows: F-27, F-34, AR-10, AR-11, EFF-10; for the 15 scenarios also F-22, F-24, F-25. Tracker: T-112 to T-114. Base: `main` at `8875dbc`. Head of the database: `c3f81a6d2e47`. Only session A works until it is merged.
 
@@ -470,9 +470,30 @@ After B4, C4 and A5; before the Test Mode run. Session A. Rows: F-27, F-34, AR-1
 
 **Limit:** both calculations read the same stored events. A lost event stays unseen by both. **Order inside:** the calculation first, because the stories then use it as judge.
 
+**What is left until the backend is accepted, and in which order.** Worked out by A5 from the existing rows. Nothing in it is approved to run; no gate is changed.
+
+| Step | Work | Rows | Needs first | Who | Can run beside the others? |
+| --- | --- | --- | --- | --- | --- |
+| **1** | The second calculation of the money: the table above, first row | F-27, F-34, AR-15, EFF-10; T-115 | start approval | session A | yes, with 3, 4 and 5 |
+| **2** | The wider random stories, with step 1 as judge: second row | the same; T-116 | step 1 | session A | after 1 |
+| **3** | The missing independent read of T-81 to T-83, T-104 to T-111, T-122, T-133 and T-134, one by one | AR-09, AR-11, AR-13, F-27 | start approval | a reader who wrote none of it | **yes, at once.** Corrections come through session A |
+| **4** | Messages and labels of other people: at least 60 clear stops, 20 for each language, and 60 others; two who label, agreement of at least 0.7, a third who settles. Sealed before they are scored | AR-14, AR-17, EFF-07; T-84, T-87 | **people outside the project**; the final text of the rule for "good enough" (point 11) | owner finds them; session B scores | **yes, at once.** It takes the longest |
+| **5** | EFF-05 as declared: 150 runs on the ten known development sets | AR-06, EFF-05; T-02 | the owner's yes, and the answer to point 45 (unclear failures) **before** the run, because the rule under test does not name them | session C | yes. No model, no provider |
+| **6** | Second look at the AI: the frozen second pilot (6 cases, at most 36 requests, 144,000 tokens), then only if it passes the plan of 24. A model for vague failures: measured, or dropped for good | EFF-01, EFF-02, AR-02 | the owner's yes to that plan and its budget | session B | yes |
+| **7** | The reader of messages and the reader of dates on the messages of step 4, then what AI adds in daily work | EFF-07, AR-14, AR-17 | steps 4 and 6; for "good enough" the protected set of at least 300 messages; a budget | session B | after 4 |
+| **8** | Choice of the step against today's product, declared first | EFF-03, then EFF-04 as a yes or no | a rule for "better" and the size (point 26); for a strategist also a budget | session C | yes, for the value table; after 6 for a strategist |
+| **9** | Test Mode, payments: M1 to its end, then the run of M3 with the sample shop: at least one recovery, one blocked case, one withdrawn link; then the 20 purchases | AR-01, AR-10, AR-12, EFF-06 step 1, EFF-09 | steps 1 to 3; rules 1 and 2 of the checklist; keys, HTTPS address, two webhooks, limits for orders and calls | owner's computer, session A | the set-up can be prepared now |
+| **10** | Test Mode, one refund: read the payment before, during and after (point 42). It shows when Razorpay changes the returned total. A failed refund cannot be produced for certain, so that rule stays tested with a stand-in only | F-27; section 45 of the contracts | step 9, the owner's yes to one refund | the same | in the same run as 9 |
+| **11** | Set-up from the README alone by somebody who did not build it: `apps/sample-shop/ONBOARDING-CHECK.md` | AR-12, AR-19, EFF-09 | a person, and what counts as passed (point 44) | owner | **yes**, without keys up to the first payment |
+
+**Shortest way:** 1, 3, 4, 5 and 11 side by side; then 2; then 9 with 10. Steps 6 to 8 decide only what AI and learning may do. The product works without them, so they do not hold up Test Mode.
+**AR-13 has no step of its own:** its missed criteria come from orders and payments that our records do not hold (T-85, T-86, T-126). More tests cannot close that. The owner decides whether it stays as a stop sign (point 46).
+**One group of people for step 4** can also write the protected messages of `MESSAGE-EVALUATION.md`; that set is larger and stays closed until its rule is approved.
+**Not a step here:** 2.6 on its locked branch, pages (M13), hosting, everything under "production only" in the checklist of M3.
+
 #### What B4 and C4 do
 
-**Ready to start once A4.1 is in `main` and the owner says so.** Base: `main` after [45](https://github.com/dhanushgowdars/ReclaimRail/pull/45) (`DEC-244`; before: of A4). Head of the database: `e6a4c1d95b70`. They share no file and do not wait for each other. A4 already joined what B3 and C3 had built, so this is what is really left, not another phase.
+**Both are built and merged (28 December 2026).** Results: `ACCEPTANCE-MATRIX.md`, rows AR-06, AR-12 to AR-17, EFF-09, and `ENGINEERING-EVIDENCE.md`. The plan stands as it was. Base: `main` after [45](https://github.com/dhanushgowdars/ReclaimRail/pull/45) (`DEC-244`; before: of A4). Head of the database: `e6a4c1d95b70`. They share no file and do not wait for each other. A4 already joined what B3 and C3 had built, so this is what is really left, not another phase.
 
 | | B4: proof for words, modes and the guard | C4: shop, notices and the study of approvals |
 | --- | --- | --- |

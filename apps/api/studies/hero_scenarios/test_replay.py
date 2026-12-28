@@ -36,6 +36,7 @@ from app.services.recovery_case_service import RecoveryCaseCreationDisposition
 from app.services.recovery_invariant_monitor import find_invariant_violations
 from app.services.recovery_outcome_batch import record_double_payments
 from app.services.webhook_ingestion import ingest_verified_webhook
+from tests.money_check import no_difference
 from tests.test_purchase_recovery_integration import AMOUNT, Shop, at, order_payments, shop
 from tests.test_recovery_reminder_integration import Razorpay, razorpay
 from tests.test_safe_core_integration import (
@@ -116,6 +117,8 @@ class Replay:
         (EVIDENCE / f"{name}.json").write_text(json.dumps(result, indent=1) + "\n")
         assert chain is not False
         assert broken == []
+        # Said beside the evidence and not in it: the saved files stay as they are.
+        await no_difference(shop, minute)
         end: dict[str, Any] = result["end"]
         return end
 

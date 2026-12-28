@@ -49,6 +49,7 @@ from app.services.recovery_stop_service import (
     activate_recovery_stop,
     release_recovery_stop,
 )
+from tests.money_check import no_difference
 from tests.test_purchase_recovery_integration import AMOUNT, Shop, at, shop
 from tests.test_safe_core_integration import UNCERTAIN, learn_shop_number, second_order, shop_number
 
@@ -397,6 +398,8 @@ async def test_no_story_breaks_a_payment_rule(shop: Shop, seed: int) -> None:
                 await story.run(event)
         await story.check()
         await story.check_nothing_payable_is_left()
+        # The workers have caught up. Now the raw events alone must lead to the same money.
+        await no_difference(shop, story.minute)
     except Exception:
         print("\n".join(story.log))
         raise

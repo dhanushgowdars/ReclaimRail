@@ -13,7 +13,7 @@ from app.services.recovery_compensation_batch import (
     RecoveryCompensationBatchResult,
     run_recovery_compensation_batch,
 )
-from app.services.recovery_invariant_monitor import monitor_recovery_invariants
+from app.services.recovery_invariant_monitor import MoneyRound, monitor_recovery_invariants
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
@@ -80,6 +80,7 @@ async def run_recovery_compensation_worker(
 
     next_invariant_check: datetime | None = None
     violations = 0
+    money = MoneyRound()
 
     await heartbeat.start()
     try:
@@ -98,7 +99,9 @@ async def run_recovery_compensation_worker(
                 if next_invariant_check is None or now >= next_invariant_check:
                     next_invariant_check = now + INVARIANT_CHECK_INTERVAL
                     violations = len(
-                        await monitor_recovery_invariants(session_factory, checked_at=now),
+                        await monitor_recovery_invariants(
+                            session_factory, checked_at=now, money=money
+                        ),
                     )
             except asyncio.CancelledError:
                 raise
@@ -121,6 +124,7 @@ async def run_recovery_compensation_worker(
                     "escalated": result.escalated,
                     "joined_purchases": result.joined_purchases,
                     "impossible_states": violations,
+                    **money.metrics(),
                 },
             )
 

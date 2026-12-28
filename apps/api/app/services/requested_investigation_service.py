@@ -31,11 +31,7 @@ from app.domain.investigation import (
     InvestigatorProviderResponse,
 )
 from app.integrations.focused_investigation_task import FOCUSED_PROMPT_VERSION
-from app.integrations.investigator import (
-    EvidenceInvestigatorFailureKind,
-    EvidenceInvestigatorProvider,
-    EvidenceInvestigatorProviderError,
-)
+from app.integrations.investigator import EvidenceInvestigatorProvider
 from app.integrations.recorded_answers import RECORDED_PROVIDER
 from app.services.customer_message_ai_modes import (
     AIModes,
@@ -112,9 +108,17 @@ def fate_of_investigation(status: InvestigationStatus, reason: str) -> AnswerFat
     return AnswerFate.REFUSED if reason in _REFUSED else AnswerFate.NO_ANSWER
 
 
+class SwitchedOffError(RuntimeError):
+    """The mode changed before a turn. The investigation keeps this name as its reason."""
+
+
 @dataclass
 class _WhileSwitchedOn:
-    """Asks for the mode again before every turn, so that "off" ends a running investigation."""
+    """Asks for the mode again before every turn, so that "off" ends a running investigation.
+
+    That investigation is over for its evidence: the next request returns it as it is. New evidence
+    gives a new one.
+    """
 
     provider: EvidenceInvestigatorProvider
     switch: "_Switch"
@@ -129,11 +133,7 @@ class _WhileSwitchedOn:
     async def next_turn(self, request: dict[str, object]) -> InvestigatorProviderResponse:
         now = await self.switch.mode()
         if (now.mode, now.version) != (self.began.mode, self.began.version):
-            raise EvidenceInvestigatorProviderError(
-                "The investigator was switched off or changed in the meantime",
-                kind=EvidenceInvestigatorFailureKind.CONFIGURATION,
-                retryable=False,
-            )
+            raise SwitchedOffError("Switched off or changed in the meantime")
         return await self.provider.next_turn(request)
 
 
@@ -219,6 +219,9 @@ async def _note_the_answer(
             .where(RecoveryInvestigationProviderAttempt.session_id == result.session_id)
         )
         stored = await session.get_one(RecoveryInvestigationSession, result.session_id)
+        if asked and result.terminal_reason.endswith(SwitchedOffError.__name__):
+            # The turn that found the mode off has a row as well. Nobody was asked for it.
+            asked -= 1
         # An investigation from before this mode belongs to no mode that we know.
         if not asked or (began.changed_at is not None and stored.started_at < began.changed_at):
             return

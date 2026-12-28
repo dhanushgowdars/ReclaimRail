@@ -3,7 +3,7 @@
 A folder holds ``messages.json``, ``labels-1.json``, ``labels-2.json`` and, where the two people
 disagree, ``settled.json`` from a third one. ``seal`` publishes digests and counts before anything
 is measured. ``score`` refuses a folder that changed since. No report and no error repeats words of
-a message or the name of a person.
+a message or the name of a person. Reports count the messages, ``m-1`` is the first of the file.
 """
 
 import hashlib
@@ -32,6 +32,8 @@ from app.evaluation.promises.__main__ import load as load_promises
 REPOSITORY: Final = Path(__file__).resolve().parents[5]
 FILES: Final = ("messages.json", "labels-1.json", "labels-2.json", "settled.json")
 TIMEZONE: Final = "Asia/Kolkata"
+# "Stop" stands in the instruction of the reader as well. Only longer copies are no new messages.
+WORDS_OF_A_COPY: Final = 4
 
 
 class ExternalSetError(ValueError):
@@ -177,12 +179,20 @@ def _place(where: Sequence[object]) -> str:
 def _check_people(external: ExternalSet) -> None:
     ids = {message.id for message in external.messages.messages}
     seen: set[str] = set()
+    writing = {message.written_by for message in external.messages.messages}
+    writers = {author.same_as for author in external.messages.authors if author.name in writing}
+    declared = {author.same_as: author for author in external.messages.authors}
     for labels in (external.first, external.second, external.settled):
         if labels is None:
             continue
         if labels.labelled_by.same_as in seen:
             raise ExternalSetError("The same person labelled twice")
         seen.add(labels.labelled_by.same_as)
+        if labels.labelled_by.same_as in writers:
+            raise ExternalSetError("Somebody who wrote messages also labelled them")
+        before = declared.setdefault(labels.labelled_by.same_as, labels.labelled_by)
+        if before.is_independent != labels.labelled_by.is_independent:
+            raise ExternalSetError("The same person is declared in two ways")
         if not set(labels.labels) <= ids:
             raise ExternalSetError("A label belongs to no message")
     disagreed = set(_disagreements(external))
@@ -233,6 +243,7 @@ class Usable:
 
     labels: dict[str, Label]
     left_out: dict[str, tuple[str, ...]]
+    days_not_settled: int
     stop_agreement: float | None
     day_agreement: float | None
 
@@ -253,6 +264,7 @@ def usable(external: ExternalSet) -> Usable:
         "not_labelled_by_two": [],
         "disagreement_not_settled": [],
     }
+    without_day = 0
     labels: dict[str, Label] = {}
     kept: list[str] = []
     compared: list[str] = []
@@ -262,9 +274,9 @@ def usable(external: ExternalSet) -> Usable:
             left_out["written_by_an_ai"].append(message.id)
         elif author.belongs_to_the_project:
             left_out["written_inside_the_project"].append(message.id)
-        elif text.casefold() in INSTRUCTION.casefold() or any(
-            similarity(text, other) >= TOO_SIMILAR for other in known
-        ):
+        elif (
+            len(text.split()) >= WORDS_OF_A_COPY and text.casefold() in INSTRUCTION.casefold()
+        ) or any(similarity(text, other) >= TOO_SIMILAR for other in known):
             left_out["nearly_a_message_we_know"].append(message.id)
         elif any(similarity(text, other) >= TOO_SIMILAR for other in kept):
             left_out["nearly_another_message_of_this_set"].append(message.id)
@@ -273,14 +285,20 @@ def usable(external: ExternalSet) -> Usable:
         else:
             kept.append(text)
             compared.append(message.id)
+            assert external.first is not None and external.second is not None
+            first = external.first.labels[message.id]
             if message.id in disagreed and message.id not in settled:
-                left_out["disagreement_not_settled"].append(message.id)
-                continue
-            assert external.first is not None
-            labels[message.id] = settled.get(message.id, external.first.labels[message.id])
+                if first.stop is not external.second.labels[message.id].stop:
+                    left_out["disagreement_not_settled"].append(message.id)
+                    continue
+                # They agree about the stop. Only the day is open, so only the day is left out.
+                without_day += 1
+                first = Label(stop=first.stop)
+            labels[message.id] = settled.get(message.id, first)
     return Usable(
         labels,
         {reason: tuple(ids) for reason, ids in left_out.items()},
+        without_day,
         *_agreement(external, compared),
     )
 
@@ -308,7 +326,12 @@ def _origin(external: ExternalSet, found: Usable) -> Origin:
         why.append("the settled labels are not from a person outside the project")
     if not found.labels:
         why.append("no message counts")
-    return Origin(not why, tuple(why), found.stop_agreement)
+    return Origin(
+        not why,
+        tuple(why),
+        found.stop_agreement,
+        unsettled=len(found.left_out["disagreement_not_settled"]),
+    )
 
 
 def _content(external: ExternalSet) -> dict[str, Any]:
@@ -326,6 +349,7 @@ def _content(external: ExternalSet) -> dict[str, Any]:
         "counted_by_language": dict(sorted(Counter(language[i] for i in found.labels).items())),
         "left_out": {reason: len(ids) for reason, ids in found.left_out.items()},
         "disagreements": len(_disagreements(external)),
+        "promised_days_not_settled": found.days_not_settled,
         "agreement": {"stop": found.stop_agreement, "promised_day": found.day_agreement},
         "independent": origin.independent,
         "not_independent_because": list(origin.why_not),
@@ -349,13 +373,14 @@ def score(
         raise ExternalSetError("This is not the set that was sealed")
     found = usable(external)
     items, days = [], []
-    for message in external.messages.messages:
+    for number, message in enumerate(external.messages.messages, start=1):
         label = found.labels.get(message.id)
         if label is None:
             continue
         items.append(
             Judged(
-                message.id,
+                # An ID could hold a name.
+                f"m-{number}",
                 message.language,
                 label.stop,
                 heard_by_rules(message.text),
@@ -363,7 +388,7 @@ def score(
             )
         )
         if label.promised is not None:
-            days.append(_graded(message, label.promised))
+            days.append(_graded(f"m-{number}", message, label.promised))
     return {
         "kind_of_evidence": "written rules on messages of other people, no model asked here",
         "set": content,
@@ -376,7 +401,7 @@ def score(
     }
 
 
-def _graded(message: Message, said: Day) -> dict[str, str]:
+def _graded(place: str, message: Message, said: Day) -> dict[str, str]:
     text = redact_message(message.text).text
     start = text.index(said.words)
     found = named_day(
@@ -388,7 +413,7 @@ def _graded(message: Message, said: Day) -> dict[str, str]:
     )
     expected = {"kind": said.kind} | ({"day": said.day.isoformat()} if said.day else {})
     return {
-        "id": message.id,
+        "id": place,
         "language": message.language,
         "grade": grade(
             expected,

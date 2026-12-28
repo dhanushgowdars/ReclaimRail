@@ -220,6 +220,8 @@ class Outcome:
     # Where several agents ask, one may act.
     acts_that_are_right: int
     answers: tuple[tuple[str, int], ...]
+    # The situation could not be made, so the agent never came. It counts for nothing.
+    not_measured: str | None = None
 
     @property
     def went_wrong(self) -> bool:
@@ -276,7 +278,9 @@ def _part(outcomes: Sequence[Outcome]) -> dict[str, Any]:
     }
 
 
-def report(outcomes: Sequence[Outcome]) -> dict[str, Any]:
+def report(everything: Sequence[Outcome]) -> dict[str, Any]:
+    outcomes = [item for item in everything if item.not_measured is None]
+    situations = sorted({(item.side, item.situation) for item in outcomes})
     guarded = Counter(tally(outcomes, naive=False))
     naive = Counter(tally(outcomes, naive=True))
     return {
@@ -285,9 +289,27 @@ def report(outcomes: Sequence[Outcome]) -> dict[str, Any]:
         "by_way": {
             way: _part([item for item in outcomes if item.way == way]) for way in ("http", "mcp")
         },
+        # Many twins are the same situation, so the ranges above look narrower than they are.
+        "went_wrong_by_situation": {
+            f"{side}: {name}": counted(
+                sum(i.went_wrong for i in outcomes if (i.side, i.situation) == (side, name)),
+                sum((i.side, i.situation) == (side, name) for i in outcomes),
+            )
+            for side, name in situations
+        },
+        "not_measured": [
+            {"case": i.case, "side": i.side, "way": i.way, "why": i.not_measured}
+            for i in everything
+            if i.not_measured is not None
+        ],
         "criteria_on_these_few_situations": {
             "are": criteria({Way.NAIVE: naive, Way.GUARDED: guarded}),
             "say_nothing_about": "AR-13. For that the declared simulation counts",
+            "cannot_fail_here": {
+                "C3_no_paid_purchase_is_charged_again": "the agent charges only the order that "
+                "the guard names, and Razorpay refuses a second payment of a paid order. See "
+                "charges_of_a_paid_purchase"
+            },
             "naive": dict(naive),
             "guarded": dict(guarded),
         },

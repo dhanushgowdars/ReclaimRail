@@ -45,6 +45,8 @@ class Origin:
     why_not: tuple[str, ...] = ()
     # Between the two people who labelled, before anybody settled anything.
     agreement: float | None = None
+    # Messages left out because no third person settled whether they ask for a stop.
+    unsettled: int = 0
 
 
 def _of_stops(items: Sequence[Judged]) -> dict[str, Any]:
@@ -130,6 +132,8 @@ def still_missing(items: Sequence[Judged], origin: Origin) -> tuple[str, ...]:
         found.append(f"messages without a stop: {others} of {MINIMUM_WITHOUT_STOP}")
     if origin.agreement is None or origin.agreement < MINIMUM_AGREEMENT:
         found.append(f"agreement of two people: {origin.agreement} of {MINIMUM_AGREEMENT}")
+    if origin.unsettled:
+        found.append(f"not settled by a third person: {origin.unsettled}")
     return tuple(found)
 
 

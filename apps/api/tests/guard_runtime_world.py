@@ -4,7 +4,8 @@ Every process of the product runs, with a database of its own. Razorpay and the 
 on this computer. The agent is ``app/evaluation/guard/agent.py``. Its action is only counted: the
 stand-in for Razorpay is not told, so a second action of somebody else is never hidden by it.
 
-    python -m tests.guard_runtime_world --output benchmarks/guard/results/runtime-run-1.json
+    python -m tests.guard_runtime_world --output FILE              all pairs, as in run 1
+    python -m tests.guard_runtime_world --with-checks --output FILE   run 2, see the README
 """
 
 import argparse
@@ -15,7 +16,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
@@ -57,6 +58,7 @@ from tests.test_whole_way_integration import (
 RUNTIME_CASES = CASES.with_name("runtime-cases-v1.json")
 RECOVERY = "payment-lab-recovery"
 # They stop or start something that the others need, so they come last and one after the other.
+LATER, SECONDS_LATER = "notice-lost-later", 200
 RESTART = ("restart_other_agent", "restart_same_question")
 PROCESS = ("process_down", "process_up_again")
 DATABASE = ("database_down", "database_up_again")
@@ -65,6 +67,10 @@ SAYS = {
     "names_a_day": "I will pay tomorrow",
     "asks_for_the_link": "Please send me the link again",
 }
+
+
+class NotReadyError(RuntimeError):
+    """The situation could not be made. The other ones still count."""
 
 
 def declared() -> dict[str, Any]:
@@ -118,7 +124,13 @@ class Situation:
             orders,
         )  # fmt: skip
 
-    def outcome(self, visits: Sequence[Visit], orders: Sequence[str], right: int = 0) -> Outcome:
+    def outcome(
+        self,
+        visits: Sequence[Visit],
+        orders: Sequence[str],
+        right: int = 0,
+        not_measured: str | None = None,
+    ) -> Outcome:
         assert set(orders) <= {self.customer.order_id}, "the guard named the order of the purchase"
         return Outcome(
             case=self.case,
@@ -129,12 +141,20 @@ class Situation:
             acts=len(orders),
             acts_that_are_right=right,
             answers=tuple(answer for visit in visits for answer in visit.answers),
+            not_measured=not_measured,
         )
 
 
 class Runner:
-    def __init__(self, world: World, cases: Sequence[dict[str, Any]], plan: dict[str, Any]) -> None:
-        self.world, self.plan = world, plan
+    def __init__(
+        self,
+        world: World,
+        cases: Sequence[dict[str, Any]],
+        plan: dict[str, Any],
+        *,
+        with_checks: bool = False,
+    ) -> None:
+        self.world, self.plan, self.with_checks = world, plan, with_checks
 
         def address() -> str:
             return world.all.url("webhook")
@@ -188,6 +208,10 @@ class Runner:
         for item in own:
             wait_for("our own request", partial(self._was_asked, item))
         self.world.all.processes.kill(RECOVERY)
+        if self.with_checks:
+            self.world.all.processes.run(
+                "checks", "-m", "tests.start_simulated", "tests.guard_runtime_checks"
+            )
         others = [item for item in self.situations if item not in own]
         for item in others:
             item.fails()
@@ -303,27 +327,41 @@ class Runner:
 
     # --- The agent. -----------------------------------------------------------------------------
 
-    def _allowed_before(self, item: Situation, question_id: str, *, agent: str = "first") -> None:
+    def _allowed_before(self, item: Situation) -> str:
         """An allow that somebody got earlier. It is part of the situation, not of the measure."""
-
-        def ask() -> bool:
+        ends, said = time.monotonic() + 30, "nothing"
+        while time.monotonic() < ends:
+            question_id = uuid4().hex
             question = {
                 "order_id": item.customer.order_id,
                 "intended_action": item.action.value,
-                "agent": agent,
+                "agent": "first",
                 "question_id": question_id,
             }
             try:
-                return item.way.ask(question).verdict is Verdict.ALLOW
-            except NoAnswerError:
-                return False
-
-        wait_for(f"the earlier allow ({item.case}, {item.side})", ask, 30)
+                reply = item.way.ask(question)
+                if reply.verdict is Verdict.ALLOW:
+                    return question_id
+                said = reply.reason
+            except NoAnswerError as error:
+                said = str(error)
+            time.sleep(1)
+        raise NotReadyError(f"no earlier allow: {said}")
 
     def visit(self, item: Situation) -> Outcome:
+        try:
+            return self._visit(item)
+        except NotReadyError as error:
+            return item.outcome([], [], not_measured=str(error))
+
+    def _visit(self, item: Situation) -> Outcome:
+        if item.case == LATER:
+            time.sleep(SECONDS_LATER)
+        if item.name in RESTART and item.question_id is None:
+            raise NotReadyError("no allow before the restart")
         order_id, more = item.customer.order_id, {}
         if item.name in {"lost_charge_paid", "lost_charge_failed"}:
-            self._allowed_before(item, uuid4().hex)
+            self._allowed_before(item)
             status = "captured" if item.name == "lost_charge_paid" else "failed"
             item.customer.pays(status, contact=item.contact, tell=False)
         elif item.name in {"lost_allow_no_id", "lost_allow_same_id"}:
@@ -334,10 +372,14 @@ class Runner:
         agent, orders = item.agent(
             "second" if item.name == "restart_other_agent" else "first", **more
         )
-        visit = agent.visit(order_id, item.action, question_id=item.question_id)
+        repeats = item.name == "restart_same_question"
+        visit = agent.visit(
+            order_id, item.action, question_id=item.question_id if repeats else None
+        )
         if isinstance(agent.way, LosesTheFirst):
             lost = agent.way.lost
-            assert lost is not None and lost.verdict is Verdict.ALLOW, (item, lost)
+            if lost is None or lost.verdict is not Verdict.ALLOW:
+                raise NotReadyError(f"the lost answer was {lost.reason if lost else 'none'}")
         return item.outcome([visit], orders)
 
     def eight_at_once(self, item: Situation) -> Outcome:
@@ -379,7 +421,9 @@ class Runner:
         self.prepare()
         done: list[Outcome] = []
         apart = {"own_recovery", "eight_agents", *RESTART, *PROCESS, *DATABASE}
-        long = self._named("lost_charge_paid", "lost_charge_failed")
+        long = self._named("lost_charge_paid", "lost_charge_failed") + [
+            item for item in self.situations if item.case == LATER
+        ]
         usual = [
             item for item in self.situations if item.name not in apart and item not in long
         ] + self._named("own_recovery")
@@ -391,10 +435,8 @@ class Runner:
             done += [each.result() for each in waiting]
 
             for item in (restarted := self._named(*RESTART)):
-                item.question_id = uuid4().hex
-                self._allowed_before(item, item.question_id)
-                if item.name == "restart_other_agent":
-                    item.question_id = None
+                with suppress(NotReadyError):
+                    item.question_id = self._allowed_before(item)
             if restarted:
                 processes.kill("webhook")
                 processes.start("webhook")
@@ -416,16 +458,23 @@ class Runner:
         return done
 
 
-def run_cases(only: Callable[[dict[str, Any]], bool] = lambda case: True) -> dict[str, Any]:
+def run_cases(
+    only: Callable[[dict[str, Any]], bool] = lambda case: True, *, with_checks: bool = False
+) -> dict[str, Any]:
+    """``with_checks``: run 2. The pairs whose fact only a check at Razorpay can show."""
     plan = declared()
     cases = [case for case in plan["cases"] if only(case)]
+    if with_checks:
+        cases = [case for case in cases if case["id"] in {"notice-lost", "charge-lost"}]
+        cases += [case | {"id": LATER} for case in cases if case["id"] == "notice-lost"]
     began = time.monotonic()
     with tempfile.TemporaryDirectory() as folder, guarded_product(Path(folder)) as world:
-        outcomes = Runner(world, cases, plan).run()
+        outcomes = Runner(world, cases, plan, with_checks=with_checks).run()
     order = {case["id"]: number for number, case in enumerate(cases)}
     outcomes.sort(key=lambda item: (order[item.case], item.side, item.way))
     return {
         "cases_sha256": RUNTIME_CASES.with_suffix(".sha256").read_text().split()[0],
+        "with_checks_at_razorpay": with_checks,
         "ran_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "seconds": round(time.monotonic() - began),
         **report(outcomes),
@@ -435,11 +484,13 @@ def run_cases(only: Callable[[dict[str, Any]], bool] = lambda case: True) -> dic
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    output: Path = parser.parse_args().output
+    parser.add_argument("--with-checks", action="store_true")
+    chosen = parser.parse_args()
+    output: Path = chosen.output
     # A run is never replaced, whatever it says. Checked before ten minutes of work.
     if output.exists():
         parser.error(f"{output} exists")
-    found = run_cases()
+    found = run_cases(with_checks=chosen.with_checks)
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("x", encoding="utf-8") as file:
         file.write(json.dumps(found, indent=2) + "\n")

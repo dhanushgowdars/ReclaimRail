@@ -35,6 +35,7 @@ from app.services.payment_promise_store import StoredModes
 
 PART: Final = AIPart.FAILURE_EXPLANATION
 CALL: Final = "failure-hypothesis:"
+MODE_NOT_KNOWN: Final = "mode_at_that_time_not_known"
 _FATES: Final = {
     ReadingOutcome.CITATIONS_EXIST.value: AnswerFate.USED,
     ReadingOutcome.DISCARDED.value: AnswerFate.REFUSED,
@@ -121,7 +122,9 @@ async def note_explanations(
     """Keep the fate of each explanation that a model gave, once. For a worker, not for a shadow
     part: those may not write into the tables of the modes.
 
-    ``while_off`` counts answers that came although the part was off for the shop.
+    ``while_off`` counts answers that came although the part was off for the shop. When the mode
+    changed after an answer we do not know which one held, and its reason says so. So this runs
+    soon after the looks, not once a week.
     """
     counts: Counter[str] = Counter()
     async with session_factory() as session:
@@ -150,8 +153,8 @@ async def note_explanations(
                 settings=settings,
                 reader_version=explanation_version(row.provider, row.model),
             )
-            # From before this mode: we do not know which one held then, so it counts as off.
-            if mode.changed_at is None or row.answered_at < mode.changed_at:
+            not_known = mode.changed_at is not None and row.answered_at < mode.changed_at
+            if not_known:
                 mode = PartMode(account_id, PART)
             fate = _FATES[row.outcome]
             await AIModes(StoredModes(session)).answered(
@@ -164,10 +167,11 @@ async def note_explanations(
                     else mode.mode,
                     mode_version=mode.version,
                     fate=fate,
-                    reason=row.problem,
+                    reason=MODE_NOT_KNOWN if not_known else row.problem,
                     answered_at=row.answered_at,
                 )
             )
         counts[fate.value] += 1
-        counts["while_off"] += mode.mode is AIMode.OFF
+        counts["mode_not_known"] += not_known
+        counts["while_off"] += mode.mode is AIMode.OFF and not not_known
     return counts

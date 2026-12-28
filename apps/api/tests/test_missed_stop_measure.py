@@ -80,6 +80,7 @@ def test_the_declared_minimum_decides_whether_it_is_an_answer() -> None:
         (enough(), Origin(True, (), None), "agreement of two people: None of 0.7"),
         (enough(), Origin(False, ("an AI wrote it",), 0.9), "not independent: an AI wrote it"),
         (enough(), Origin(False, (), 0.9), "not independent"),
+        (enough(), Origin(True, (), 0.9, unsettled=2), "not settled by a third person: 2"),
         (enough()[0::2], OUTSIDE, "messages without a stop: 0 of 60"),
     ):
         found = measure(items, origin)
@@ -283,6 +284,42 @@ def test_a_disagreement_needs_a_third_person(folder: Path) -> None:
     # What was settled afterwards does not raise the agreement.
     assert after["counted"] == 4 and after["agreement"] == before["agreement"]
     assert after["agreement"]["stop"] < 1
+
+
+def test_nobody_labels_their_own_messages_or_is_two_things_at_once(folder: Path) -> None:
+    before = (folder / "labels-1.json").read_bytes()
+    change(folder, "labels-1.json", lambda c: c["labelled_by"].update(name="writer  one"))
+    with pytest.raises(ExternalSetError, match="also labelled them"):
+        seal(folder)
+    (folder / "labels-1.json").write_bytes(before)
+    owner = person("Reader One", belongs_to_the_project=True)
+    change(folder, "messages.json", lambda c: c["authors"].append(owner))
+    with pytest.raises(ExternalSetError, match="in two ways"):
+        seal(folder)
+
+
+def test_a_disagreement_about_the_day_leaves_the_stop_in(folder: Path) -> None:
+    said = {"words": "parso", "kind": "no_day"}
+    change(folder, "labels-2.json", lambda c: c["labels"]["a-3"].update(promised=said))
+    found = seal(folder)
+    assert (found["counted"], found["disagreements"], found["promised_days_not_settled"]) == (
+        4,
+        1,
+        1,
+    )
+    assert score(folder, found)["promised_days"]["messages"] == 0
+
+
+def test_a_short_stop_of_somebody_else_counts_and_no_id_is_repeated(folder: Path) -> None:
+    def short(content: dict[str, Any]) -> None:
+        content["messages"][0].update(id="Rahul-1", text="Stop")
+
+    change(folder, "messages.json", short)
+    for name in ("labels-1.json", "labels-2.json"):
+        change(folder, name, lambda c: c["labels"].update({"Rahul-1": c["labels"].pop("a-1")}))
+    found = score(folder, seal(folder))
+    assert [item["id"] for item in found["stops"]["answers"]] == ["m-1", "m-2", "m-3", "m-4"]
+    assert "Rahul" not in json.dumps(found)
 
 
 def test_an_error_names_the_field_and_never_the_words(folder: Path) -> None:

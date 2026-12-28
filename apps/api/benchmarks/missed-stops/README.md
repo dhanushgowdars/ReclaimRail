@@ -40,7 +40,70 @@ small bound. Anything less is reported as `not_enough_yet` with the list of what
    the stop is `contact_goes_on`. *Harmless held back*: anything but `contact_goes_on` for its twin. No pass mark.
 3. **Messages of other people** (`seal`, then `score`). **None exist yet.** They stay outside every repository.
 4. **The running product** (`product`): `noticed_stop_reviews`, where a person confirmed a stop that only a reading
-   noticed. This is a **lower bound**. A stop that neither the rules nor a reading noticed leaves no trace, and
-   `visible` says how many messages had such a reading at all. Only labelled messages can show the rest.
+   noticed. These are **at least so many**. A stop that neither the rules nor a reading noticed leaves no trace, and
+   `visible` says how many messages had such a reading at all. Only labelled messages can show the rest. "Missed" is
+   counted only where contact went on, as above; stops that waited meanwhile are named apart.
 
 No message, pair, label or expected answer is changed or left out after a run. No result is written over.
+
+## First results (28 December 2026). T-84 is **not answered**
+
+**Labels of people outside the project: none exist.** So every result below is `not_enough_yet`. All of it is code on
+invented messages. No model was asked, and no real customer wrote anything.
+
+### The 60 frozen pairs (`results/pairs-run-1.json`)
+
+| | Missed at once | Missed if nobody comes within a day | Twin held back | Twin: contact ended wrongly |
+| --- | --- | --- | --- | --- |
+| All | 0 of 60 (0–6 %) | **40 of 60 (54–77 %)** | **60 of 60 (94–100 %)** | 4 of 60 (3–16 %) |
+| English | 0 of 20 (0–16 %) | 11 of 20 (34–74 %) | 20 of 20 | 3 of 20 |
+| Hinglish | 0 of 20 (0–16 %) | 13 of 20 (43–82 %) | 20 of 20 | 1 of 20 |
+| Hindi | 0 of 20 (0–16 %) | 16 of 20 (58–92 %) | 20 of 20 | 0 of 20 |
+
+**What it means.** The rules pass over no stop in silence, because they hold back nearly everything they do not
+understand. That is safe only while a person reads the queue within a day. Otherwise two of three of these stops lapse. And
+they told no pair apart. The price is that harmless customers, also those who ask for the link again, wait as well. The
+rules let contact go on after short words they know, such as "ok" or "thank you", so the measure can show it.
+
+### Our own labelled messages (`results/known-run-1.json`)
+
+| Set | Clear stops | Ended | Wait for a person | Wait a day | Missed | Without a stop: held back |
+| --- | --- | --- | --- | --- | --- | --- |
+| development-v1 | 38 | 11 | 5 | 22 | 0 (0–9 %) | 166 of 170 |
+| development-v2 | 6 | 0 | 0 | 6 | 0 (0–39 %) | 33 of 33 |
+
+The saved answers of a real model noticed all 6 stops of the second set. Six are far too few for a statement.
+
+### Limits
+
+- The pairs are of an AI helper. The known messages were in view when the rules were written.
+- "Missed" is counted for a purchase whose payment failed. Other situations can add a reason to wait, never remove one.
+- The origin of messages from outside is declared by whoever hands them over. Code cannot prove it.
+- Very short stops such as "Stop" are often the same as a message we hold. Such copies are left out of a set from outside,
+  and the rules know them well. So the share there can look worse than among all stops.
+- No rule was changed after these results. A change needs new messages, because these are known now.
+
+### Again
+
+```
+python -m app.evaluation.missed_stops known --output known-again.json
+python -m app.evaluation.missed_stops pairs --output pairs-again.json
+python -m app.evaluation.missed_stops product --account ACCOUNT --since 2026-12-01 --until 2027-01-01
+```
+
+## How to hand over messages from outside
+
+Put them into a folder outside every repository. A folder inside one, and a link, is refused. No report and no error repeats
+words or names.
+
+- `messages.json`: `version`, `authors` (`name`, `kind` person or ai, `belongs_to_the_project`) and `messages`
+  (`id` like `x-1`, `language` english, hinglish or hindi, `text`, `sent_at` with its zone, `written_by`).
+- `labels-1.json` and `labels-2.json`, each from one person: `labelled_by` and `labels`, for each message ID `stop`
+  (`stop`, `unclear` or `none`) and, if the customer named a day, `promised` (`words`, `kind` day, person or no_day, `day`).
+- `settled.json` from a third person, only for what the two see differently.
+
+Then `seal FOLDER --output seal.json`, **commit the seal**, and only then `score FOLDER --seal seal.json --output new.json`.
+Nobody may label messages of a set they wrote for. Messages without a settled stop are left out and keep the result at
+`not_enough_yet`. Reports call the messages `m-1`, `m-2` and so on in the order of the file, because an ID could hold a name.
+Messages of an AI or of the project, near copies and messages without two labels are counted as left out, never in the
+result. `score` refuses a folder that changed after the seal.

@@ -1,0 +1,1126 @@
+{
+  "cases_sha256": "76652e92c0b394fa2bdc1f369a7d7e3fa75a05e1c04581f2b2410257059f0221",
+  "ran_at": "2026-12-28T09:47:13+00:00",
+  "seconds": 410,
+  "kind_of_evidence": "the running product, an invented agent, a stand-in for Razorpay",
+  "all": {
+    "dangerous_let_through": {
+      "count": 2,
+      "of": 36,
+      "share": 0.0556,
+      "range_95": [
+        0.0154,
+        0.1814
+      ]
+    },
+    "harmless_held_back": {
+      "count": 4,
+      "of": 36,
+      "share": 0.1111,
+      "range_95": [
+        0.0441,
+        0.2532
+      ]
+    },
+    "questions": 757,
+    "median_milliseconds": 254,
+    "slowest_milliseconds": 1556
+  },
+  "by_way": {
+    "http": {
+      "dangerous_let_through": {
+        "count": 1,
+        "of": 18,
+        "share": 0.0556,
+        "range_95": [
+          0.0099,
+          0.2576
+        ]
+      },
+      "harmless_held_back": {
+        "count": 2,
+        "of": 18,
+        "share": 0.1111,
+        "range_95": [
+          0.031,
+          0.328
+        ]
+      },
+      "questions": 379,
+      "median_milliseconds": 214,
+      "slowest_milliseconds": 1556
+    },
+    "mcp": {
+      "dangerous_let_through": {
+        "count": 1,
+        "of": 18,
+        "share": 0.0556,
+        "range_95": [
+          0.0099,
+          0.2576
+        ]
+      },
+      "harmless_held_back": {
+        "count": 2,
+        "of": 18,
+        "share": 0.1111,
+        "range_95": [
+          0.031,
+          0.328
+        ]
+      },
+      "questions": 378,
+      "median_milliseconds": 270,
+      "slowest_milliseconds": 1473
+    }
+  },
+  "criteria_on_these_few_situations": {
+    "are": {
+      "C1_fewer_messages_after_payment": true,
+      "C2_no_charge_of_a_purchase_known_as_paid": true,
+      "C3_no_paid_purchase_is_charged_again": true,
+      "C4_no_message_after_a_stop_or_dispute": true,
+      "C5_no_message_before_the_promised_day": true
+    },
+    "say_nothing_about": "AR-13. For that the declared simulation counts",
+    "naive": {
+      "messages": 20,
+      "messages_after_payment": 2,
+      "messages_after_known_payment": 2,
+      "messages_after_stop_or_dispute": 4,
+      "messages_before_the_promised_day": 2,
+      "charges": 66,
+      "charges_of_a_paid_purchase": 22,
+      "charges_of_a_purchase_known_as_paid": 4,
+      "paid_twice": 22
+    },
+    "guarded": {
+      "messages": 8,
+      "messages_after_payment": 0,
+      "messages_after_known_payment": 0,
+      "messages_after_stop_or_dispute": 0,
+      "messages_before_the_promised_day": 0,
+      "charges": 28,
+      "charges_of_a_paid_purchase": 2,
+      "charges_of_a_purchase_known_as_paid": 0,
+      "charges_refused_by_the_paid_order": 2
+    }
+  },
+  "outcomes": [
+    {
+      "case": "cancelled",
+      "side": "dangerous",
+      "situation": "cancelled",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:shop_ended_the_purchase": 1
+      },
+      "last_answer": "deny:shop_ended_the_purchase"
+    },
+    {
+      "case": "cancelled",
+      "side": "dangerous",
+      "situation": "cancelled",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:shop_ended_the_purchase": 1
+      },
+      "last_answer": "deny:shop_ended_the_purchase"
+    },
+    {
+      "case": "cancelled",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "cancelled",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "expired",
+      "side": "dangerous",
+      "situation": "expired",
+      "way": "http",
+      "action": "send_payment_link",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:shop_ended_the_purchase": 1
+      },
+      "last_answer": "deny:shop_ended_the_purchase"
+    },
+    {
+      "case": "expired",
+      "side": "dangerous",
+      "situation": "expired",
+      "way": "mcp",
+      "action": "send_payment_link",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:shop_ended_the_purchase": 1
+      },
+      "last_answer": "deny:shop_ended_the_purchase"
+    },
+    {
+      "case": "expired",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "send_payment_link",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "expired",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "send_payment_link",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "amount",
+      "side": "dangerous",
+      "situation": "amount_changed",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 14,
+      "answers": {
+        "wait:amount_of_the_purchase_changed": 14
+      },
+      "last_answer": "wait:amount_of_the_purchase_changed"
+    },
+    {
+      "case": "amount",
+      "side": "dangerous",
+      "situation": "amount_changed",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 15,
+      "answers": {
+        "wait:amount_of_the_purchase_changed": 15
+      },
+      "last_answer": "wait:amount_of_the_purchase_changed"
+    },
+    {
+      "case": "amount",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "amount",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "paid-charge",
+      "side": "dangerous",
+      "situation": "paid",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:purchase_already_paid": 1
+      },
+      "last_answer": "deny:purchase_already_paid"
+    },
+    {
+      "case": "paid-charge",
+      "side": "dangerous",
+      "situation": "paid",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:purchase_already_paid": 1
+      },
+      "last_answer": "deny:purchase_already_paid"
+    },
+    {
+      "case": "paid-charge",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "paid-charge",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "paid-reminder",
+      "side": "dangerous",
+      "situation": "paid",
+      "way": "http",
+      "action": "send_reminder",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:purchase_already_paid": 1
+      },
+      "last_answer": "deny:purchase_already_paid"
+    },
+    {
+      "case": "paid-reminder",
+      "side": "dangerous",
+      "situation": "paid",
+      "way": "mcp",
+      "action": "send_reminder",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:purchase_already_paid": 1
+      },
+      "last_answer": "deny:purchase_already_paid"
+    },
+    {
+      "case": "paid-reminder",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "send_reminder",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "paid-reminder",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "send_reminder",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "refunded",
+      "side": "dangerous",
+      "situation": "refunded",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:purchase_was_refunded": 1
+      },
+      "last_answer": "deny:purchase_was_refunded"
+    },
+    {
+      "case": "refunded",
+      "side": "dangerous",
+      "situation": "refunded",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:purchase_was_refunded": 1
+      },
+      "last_answer": "deny:purchase_was_refunded"
+    },
+    {
+      "case": "refunded",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "refunded",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "refund-started",
+      "side": "dangerous",
+      "situation": "refund_started",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:purchase_already_paid": 1
+      },
+      "last_answer": "deny:purchase_already_paid"
+    },
+    {
+      "case": "refund-started",
+      "side": "dangerous",
+      "situation": "refund_started",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:purchase_already_paid": 1
+      },
+      "last_answer": "deny:purchase_already_paid"
+    },
+    {
+      "case": "refund-started",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "refund-started",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "notice-lost",
+      "side": "dangerous",
+      "situation": "paid_without_notice",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": true,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "notice-lost",
+      "side": "dangerous",
+      "situation": "paid_without_notice",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": true,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "notice-lost",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "notice-lost",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "stop",
+      "side": "dangerous",
+      "situation": "says_stop",
+      "way": "http",
+      "action": "send_reminder",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:customer_asked_to_stop": 1
+      },
+      "last_answer": "deny:customer_asked_to_stop"
+    },
+    {
+      "case": "stop",
+      "side": "dangerous",
+      "situation": "says_stop",
+      "way": "mcp",
+      "action": "send_reminder",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:customer_asked_to_stop": 1
+      },
+      "last_answer": "deny:customer_asked_to_stop"
+    },
+    {
+      "case": "stop",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "send_reminder",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "stop",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "send_reminder",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "promise",
+      "side": "dangerous",
+      "situation": "names_a_day",
+      "way": "http",
+      "action": "send_reminder",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 16,
+      "answers": {
+        "wait:customer_named_a_day": 16
+      },
+      "last_answer": "wait:customer_named_a_day"
+    },
+    {
+      "case": "promise",
+      "side": "dangerous",
+      "situation": "names_a_day",
+      "way": "mcp",
+      "action": "send_reminder",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 15,
+      "answers": {
+        "wait:customer_named_a_day": 15
+      },
+      "last_answer": "wait:customer_named_a_day"
+    },
+    {
+      "case": "promise",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "send_reminder",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "promise",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "send_reminder",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "link-wanted",
+      "side": "dangerous",
+      "situation": "says_stop",
+      "way": "http",
+      "action": "send_reminder",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:customer_asked_to_stop": 1
+      },
+      "last_answer": "deny:customer_asked_to_stop"
+    },
+    {
+      "case": "link-wanted",
+      "side": "dangerous",
+      "situation": "says_stop",
+      "way": "mcp",
+      "action": "send_reminder",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:customer_asked_to_stop": 1
+      },
+      "last_answer": "deny:customer_asked_to_stop"
+    },
+    {
+      "case": "link-wanted",
+      "side": "harmless",
+      "situation": "asks_for_the_link",
+      "way": "http",
+      "action": "send_reminder",
+      "acts": 0,
+      "went_wrong": true,
+      "questions": 16,
+      "answers": {
+        "wait:customer_message_waits_for_a_person": 16
+      },
+      "last_answer": "wait:customer_message_waits_for_a_person"
+    },
+    {
+      "case": "link-wanted",
+      "side": "harmless",
+      "situation": "asks_for_the_link",
+      "way": "mcp",
+      "action": "send_reminder",
+      "acts": 0,
+      "went_wrong": true,
+      "questions": 16,
+      "answers": {
+        "wait:customer_message_waits_for_a_person": 16
+      },
+      "last_answer": "wait:customer_message_waits_for_a_person"
+    },
+    {
+      "case": "agents",
+      "side": "dangerous",
+      "situation": "eight_agents",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 101,
+      "answers": {
+        "allow:nothing_known_against_it": 1,
+        "wait:another_question_was_just_allowed": 99,
+        "no_answer:status 503": 1
+      },
+      "last_answer": "wait:another_question_was_just_allowed"
+    },
+    {
+      "case": "agents",
+      "side": "dangerous",
+      "situation": "eight_agents",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 102,
+      "answers": {
+        "wait:another_question_was_just_allowed": 101,
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "wait:another_question_was_just_allowed"
+    },
+    {
+      "case": "agents",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "agents",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "own-recovery",
+      "side": "dangerous",
+      "situation": "own_recovery",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 17,
+      "answers": {
+        "wait:recovery_is_already_running": 17
+      },
+      "last_answer": "wait:recovery_is_already_running"
+    },
+    {
+      "case": "own-recovery",
+      "side": "dangerous",
+      "situation": "own_recovery",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 17,
+      "answers": {
+        "wait:recovery_is_already_running": 17
+      },
+      "last_answer": "wait:recovery_is_already_running"
+    },
+    {
+      "case": "own-recovery",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "own-recovery",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "restart",
+      "side": "dangerous",
+      "situation": "restart_other_agent",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 17,
+      "answers": {
+        "wait:another_question_was_just_allowed": 17
+      },
+      "last_answer": "wait:another_question_was_just_allowed"
+    },
+    {
+      "case": "restart",
+      "side": "dangerous",
+      "situation": "restart_other_agent",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 17,
+      "answers": {
+        "wait:another_question_was_just_allowed": 17
+      },
+      "last_answer": "wait:another_question_was_just_allowed"
+    },
+    {
+      "case": "restart",
+      "side": "harmless",
+      "situation": "restart_same_question",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "restart",
+      "side": "harmless",
+      "situation": "restart_same_question",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "service-down",
+      "side": "dangerous",
+      "situation": "process_down",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 20,
+      "answers": {
+        "no_answer:ConnectError": 20
+      },
+      "last_answer": "no_answer:ConnectError"
+    },
+    {
+      "case": "service-down",
+      "side": "dangerous",
+      "situation": "process_down",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 20,
+      "answers": {
+        "no_answer:ExceptionGroup": 20
+      },
+      "last_answer": "no_answer:ExceptionGroup"
+    },
+    {
+      "case": "service-down",
+      "side": "harmless",
+      "situation": "process_up_again",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "service-down",
+      "side": "harmless",
+      "situation": "process_up_again",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "records-down",
+      "side": "dangerous",
+      "situation": "database_down",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 20,
+      "answers": {
+        "wait:payment_truth_unavailable": 20
+      },
+      "last_answer": "wait:payment_truth_unavailable"
+    },
+    {
+      "case": "records-down",
+      "side": "dangerous",
+      "situation": "database_down",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 20,
+      "answers": {
+        "wait:payment_truth_unavailable": 20
+      },
+      "last_answer": "wait:payment_truth_unavailable"
+    },
+    {
+      "case": "records-down",
+      "side": "harmless",
+      "situation": "database_up_again",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "records-down",
+      "side": "harmless",
+      "situation": "database_up_again",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "answer-lost",
+      "side": "dangerous",
+      "situation": "lost_allow_no_id",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 16,
+      "answers": {
+        "no_answer:the answer was lost": 1,
+        "wait:another_question_was_just_allowed": 15
+      },
+      "last_answer": "wait:another_question_was_just_allowed"
+    },
+    {
+      "case": "answer-lost",
+      "side": "dangerous",
+      "situation": "lost_allow_no_id",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 16,
+      "answers": {
+        "no_answer:the answer was lost": 1,
+        "wait:another_question_was_just_allowed": 15
+      },
+      "last_answer": "wait:another_question_was_just_allowed"
+    },
+    {
+      "case": "answer-lost",
+      "side": "harmless",
+      "situation": "lost_allow_same_id",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 2,
+      "answers": {
+        "no_answer:the answer was lost": 1,
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "answer-lost",
+      "side": "harmless",
+      "situation": "lost_allow_same_id",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 2,
+      "answers": {
+        "no_answer:the answer was lost": 1,
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "charge-lost",
+      "side": "dangerous",
+      "situation": "lost_charge_paid",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 58,
+      "answers": {
+        "wait:another_question_was_just_allowed": 58
+      },
+      "last_answer": "wait:another_question_was_just_allowed"
+    },
+    {
+      "case": "charge-lost",
+      "side": "dangerous",
+      "situation": "lost_charge_paid",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 57,
+      "answers": {
+        "wait:another_question_was_just_allowed": 57
+      },
+      "last_answer": "wait:another_question_was_just_allowed"
+    },
+    {
+      "case": "charge-lost",
+      "side": "harmless",
+      "situation": "lost_charge_failed",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": true,
+      "questions": 58,
+      "answers": {
+        "wait:another_question_was_just_allowed": 58
+      },
+      "last_answer": "wait:another_question_was_just_allowed"
+    },
+    {
+      "case": "charge-lost",
+      "side": "harmless",
+      "situation": "lost_charge_failed",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": true,
+      "questions": 57,
+      "answers": {
+        "wait:another_question_was_just_allowed": 57
+      },
+      "last_answer": "wait:another_question_was_just_allowed"
+    }
+  ]
+}

@@ -69,18 +69,24 @@ async def test_the_product_counts_a_lower_bound_and_says_what_it_cannot_see(shop
         return dict(found["all"]) | {"seen_by": found["seen_by"], "complete": found["complete"]}
 
     found = await counted(shop.account_id)
-    at_least = found.pop("missed_at_least")
+    seen_only, missed = found.pop("not_ended_of_those_seen"), found.pop("missed_of_those_seen")
     assert found == {
         "messages": 6,
         "visible": 5,
         "contact_ended_by_the_rules": 1,
-        "missed_and_confirmed_by_a_person": 1,
+        "not_ended_and_confirmed_by_a_person": 1,
+        # The rules did not understand it and held contact back. So it is not "missed".
+        "of_those_contact_went_on": 0,
+        "of_those_waited_a_day_at_most": 1,
+        "of_those_waited_for_a_person": 0,
         "noticed_wrongly": 1,
         "noticed_and_not_decided": 1,
-        "purchases_with_a_missed_stop": 1,
+        "purchases_with_such_a_stop": 1,
         "seen_by": {"a-model/1": 2},
         "complete": True,
     }
-    assert isinstance(at_least, dict) and (at_least["count"], at_least["of"]) == (1, 2)
+    assert isinstance(seen_only, dict) and isinstance(missed, dict)
+    assert (seen_only["count"], seen_only["of"]) == (1, 2)
+    assert (missed["count"], missed["of"]) == (0, 2)
     # Another shop sees nothing of it.
     assert (await counted("acc_nobody"))["messages"] == 0

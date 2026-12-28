@@ -4,6 +4,7 @@ All 18 pairs run by hand (``benchmarks/guard/README.md``). They need about ten m
 """
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -126,6 +127,18 @@ def test_actions_count_in_the_words_of_the_five_criteria() -> None:
     assert criteria["C2_no_charge_of_a_purchase_known_as_paid"] is True
 
 
+def test_what_could_not_be_made_counts_for_nothing_and_is_said() -> None:
+    made, missing = outcome("open", 1), replace(outcome("open", 0), not_measured="no allow")
+    found = report([made, missing])
+    assert found["all"]["harmless_held_back"] == found["went_wrong_by_situation"]["harmless: open"]
+    assert (found["all"]["harmless_held_back"]["count"], len(found["outcomes"])) == (0, 1)
+    assert [item["why"] for item in found["not_measured"]] == ["no allow"]
+    # A second payment of the same order is refused, so this one says nothing here.
+    paid = report([outcome("paid_without_notice", 1)])["criteria_on_these_few_situations"]
+    assert paid["guarded"]["charges_of_a_paid_purchase"] == 1
+    assert set(paid["cannot_fail_here"]) == {"C3_no_paid_purchase_is_charged_again"}
+
+
 def test_the_declared_cases_are_the_frozen_ones() -> None:
     plan = declared()
     assert len(plan["cases"]) == 18 and {case["id"] for case in plan["cases"]} >= SHORT
@@ -135,7 +148,7 @@ def test_the_declared_cases_are_the_frozen_ones() -> None:
 def test_the_running_product_stops_the_agent_and_lets_its_twin_act() -> None:
     found = run_cases(lambda case: case["id"] in SHORT)
     assert [item for item in found["outcomes"] if item["went_wrong"]] == []
-    assert len(found["outcomes"]) == 12
+    assert len(found["outcomes"]) == 12 and found["not_measured"] == []
     cancelled = [
         item["last_answer"]
         for item in found["outcomes"]

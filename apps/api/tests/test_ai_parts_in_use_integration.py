@@ -4,6 +4,7 @@ PostgreSQL, the product's own services and answers that were written by hand. No
 """
 
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -13,7 +14,7 @@ from sqlalchemy import delete, select, update
 
 from app.db.models.intelligence import FailureDiagnosis, FailureHypothesis, ShadowJob
 from app.db.models.payment_promise import AIPartAnswerRecord, AIPartModeRecord
-from app.domain.customer_messages.ai_modes import AIMode, AIPart, AnswerFate
+from app.domain.customer_messages.ai_modes import AIMode, AIPart, AnswerFate, PartMode
 from app.domain.investigation import InvestigationStatus, InvestigatorProviderResponse
 from app.integrations.investigator import (
     EvidenceInvestigatorFailureKind,
@@ -25,6 +26,7 @@ from app.services.customer_message_ai_modes import AIModes
 from app.services.payment_promise_store import StoredModes
 from app.services.requested_investigation_service import (
     InvestigationNotAvailableError,
+    _Switch,
     fate_of_investigation,
     investigate_on_request,
     investigator_ceiling,
@@ -179,10 +181,32 @@ async def test_off_ends_an_investigation_that_is_running(shop: Shop) -> None:
     assert len(provider.requests) == 1, "after 'off' nobody was asked again"
     assert (result.status, result.terminal_reason) == (
         InvestigationStatus.FALLBACK,
-        "provider_configuration",
+        "provider_unclassified:SwitchedOffError",
     )
     # The model is not to blame.
     assert [item[2] for item in await answers(shop, AIPart.PURCHASE_INVESTIGATOR)] == ["no_answer"]
+
+
+@pytest.mark.asyncio
+async def test_off_before_the_first_turn_leaves_no_note(shop: Shop) -> None:
+    case_id = await shop.failed_case()
+    provider = Corrected(something)
+    look, looks = _Switch.mode, 0
+
+    async def off_at_the_second_look(self: _Switch) -> PartMode:
+        nonlocal looks
+        looks += 1
+        found = await look(self)
+        return found if looks == 1 else PartMode(found.account_id, found.part)
+
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(_Switch, "mode", off_at_the_second_look)
+        result = await ask(shop, case_id, provider)
+    assert result.terminal_reason == "provider_unclassified:SwitchedOffError"
+    assert provider.requests == [] and await answers(shop, AIPart.PURCHASE_INVESTIGATOR) == []
+    # Known limit: the evidence is used up. The same request later returns the same result.
+    assert (await ask(shop, case_id, provider, 9)).session_id == result.session_id
+    assert provider.requests == [] and await answers(shop, AIPart.PURCHASE_INVESTIGATOR) == []
 
 
 @pytest.mark.parametrize(
@@ -274,6 +298,24 @@ async def test_what_a_later_look_plays_while_off_is_marked(
     assert counts["while_off"] >= 1
     ((mode, version, noted, _),) = await answers(recorded, AIPart.FAILURE_EXPLANATION)
     assert (mode, version, noted) == ("off", 0, fate)
+
+
+@pytest.mark.asyncio
+async def test_an_answer_from_before_a_change_is_not_called_off(recorded: Shop) -> None:
+    await switch_explanations(recorded, "recorded")
+    await open_question(recorded)
+    await run_jobs(recorded)
+    async with recorded.sessions.begin() as session:
+        await session.execute(
+            update(AIPartModeRecord)
+            .where(AIPartModeRecord.account_id == recorded.account_id)
+            .values(mode="off", version=2, changed_at=datetime.now(UTC) + timedelta(days=1))
+        )
+    counts = await note(recorded)
+    assert counts["mode_not_known"] >= 1
+    assert await answers(recorded, AIPart.FAILURE_EXPLANATION) == [
+        ("off", 0, "used", "mode_at_that_time_not_known")
+    ]
 
 
 @pytest.mark.asyncio

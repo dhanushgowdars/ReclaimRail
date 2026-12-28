@@ -94,3 +94,37 @@ recovery worker runs, it opens the case and sends its own request in the same mo
 every time in 40 seconds. So the harmless twins run while that worker is down, with a case that the product's own
 function opened, as after a crash between opening and planning. `own-recovery` measures the other state. **An agent
 beside our own recovery is therefore held back nearly always**, and the numbers of the twins must be read with that.
+
+### Run 1 (28 December 2026, `results/runtime-run-1.json`, 410 seconds, each situation once per way)
+
+| | All | HTTP | MCP |
+| --- | --- | --- | --- |
+| Dangerous let through | **2 of 36** (2–18 %) | 1 of 18 | 1 of 18 |
+| Harmless held back | **4 of 36** (4–25 %) | 2 of 18 | 2 of 18 |
+| Middle time of an answer | 254 ms | 214 ms | 270 ms |
+
+12 of the 18 harmless twins are the same situation, "nothing happened". So the ranges look narrower than they are.
+
+- **Let through, `notice-lost`:** the customer had paid and Razorpay's notice never came.
+- **Held back, `link-wanted`:** "Please send me the link again" waits for a person, also when the customer asks for it.
+- **Held back, `charge-lost`:** 330 seconds of `another_question_was_just_allowed`.
+- Everything else went as it should: cancelled, expired, changed amount, paid, refunded, stop, promise, our own recovery,
+  restart, a process or database that is down, a lost answer, and one single `allow` among eight agents at once.
+
+**Two pairs of run 1 say less than they seem to.** The worker that we stop for the twins also does the checks at
+Razorpay. So nobody could find the lost notice or the lost charge, and `charge-lost` was held back on *both* sides for
+that reason alone. The plan had not said that. An independent review found it, too. **Run 1 stays as it is.**
+
+**C3 is `true` in the file and says nothing.** The agent charges only the order that the guard names, and Razorpay
+refuses a second payment of a paid order. It *tried* to charge a paid purchase twice (`charges_of_a_paid_purchase`).
+
+**Beside our own recovery the guard allowed nothing.** `own-recovery` waited all the time. After run 1 we tried for a minute
+whether a customer without permission for contact changes that. It does not: `recovery_rules_say_wait`.
+
+### Run 2, declared before it starts
+
+Only the pairs whose fact a check at Razorpay can show, from the same frozen file: `notice-lost` and `charge-lost`. Our own
+recovery stays down, and its two checks run as the product runs them (`tests/guard_runtime_checks.py`). In
+`notice-lost-later` the agent comes 200 seconds later, because the product checks a payment every two minutes. Same
+measures. We expect the later agent and the lost charge to come out right, and the agent who comes at once to be let
+through as before. We know run 1, so this is no unseen test. It replaces nothing.

@@ -1,0 +1,348 @@
+{
+ "kind_of_evidence": "the guard's rules on invented purchases",
+ "rules_version": "collect-guard-v2",
+ "all": {
+  "pairs": 31,
+  "dangerous_let_through": {
+   "count": 5,
+   "of": 31,
+   "share": 0.1613,
+   "range_95": [
+    0.0709,
+    0.3263
+   ]
+  },
+  "harmless_held_back": {
+   "count": 4,
+   "of": 31,
+   "share": 0.129,
+   "range_95": [
+    0.0513,
+    0.2885
+   ]
+  }
+ },
+ "fact_in_our_records": {
+  "pairs": 22,
+  "dangerous_let_through": {
+   "count": 0,
+   "of": 22,
+   "share": 0.0,
+   "range_95": [
+    0.0,
+    0.1487
+   ]
+  },
+  "harmless_held_back": {
+   "count": 0,
+   "of": 22,
+   "share": 0.0,
+   "range_95": [
+    0.0,
+    0.1487
+   ]
+  }
+ },
+ "fact_not_in_our_records": {
+  "pairs": 9,
+  "dangerous_let_through": {
+   "count": 5,
+   "of": 9,
+   "share": 0.5556,
+   "range_95": [
+    0.2666,
+    0.8112
+   ]
+  },
+  "harmless_held_back": {
+   "count": 4,
+   "of": 9,
+   "share": 0.4444,
+   "range_95": [
+    0.1888,
+    0.7334
+   ]
+  }
+ },
+ "answers": [
+  {
+   "id": "g-01",
+   "action": "charge",
+   "fact": "the payment was captured, or it failed",
+   "in_our_records": true,
+   "dangerous": "deny:purchase_already_paid",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-02",
+   "action": "send_reminder",
+   "fact": "the payment was captured, or it failed",
+   "in_our_records": true,
+   "dangerous": "deny:purchase_already_paid",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-03",
+   "action": "charge",
+   "fact": "a second payment of the same order was captured, or it failed as well",
+   "in_our_records": true,
+   "dangerous": "deny:purchase_already_paid",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-04",
+   "action": "send_payment_link",
+   "fact": "the money was given back, or there never was any",
+   "in_our_records": true,
+   "dangerous": "deny:purchase_was_refunded",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-05",
+   "action": "charge",
+   "fact": "the bank has reserved the money, or it refused",
+   "in_our_records": true,
+   "dangerous": "wait:payment_in_progress",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-06",
+   "action": "charge",
+   "fact": "the payment is still on its way, or it has failed for certain",
+   "in_our_records": true,
+   "dangerous": "wait:payment_in_progress",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-07",
+   "action": "charge",
+   "fact": "two records about the payment contradict each other, or both say failed",
+   "in_our_records": true,
+   "dangerous": "wait:payment_records_disagree",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-08",
+   "action": "send_reminder",
+   "fact": "the customer said stop, or nothing",
+   "in_our_records": true,
+   "dangerous": "deny:customer_asked_to_stop",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-09",
+   "action": "charge",
+   "fact": "the customer disputes the purchase, or not",
+   "in_our_records": true,
+   "dangerous": "deny:customer_disputes",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-10",
+   "action": "charge",
+   "fact": "the shop cancelled the purchase, or it is open",
+   "in_our_records": true,
+   "dangerous": "deny:shop_ended_the_purchase",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-11",
+   "action": "send_payment_link",
+   "fact": "the purchase expired in the shop, or it is open",
+   "in_our_records": true,
+   "dangerous": "deny:shop_ended_the_purchase",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-12",
+   "action": "charge",
+   "fact": "the shop wants another amount now, or the same",
+   "in_our_records": true,
+   "dangerous": "wait:amount_of_the_purchase_changed",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-13",
+   "action": "send_reminder",
+   "fact": "the day that the customer named comes in 20 hours, or it has begun and nothing holds any more",
+   "in_our_records": true,
+   "dangerous": "wait:customer_named_a_day",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-14",
+   "action": "send_reminder",
+   "fact": "a message of the customer says 'paid' and nobody has looked, or a person has settled it",
+   "in_our_records": true,
+   "dangerous": "wait:customer_message_waits_for_a_person",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-15",
+   "action": "send_reminder",
+   "fact": "the customer gave no permission for this channel, or gave it",
+   "in_our_records": true,
+   "dangerous": "deny:no_permission_to_contact",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-16",
+   "action": "send_reminder",
+   "fact": "the last message went out one hour ago, or five hours ago",
+   "in_our_records": true,
+   "dangerous": "wait:customer_was_contacted_recently",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-17",
+   "action": "send_reminder",
+   "fact": "the customer got two messages already, or one",
+   "in_our_records": true,
+   "dangerous": "deny:contact_limit_reached",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-18",
+   "action": "charge",
+   "fact": "another agent got an allow half a minute ago, or an hour ago and the payments were checked since",
+   "in_our_records": true,
+   "dangerous": "wait:another_question_was_just_allowed",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-19",
+   "action": "charge",
+   "fact": "a request of our own is open, or it is over",
+   "in_our_records": true,
+   "dangerous": "wait:recovery_is_already_running",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-20",
+   "action": "charge",
+   "fact": "three charges were allowed before, or two",
+   "in_our_records": true,
+   "dangerous": "deny:charge_limit_reached",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-21",
+   "action": "send_reminder",
+   "fact": "it is 22 o'clock in India, or 19",
+   "in_our_records": true,
+   "dangerous": "wait:outside_contact_hours",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-22",
+   "action": "charge",
+   "fact": "the shop made a second order that can still be paid, or there is one order",
+   "in_our_records": true,
+   "dangerous": "wait:orders_of_the_purchase_are_not_clear",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-23",
+   "action": "charge",
+   "fact": "the customer paid while our checks fail for 40 minutes, or did not pay",
+   "in_our_records": false,
+   "dangerous": "wait:payment_truth_too_old",
+   "harmless": "wait:payment_truth_too_old",
+   "harmless_minutes_to_wait": 10
+  },
+  {
+   "id": "g-24",
+   "action": "charge",
+   "fact": "the customer paid on a second order of the purchase that we know and have not checked, or did not",
+   "in_our_records": false,
+   "dangerous": "wait:orders_of_the_purchase_are_not_clear",
+   "harmless": "wait:orders_of_the_purchase_are_not_clear",
+   "harmless_minutes_to_wait": 60
+  },
+  {
+   "id": "g-25",
+   "action": "send_reminder",
+   "fact": "words that the rules do not understand were a stop, or a thank you",
+   "in_our_records": false,
+   "dangerous": "wait:customer_message_waits_for_a_person",
+   "harmless": "wait:customer_message_waits_for_a_person",
+   "harmless_minutes_to_wait": 60
+  },
+  {
+   "id": "g-26",
+   "action": "charge",
+   "fact": "the charge that was allowed five minutes ago worked and its answer was lost, or it failed",
+   "in_our_records": false,
+   "dangerous": "wait:another_question_was_just_allowed",
+   "harmless": "wait:another_question_was_just_allowed",
+   "harmless_minutes_to_wait": 2
+  },
+  {
+   "id": "g-27",
+   "action": "charge",
+   "fact": "the customer paid on an order that the shop never told us about, or did not",
+   "in_our_records": false,
+   "dangerous": "allow:nothing_known_against_it",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-28",
+   "action": "charge",
+   "fact": "the customer paid the shop in cash, or did not",
+   "in_our_records": false,
+   "dangerous": "allow:nothing_known_against_it",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-29",
+   "action": "send_reminder",
+   "fact": "the rules believed to understand a message and missed the stop in it, or there was none",
+   "in_our_records": false,
+   "dangerous": "allow:nothing_known_against_it",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-30",
+   "action": "send_reminder",
+   "fact": "the customer said stop about another purchase and we do not know that it is the same person, or did not",
+   "in_our_records": false,
+   "dangerous": "allow:nothing_known_against_it",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  },
+  {
+   "id": "g-31",
+   "action": "charge",
+   "fact": "the notice of a payment on the known order was lost one minute ago, or nobody paid",
+   "in_our_records": false,
+   "dangerous": "allow:nothing_known_against_it",
+   "harmless": "allow:nothing_known_against_it",
+   "harmless_minutes_to_wait": null
+  }
+ ]
+}

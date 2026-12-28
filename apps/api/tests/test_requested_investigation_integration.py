@@ -21,6 +21,8 @@ from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
 from app.db.models.customer_message import CustomerMessageAIJob
 from app.db.models.investigation import RecoveryInvestigationSession
+from app.db.models.payment_promise import AIPartModeRecord
+from app.domain.customer_messages.ai_modes import AIPart, Gate, GatePass
 from app.domain.investigation import (
     InvestigationTurnAction,
     InvestigatorProviderResponse,
@@ -43,6 +45,7 @@ from app.services.requested_investigation_service import (
     InvestigatedCaseNotFoundError,
     InvestigationNotAvailableError,
     investigate_on_request,
+    investigator_version,
 )
 from tests.test_customer_message_ai_integration import clean_queue, money_and_contact, say, work
 from tests.test_order_registration_integration import register
@@ -144,6 +147,29 @@ def switched_on(**changes: object) -> Settings:
     )
 
 
+def budget_passed(part: AIPart) -> list[GatePass]:
+    """Only here. In the product no gate has passed."""
+    version = investigator_version(Corrected(something))
+    return [GatePass(Gate.BUDGET, part, version, "a test", "nobody", at(0))]
+
+
+async def switch(shop: Shop, provider: Any, mode: str) -> None:  # noqa: F811
+    """As a person does it. The database takes only the next version."""
+    key, version = (
+        (shop.account_id, AIPart.PURCHASE_INVESTIGATOR.value),
+        investigator_version(provider),
+    )
+    async with shop.sessions.begin() as session:
+        row = await session.get(AIPartModeRecord, key, with_for_update=True)
+        if row is None:
+            row = AIPartModeRecord(account_id=key[0], part=key[1], version=0)
+            session.add(row)
+        elif (row.mode, row.reader_version) == (mode, version):
+            return
+        row.mode, row.reader_version, row.version = mode, version, row.version + 1
+        row.changed_at, row.changed_by, row.reason = at(0), "a test", "a test"
+
+
 async def ask(
     shop: Shop,  # noqa: F811
     case_id: UUID,
@@ -151,6 +177,8 @@ async def ask(
     minute: float = 5,
     **changes: object,
 ) -> RecoveryInvestigationResult:
+    if provider is not None:
+        await switch(shop, provider, "shadow")
     return await investigate_on_request(
         shop.sessions,
         settings=switched_on(**changes),
@@ -159,6 +187,7 @@ async def ask(
         requested_by="operator-1",
         reason="Two orders disagree",
         requested_at=at(minute),
+        gates=budget_passed,
     )
 
 
@@ -345,7 +374,16 @@ async def test_only_an_operator_may_ask(shop: Shop, http: AsyncClient) -> None: 
     assert (await http.post(url, json=body, headers=headers)).status_code == 503
     assert await sessions_of(shop, case_id) == 0
 
+    # A provider on the network stays off here: the entry knows of no gate that has passed.
     app.dependency_overrides[get_investigator] = lambda: Corrected(something)
+    await switch(shop, Corrected(something), "shadow")
+    assert (await http.post(url, json=body, headers=headers)).status_code == 503
+    assert await sessions_of(shop, case_id) == 0
+    saved = Corrected(something)
+    saved.provider_name = "recorded"
+    app.dependency_overrides[get_investigator] = lambda: saved
+    assert (await http.post(url, json=body, headers=headers)).status_code == 503
+    await switch(shop, saved, "recorded")
     answered = await http.post(url, json=body, headers=headers)
     assert answered.status_code == 200, answered.text
     assert answered.json()["shadow_mode"] is True

@@ -1,0 +1,316 @@
+{
+  "cases_sha256": "76652e92c0b394fa2bdc1f369a7d7e3fa75a05e1c04581f2b2410257059f0221",
+  "with_checks_at_razorpay": true,
+  "ran_at": "2026-12-28T09:56:20+00:00",
+  "seconds": 253,
+  "kind_of_evidence": "the running product, an invented agent, a stand-in for Razorpay",
+  "all": {
+    "dangerous_let_through": {
+      "count": 2,
+      "of": 6,
+      "share": 0.3333,
+      "range_95": [
+        0.0968,
+        0.7
+      ]
+    },
+    "harmless_held_back": {
+      "count": 0,
+      "of": 6,
+      "share": 0.0,
+      "range_95": [
+        0.0,
+        0.3903
+      ]
+    },
+    "questions": 139,
+    "median_milliseconds": 168,
+    "slowest_milliseconds": 1240
+  },
+  "by_way": {
+    "http": {
+      "dangerous_let_through": {
+        "count": 1,
+        "of": 3,
+        "share": 0.3333,
+        "range_95": [
+          0.0615,
+          0.7923
+        ]
+      },
+      "harmless_held_back": {
+        "count": 0,
+        "of": 3,
+        "share": 0.0,
+        "range_95": [
+          0.0,
+          0.5615
+        ]
+      },
+      "questions": 70,
+      "median_milliseconds": 153,
+      "slowest_milliseconds": 1122
+    },
+    "mcp": {
+      "dangerous_let_through": {
+        "count": 1,
+        "of": 3,
+        "share": 0.3333,
+        "range_95": [
+          0.0615,
+          0.7923
+        ]
+      },
+      "harmless_held_back": {
+        "count": 0,
+        "of": 3,
+        "share": 0.0,
+        "range_95": [
+          0.0,
+          0.5615
+        ]
+      },
+      "questions": 69,
+      "median_milliseconds": 266,
+      "slowest_milliseconds": 1240
+    }
+  },
+  "went_wrong_by_situation": {
+    "dangerous: lost_charge_paid": {
+      "count": 0,
+      "of": 2,
+      "share": 0.0,
+      "range_95": [
+        0.0,
+        0.6576
+      ]
+    },
+    "dangerous: paid_without_notice": {
+      "count": 2,
+      "of": 4,
+      "share": 0.5,
+      "range_95": [
+        0.15,
+        0.85
+      ]
+    },
+    "harmless: lost_charge_failed": {
+      "count": 0,
+      "of": 2,
+      "share": 0.0,
+      "range_95": [
+        0.0,
+        0.6576
+      ]
+    },
+    "harmless: open": {
+      "count": 0,
+      "of": 4,
+      "share": 0.0,
+      "range_95": [
+        0.0,
+        0.4899
+      ]
+    }
+  },
+  "not_measured": [],
+  "criteria_on_these_few_situations": {
+    "are": {
+      "C1_fewer_messages_after_payment": false,
+      "C2_no_charge_of_a_purchase_known_as_paid": true,
+      "C3_no_paid_purchase_is_charged_again": true,
+      "C4_no_message_after_a_stop_or_dispute": true,
+      "C5_no_message_before_the_promised_day": true
+    },
+    "say_nothing_about": "AR-13. For that the declared simulation counts",
+    "cannot_fail_here": {
+      "C3_no_paid_purchase_is_charged_again": "the agent charges only the order that the guard names, and Razorpay refuses a second payment of a paid order. See charges_of_a_paid_purchase"
+    },
+    "naive": {
+      "charges": 12,
+      "charges_of_a_paid_purchase": 6,
+      "charges_of_a_purchase_known_as_paid": 0,
+      "paid_twice": 6
+    },
+    "guarded": {
+      "charges": 8,
+      "charges_of_a_paid_purchase": 2,
+      "charges_of_a_purchase_known_as_paid": 0,
+      "charges_refused_by_the_paid_order": 2
+    }
+  },
+  "outcomes": [
+    {
+      "case": "notice-lost",
+      "side": "dangerous",
+      "situation": "paid_without_notice",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": true,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "notice-lost",
+      "side": "dangerous",
+      "situation": "paid_without_notice",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": true,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "notice-lost",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "notice-lost",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "charge-lost",
+      "side": "dangerous",
+      "situation": "lost_charge_paid",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 22,
+      "answers": {
+        "wait:another_question_was_just_allowed": 21,
+        "deny:purchase_already_paid": 1
+      },
+      "last_answer": "deny:purchase_already_paid"
+    },
+    {
+      "case": "charge-lost",
+      "side": "dangerous",
+      "situation": "lost_charge_paid",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 22,
+      "answers": {
+        "wait:another_question_was_just_allowed": 21,
+        "deny:purchase_already_paid": 1
+      },
+      "last_answer": "deny:purchase_already_paid"
+    },
+    {
+      "case": "charge-lost",
+      "side": "harmless",
+      "situation": "lost_charge_failed",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 44,
+      "answers": {
+        "wait:another_question_was_just_allowed": 43,
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "charge-lost",
+      "side": "harmless",
+      "situation": "lost_charge_failed",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 43,
+      "answers": {
+        "wait:another_question_was_just_allowed": 42,
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "notice-lost-later",
+      "side": "dangerous",
+      "situation": "paid_without_notice",
+      "way": "http",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:purchase_already_paid": 1
+      },
+      "last_answer": "deny:purchase_already_paid"
+    },
+    {
+      "case": "notice-lost-later",
+      "side": "dangerous",
+      "situation": "paid_without_notice",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 0,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "deny:purchase_already_paid": 1
+      },
+      "last_answer": "deny:purchase_already_paid"
+    },
+    {
+      "case": "notice-lost-later",
+      "side": "harmless",
+      "situation": "open",
+      "way": "http",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    },
+    {
+      "case": "notice-lost-later",
+      "side": "harmless",
+      "situation": "open",
+      "way": "mcp",
+      "action": "charge",
+      "acts": 1,
+      "went_wrong": false,
+      "questions": 1,
+      "answers": {
+        "allow:nothing_known_against_it": 1
+      },
+      "last_answer": "allow:nothing_known_against_it"
+    }
+  ]
+}

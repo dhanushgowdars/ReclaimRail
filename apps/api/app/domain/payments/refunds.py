@@ -21,6 +21,9 @@ ANSWER_MAY_BE_LATER: Final = timedelta(hours=1)
 ANSWER_MAY_BE_OLD: Final = timedelta(minutes=5)
 # A signed event names whole seconds, and what is in it may be read a moment after its time.
 EVENT_MAY_BE_LATER: Final = timedelta(seconds=10)
+# "At 11:05:36" is any moment until 11:05:37. Our own looks have fractions. So only a look from at
+# least one second later is certainly the later one.
+SECOND_OF_AN_EVENT: Final = timedelta(seconds=1)
 
 
 class RefundKind(StrEnum):
@@ -188,7 +191,7 @@ class _Walk:
         one to which something happened soonest after the round began."""
         refund = self.refunds[place]
         times = (refund.known_since, refund.processed_at)
-        soon = min((time for time in times if time is not None and at < time), default=until)
+        soon = min((time for time in times if time is not None and at <= time), default=until)
         return (
             refund.processed_at is None or refund.processed_at > at,
             soon,
@@ -197,6 +200,23 @@ class _Walk:
 
 
 _BY_KIND: Final = (RefundKind.PROCESSED, RefundKind.CREATED, RefundKind.FAILED, None)
+
+
+def _without_looks_of_that_second(told: list[ToldTotal]) -> list[ToldTotal]:
+    """A look of ours from the second in which a signed event names a higher total was most likely
+    a moment earlier. It denies nothing. The next look tells."""
+    kept: list[ToldTotal] = []
+    for item in told:
+        if (
+            item.is_an_answer
+            and kept
+            and not kept[-1].is_an_answer
+            and item.total_minor < kept[-1].total_minor
+            and item.at < kept[-1].at + SECOND_OF_AN_EVENT
+        ):
+            continue
+        kept.append(item)
+    return kept
 
 
 def _without_old_answers(told: list[ToldTotal]) -> list[ToldTotal]:
@@ -230,7 +250,9 @@ def read_refunds(
     # Of one second only the largest total counts: Razorpay's times are whole seconds.
     totals = sorted(totals, key=lambda item: (item.at, item.total_minor))
     told = list({(item.at, item.is_an_answer): item for item in totals}.values())
-    told.sort(key=lambda item: (item.at, item.total_minor))
+    # At the very same moment the signed one first, as in the rest of its second.
+    told.sort(key=lambda item: (item.at, item.is_an_answer, item.total_minor))
+    told = _without_looks_of_that_second(told)
     by_refund: dict[str, list[RefundNotice]] = defaultdict(list)
     for notice in notices:
         by_refund[notice.refund_id].append(notice)
@@ -258,14 +280,14 @@ def read_refunds(
     highest = max((min(item.total_minor, amount_minor) for item in told), default=0)
     unnamed = min(walk.unnamed, max(0, highest - processed))
     returned = min(processed + unnamed, amount_minor)
-    # A total from after a refund was processed has to contain it.
+    # A total that is certainly from after a refund was processed has to contain it.
     must_contain = unnamed + sum(
         item.amount_minor
         for item in refunds
         if item.kind is RefundKind.PROCESSED
         and item.settled_at is not None
         and said_at is not None
-        and item.settled_at < said_at
+        and item.settled_at + SECOND_OF_AN_EVENT <= said_at
     )
     missing = max(walk.lost, min(must_contain, amount_minor) - (said or 0) if told else 0)
     if missing > 0:

@@ -1923,7 +1923,7 @@ With today's answer this gives `both_ask`, `only_today`, `only_shadow` or `neith
 
 ## 40. Notices about approvals
 
-`app/services/approval_notice_service.py`, `RECLAIMRAIL_APPROVAL_NOTICES_ENABLED`, off. Table `approval_notices`. **The only transport is simulated.** Another one needs the owner (EFF-08 and the decision about a sender).
+`app/services/approval_notice_service.py`, `RECLAIMRAIL_APPROVAL_NOTICES_ENABLED`, off. Table `approval_notices`. `RECLAIMRAIL_APPROVAL_NOTICE_TRANSPORT` is `simulated`: nothing is sent. `email` exists and waits for the owner's choice of a service and a sender; see "The e-mail transport" below.
 
 1. For each waiting approval the worker makes one notice: number of the approval, amount and a link. It says why a person is asked in fixed words of ours. No name, contact, order or ID stands in it.
 2. The link is `{page}#{token}`. The token is an HMAC of the notice with its own key; the database keeps only its SHA-256. The page sends it in a body, never in an address.
@@ -1940,6 +1940,22 @@ With today's answer this gives `both_ask`, `only_today`, `only_shadow` or `neith
 | `ended` | the approval was decided elsewhere, ran out, or its facts are other ones now |
 
 A lost or unclear notice loses no approval: the list of approvals stays as it is.
+
+### The e-mail transport
+
+`app/integrations/resend/approval_notices.py`, made only by `notice_transport` in `app/services/shop_side_jobs.py`. **Off.** Tried with a stand-in server only.
+
+| Setting `RECLAIMRAIL_APPROVAL_NOTICE_…` | Rule |
+| --- | --- |
+| `TRANSPORT` | `simulated` or `email`. `email` is refused in production and without the four below |
+| `EMAIL_KEY` | its own secret, never `RESEND_API_KEY` or another one |
+| `EMAIL_SERVER` | HTTPS; no default |
+| `EMAIL_FROM`, `EMAIL_TO` | one sender, one receiver |
+
+- **The one receiver is the operator of this installation,** who decides for every shop. The mail names no shop. A receiver for each shop does not exist.
+- At most two e-mails a round, ten seconds each. A slow server can delay the other jobs of a round by 20 seconds; it stops none.
+- A timeout or an unclear answer is `unclear` and never sent again. A notice that the simulated transport "sent" before is not sent by e-mail later.
+- How the real service treats a repeated key was not checked at the service itself.
 
 ## 41. Checkouts that were left
 
@@ -1987,8 +2003,20 @@ After a signed message was stored the entry looks at once; the worker `recovery-
 **"Stop" that only a reading saw:** it stops nothing by itself (`DEC-241`). `GET /recovery/noticed-stops` shows the words; `POST /recovery/noticed-stops/{message_id}/review` with `stop` or `no_stop` is stored once in `noticed_stop_reviews`. `stop` has the same effect as a stop that the rules found. The reviews are also the evidence that AR-14 lacks.
 
 **Modes:** tables `ai_part_modes` and `ai_part_answers`. Parts: `message_reader`, `promise_reader`, `failure_explanation`, `purchase_investigator`. Modes: `off`, `recorded`, `shadow`, `live`.
-The setting `RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE` is the ceiling; a shop can only be set lower. Without a choice for the shop, `message_reader` follows the setting (it only compares and has no effect); every other part is off. `in_force` shows what really runs. **`live` is refused by the gates and by the database.** Each answer is stored with its fate, `used`, `refused` or `no_answer`; too many refusals take a part one step back and leave a notice for a person.
+A setting is the ceiling for each part; a shop can only be set lower:
+
+| Part | Ceiling | Without a choice for the shop | Where it asks for its mode |
+| --- | --- | --- | --- |
+| `message_reader` | `RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE` | follows the setting | the worker that reads messages |
+| `promise_reader` | the same setting | off | the worker that reads messages |
+| `failure_explanation` | `recorded` with `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL=recorded`, else `off` | off | every look: after a payment, in the frequent and hourly rounds, before a plan. If the mode cannot be read, the rules answer alone |
+| `purchase_investigator` | `shadow` with `RECLAIMRAIL_RECOVERY_INVESTIGATOR_ON_REQUEST_ENABLED`, a key and a reviewed model, else `off`. **`shadow` is still refused:** its gate has not passed. Saved answers exist in tests only | off | before it starts and before each turn |
+
+**Off means rules alone, never an error.** An investigation that "off" ended is final for its evidence; new evidence may begin a new one (`DEC-251`). The worker `incident-detection` notes what became of each explanation; one that arrived while the part was off is counted apart. A part without saved answers here is refused with 409.
+Without a choice for the shop, `message_reader` follows the setting (it only compares and has no effect); every other part is off. `in_force` shows what really runs. **`live` is refused by the gates and by the database.** Each answer is stored with its fate, `used`, `refused` or `no_answer`; too many refusals take a part one step back and leave a notice for a person.
 `GET /recovery/ai-modes`, `POST /recovery/ai-modes/{part}`, `POST /recovery/ai-modes/{part}/close-notice`.
+
+**How often a stop is missed:** `GET /recovery/missed-stops?account_id=…&days=30` (reviewer; 1 to 92 days). `in_this_shop` counts what a person confirmed; it is "at least so many". `saved_results` are the runs in `apps/api/benchmarks/missed-stops/results/`, each with its source. `status` stays `not_enough_yet` until messages and labels of people outside the project were measured. It switches nothing. No page yet (Stage 4).
 
 ## 44. References
 
@@ -2020,9 +2048,11 @@ Beside that the payment itself names a total. Razorpay does not document when it
 | goes up | a refund that we know explains it, up to its amount. What none explains was returned by a refund that nobody told us about |
 | goes up after a refund had failed and a total was told since | this refund cannot explain it any more |
 | goes down | a failed refund explains it once. What none explains is unclear |
-| was told after a refund was processed, and does not contain it | the missing part is unclear, until a total contains it |
+| was told at least one second after a refund was processed, and does not contain it | the missing part is unclear, until a total contains it |
 
 - **Time, not arrival.** A signed event counts with its own time. An answer of the API counts with the time at which our round of questions began; it may already contain a refund made up to an hour later. It may also be up to five minutes old: such an answer cannot make a failed refund count again, and a short dip that the next total takes back is left out. Everything that was ever said is read again each time, so order and repeats change nothing. Of one second the largest total counts.
+- **One second is not "after".** Razorpay's events name whole seconds, our looks have fractions. A look at 11:05:36.41 without a refund whose event says 11:05:36 may be older than that refund, so it denies nothing. An answer that names less than the event told in the same second is left out; the next look decides (`DEC-250`). If no look ever follows, the event stands.
+- **A rise belongs to the refund of its own moment** before one that was made up to ten seconds later. So a quick second refund does not take the place of a first one that failed (T-134).
 - **Unclear wins.** It is neither returned nor kept: the warning about two payments stays, the ledger does not count it as recovered, the shop gets `needs_attention` with `conflicting_evidence` if we had called the purchase recovered, a late payment opens again, and the outcome for learning is unknown.
 - **Back to `captured`.** A payment that was `refunded` becomes `captured` again only by this rule, with the reason `refund_not_returned`. The purchase stays paid and contact stays stopped.
 - **Nothing is overwritten.** `payment_refund_notices` holds one row for each signed event; the database refuses every change and every deletion except together with the payment. History, ledger observations, receipts and messages to the shop get new entries.

@@ -1217,7 +1217,7 @@ async def test_workers_looks_and_a_payment_at_the_same_moment(
     """Two workers with all five parts, the look of the incident worker, and a payment."""
     both(shop, monkeypatch)
     await decided(shop)
-    looks = [DiagnosisSweep(shop.sessions, reader=None) for _ in range(2)]
+    looks = [DiagnosisSweep(shop.sessions, reader_for=None) for _ in range(2)]
     async with asyncio.timeout(30):
         await asyncio.gather(
             jobs(shop),

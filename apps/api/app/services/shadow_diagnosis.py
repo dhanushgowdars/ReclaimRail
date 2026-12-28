@@ -3,14 +3,15 @@
 ``shadow_parts`` finds these functions by their names, and only while
 ``shadow_diagnosis_enabled`` is on. They hold no row of the product, so no payment waits for them.
 
-The look after a failed payment asks for the mode of ``failure_explanation`` at the shop (section
-43). Off, or no choice: the rules explain the failure alone. The looks that come later get their
-reader in ``payment_intelligence`` and do not ask for the mode yet. They can only play saved
-answers too, no model is asked there, and ``note_explanations`` marks what came while it was off.
+Every look asks for the mode of ``failure_explanation`` at the shop (section 43): the one after a
+failed payment, the frequent one, the one of each hour and the one right before a plan. Off, or no
+choice: the rules explain the failure alone. ``explaining`` is the only way to a reader. It can only
+play saved answers; no setting leads to a provider.
 """
 
 from collections import Counter
 from datetime import datetime
+from functools import partial
 from typing import Final
 from uuid import UUID
 
@@ -66,11 +67,16 @@ async def explanation_mode(
     )
 
 
+def explaining(settings: Settings) -> payment_intelligence.ReaderForShop:
+    """For every look: who may explain at a shop, asked again each time."""
+    return partial(reader_for_shop, settings=settings)
+
+
 async def reader_for_shop(
-    session: AsyncSession, account_id: str | None, *, settings: Settings
+    session: AsyncSession, account_id: str, *, settings: Settings
 ) -> SequenceReader | None:
     """None: the rules alone speak. The mode is only read here, never locked."""
-    if account_id is None or explanation_ceiling(settings) is AIMode.OFF:
+    if explanation_ceiling(settings) is AIMode.OFF:
         return None
     reader = payment_intelligence.reader_of(settings)
     if reader is None:
@@ -84,23 +90,18 @@ async def reader_for_shop(
 async def after_failed_payment(
     session: AsyncSession, attempt_id: UUID, happened_at: datetime
 ) -> None:
-    found = (
-        await session.execute(
-            select(PaymentAttempt.purchase_id, Purchase.account_id)
-            .join(Purchase, Purchase.id == PaymentAttempt.purchase_id)
-            .where(PaymentAttempt.id == attempt_id)
-        )
-    ).one_or_none()
+    purchase_id = await session.scalar(
+        select(PaymentAttempt.purchase_id).where(PaymentAttempt.id == attempt_id)
+    )
     # A payment that belongs to no purchase yet is found by the sweep as soon as it does.
-    if found is None:
+    if purchase_id is None:
         return
-    purchase_id, account_id = found
     # A job can run much later. Its answer says what is known then, not at the time of the payment.
     await payment_intelligence.diagnose_and_store(
         session,
         purchase_id=purchase_id,
         as_of=happened_at,
-        reader=await reader_for_shop(session, account_id, settings=get_settings()),
+        reader_for=explaining(get_settings()),
     )
 
 
@@ -113,16 +114,19 @@ async def after_downtime_event(
 async def diagnosis_every_hour(session: AsyncSession, hour_id: UUID, happened_at: datetime) -> None:
     """A safety net for lost notes. The frequent look is in the incident detection worker."""
     now = max(happened_at, payment_intelligence.utc_now())
-    await payment_intelligence.look_from(session, hour_id, now=now)
+    await payment_intelligence.look_from(
+        session, hour_id, now=now, reader_for=explaining(get_settings())
+    )
 
 
 async def note_explanations(
     session_factory: async_sessionmaker[AsyncSession], *, settings: Settings, most: int = 200
 ) -> Counter[str]:
-    """Keep the fate of each explanation that a model gave, once. For a worker, not for a shadow
-    part: those may not write into the tables of the modes.
+    """Keep the fate of each explanation that a model gave, once. The incident worker calls it. A
+    shadow part cannot: those may not write into the tables of the modes.
 
-    ``while_off`` counts answers that came although the part was off for the shop. When the mode
+    ``while_off`` counts answers that came although the part was off for the shop. Every look asks
+    for the mode, so more than zero is a defect, or a mode that ended in between. When the mode
     changed after an answer we do not know which one held, and its reason says so. So this runs
     soon after the looks, not once a week.
     """

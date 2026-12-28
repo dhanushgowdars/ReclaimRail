@@ -187,6 +187,11 @@ the work for promises and for the check after a charge that another agent was al
 | the guard | `COLLECT_GUARD_ENABLED`, `CONTACT_FINGERPRINT_KEY` | signed `POST /guard/v1/collect-check` on the webhook process |
 | the guard for MCP | also `COLLECT_GUARD_MCP_ENABLED`, `COLLECT_GUARD_MCP_TOKENS` | an MCP client at `/guard/mcp` with `Authorization: Bearer …` |
 | promises | `PAYMENT_PROMISES_ENABLED` | **somebody must look at `GET /recovery/promises`**; until a decision, contact waits |
+| notices about approvals | `APPROVAL_NOTICES_ENABLED`, `APPROVAL_NOTICE_KEY`, `APPROVAL_NOTICE_PAGE_URL` | the health of `recovery-outcome` counts them. The transport is `simulated`: nothing is sent |
+| saved explanations of failures | `SHADOW_DIAGNOSIS_ENABLED`, `PAYMENT_DIAGNOSIS_MODEL=recorded` | they stay off until `POST /recovery/ai-modes/failure_explanation` sets `recorded` for one shop. No model is asked |
+| how often stops are missed | nothing | `GET /recovery/missed-stops?account_id=…` |
+
+**Do not set `APPROVAL_NOTICE_TRANSPORT=email` yet.** It sends real e-mails and waits for the owner's choice of a service, a sender and one receiver. The start refuses it in production and without all four values.
 
 Behind a public name, set `COLLECT_GUARD_MCP_HOSTS` to that name, and let only `/webhooks`, `/merchant` and `/guard` reach the webhook process.
 Several worker machines are safe: every row is claimed in the database.
@@ -199,9 +204,11 @@ python apps\sample-shop\shop.py
 ```
 
 Then set `RECLAIMRAIL_ORIGINAL_ORDER_SHOP_URL=http://127.0.0.1:8100/reclaimrail/messages` and `RECLAIMRAIL_ORIGINAL_ORDER_PAGE_URL=http://127.0.0.1:3000`
-in `apps/api/.env`, and the same secret on both sides. For a customer who closes the browser after paying, the shop needs a second webhook of its own in the Dashboard: `https://…/razorpay/events` with `payment.captured` and `order.paid`,
-and its secret in `SAMPLE_SHOP_RAZORPAY_WEBHOOK_SECRET`. It is not the webhook of ReclaimRail. In containers both addresses must be HTTPS or a public tunnel, because
+in `apps/api/.env`, and the same secret on both sides. For a customer who closes the browser after paying, the shop needs a second webhook of its own in the Dashboard: `https://…/razorpay/events` with `payment.captured`, `order.paid` and `refund.failed`,
+and its secret in `SAMPLE_SHOP_RAZORPAY_WEBHOOK_SECRET`. Without `refund.failed` the shop hears of a failed refund only from ReclaimRail. It is not the webhook of ReclaimRail. In containers both addresses must be HTTPS or a public tunnel, because
 "this computer" is another one inside each container.
+
+**The page for the shop's staff** lists orders that need a person. It is off until `SAMPLE_SHOP_STAFF_PASSWORD` is set; setup and address: `apps/sample-shop/README.md`.
 
 ## Containers, on Linux, macOS or Windows
 

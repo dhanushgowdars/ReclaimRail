@@ -297,9 +297,42 @@ def test_the_total_is_followed_through_time(words, expected) -> None:
     assert money(read(*words)) == expected
 
 
-def test_when_everything_was_told_the_truth_comes_out_however_razorpay_counts() -> None:
+@pytest.mark.parametrize("told", [PRICE, 0])
+@pytest.mark.parametrize("second", [0.0, 0.4, 0.99, 1.0, 1.4])
+def test_our_look_in_the_second_of_a_refund_does_not_deny_it(second: float, told: int) -> None:
+    """Razorpay names whole seconds, so "at 6:00" is any moment until 6:01. Our own look has
+    fractions. In that second nobody can say which of the two was first (T-128)."""
+    look = replace(answer(6, 0), at=at(6) + timedelta(seconds=second))
+    words = said(PROCESSED, 6), total(6, told), look
+    unclear = second >= 1
+    assert money(read(*words)) == ((0, 0, PRICE) if unclear else (PRICE, 0, 0))
+    # A look that is certainly later still counts, whatever was asked in that second.
+    assert money(read(*words, answer(7, 0))) == (0, 0, PRICE)
+    assert money(read(*words, answer(7, PRICE))) == (PRICE, 0, 0)
+
+
+def test_two_looks_of_our_own_in_one_second_keep_their_order() -> None:
+    """Both times are ours. The first one saw the refund, so the second one saw it gone."""
+    seen, gone = (replace(answer(6, 0), at=at(6) + timedelta(seconds=s)) for s in (0.2, 0.4))
+    seen = replace(seen, total_minor=PRICE)
+    assert money(read(said(PROCESSED, 6), total(6, PRICE), seen, gone)) == (0, 0, PRICE)
+
+
+def test_our_look_in_the_second_of_a_failure_brings_nothing_back() -> None:
+    before = said(PROCESSED, 6), total(6, PRICE), said(FAILED, 20), total(20, 0)
+    for second in (0.0, 0.4, 0.99):
+        look = replace(answer(20, PRICE), at=at(20) + timedelta(seconds=second))
+        assert money(read(*before, look)) == (0, 0, 0)
+        assert money(read(*before, look, answer(26, 0))) == (0, 0, 0)
+
+
+@pytest.mark.parametrize("unit", ["minutes", "seconds"])
+def test_when_everything_was_told_the_truth_comes_out_however_razorpay_counts(unit: str) -> None:
     """Invented refunds. Razorpay raises the total when a refund is made or when it is processed,
-    and lowers it after a failure or never. Which one is not documented."""
+    and lowers it after a failure or never. Which one is not documented.
+    In the stories of seconds the refunds come so fast that only the last look is a sure one."""
+    slow = unit == "minutes"
+    apart, scale = (90, 1.0) if slow else (5, 1 / 60)
     draw = random.Random(45)  # noqa: S311 - only invented words
     for _ in range(4_000):
         raised_when_made, lowered = draw.random() < 0.5, draw.random() < 0.5
@@ -310,12 +343,12 @@ def test_when_everything_was_told_the_truth_comes_out_however_razorpay_counts() 
             amount = draw.choice([HALF, PART, PRICE])
             if amount > left:
                 continue
-            clock += draw.randint(1, 90)
+            clock += draw.randint(1, apart)
             ends = draw.choice([(), (PROCESSED,), (FAILED,), (PROCESSED, FAILED)])
             minute = clock
             for kind in (CREATED, *ends):
                 steps.append((minute, f"rfnd_{number}", kind, amount))
-                minute += draw.randint(1, 60)
+                minute += draw.randint(1, 60 if slow else apart)
             if not ends:
                 started += amount
             if ends[-1:] == (PROCESSED,):
@@ -324,11 +357,12 @@ def test_when_everything_was_told_the_truth_comes_out_however_razorpay_counts() 
             left -= amount if not ends or ends[-1] is PROCESSED or not lowered else 0
             clock = minute if ends[-1:] == (FAILED,) else clock
         steps.sort(key=lambda step: step[0])
+        steps = [(minute * scale, *rest) for minute, *rest in steps]
         made = {name: minute for minute, name, kind, _ in steps if kind is CREATED}
         inside: dict[str, int] = {}
         words: list[RefundNotice | ToldTotal] = []
         for minute, name, kind, amount in steps:
-            if draw.random() < 0.3:
+            if slow and draw.random() < 0.3:
                 words.append(answer(minute - 0.5, sum(inside.values())))
             told_before = sum(inside.values())
             if kind is PROCESSED or (kind is CREATED and raised_when_made):
@@ -337,15 +371,39 @@ def test_when_everything_was_told_the_truth_comes_out_however_razorpay_counts() 
                 inside.pop(name, None)
             words.append(said(kind, minute, amount, name, refund_created_at=at(made[name])))
             words.append(total(minute, sum(inside.values())))
-            if draw.random() < 0.3:
+            if slow and draw.random() < 0.3:
                 # The round began a moment earlier than Razorpay's answer.
                 words.append(answer(minute - 0.1, sum(inside.values())))
-            if draw.random() < 0.3:
+            if slow and draw.random() < 0.3:
                 # Our clock is ahead, or the API still shows what was true a moment ago.
                 words.append(answer(minute + 0.1, told_before))
-        words.append(answer(clock + 200, sum(inside.values())))
+            if slow and draw.random() < 0.3:
+                # In the second that the event names. The look was a moment before the refund.
+                words.append(answer(minute + draw.random() / 60, told_before))
+        words.append(answer(clock * scale + 200, sum(inside.values())))
         draw.shuffle(words)
         assert money(read(*words)) == (returned, started, 0), (raised_when_made, lowered, words)
+
+
+def second(number: float) -> float:
+    return number / 60
+
+
+@pytest.mark.parametrize("made", [4, 12])
+def test_a_quick_second_refund_does_not_take_the_place_of_the_failed_first(made: int) -> None:
+    """Razorpay raises the total when a refund is made and never lowers it. The first total
+    belongs to the refund of that moment, not to one that was made some seconds later."""
+    words = (
+        said(CREATED, 0, PART, "rfnd_a", refund_created_at=at(0)),
+        total(0, PART),
+        said(FAILED, second(1), PART, "rfnd_a", refund_created_at=at(0)),
+        total(second(1), PART),
+        said(CREATED, second(made), PART, "rfnd_b", refund_created_at=at(second(made))),
+        total(second(made), 2 * PART),
+    )
+    assert money(read(*words)) == (0, PART, 0)
+    done = said(PROCESSED, second(34), PART, "rfnd_b", refund_created_at=at(second(made)))
+    assert money(read(*words, done, total(second(34), 2 * PART))) == (PART, 0, 0)
 
 
 def test_whatever_is_missing_never_more_is_returned_than_the_newest_total_says() -> None:

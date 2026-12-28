@@ -3,16 +3,22 @@
 PostgreSQL, the product's own services and answers that were written by hand. No model is asked.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select, text, update
 
-from app.db.models.intelligence import FailureDiagnosis, FailureHypothesis, ShadowJob
+from app.core.config import Settings
+from app.db.models.intelligence import (
+    DecisionLook,
+    FailureDiagnosis,
+    FailureHypothesis,
+    ShadowJob,
+)
 from app.db.models.payment_promise import AIPartAnswerRecord, AIPartModeRecord
 from app.domain.customer_messages.ai_modes import AIMode, AIPart, AnswerFate, PartMode
 from app.domain.investigation import InvestigationStatus, InvestigatorProviderResponse
@@ -23,6 +29,7 @@ from app.integrations.investigator import (
 from app.integrations.sequence_diagnosis_task import SequenceReader
 from app.services import payment_intelligence, shadow_diagnosis, shadow_parts
 from app.services.customer_message_ai_modes import AIModes
+from app.services.decision_intelligence import DecisionIntelligence
 from app.services.payment_promise_store import StoredModes
 from app.services.requested_investigation_service import (
     InvestigationNotAvailableError,
@@ -32,6 +39,7 @@ from app.services.requested_investigation_service import (
     investigator_ceiling,
 )
 from app.services.shadow_diagnosis import note_explanations
+from app.workers.incident_detection_worker import IntelligenceSteps
 from tests.test_payment_intelligence_integration import (
     evidence,
     open_question,
@@ -204,7 +212,8 @@ async def test_off_before_the_first_turn_leaves_no_note(shop: Shop) -> None:
         result = await ask(shop, case_id, provider)
     assert result.terminal_reason == "provider_unclassified:SwitchedOffError"
     assert provider.requests == [] and await answers(shop, AIPart.PURCHASE_INVESTIGATOR) == []
-    # Known limit: the evidence is used up. The same request later returns the same result.
+    # Decided (DEC-251): "off" ends it for good. The same evidence is not looked at again, and new
+    # evidence begins a new investigation.
     assert (await ask(shop, case_id, provider, 9)).session_id == result.session_id
     assert provider.requests == [] and await answers(shop, AIPart.PURCHASE_INVESTIGATOR) == []
 
@@ -270,6 +279,81 @@ async def test_switched_off_only_the_rules_explain(recorded: Shop, mode: str | N
     assert await answers(recorded, AIPart.FAILURE_EXPLANATION) == []
 
 
+async def frequent_look(shop: Shop, current: Settings) -> None:
+    await IntelligenceSteps(shop.sessions, current).look_again()
+
+
+async def hourly_look(shop: Shop, current: Settings) -> None:
+    async with shop.sessions.begin() as session:
+        await shadow_diagnosis.diagnosis_every_hour(session, uuid4(), at(60))
+
+
+async def look_before_a_plan(shop: Shop, current: Settings) -> None:
+    case = (await shop.open_case("b", 11)).recovery_case
+    assert case is not None
+    case_id = case.id
+    looks = DecisionIntelligence(shop.sessions, current)
+    await looks.look(case_id, planned_at=at(60))
+    async with shop.sessions() as session:
+        look = await session.scalar(
+            select(DecisionLook).where(DecisionLook.recovery_case_id == case_id)
+        )
+    assert look is not None and (look.diagnosis, look.problems) == ("fresh", [])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("look", [frequent_look, hourly_look, look_before_a_plan])
+@pytest.mark.parametrize(("mode", "answered"), [(None, 0), ("off", 0), ("recorded", 1)])
+async def test_every_look_asks_the_shop_first(
+    recorded: Shop,
+    monkeypatch: pytest.MonkeyPatch,
+    look: Callable[[Shop, Settings], Awaitable[None]],
+    mode: str | None,
+    answered: int,
+) -> None:
+    """The three looks that played saved answers without asking (B4)."""
+    monkeypatch.setattr("app.workers.incident_detection_worker.utc_now", lambda: at(60))
+    current = settings(recorded, payment_diagnosis_model="recorded", shadow_diagnosis_enabled=True)
+    if mode is not None:
+        await switch_explanations(recorded, mode)
+    await open_question(recorded)
+    await look(recorded, current)
+    found = await evidence(recorded)
+    assert len(found.causes) > 1, "the rules answer in every mode"
+    assert len(found.hypotheses) == answered
+    counts, problem = await IntelligenceSteps(recorded.sessions, current).note_answers()
+    assert (counts, problem) == ({"explanations_while_off": 0}, False)
+    assert await answers(recorded, AIPart.FAILURE_EXPLANATION) == (
+        [("recorded", 1, "used", None)] * answered
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("look", [frequent_look, hourly_look, look_before_a_plan])
+async def test_when_the_mode_cannot_be_read_the_rules_answer_alone(
+    recorded: Shop,
+    monkeypatch: pytest.MonkeyPatch,
+    look: Callable[[Shop, Settings], Awaitable[None]],
+) -> None:
+    """The table itself is gone. The error must not take the answer of the rules with it."""
+    monkeypatch.setattr("app.workers.incident_detection_worker.utc_now", lambda: at(60))
+    current = settings(recorded, payment_diagnosis_model="recorded", shadow_diagnosis_enabled=True)
+    await switch_explanations(recorded, "recorded")
+    await open_question(recorded)
+
+    async def rename(now: str, then: str) -> None:
+        async with recorded.sessions.begin() as session:
+            await session.execute(text(f"ALTER TABLE {now} RENAME TO {then}"))
+
+    await rename("ai_part_modes", "ai_part_modes_away")
+    try:
+        await look(recorded, current)
+    finally:
+        await rename("ai_part_modes_away", "ai_part_modes")
+    found = await evidence(recorded)
+    assert len(found.causes) > 1 and found.hypotheses == ()
+
+
 @pytest.mark.asyncio
 async def test_a_recorded_explanation_is_noted_once(recorded: Shop) -> None:
     await switch_explanations(recorded, "recorded")
@@ -288,10 +372,10 @@ async def test_a_recorded_explanation_is_noted_once(recorded: Shop) -> None:
     ("model", "fate"),
     [(StandIn("not json"), "refused"), (StandIn(error=RuntimeError("down")), "no_answer")],
 )
-async def test_what_a_later_look_plays_while_off_is_marked(
+async def test_an_answer_that_came_while_off_is_marked(
     recorded: Shop, model: StandIn, fate: str
 ) -> None:
-    """The sweep has a reader of its own and does not ask for the mode yet (for session A)."""
+    """No look of the product does this. Here a reader is given that asks for no mode."""
     await open_question(recorded)
     assert await sweep(recorded, reader=SequenceReader(model)) == 1
     counts = await note(recorded)

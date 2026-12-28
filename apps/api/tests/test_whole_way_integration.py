@@ -138,7 +138,10 @@ def everything(copy: Copy, tmp_path: Path) -> Iterator[Everything]:
 
 
 @contextmanager
-def whole_product(copy: Copy, tmp_path: Path, **changes: str) -> Iterator[Everything]:
+def whole_product(
+    copy: Copy, tmp_path: Path, *, hosts: dict[str, int] | None = None, **changes: str
+) -> Iterator[Everything]:
+    """``hosts``: more stand-ins on this computer, by the name that the product asks."""
     configured = get_settings().redis_url
     if configured is None:
         pytest.skip("Redis URL is not configured")
@@ -182,7 +185,9 @@ def whole_product(copy: Copy, tmp_path: Path, **changes: str) -> Iterator[Everyt
     }
     environment = os.environ | {f"RECLAIMRAIL_{name}": value for name, value in settings.items()}
     environment |= {
-        "SIMULATED_HOSTS": json.dumps({"api.razorpay.com": ports[0], "shop.example": ports[1]}),
+        "SIMULATED_HOSTS": json.dumps(
+            {"api.razorpay.com": ports[0], "shop.example": ports[1], **(hosts or {})}
+        ),
         # What does not go through the stand-in ends at a closed port.
         "HTTP_PROXY": "http://127.0.0.1:9",
         "HTTPS_PROXY": "http://127.0.0.1:9",

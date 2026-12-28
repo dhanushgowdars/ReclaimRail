@@ -65,6 +65,7 @@ def signed(
 class Razorpay:
     orders: dict[str, dict[str, Any]] = field(default_factory=dict)
     payments: dict[str, dict[str, Any]] = field(default_factory=dict)
+    refunds: dict[str, dict[str, Any]] = field(default_factory=dict)
     # Every question, so that a test can count them.
     asked: list[str] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -156,6 +157,7 @@ class Razorpay:
             "status": status,
             "created_at": int(time.time()) - 60,
         }
+        self.refunds[refund_id] = refund
         return signed("refund", status, refund, account_id, secret, payment=payment)
 
     @staticmethod
@@ -207,6 +209,9 @@ class Razorpay:
                     payment := self.payments.get(match[1])
                 ):
                     return 200, payment
+                if match := re.fullmatch(r"/v1/payments/(\w+)/refunds", path):
+                    items = [r for r in self.refunds.values() if r["payment_id"] == match[1]]
+                    return 200, {"entity": "collection", "count": len(items), "items": items}
             return 404, {"error": {"code": "BAD_REQUEST_ERROR", "description": "unknown"}}
 
     def serve(self, port: int = 0) -> ThreadingHTTPServer:

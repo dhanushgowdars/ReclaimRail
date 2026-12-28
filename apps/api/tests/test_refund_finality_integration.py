@@ -841,3 +841,30 @@ async def test_a_clock_that_is_behind_adds_no_row_at_every_look(shop: Shop) -> N
     asked = [await told_by_api(shop, "b", 0, minute) for minute in (20, 25, 30, 40, 61, 62, 63)]
     assert asked.count(True) <= 3, "once from before the refund and once after it"
     assert await money(shop) == ("captured", 0, 0, AMOUNT)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("total", [None, 0, AMOUNT])
+async def test_a_look_in_the_second_of_the_refund_neither_denies_it_nor_hides_the_next(
+    shop: Shop, total: int | None
+) -> None:
+    """The event says 20:00 and our look began at 20:00.41, before the money went (T-128)."""
+    await paid_twice(shop)
+    await refund(shop, "b", "processed", 20, payment_changes={"amount_refunded": total})
+    second = 1 / 60
+    for part in (0.41, 0.6, 0.99):
+        await told_by_api(shop, "b", 0, 20 + part * second)
+    await one_round(shop, 20.5)
+    assert (await money(shop))[1:] == (AMOUNT, 0, 0)
+    assert await ledger(shop) == RECOVERED
+    # Later it is still not in the total. That look counts, once.
+    asked = [await told_by_api(shop, "b", 0, minute) for minute in (21, 22, 600)]
+    assert asked == [True, False, False]
+    await one_round(shop, 601)
+    assert (await money(shop))[1:] == (0, 0, AMOUNT)
+    assert await ledger(shop) == TWICE
+    # And as soon as a total contains it, the money is back with the customer.
+    assert await told_by_api(shop, "b", AMOUNT, 602)
+    await one_round(shop, 603)
+    assert (await money(shop))[1:] == (AMOUNT, 0, 0)
+    assert await ledger(shop) == RECOVERED

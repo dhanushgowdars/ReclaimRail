@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from typing import Literal, Self
 from urllib.parse import urlsplit
@@ -29,6 +30,21 @@ def is_web_address(value: str | None, *, path_allowed: bool) -> bool:
         and "#" not in value
         and (path_allowed or parts.path in {"", "/"})
     )
+
+
+# One plain address. No name beside it, no list and no line break: exactly one person gets it.
+_ONE_EMAIL_ADDRESS = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
+_EMAIL_SENDER = re.compile(r"(?:[A-Za-z0-9 ._-]{1,60} <([^<>]+)>|([^<>]+))")
+
+
+def is_one_email_address(value: str | None) -> bool:
+    return value is not None and len(value) <= 254 and bool(_ONE_EMAIL_ADDRESS.fullmatch(value))
+
+
+def is_email_sender(value: str | None) -> bool:
+    """One address, or a name and one address: ``ReclaimRail <notices@shop.example>``."""
+    found = _EMAIL_SENDER.fullmatch(value or "")
+    return found is not None and is_one_email_address(found[1] or found[2])
 
 
 class MerchantContactHours(BaseModel):
@@ -271,12 +287,20 @@ class Settings(BaseSettings):
     # A second opinion about which waiting steps need a person (contracts, section 39). It is stored
     # and counted, and the rule that decides never reads it.
     exception_shadow_enabled: bool = False
-    # Notices with a link that works once, for approvals that wait (section 40). There is no way to
-    # deliver one yet: the transport is simulated, so nothing leaves this computer.
+    # Notices with a link that works once, for approvals that wait (section 40). As long as the
+    # transport is simulated, nothing leaves this computer.
     approval_notices_enabled: bool = False
     approval_notice_key: SecretStr | None = Field(default=None, min_length=32)
     # The page of the operator that opens such a link.
     approval_notice_page_url: str | None = Field(default=None, max_length=500)
+    # "email" sends each notice to the one address below: the operator of this installation, who
+    # decides for all its shops. The four values have no default. The owner has not chosen a
+    # service or a sender yet.
+    approval_notice_transport: Literal["simulated", "email"] = "simulated"
+    approval_notice_email_key: SecretStr | None = None
+    approval_notice_email_server: str | None = Field(default=None, max_length=500)
+    approval_notice_email_from: str | None = Field(default=None, max_length=320)
+    approval_notice_email_to: str | None = Field(default=None, max_length=254)
     # Notes checkouts that were left before the first try to pay (section 41). It writes to nobody.
     abandoned_checkout_enabled: bool = False
     # A start value that nobody has measured. From five minutes to six days.
@@ -606,6 +630,7 @@ class Settings(BaseSettings):
         "contact_fingerprint_key",
         "learning_draw_key",
         "approval_notice_key",
+        "approval_notice_email_key",
         mode="before",
     )
     @classmethod
@@ -664,7 +689,7 @@ class Settings(BaseSettings):
         return waiting + [problem for problem, fulfilled in rules.items() if not fulfilled]
 
     def _other_secrets(self) -> set[str]:
-        """Every secret that is not for notices and not for agents. Each has one purpose."""
+        """Every secret that does not sign links and is not for agents. Each has one purpose."""
         single = (
             self.original_order_address_key,
             self.contact_fingerprint_key,
@@ -677,6 +702,7 @@ class Settings(BaseSettings):
             self.gemini_api_key,
             self.groq_api_key,
             self.resend_api_key,
+            self.approval_notice_email_key,
         )
         return {
             item.get_secret_value()
@@ -690,9 +716,8 @@ class Settings(BaseSettings):
             return []
         key = self.approval_notice_key
         rules = {
-            "nothing can deliver them yet, so they are not for production": (
-                self.app_env != "production"
-            ),
+            # Not before the owner chose a service and its delivery was accepted (EFF-08).
+            "they are not for production yet": self.app_env != "production",
             "approval_notice_key is missing": key is not None,
             "approval_notice_key is used for something else": (
                 key is None
@@ -706,6 +731,25 @@ class Settings(BaseSettings):
                 self.approval_notice_page_url, path_allowed=True
             ),
         }
+        if self.approval_notice_transport == "email":
+            email = self.approval_notice_email_key
+            word = email.get_secret_value() if email is not None else ""
+            others = self.model_copy(update={"approval_notice_email_key": None})._other_secrets()
+            rules |= {
+                "approval_notice_email_key is missing or unusable": (
+                    word.isascii() and word.isprintable() and bool(word) and " " not in word
+                ),
+                "approval_notice_email_key is used for something else": word not in others,
+                "approval_notice_email_server must be an HTTPS address without a path": (
+                    is_web_address(self.approval_notice_email_server, path_allowed=False)
+                ),
+                "approval_notice_email_from must be one address": is_email_sender(
+                    self.approval_notice_email_from
+                ),
+                "approval_notice_email_to must be exactly one address": is_one_email_address(
+                    self.approval_notice_email_to
+                ),
+            }
         return [problem for problem, fulfilled in rules.items() if not fulfilled]
 
     def collect_guard_problems(self) -> list[str]:

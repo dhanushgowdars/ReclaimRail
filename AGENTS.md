@@ -49,6 +49,7 @@ Each document has one job. Do not record the same fact in two of them.
 | `docs/product/FUTURE-FEATURES.md` | deferred and excluded features, with the reason and original requirement ID |
 | `docs/product/MEASUREMENT-PLAN.md` | how the four approaches are compared: definitions, assumptions and scoring |
 | `docs/product/INVESTIGATION-EVALUATION.md` | how investigations of payment cases are compared with a summary made by rules |
+| `apps/api/benchmarks/missed-stops/README.md` | how missed "stop" messages are counted, how messages of other people are handed over, and the results |
 | `docs/product/MESSAGE-EVALUATION.md` | how readers of customer messages are compared: messages, labels, scores and the protected set |
 | `docs/product/PRODUCT-IMPROVEMENT-REGISTER.md` | the owner's improvement list RR-01 to RR-18 (Part 1, never edited), its mapping, and the tracker of weaknesses and failed experiments. It decides no status of a requirement and no order |
 | `docs/product/research/INDEPENDENT-PRODUCT-REVIEW-2026-12-25.md` | the independent review the direction comes from. Never edited; additions stand at its end. It approves nothing |

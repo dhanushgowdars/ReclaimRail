@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -21,9 +22,9 @@ from app.services.outage_resumption import lifecycle_policy_of
 from app.services.payment_intelligence import (
     DiagnosisSweep,
     count_outages,
-    reader_of,
     reconcile_downtimes,
 )
+from app.services.shadow_diagnosis import explaining, note_explanations
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
@@ -62,7 +63,8 @@ def log_batch_result(
 
 class IntelligenceSteps:
     """In the shadow, and only with its switch: look at failed purchases again, and keep the
-    downtimes right. This is the frequent look; the one of each hour is only a safety net.
+    downtimes right. This is the frequent look; the one of each hour is only a safety net. What
+    became of each explanation by a model is noted here for every look, also the one before a plan.
 
     It never stops the detection, and each step runs without the others. What it returns stands in
     the health of this worker. A problem there does not call the detection itself unhealthy.
@@ -72,7 +74,7 @@ class IntelligenceSteps:
         self, session_factory: async_sessionmaker[AsyncSession], settings: Settings
     ) -> None:
         self._sessions, self._settings = session_factory, settings
-        self._sweep = DiagnosisSweep(session_factory, reader=reader_of(settings))
+        self._sweep = DiagnosisSweep(session_factory, reader_for=explaining(settings))
         self._problems_in_a_row = 0
 
     async def look_again(self) -> tuple[dict[str, int], bool]:
@@ -88,12 +90,22 @@ class IntelligenceSteps:
     async def compare(self) -> tuple[dict[str, int], bool]:
         return await count_outages(self._sessions, now=utc_now()), False
 
+    async def note_answers(self) -> tuple[dict[str, int], bool]:
+        counts = await note_explanations(self._sessions, settings=self._settings)
+        while_off = counts["while_off"]
+        return {"explanations_while_off": while_off}, while_off > 0
+
     async def run(self) -> dict[str, int]:
-        if not self._settings.shadow_diagnosis_enabled:
+        steps: list[Callable[[], Awaitable[tuple[dict[str, int], bool]]]] = []
+        if self._settings.shadow_diagnosis_enabled:
+            steps += self.look_again, self.read_list, self.compare
+        if self._settings.payment_diagnosis_model != "off":
+            steps.append(self.note_answers)
+        if not steps:
             return {}
         metrics: dict[str, int] = {}
         problem = False
-        for step in (self.look_again, self.read_list, self.compare):
+        for step in steps:
             try:
                 async with asyncio.timeout(SECONDS_FOR_A_STEP):
                     found, needs_attention = await step()

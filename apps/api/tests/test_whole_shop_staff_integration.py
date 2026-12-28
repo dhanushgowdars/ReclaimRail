@@ -131,7 +131,6 @@ def shop(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Shop]:
     ):
         line = Line(everything.url("webhook"))
         server = line.serve()
-        give_refunds(everything.razorpay)
         found = Shop(
             World(everything, copy.url),
             line,
@@ -155,24 +154,9 @@ def shop(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Shop]:
         server.server_close()
 
 
-def give_refunds(razorpay: Any) -> None:
-    """The stand-in has no list of refunds of a payment, and the page of the staff asks for it."""
-    whole, razorpay.given_back = razorpay.answer, {}
-
-    def answer(method: str, path: str, sent: Any) -> tuple[int, Any]:
-        if match := re.fullmatch(r"/v1/payments/(\w+)/refunds", path):
-            items = [item for item in razorpay.given_back.values() if item["of"] == match[1]]
-            return 200, {"entity": "collection", "count": len(items), "items": items}
-        found: tuple[int, Any] = whole(method, path, sent)
-        return found
-
-    razorpay.answer = answer
-
-
 def refund(world: World, payment: dict[str, Any], status: str, name: str) -> None:
     razorpay: Any = world.all.razorpay
     sent = razorpay.refund_notice(payment["id"], status, ACCOUNT, WEBHOOK_SECRET, refund_id=name)
-    razorpay.given_back[name] = {"of": payment["id"], "amount": payment["amount"], "status": status}
     assert world.all.notify(sent) in {200, 202}
 
 

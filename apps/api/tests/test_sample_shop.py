@@ -8,11 +8,14 @@ import hashlib
 import importlib.util
 import json
 import socket
+import sqlite3
 import sys
 import threading
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -20,7 +23,10 @@ from uuid import UUID, uuid4
 import httpx2
 import pytest
 
+from app.api.routes.customer_messages import message_signature
 from app.domain.recovery import shop_messages
+from app.services.customer_message_service import IncomingCustomerMessage
+from app.services.purchase_ending_service import read_report
 from tests.simulated_razorpay import KEY_ID, KEY_SECRET, Razorpay, signature_of
 from tests.test_whole_way_integration import SHOP_FILE
 
@@ -458,6 +464,368 @@ def test_without_a_secret_no_event_is_taken(shop: Any, razorpay: Razorpay) -> No
     headers, body = razorpay.notice(paid, "captured", ACCOUNT, "")
     with pytest.raises(shop_module.NotGenuine):
         shop.razorpay_event(headers, body)
+
+
+# --- Ending, changing and writing (C3). --------------------------------------------------------
+
+
+class Listener:
+    """ReclaimRail as the shop sees it: it notes every request and answers what the test says."""
+
+    def __init__(self) -> None:
+        self.heard: list[tuple[str, dict[str, str], bytes]] = []
+        self.answers: list[int] = []
+        listener = self
+
+        class Entry(BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+            def do_POST(self) -> None:
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                listener.heard.append((self.path, dict(self.headers.items()), body))
+                self.send_response(listener.answers.pop(0) if listener.answers else 202)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Entry)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.address = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def bodies(self, path: str) -> list[bytes]:
+        return [body for heard, _, body in self.heard if heard == path]
+
+
+@pytest.fixture
+def listener() -> Iterator[Listener]:
+    found = Listener()
+    yield found
+    found.server.shutdown()
+    found.server.server_close()
+
+
+@pytest.fixture
+def heard_shop(tmp_path: Path, razorpay: Razorpay, listener: Listener) -> Any:
+    return shop_module.Shop(
+        config(tmp_path, reclaimrail_url=listener.address, webhook_secret=EVENTS)
+    )
+
+
+STATUS = "/merchant/purchase-status"
+
+
+def page_of(shop: Any, key: str) -> str:
+    text: str = shop_module.order_page(shop.order(key), KEY_ID).decode()
+    return text
+
+
+def test_a_cancelled_order_is_told_once_with_the_same_bytes_until_it_is_heard(
+    heard_shop: Any, listener: Listener
+) -> None:
+    order = heard_shop.buy(may_be_contacted=True)
+    listener.answers = [404, 503, 202]
+    assert heard_shop.end(order["page_key"]) is True
+    assert heard_shop.end(order["page_key"]) is False, "over is over"
+    now = time.time()
+    for later in (0, 16, 20, 60, 5_000):
+        heard_shop.send_reports(now + later)
+    bodies = listener.bodies(STATUS)
+    assert len(bodies) == 3 and len(set(bodies)) == 1
+    report = read_report(bodies[0])
+    assert (report.purchase_number, report.sequence, report.status) == ("A-1001", 1, "cancelled")
+    # Signed exactly as ReclaimRail checks it.
+    _, headers, body = listener.heard[-1]
+    names = {name.lower(): value for name, value in headers.items()}
+    assert names["x-reclaimrail-signature"] == message_signature(
+        SECRET, account_id=ACCOUNT, timestamp=names["x-reclaimrail-timestamp"], body=body
+    )
+    page = page_of(heard_shop, order["page_key"])
+    assert "This order is cancelled" in page and 'id="pay"' not in page
+
+
+def test_the_pauses_of_a_report_grow_and_never_end(heard_shop: Any, listener: Listener) -> None:
+    order = heard_shop.buy(may_be_contacted=True)
+    listener.answers = [404] * 40
+    heard_shop.end(order["page_key"])
+    now, tries = time.time(), []
+    for minute in range(24 * 60):
+        before = len(listener.bodies(STATUS))
+        heard_shop.send_reports(now + 60 * minute)
+        tries += [minute] * (len(listener.bodies(STATUS)) - before)
+    gaps = [after - before for before, after in pairwise(tries)]
+    assert gaps == sorted(gaps) and gaps[-1] == 60 and len(tries) < 40
+
+
+def test_an_address_never_reaches_the_page_of_a_cancelled_order(shop: Any) -> None:
+    order = shop.buy(may_be_contacted=True)
+    send(shop, intent(order, 1))
+    assert "Complete payment" in page_of(shop, order["page_key"])
+    shop.end(order["page_key"])
+    send(shop, intent(order, 2))
+    assert "pay.example" not in page_of(shop, order["page_key"])
+
+
+def test_a_payment_after_the_cancellation_is_never_delivered(
+    heard_shop: Any, razorpay: Razorpay
+) -> None:
+    order = heard_shop.buy(may_be_contacted=True)
+    heard_shop.end(order["page_key"])
+    paid = razorpay.pay(order["razorpay_order_id"], "captured")
+    heard_shop.razorpay_event(*razorpay.notice(paid, "captured", ACCOUNT, EVENTS))
+    send(heard_shop, message(order, 1, payment_id=paid["id"]))
+    send(
+        heard_shop,
+        message(order, 2, result="stopped", reason="ended_by_person", credit=None, payment_id=None),
+    )
+    assert rows(heard_shop, "fulfilments") == []
+    assert heard_shop.order(order["page_key"])["needs_person"] == "paid_and_cancelled"
+    assert "do not pay again" in page_of(heard_shop, order["page_key"])
+
+
+def test_what_is_paid_cannot_be_cancelled(heard_shop: Any, razorpay: Razorpay) -> None:
+    order = heard_shop.buy(may_be_contacted=True)
+    # The customer paid and closed the browser. The shop has not heard it yet.
+    razorpay.pay(order["razorpay_order_id"], "captured")
+    assert heard_shop.end(order["page_key"]) is False
+    assert len(rows(heard_shop, "fulfilments")) == 1 and rows(heard_shop, "reports") == []
+    unclear = heard_shop.buy(may_be_contacted=True)
+    waiting = razorpay.pay(unclear["razorpay_order_id"], "authorized")
+    signature = signature_of(unclear["razorpay_order_id"], waiting["id"])
+    heard_shop.paid_in_checkout(unclear["page_key"], waiting["id"], signature)
+    assert heard_shop.end(unclear["page_key"]) is False, "a payment is on its way"
+
+
+def test_a_customer_can_cancel_while_razorpay_is_silent_and_it_is_asked_later(
+    shop: Any, razorpay: Razorpay, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order = shop.buy(may_be_contacted=True)
+    razorpay.pay(order["razorpay_order_id"], "captured")
+    whole = shop_module.RAZORPAY
+    monkeypatch.setattr(shop_module, "RAZORPAY", "http://127.0.0.1:9")
+    with pytest.raises(shop_module.NotPossible):
+        shop.order_again(order["page_key"])
+    assert shop.end(order["page_key"], "expired") is False, "no answer is not unpaid"
+    assert shop.end(order["page_key"]) is True
+    with pytest.raises(shop_module.NotPossible):
+        shop.ask_about_ended_orders()
+    monkeypatch.setattr(shop_module, "RAZORPAY", whole)
+    for _ in range(2):
+        shop.ask_about_ended_orders()
+    assert shop.order(order["page_key"])["needs_person"] == "paid_and_cancelled"
+    assert shop.order(order["page_key"])["must_ask"] == 0 and rows(shop, "fulfilments") == []
+
+
+def test_a_payment_in_the_window_of_the_old_order_counts(shop: Any, razorpay: Razorpay) -> None:
+    order = shop.buy(may_be_contacted=True)
+    newer = shop.order_again(order["page_key"])
+    paid = razorpay.pay(order["razorpay_order_id"], "captured")
+    signature = signature_of(order["razorpay_order_id"], paid["id"])
+    assert shop.paid_in_checkout(order["page_key"], paid["id"], signature) is True
+    with pytest.raises(shop_module.NotGenuine):
+        shop.paid_in_checkout(order["page_key"], "pay_other", signature)
+    # A second payment after the delivery is not swallowed.
+    second = razorpay.pay(newer["razorpay_order_id"], "captured")
+    signature = signature_of(newer["razorpay_order_id"], second["id"])
+    assert shop.paid_in_checkout(order["page_key"], second["id"], signature) is True
+    assert shop.order(order["page_key"])["needs_person"] == "paid_twice"
+    assert [row["payment_id"] for row in rows(shop, "fulfilments")] == [paid["id"]]
+    assert "second payment" in page_of(shop, order["page_key"])
+
+
+def test_no_new_order_when_the_first_one_is_paid_or_a_payment_waits(
+    shop: Any, razorpay: Razorpay
+) -> None:
+    paid, waits = shop.buy(may_be_contacted=True), shop.buy(may_be_contacted=True)
+    razorpay.pay(paid["razorpay_order_id"], "captured")
+    waiting = razorpay.pay(waits["razorpay_order_id"], "authorized")
+    for order in (paid, waits):
+        again = shop.order_again(order["page_key"], gift_wrap=True)
+        assert again["razorpay_order_id"] == order["razorpay_order_id"]
+        assert again["amount_minor"] == order["amount_minor"]
+    assert [row["order_id"] for row in rows(shop, "fulfilments")] == [paid["id"]]
+    assert 'id="pay"' not in page_of(shop, waits["page_key"])
+    assert shop.end(waits["page_key"], "expired") is False
+    # The waiting payment fails after all, and the customer can pay again.
+    razorpay.pay(waits["razorpay_order_id"], "failed", payment_id=waiting["id"])
+    shop.look_again(waits["page_key"])
+    assert 'id="pay"' in page_of(shop, waits["page_key"])
+
+
+def test_a_result_does_not_settle_what_the_shop_found_itself(
+    heard_shop: Any, razorpay: Razorpay
+) -> None:
+    order = heard_shop.buy(may_be_contacted=True)
+    newer = heard_shop.order_again(order["page_key"])
+    pays = [razorpay.pay(o["razorpay_order_id"], "captured") for o in (order, newer)]
+    heard_shop.razorpay_event(*razorpay.notice(pays[1], "captured", ACCOUNT, EVENTS))
+    send(heard_shop, message(newer, 1, payment_id=pays[1]["id"]))
+    assert rows(heard_shop, "fulfilments") == []
+    assert heard_shop.order(order["page_key"])["needs_person"] == "paid_twice"
+
+
+def test_two_results_for_two_payments_are_a_double_payment(shop: Any) -> None:
+    order = shop.buy(may_be_contacted=True)
+    send(shop, message(order, 1))
+    send(shop, message(order, 2, payment_id="pay_2"))
+    assert [row["payment_id"] for row in rows(shop, "fulfilments")] == ["pay_1"]
+    assert shop.order(order["page_key"])["needs_person"] == "paid_twice"
+
+
+def test_an_amount_that_changes_during_the_question_is_not_delivered(
+    shop: Any, razorpay: Razorpay, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order = shop.buy(may_be_contacted=True)
+    whole = shop._razorpay
+
+    def meanwhile(method: str, path: str, *sent: Any) -> Any:
+        monkeypatch.setattr(shop, "_razorpay", whole)
+        shop.order_again(order["page_key"], gift_wrap=True)
+        razorpay.pay(order["razorpay_order_id"], "captured")
+        return whole(method, path, *sent)
+
+    monkeypatch.setattr(shop, "_razorpay", meanwhile)
+    assert shop.end(order["page_key"]) is False
+    assert rows(shop, "fulfilments") == []
+    assert shop.order(order["page_key"])["needs_person"] == "paid_another_amount"
+
+
+def test_an_old_unpaid_order_expires_only_when_the_shop_wants_it(
+    tmp_path: Path, razorpay: Razorpay
+) -> None:
+    shop = shop_module.Shop(config(tmp_path, order_lifetime_minutes=60))
+    old, paid = shop.buy(may_be_contacted=True), shop.buy(may_be_contacted=True)
+    razorpay.pay(paid["razorpay_order_id"], "captured")
+    now = time.time()
+    assert shop.expire_old_orders(now + 3_590) == 0
+    assert shop.expire_old_orders(now + 3_610) == 1
+    assert shop.expire_old_orders(now + 9_999) == 0
+    assert shop.order(old["page_key"])["ended"] == "expired"
+    assert [row["order_id"] for row in rows(shop, "fulfilments")] == [paid["id"]]
+    shop.config = config(tmp_path)
+    shop.buy(may_be_contacted=True)
+    assert shop.expire_old_orders(now + 10**9) == 0
+
+
+def test_a_new_amount_is_a_new_order_and_is_told_before_it(
+    heard_shop: Any, razorpay: Razorpay, listener: Listener
+) -> None:
+    order = heard_shop.buy(may_be_contacted=True)
+    changed = heard_shop.order_again(order["page_key"], gift_wrap=True)
+    assert changed["amount_minor"] == order["amount_minor"] + 5_000
+    assert changed["razorpay_order_id"] != order["razorpay_order_id"]
+    new = razorpay.orders[changed["razorpay_order_id"]]
+    assert new["notes"] == {"purchase_id": "A-1001", "recovery_contact": "sms"}
+    assert [path for path, _, _ in listener.heard] == [
+        "/merchant/orders",
+        STATUS,
+        "/merchant/orders",
+    ]
+    report = read_report(listener.bodies(STATUS)[0])
+    assert (report.status, report.amount_minor) == ("amount_changed", changed["amount_minor"])
+    # The customer still had the old window open and paid there.
+    paid = razorpay.pay(order["razorpay_order_id"], "captured")
+    heard_shop.razorpay_event(*razorpay.notice(paid, "captured", ACCOUNT, EVENTS))
+    assert rows(heard_shop, "fulfilments") == []
+    assert heard_shop.order(order["page_key"])["needs_person"] == "paid_another_amount"
+
+
+def test_a_second_order_for_the_same_amount_can_be_paid_on_either_one(
+    heard_shop: Any, razorpay: Razorpay, listener: Listener
+) -> None:
+    order = heard_shop.buy(may_be_contacted=True)
+    newer = heard_shop.order_again(order["page_key"])
+    assert newer["amount_minor"] == order["amount_minor"] and listener.bodies(STATUS) == []
+    paid = razorpay.pay(order["razorpay_order_id"], "captured")
+    heard_shop.razorpay_event(*razorpay.notice(paid, "captured", ACCOUNT, EVENTS))
+    assert [row["payment_id"] for row in rows(heard_shop, "fulfilments")] == [paid["id"]]
+
+
+def test_two_payments_on_two_orders_go_to_a_person(heard_shop: Any, razorpay: Razorpay) -> None:
+    order = heard_shop.buy(may_be_contacted=True)
+    newer = heard_shop.order_again(order["page_key"])
+    for each in (order, newer):
+        paid = razorpay.pay(each["razorpay_order_id"], "captured")
+    heard_shop.razorpay_event(*razorpay.notice(paid, "captured", ACCOUNT, EVENTS))
+    assert rows(heard_shop, "fulfilments") == []
+    assert heard_shop.order(order["page_key"])["needs_person"] == "paid_twice"
+
+
+def test_a_message_about_the_replaced_order_moves_only_what_it_may(shop: Any) -> None:
+    order = shop.buy(may_be_contacted=True)
+    shop.order_again(order["page_key"])
+    send(shop, intent(order, 1))
+    assert shop.order(order["page_key"])["pay_url"] is None, "nobody pays on the old order"
+    stopped = {"result": "stopped", "credit": None, "payment_id": None}
+    send(shop, message(order, 2, reason="no_confirmed_payment", **stopped))
+    assert offers_payment(shop, order["page_key"]) is True
+    send(shop, message(order, 3))
+    assert [row["payment_id"] for row in rows(shop, "fulfilments")] == ["pay_1"]
+
+
+def test_an_old_order_that_was_never_reported_is_still_reported(
+    heard_shop: Any, listener: Listener
+) -> None:
+    listener.answers = [503]
+    order = heard_shop.buy(may_be_contacted=True)
+    heard_shop.order_again(order["page_key"])
+    heard_shop.report_waiting_orders()
+    told = {json.loads(body)["order_id"] for body in listener.bodies("/merchant/orders")[1:]}
+    assert order["razorpay_order_id"] in told and len(told) == 2
+    heard_shop.report_waiting_orders()
+    assert len(listener.bodies("/merchant/orders")) == 3
+
+
+def test_what_a_customer_writes_is_handed_over_as_it_is(
+    heard_shop: Any, listener: Listener
+) -> None:
+    order = heard_shop.buy(may_be_contacted=True)
+    listener.answers = [404, 202]
+    assert heard_shop.customer_writes(order["page_key"], "  paisa kat\ngaya  ") is True
+    assert heard_shop.customer_writes(order["page_key"], "   ") is False
+    heard_shop.send_reports(time.time() + 20)
+    first, second = listener.bodies("/merchant/customer-messages")
+    assert first == second
+    sent = IncomingCustomerMessage.model_validate_json(first)
+    assert (sent.text, sent.purchase_number, sent.channel) == ("paisa kat gaya", "A-1001", "chat")
+    # The page does not repeat it, and nothing on the order changed.
+    assert "paisa" not in page_of(heard_shop, order["page_key"])
+
+
+def test_a_database_from_before_works_and_its_orders_never_expire(
+    tmp_path: Path, razorpay: Razorpay
+) -> None:
+    with shop_module.closing(sqlite3.connect(tmp_path / "shop.sqlite3")) as db:
+        db.executescript(shop_module.TABLES)
+        db.execute(
+            "INSERT INTO orders (page_key, amount_minor, currency, may_be_contacted,"
+            " razorpay_order_id) VALUES (?, 49900, 'INR', 0, 'order_old')",
+            ("o" * 32,),
+        )
+        db.commit()
+    for _ in range(2):
+        shop = shop_module.Shop(config(tmp_path, order_lifetime_minutes=1))
+    assert shop.expire_old_orders(time.time() + 10**6) == 0
+    assert "Cotton shirt" in page_of(shop, "o" * 32)
+
+
+def test_the_buttons_work_and_need_the_page_of_the_order(
+    listening: tuple[Any, httpx2.Client],
+) -> None:
+    shop, client = listening
+    page = client.post("/orders", data={"product": "saree"}).headers["Location"]
+    assert "Silk saree, INR 12,500.00" in client.get(page).text
+    assert client.post("/orders", data={"product": "car"}).status_code == 400
+    assert client.post(f"{page}/again", data={"gift_wrap": "yes"}).status_code == 303
+    assert "INR 12,550.00" in client.get(page).text
+    assert client.post(f"{page}/message", data={"text": "<b>hello</b>"}).status_code == 303
+    assert client.post(f"{page}/cancel").headers["Location"] == page
+    text = client.get(page).text
+    assert "This order is cancelled" in text and "Cancel this order" not in text
+    # A cancelled order cannot be brought back or changed.
+    client.post(f"{page}/again")
+    assert len(rows(shop, "replaced_orders")) == 1
+    for action in ("cancel", "again", "message", "paid"):
+        assert client.post(f"/orders/{'x' * 32}/{action}").status_code == 404
 
 
 def test_its_entry_answers_as_the_contract_asks(shop: Any) -> None:

@@ -10,12 +10,17 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
+from itertools import zip_longest
 from typing import Final
 
 # A refund may be made between the start of a round of questions and the answer, and the clocks of
 # two companies differ. Longer than any round. If it is too long, less counts as returned until the
 # next total is told.
 ANSWER_MAY_BE_LATER: Final = timedelta(hours=1)
+# The other way round: our clock is ahead, or the API still shows what was true a moment ago.
+ANSWER_MAY_BE_OLD: Final = timedelta(minutes=5)
+# A signed event names whole seconds, and what is in it may be read a moment after its time.
+EVENT_MAY_BE_LATER: Final = timedelta(seconds=10)
 
 
 class RefundKind(StrEnum):
@@ -145,7 +150,8 @@ class _Walk:
         found_again = min(step, self.lost)
         self.lost -= found_again
         step -= found_again
-        until = item.at + (ANSWER_MAY_BE_LATER if item.is_an_answer else timedelta())
+        until = item.at + (ANSWER_MAY_BE_LATER if item.is_an_answer else EVENT_MAY_BE_LATER)
+        old = ANSWER_MAY_BE_OLD if item.is_an_answer else timedelta()
         for place in sorted(
             range(len(self.refunds)), key=lambda each: self._likely(each, item.at, until)
         ):
@@ -155,7 +161,7 @@ class _Walk:
                 refund.kind is RefundKind.FAILED
                 and before is not None
                 and refund.settled_at is not None
-                and refund.settled_at <= before
+                and refund.settled_at <= min(before, item.at - old)
             ):
                 continue
             part = min(step, refund.amount_minor - self.inside[place])
@@ -193,6 +199,26 @@ class _Walk:
 _BY_KIND: Final = (RefundKind.PROCESSED, RefundKind.CREATED, RefundKind.FAILED, None)
 
 
+def _without_old_answers(told: list[ToldTotal]) -> list[ToldTotal]:
+    """An answer that is lower than the total told moments before, and the next total is back up,
+    only showed what was true before. As long as it is the newest one it counts."""
+    kept: list[ToldTotal] = []
+    risen_at: datetime | None = None
+    for item, following in zip_longest(told, told[1:]):
+        if (
+            item.is_an_answer
+            and following is not None
+            and risen_at is not None
+            and item.at - risen_at <= ANSWER_MAY_BE_OLD
+            and item.total_minor < kept[-1].total_minor <= following.total_minor
+        ):
+            continue
+        if item.total_minor > (kept[-1].total_minor if kept else 0):
+            risen_at = item.at
+        kept.append(item)
+    return kept
+
+
 def read_refunds(
     *,
     amount_minor: int,
@@ -217,7 +243,7 @@ def read_refunds(
         return sum(item.amount_minor for item in refunds if item.kind is kind)
 
     walk = _Walk(refunds, [0] * len(refunds))
-    walk.follow(told, amount_minor)
+    walk.follow(_without_old_answers(told), amount_minor)
     said = min(told[-1].total_minor, amount_minor) if told else None
     said_at = told[-1].at if told else None
 
@@ -228,9 +254,12 @@ def read_refunds(
         # Which of them is wrong is not known.
         unclear, reason = amount_minor, UnclearReason.MORE_THAN_PAID
 
-    returned = min(processed + walk.unnamed, amount_minor)
+    # We know of an unnamed refund only from a total. So together they are never more than one.
+    highest = max((min(item.total_minor, amount_minor) for item in told), default=0)
+    unnamed = min(walk.unnamed, max(0, highest - processed))
+    returned = min(processed + unnamed, amount_minor)
     # A total from after a refund was processed has to contain it.
-    must_contain = walk.unnamed + sum(
+    must_contain = unnamed + sum(
         item.amount_minor
         for item in refunds
         if item.kind is RefundKind.PROCESSED
@@ -241,8 +270,7 @@ def read_refunds(
     missing = max(walk.lost, min(must_contain, amount_minor) - (said or 0) if told else 0)
     if missing > 0:
         returned = max(0, returned - missing)
-        if missing > unclear:
-            unclear, reason = missing, reason or UnclearReason.TOTAL_TOO_LOW
+        unclear, reason = unclear + missing, reason or UnclearReason.TOTAL_TOO_LOW
 
     # Doubt wins over "returned", and both over "started": no amount is named twice.
     unclear = min(unclear, amount_minor)

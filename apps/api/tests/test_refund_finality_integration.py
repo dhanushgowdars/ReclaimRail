@@ -67,6 +67,7 @@ async def store_refund(
     order_id: str | None = None,
     account_id: str | None = None,
     changes: dict[str, object] | None = None,
+    payment_changes: dict[str, object] | None = None,
 ) -> UUID:
     """One signed refund event as Razorpay sends it: the refund and beside it the payment.
 
@@ -85,7 +86,7 @@ async def store_refund(
         "order_id": order_id or shop.order_id,
         "method": "upi",
         "created_at": int(at(5).timestamp()),
-    }
+    } | (payment_changes or {})
     refund = {
         "id": f"rfnd_{refund_id}_{shop.order_id[-20:]}",
         "entity": "refund",
@@ -815,3 +816,28 @@ async def test_the_second_payment_keeps_its_own_time(shop: Shop) -> None:
     await refund(shop, "b", "processed", 6)
     await refund(shop, "b", "failed", 4 * 24 * 60)
     assert (await shop.purchase()).possible_double_payment_at == at(5)
+
+
+@pytest.mark.asyncio
+async def test_an_answer_that_comes_too_early_does_not_take_the_place_of_the_next(
+    shop: Shop,
+) -> None:
+    await paid_twice(shop)
+    async with shop.sessions.begin() as session:
+        await project_provider_payment(session, payment=answer_of(shop, "b", 0), observed_at=at(5))
+    await refund(shop, "b", "processed", 20)
+    # The round began before the refund, and its answer is stored after it.
+    asked = [await told_by_api(shop, "b", 0, minute) for minute in (19.9, 19.95, 24, 26, 600)]
+    assert asked == [True, False, True, False, False]
+    await one_round(shop, 601)
+    assert await money(shop) == ("captured", 0, 0, AMOUNT)
+    assert await ledger(shop) == TWICE
+
+
+@pytest.mark.asyncio
+async def test_a_clock_that_is_behind_adds_no_row_at_every_look(shop: Shop) -> None:
+    await paid_twice(shop)
+    await refund(shop, "b", "processed", 60, payment_changes={"amount_refunded": None})
+    asked = [await told_by_api(shop, "b", 0, minute) for minute in (20, 25, 30, 40, 61, 62, 63)]
+    assert asked.count(True) <= 3, "once from before the refund and once after it"
+    assert await money(shop) == ("captured", 0, 0, AMOUNT)

@@ -258,6 +258,34 @@ B = {"refund": "rfnd_b", "refund_created_at": at(20)}
             ),
             (PRICE, 0, 0),
         ),
+        # An answer that is a moment old, just after the failure and just after the return.
+        (
+            (
+                *(said(PROCESSED, 6), total(6, PRICE), said(FAILED, 20), total(20, 0)),
+                *(answer(20.1, PRICE), answer(22, 0)),
+            ),
+            (0, 0, 0),
+        ),
+        (
+            (said(PROCESSED, 6), total(6, PRICE), answer(6.1, 0), answer(8, PRICE)),
+            (PRICE, 0, 0),
+        ),
+        # What is in a signed event may be read a moment after its time.
+        (
+            (
+                total(0.95, HALF),
+                *(said(PROCESSED, 6, HALF), total(6, HALF), answer(60, HALF)),
+            ),
+            (HALF, 0, 0),
+        ),
+        # Two doubts are added: one refund contradicts itself, the other left the total.
+        (
+            (
+                *(said(FAILED, 2, HALF), said(PROCESSED, 3, HALF), total(3, HALF)),
+                *(said(PROCESSED, 6, HALF, **B), total(6, 2 * HALF), answer(60, 0)),
+            ),
+            (0, 0, 2 * HALF),
+        ),
         # Two halves from before refunds were read, and one of them fails now.
         (
             (total(6, HALF), total(7, 2 * HALF), said(FAILED, 90, HALF), total(90, HALF)),
@@ -302,6 +330,7 @@ def test_when_everything_was_told_the_truth_comes_out_however_razorpay_counts() 
         for minute, name, kind, amount in steps:
             if draw.random() < 0.3:
                 words.append(answer(minute - 0.5, sum(inside.values())))
+            told_before = sum(inside.values())
             if kind is PROCESSED or (kind is CREATED and raised_when_made):
                 inside[name] = amount
             elif kind is FAILED and lowered:
@@ -311,6 +340,10 @@ def test_when_everything_was_told_the_truth_comes_out_however_razorpay_counts() 
             if draw.random() < 0.3:
                 # The round began a moment earlier than Razorpay's answer.
                 words.append(answer(minute - 0.1, sum(inside.values())))
+            if draw.random() < 0.3:
+                # Our clock is ahead, or the API still shows what was true a moment ago.
+                words.append(answer(minute + 0.1, told_before))
+        words.append(answer(clock + 200, sum(inside.values())))
         draw.shuffle(words)
         assert money(read(*words)) == (returned, started, 0), (raised_when_made, lowered, words)
 

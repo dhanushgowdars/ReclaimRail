@@ -191,7 +191,7 @@ class _Walk:
         one to which something happened soonest after the round began."""
         refund = self.refunds[place]
         times = (refund.known_since, refund.processed_at)
-        soon = min((time for time in times if time is not None and at < time), default=until)
+        soon = min((time for time in times if time is not None and at <= time), default=until)
         return (
             refund.processed_at is None or refund.processed_at > at,
             soon,

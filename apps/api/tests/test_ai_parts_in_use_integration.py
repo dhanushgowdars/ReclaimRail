@@ -11,7 +11,6 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 from sqlalchemy import delete, select, text, update
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.models.intelligence import (
@@ -330,13 +329,27 @@ async def test_every_look_asks_the_shop_first(
 
 
 @pytest.mark.asyncio
-async def test_when_the_mode_cannot_be_read_the_rules_answer_alone(recorded: Shop) -> None:
-    async def broken(session: AsyncSession, account_id: str) -> None:
-        await session.execute(text("SELECT 1 FROM no_such_table"))
-
+@pytest.mark.parametrize("look", [frequent_look, hourly_look, look_before_a_plan])
+async def test_when_the_mode_cannot_be_read_the_rules_answer_alone(
+    recorded: Shop,
+    monkeypatch: pytest.MonkeyPatch,
+    look: Callable[[Shop, Settings], Awaitable[None]],
+) -> None:
+    """The table itself is gone. The error must not take the answer of the rules with it."""
+    monkeypatch.setattr("app.workers.incident_detection_worker.utc_now", lambda: at(60))
+    current = settings(recorded, payment_diagnosis_model="recorded", shadow_diagnosis_enabled=True)
     await switch_explanations(recorded, "recorded")
     await open_question(recorded)
-    await payment_intelligence.DiagnosisSweep(recorded.sessions, reader_for=broken).run(now=at(60))
+
+    async def rename(now: str, then: str) -> None:
+        async with recorded.sessions.begin() as session:
+            await session.execute(text(f"ALTER TABLE {now} RENAME TO {then}"))
+
+    await rename("ai_part_modes", "ai_part_modes_away")
+    try:
+        await look(recorded, current)
+    finally:
+        await rename("ai_part_modes_away", "ai_part_modes")
     found = await evidence(recorded)
     assert len(found.causes) > 1 and found.hypotheses == ()
 

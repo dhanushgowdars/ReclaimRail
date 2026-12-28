@@ -196,7 +196,7 @@ async def diagnose_and_store(
             # The second: a clock elsewhere is ahead of ours. The next look compares again.
             return False
         found = await diagnose_with_reader(
-            stored, await _reader_of_shop(session, root.account_id, reader_for)
+            stored, await reader_for(session, root.account_id) if reader_for else None
         )
         number = newest.number + 1 if newest is not None else 1
         try:
@@ -224,20 +224,6 @@ async def diagnose_and_store(
             await _store_hypothesis(session, added, found.model, at=as_of)
         return True
     raise ChangedMeanwhileError("Another look at this purchase was faster")
-
-
-async def _reader_of_shop(
-    session: AsyncSession, account_id: str, reader_for: ReaderForShop | None
-) -> SequenceReader | None:
-    """If nobody can say what the shop allows, nobody is asked, and the rules still answer."""
-    if reader_for is None:
-        return None
-    try:
-        async with session.begin_nested():
-            return await reader_for(session, account_id)
-    except DBAPIError as error:
-        LOGGER.error("The mode of the explanation is not known: %s", type(error.orig).__name__)
-        return None
 
 
 async def _root(session: AsyncSession, purchase_id: UUID) -> Purchase:

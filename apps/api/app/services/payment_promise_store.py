@@ -205,9 +205,11 @@ class StoredModes:
         self._session = session
 
     async def get(self, account_id: str, part: AIPart) -> PartMode | None:
-        row = await self._session.get(
-            AIPartModeRecord, (account_id, part.value), populate_existing=True
-        )
+        # A read that fails ends here. Whoever asked says "off" and goes on in its transaction.
+        async with self._session.begin_nested():
+            row = await self._session.get(
+                AIPartModeRecord, (account_id, part.value), populate_existing=True
+            )
         return _mode(row) if row is not None else None
 
     async def save(self, mode: PartMode) -> bool:

@@ -1,9 +1,13 @@
 """The guard with its real parts: our records, the stored questions and the limit of the day."""
 
+import asyncio
 import logging
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from typing import Final, Self
 
 from sqlalchemy import func, or_, select
@@ -11,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
 from app.core.config import Settings
-from app.core.database import get_session_factory
+from app.core.database import GUARD_CONNECTIONS, get_guard_session_factory
 from app.db.models.guard_query import GuardQuery
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_truth import PaymentTruthReconciliationState
@@ -35,6 +39,41 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+class GuardBusyError(RuntimeError):
+    """Too many questions at once. The agent gets no answer, so it has no permission."""
+
+
+class GuardDoor:
+    """Only as many questions at once as the guard has connections, and a short line per shop.
+
+    The same process takes the events of payments. They must not wait behind agents.
+    """
+
+    def __init__(self, *, at_once: int = GUARD_CONNECTIONS, of_one_shop: int = 8) -> None:
+        self._places = asyncio.Semaphore(at_once)
+        self._most = of_one_shop
+        self._inside: Counter[str] = Counter()
+
+    @asynccontextmanager
+    async def enter(self, account_id: str) -> AsyncIterator[None]:
+        if self._inside[account_id] >= self._most:
+            raise GuardBusyError("Too many questions of this shop at once")
+        self._inside[account_id] += 1
+        try:
+            async with self._places:
+                yield
+        finally:
+            self._inside[account_id] -= 1
+            if not self._inside[account_id]:
+                del self._inside[account_id]
+
+
+@lru_cache(maxsize=1)
+def guard_door() -> GuardDoor:
+    """One for the whole process: the signed address and MCP share it."""
+    return GuardDoor()
+
+
 @dataclass(frozen=True, slots=True)
 class GuardRuntime:
     guard: CollectGuard
@@ -51,7 +90,7 @@ class GuardRuntime:
         session_factory: async_sessionmaker[AsyncSession] | None = None,
         clock: Clock = utc_now,
     ) -> Self:
-        sessions = session_factory or get_session_factory()
+        sessions = session_factory or get_guard_session_factory()
         facts = StoredFacts(
             sessions,
             clock=clock,

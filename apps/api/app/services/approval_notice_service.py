@@ -23,11 +23,11 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Final, Protocol
-from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import is_web_address
 from app.db.models.recovery import RecoveryApproval, RecoveryApprovalStatus
 from app.domain.exceptions.rules import ExceptionReason, exception_reasons
 from app.services.exception_queue_service import load_current_step, today_reasons
@@ -59,7 +59,7 @@ class NoticeState(StrEnum):
 
 
 # A link can still be opened in these. An unclear notice may be in the mailbox of the person.
-_OPEN: Final = frozenset(
+OPEN_STATES: Final = frozenset(
     {NoticeState.WAITING, NoticeState.SENDING, NoticeState.SENT, NoticeState.UNCLEAR}
 )
 
@@ -250,13 +250,8 @@ class NoticeRules:
     def __post_init__(self) -> None:
         if len(self.key) < SHORTEST_KEY:
             raise ValueError(f"The key for notices needs at least {SHORTEST_KEY} characters")
-        page = urlsplit(self.page_url)
-        here = page.scheme == "http" and page.hostname in {"127.0.0.1", "localhost"}
-        if (
-            not page.hostname
-            or not (page.scheme == "https" or here)
-            or any(sign in self.page_url for sign in "?#@\\")
-        ):
+        # The rule of the settings itself, so that what they accept is never refused here.
+        if not is_web_address(self.page_url, path_allowed=True):
             raise ValueError("The page for approvals needs a plain https address")
 
     def token(self, notice_id: UUID) -> str:
@@ -331,7 +326,7 @@ async def prepare_notice(
     others = await store.of_approval(approval_id)
     question = await ask(approval_id)
     for other in others:
-        if other.state in _OPEN and not other.asks(question, now):
+        if other.state in OPEN_STATES and not other.asks(question, now):
             await _end(store, other.notice_id)
     if question is None or not question.can_be_answered(now):
         return None
@@ -355,7 +350,7 @@ async def prepare_notice(
 async def _end(store: NoticeStore, notice_id: UUID) -> None:
     """Its approval, version and evidence never change, so once it is wrong it stays wrong."""
     async with store.locked(notice_id) as held:
-        if held.notice.state in _OPEN:
+        if held.notice.state in OPEN_STATES:
             held.save(_over(held.notice))
 
 
@@ -513,7 +508,7 @@ async def open_link(
     if notice.state is NoticeState.USED:
         return OpenedLink(LinkAnswer.ALREADY_USED)
     question = await ask(notice.approval_id)
-    if notice.state not in _OPEN or not notice.asks(question, now):
+    if notice.state not in OPEN_STATES or not notice.asks(question, now):
         await _end(store, notice.notice_id)
         return OpenedLink(LinkAnswer.NOT_VALID)
     return OpenedLink(LinkAnswer.OPEN, question)
@@ -551,7 +546,7 @@ async def take_link(
         same = (notice.use.decision, notice.use.reviewer_id) == (decision, reviewer_id)
         return OpenedLink(LinkAnswer.TAKEN_BEFORE if same else LinkAnswer.ALREADY_USED)
     question = await ask(notice.approval_id)
-    if question is None or notice.state not in _OPEN or not notice.asks(question, now):
+    if question is None or notice.state not in OPEN_STATES or not notice.asks(question, now):
         await _end(store, notice.notice_id)
         return OpenedLink(LinkAnswer.NOT_VALID)
     outcome = await decide(question)

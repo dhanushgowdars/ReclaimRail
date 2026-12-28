@@ -152,7 +152,11 @@ async def start_test_mode_incident_drill(
         )
     configured_token = settings.payment_lab_access_token
     expected = configured_token.get_secret_value() if configured_token is not None else None
-    if not expected or not access_token or not secrets.compare_digest(expected, access_token):
+    if (
+        not expected
+        or not access_token
+        or not secrets.compare_digest(expected.encode(), access_token.encode())
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Test Mode access token"
         )

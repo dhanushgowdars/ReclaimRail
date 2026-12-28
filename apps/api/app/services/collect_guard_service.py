@@ -7,13 +7,13 @@ with its answer, in a ``QuestionStore`` of its own, so that two agents are not b
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Final, Protocol, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import exists, func, select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.payment import PaymentAttempt
@@ -98,6 +98,8 @@ class AskedQuestion:
     answer: GuardAnswer
     # Counts the allows of this purchase, from 1. None beside "wait" and "deny".
     allow_number: int | None
+    # Our own steps as they were when the facts were read. Is one different now, it is asked again.
+    own_steps: tuple[str, ...] | None = None
 
 
 class QuestionStore(Protocol):
@@ -170,15 +172,30 @@ class CollectGuard:
         self._hours, self._policy = hours or ContactHoursPolicy(), policy or GuardPolicy()
         self._read_limit = read_limit
 
+    async def was_asked(self, question: Question) -> bool:
+        """This question has a stored answer already, so it is no new one."""
+        if question.question_id is None:
+            return False
+        try:
+            async with self._in_time():
+                asked = await self._questions.find(
+                    question.account_id, question.agent, question.question_id
+                )
+        except Exception as error:
+            LOGGER.error("The stored questions cannot be read: %s", type(error).__name__)
+            return False
+        return asked is not None
+
     async def ask(self, question: Question) -> GuardAnswer:
         """An allow is given only when it is stored. Anything that goes wrong is "wait"."""
         for _ in range(3):
+            own_steps: tuple[str, ...] | None = None
             try:
                 async with self._in_time():
                     known = await self._known(question)
                     if known is not None:
                         return known
-                    answer, number = await self._judge(question)
+                    answer, number, own_steps = await self._judge(question)
             except QuestionConflictError:
                 raise
             except UnknownPurchaseError:
@@ -190,7 +207,8 @@ class CollectGuard:
                 number = None
             try:
                 async with self._in_time():
-                    if await self._questions.add(AskedQuestion(uuid4(), question, answer, number)):
+                    asked = AskedQuestion(uuid4(), question, answer, number, own_steps)
+                    if await self._questions.add(asked):
                         return answer
             except Exception as error:
                 LOGGER.error("A question cannot be stored: %s", type(error).__name__)
@@ -232,12 +250,12 @@ class CollectGuard:
             return stored
         # An allow is repeated only while nothing new speaks against it. The customer may have paid
         # or said stop since.
-        answer, _ = await self._judge(question, without=stored)
+        answer, _, _ = await self._judge(question, without=stored)
         return stored if answer.verdict is Verdict.ALLOW else answer
 
     async def _judge(
         self, question: Question, *, without: GuardAnswer | None = None
-    ) -> tuple[GuardAnswer, int | None]:
+    ) -> tuple[GuardAnswer, int | None, tuple[str, ...]]:
         facts = await self._facts.load(
             question.account_id, question.purchase, channel=question.channel
         )
@@ -254,7 +272,8 @@ class CollectGuard:
             now=self._clock(),
             policy=self._policy,
         )
-        return answer, len(earlier) + 1 if answer.verdict is Verdict.ALLOW else None
+        number = len(earlier) + 1 if answer.verdict is Verdict.ALLOW else None
+        return answer, number, facts.own_steps
 
 
 # --- The records of the product. ----------------------------------------------------------------
@@ -304,6 +323,21 @@ OPEN_STEP: Final = (
     RecoveryActionStatus.EXECUTING.value,
     RecoveryActionStatus.NEEDS_CHECK.value,
 )
+
+
+async def load_own_steps(
+    session: AsyncSession, purchase_ids: Collection[UUID]
+) -> tuple[tuple[UUID, str], ...]:
+    """Each step of ours that asks for money or writes to the customer, with its state."""
+    rows = await session.execute(
+        select(RecoveryAction.id, RecoveryAction.status)
+        .join(RecoveryCase, RecoveryCase.id == RecoveryAction.recovery_case_id)
+        .where(
+            RecoveryCase.purchase_id.in_(purchase_ids), RecoveryAction.action_type.in_(OWN_STEPS)
+        )
+        .order_by(RecoveryAction.id)
+    )
+    return tuple(rows.tuples())
 
 
 @dataclass(frozen=True, slots=True)
@@ -407,15 +441,7 @@ async def load_guard_facts(
         if case is not None and options is not None
         else None
     )
-    own_step = await session.scalar(
-        select(
-            exists().where(
-                RecoveryAction.recovery_case_id.in_([item.id for item in cases]),
-                RecoveryAction.action_type.in_(OWN_STEPS),
-                RecoveryAction.status.in_(OPEN_STEP),
-            )
-        )
-    )
+    own_steps = await load_own_steps(session, ids)
     # Payment by payment, as the question to Razorpay is counted.
     control = PaymentTruthReconciliationState
     answered: dict[str, datetime | None] = {
@@ -466,7 +492,8 @@ async def load_guard_facts(
         last_contact_at=contact.last_contact_at if contact is not None else None,
         promise=await promise_hold(session, purchase_id) if promise_hold is not None else None,
         needs_approval=draft.decision.required_approval if draft is not None else (),
-        own_step_open=bool(own_step),
+        own_step_open=any(status in OPEN_STEP for _, status in own_steps),
+        own_steps=tuple(f"{step}:{status}" for step, status in own_steps),
         person_known=bool(person.known),
         rules_allow=options is not None and bool(options.allowed),
         guardrails=(

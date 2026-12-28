@@ -191,7 +191,8 @@ async def _not_looked_at(session: AsyncSession, now: datetime) -> Sequence[UUID]
                 CustomerMessage.text.is_not(None),
                 CustomerMessage.received_at > now - LOOK_BACK,
             )
-            .order_by(CustomerMessage.received_at, CustomerMessage.id)
+            # In any order: messages that fail again and again never keep the others waiting.
+            .order_by(func.random())
             .limit(MESSAGES_A_ROUND)
         )
     ).all()

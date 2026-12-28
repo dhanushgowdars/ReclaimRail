@@ -24,6 +24,7 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProviderError,
     RazorpayPaymentLinkStatus,
 )
+from app.services.link_withdrawal import SAID_BY_THE_SHOP, may_have_unrecorded_link
 from app.services.purchase_service import (
     attach_recovery_link_order,
     lock_purchase_for_attempt,
@@ -62,11 +63,6 @@ PENDING_RECOVERY_ACTION_STATUSES = frozenset(
     },
 )
 
-
-# The shop ended the purchase or changed its amount, so our link may not take the money.
-ENDED_BY_SHOP_REASON = "purchase_ended_by_shop"
-AMOUNT_CHANGED_REASON = "purchase_amount_changed_by_shop"
-SAID_BY_THE_SHOP = frozenset({ENDED_BY_SHOP_REASON, AMOUNT_CHANGED_REASON})
 
 OPEN_APPROVAL_STATUSES = (
     RecoveryApprovalStatus.PENDING.value,
@@ -193,21 +189,6 @@ def _closed_without_link_reason(recovery_case: RecoveryCase) -> str:
     ):
         return recovery_case.link_withdrawal_reason
     return "payment_completed_without_active_recovery_link"
-
-
-def may_have_unrecorded_link(action: RecoveryAction) -> bool:
-    """A link request was sent, but no provider link ID was stored for it."""
-    return (
-        action.action_type == RecoveryActionType.CREATE_PAYMENT_LINK.value
-        and action.provider_action_id is None
-        and action.execution_attempt_count > 0
-        and action.status
-        in {
-            RecoveryActionStatus.EXECUTING.value,
-            RecoveryActionStatus.NEEDS_CHECK.value,
-            RecoveryActionStatus.FAILED.value,
-        }
-    )
 
 
 def _next_link_search_at(

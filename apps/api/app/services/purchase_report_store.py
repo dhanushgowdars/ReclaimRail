@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID, uuid4
 
-from sqlalchemy import Select, and_, case, exists, func, or_, select, update
+from sqlalchemy import Select, and_, case, exists, func, literal, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -38,6 +38,7 @@ from app.services.purchase_ending_service import (
     LatePayment,
     LockedReports,
     PurchaseKey,
+    ReportedPage,
     StoredReport,
 )
 
@@ -117,11 +118,18 @@ class StoredReports:
     async def reports(self, key: PurchaseKey) -> Sequence[StoredReport]:
         return tuple(_report(row) for row in await self._session.scalars(_of(key)))
 
-    async def reported_purchases(self) -> Sequence[PurchaseKey]:
-        """Only those with money on one of their orders. The others have no late payment, and the
-        list of all reports only grows."""
+    async def reported_purchases(self, *, after: PurchaseKey | None, at_most: int) -> ReportedPage:
+        """Of one page, only those with money that no late payment names yet. The list of reports
+        only grows, so a round never reads all of it."""
         report = PurchaseStatusReport
-        money = PaymentAttempt.current_state.in_([state.value for state in HAS_MONEY])
+        money = and_(
+            PaymentAttempt.provider == PROVIDER,
+            PaymentAttempt.current_state.in_([state.value for state in HAS_MONEY]),
+            ~exists().where(
+                LatePaymentRecord.account_id == report.account_id,
+                LatePaymentRecord.payment_id == PaymentAttempt.provider_payment_id,
+            ),
+        )
         order, root = aliased(Purchase), aliased(Purchase)
         by_purchase = (
             select(PaymentAttempt.id)
@@ -148,13 +156,40 @@ class StoredReports:
                 OrderRegistration.merchant_reference == report.purchase_number,
             )
         )
+        name = tuple_(report.account_id, report.purchase_number)
+        next_ones = select(report.account_id, report.purchase_number).distinct()
+        if after is not None:
+            next_ones = next_ones.where(
+                name > tuple_(literal(after.account_id), literal(after.purchase_number))
+            )
+        page = [
+            PurchaseKey(*row)
+            for row in (
+                await self._session.execute(
+                    next_ones.order_by(report.account_id, report.purchase_number).limit(at_most)
+                )
+            ).tuples()
+        ]
+        if not page:
+            return ReportedPage((), None)
+        first, last = page[0], page[-1]
         rows = await self._session.execute(
             select(report.account_id, report.purchase_number)
-            .where(or_(exists(by_purchase), exists(by_order)))
+            .where(
+                name >= tuple_(literal(first.account_id), literal(first.purchase_number)),
+                name <= tuple_(literal(last.account_id), literal(last.purchase_number)),
+                or_(
+                    by_purchase.correlate(report).exists(),
+                    by_order.correlate(report).exists(),
+                ),
+            )
             .distinct()
             .order_by(report.account_id, report.purchase_number)
         )
-        return tuple(PurchaseKey(*row) for row in rows.tuples())
+        return ReportedPage(
+            tuple(PurchaseKey(*row) for row in rows.tuples()),
+            last if len(page) == at_most else None,
+        )
 
     async def open_late_payment(self, found: LatePayment) -> bool:
         new = await self._session.scalar(
@@ -309,14 +344,18 @@ class StoredAbandoned:
         )
         return new is not None
 
-    async def not_paid(self, noticed_since: datetime) -> Sequence[AbandonedCheckout]:
+    async def not_paid(
+        self, noticed_since: datetime, *, at_most: int
+    ) -> Sequence[AbandonedCheckout]:
+        """In any order, so that a long list has no end that is never reached."""
         rows = await self._session.scalars(
             select(AbandonedCheckoutRecord)
             .where(
                 AbandonedCheckoutRecord.noticed_at >= noticed_since,
                 AbandonedCheckoutRecord.later.is_distinct_from(CheckoutState.PAID.value),
             )
-            .order_by(AbandonedCheckoutRecord.noticed_at, AbandonedCheckoutRecord.order_id)
+            .order_by(func.random())
+            .limit(at_most)
         )
         return tuple(abandoned_of(row) for row in rows)
 

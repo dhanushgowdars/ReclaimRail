@@ -266,8 +266,10 @@ async def _apply_message_rules(
         ).value
         action.completed_at = evaluated_at
 
-        _apply_denied_case_projection(
+        await _apply_denied_case_projection(
+            session,
             recovery_case,
+            snapshot=snapshot,
             outcome=decision.outcome,
             executed_at=evaluated_at,
             recheck_at=temporary_refusal_recheck_at(decision, snapshot),

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 
 from app.api.routes.customer_messages import DatabaseSessionDependency, signed_shop_body
+from app.services.order_registration_service import judge_again_with_new_amount
 from app.services.purchase_ending_service import (
     HTTP_STATUS,
     NotAReportError,
@@ -55,6 +56,20 @@ async def receive_purchase_status(
             report=report,
             received_at=datetime.now(UTC),
         )
+        said = receipt.standing
+        if (
+            said.ended is None
+            and not said.amount_unclear
+            and said.amount_minor is not None
+            and said.currency is not None
+        ):
+            await judge_again_with_new_amount(
+                session,
+                PurchaseKey(account_id, report.purchase_number),
+                amount_minor=said.amount_minor,
+                currency=said.currency,
+                now=datetime.now(UTC),
+            )
         known = await purchase_is_known(session, PurchaseKey(account_id, report.purchase_number))
     response.status_code = HTTP_STATUS[receipt.disposition]
     return PurchaseStatusReceipt(

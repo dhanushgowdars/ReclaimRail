@@ -29,7 +29,7 @@ from starlette.types import Receive, Scope, Send
 
 from app.core.config import Settings
 from app.mcp_guard import TOOLS, GuardTools
-from app.services.guard_runtime import GuardRuntime
+from app.services.guard_runtime import GuardBusyError, GuardDoor, GuardRuntime, guard_door
 
 MCP_PATH: Final = "/guard/mcp"
 # A question is a few hundred bytes.
@@ -55,23 +55,33 @@ def _tools() -> list[Tool]:
 
 
 def server_of(
-    tools: GuardTools, *, over_the_limit: Callable[[], Awaitable[int | None]]
+    tools: GuardTools,
+    *,
+    account_id: str,
+    door: GuardDoor,
+    over_the_limit: Callable[[], Awaitable[int | None]],
 ) -> Server[dict[str, Any]]:
     """The four tools of one shop."""
+
+    async def result_of(params: CallToolRequestParams) -> dict[str, object]:
+        try:
+            async with door.enter(account_id):
+                wait = await over_the_limit()
+                if wait is None:
+                    return await tools.call(params.name, params.arguments)
+        except GuardBusyError:
+            return {"available": False, "reason": "too_many_at_once", "try_again_in_seconds": 1}
+        return {
+            "available": False,
+            "reason": "too_many_questions_today",
+            "try_again_in_seconds": wait,
+        }
 
     async def list_tools(_: object, __: object) -> ListToolsResult:
         return ListToolsResult(tools=_tools())
 
     async def call_tool(_: object, params: CallToolRequestParams) -> CallToolResult:
-        wait = await over_the_limit()
-        if wait is not None:
-            result: dict[str, object] = {
-                "available": False,
-                "reason": "too_many_questions_today",
-                "try_again_in_seconds": wait,
-            }
-        else:
-            result = await tools.call(params.name, params.arguments)
+        result = await result_of(params)
         return CallToolResult(
             content=[TextContent(type="text", text=json.dumps(result))],
             structured_content=result,
@@ -90,7 +100,10 @@ def server_of(
 class GuardMcp:
     """The address. It checks the secret first and hands the request to the server of that shop."""
 
-    def __init__(self, settings: Settings, runtime: GuardRuntime) -> None:
+    def __init__(
+        self, settings: Settings, runtime: GuardRuntime, *, door: GuardDoor | None = None
+    ) -> None:
+        door = door or guard_door()
         self._tokens = {
             account: token.get_secret_value().encode()
             for account, token in settings.collect_guard_mcp_tokens.items()
@@ -106,6 +119,8 @@ class GuardMcp:
                         session_factory=runtime.session_factory,
                         clock=runtime.clock,
                     ),
+                    account_id=account,
+                    door=door,
                     over_the_limit=lambda account=account: runtime.over_the_limit(account),  # type: ignore[misc]
                 ),
                 json_response=True,

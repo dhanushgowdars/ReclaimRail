@@ -24,7 +24,11 @@ from sqlalchemy.exc import DBAPIError
 from app.api.guard_mcp import MCP_PATH, GuardMcp, join
 from app.api.routes.customer_messages import message_signature
 from app.core.config import Settings, get_settings
-from app.core.database import get_database_session, get_session_factory
+from app.core.database import (
+    get_database_session,
+    get_guard_session_factory,
+    get_session_factory,
+)
 from app.db.models.approval_notice import ApprovalNoticeRecord
 from app.db.models.customer_message import CustomerMessage
 from app.db.models.guard_query import GuardQuery
@@ -141,6 +145,7 @@ async def runtime(shop: Shop) -> AsyncIterator[Runtime]:
         get_settings: lambda: settings,
         get_database_session: session,
         get_session_factory: lambda: shop.sessions,
+        get_guard_session_factory: lambda: shop.sessions,
     }
     async with httpx2.AsyncClient(
         transport=httpx2.ASGITransport(app=application), base_url="http://127.0.0.1"
@@ -343,7 +348,10 @@ async def test_the_signed_address_answers_counts_and_keeps_the_shop_apart(
     assert theirs.json()["truth_version"] is None
 
     runtime.settings.collect_guard_daily_questions_per_shop = 3
-    codes = [(await runtime.signed(path, asks(shop))).status_code for _ in range(4)]
+    codes = [
+        (await runtime.signed(path, asks(shop, question_id=f"q{turn}"))).status_code
+        for turn in range(4)
+    ]
     assert codes[-1] == 429 and 200 in codes
     # The other shop has its own count.
     other = await runtime.signed(path, asks(shop), secret="o" * 40, account=OTHER)
@@ -796,7 +804,8 @@ async def test_no_request_puts_a_part_of_the_ai_into_shadow_or_live(runtime: Run
         return {m["part"]: m["in_force"] for m in modes if m["account_id"] == shop.account_id}
 
     assert await of_the_shop() == {
-        "message_reader": "off",
+        # Nobody chose one, so the setting counts: a comparison without effect.
+        "message_reader": "recorded",
         "promise_reader": "recorded",
         "failure_explanation": "off",
         "purchase_investigator": "off",

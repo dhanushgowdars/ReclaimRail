@@ -663,6 +663,60 @@ ATTACH_REASONS: Final = {
 }
 
 
+async def judge_again_with_new_amount(
+    session: AsyncSession, key: PurchaseKey, *, amount_minor: int, currency: str, now: datetime
+) -> int:
+    """The new order came before the report of its amount and was refused for it. Ask once more.
+
+    A person who has closed the review already is not asked again. The caller commits, together
+    with the report.
+    """
+    ids = await session.scalars(
+        select(OrderRegistration.id)
+        .where(
+            OrderRegistration.account_id == key.account_id,
+            OrderRegistration.merchant_reference == key.purchase_number,
+            OrderRegistration.amount_minor == amount_minor,
+            OrderRegistration.currency == currency,
+        )
+        .order_by(OrderRegistration.id)
+    )
+    # Every report first and its cases afterwards, as a running check does. The lock waits for
+    # such a check, so its refusal is seen here.
+    locked = [await _lock_registration(session, registration_id) for registration_id in tuple(ids)]
+    refused = [
+        registration
+        for registration in locked
+        if registration is not None
+        and registration.status == OrderRegistrationStatus.REFUSED.value
+        and registration.review_reason == ReviewReason.PURCHASE_AMOUNT_DIFFERS.value
+        and registration.reviewed_at is None
+    ]
+    for registration in refused:
+        _check_from_the_start(registration, now=now)
+        await _record(
+            session,
+            registration,
+            "judged_again",
+            at=now,
+            actor=RecoveryAuditActor.SYSTEM,
+            data={"reason": "the shop reported this amount for the purchase"},
+            cases=await _lock_cases(session, registration),
+        )
+    return len(refused)
+
+
+def _check_from_the_start(registration: OrderRegistration, *, now: datetime) -> None:
+    if registration.status == OrderRegistrationStatus.REFUSED.value:
+        registration.status = OrderRegistrationStatus.PENDING.value
+    _close_review_without_person(registration)
+    registration.checking_since = now
+    registration.next_check_at = now
+    registration.consecutive_failures = 0
+    registration.check_problem = None
+    _release(registration)
+
+
 async def _is_the_changed_amount(session: AsyncSession, registration: OrderRegistration) -> bool:
     """The shop said in a signed report that the purchase costs exactly this now."""
     reports = StoredReports(session)
@@ -1112,14 +1166,7 @@ async def decide_order_registration(
             # Something else about this order was never settled. It must not wait unseen.
             registration.next_check_at = decided_at
     else:
-        if registration.status == OrderRegistrationStatus.REFUSED.value:
-            registration.status = OrderRegistrationStatus.PENDING.value
-        _close_review_without_person(registration)
-        registration.checking_since = decided_at
-        registration.next_check_at = decided_at
-        registration.consecutive_failures = 0
-        registration.check_problem = None
-        _release(registration)
+        _check_from_the_start(registration, now=decided_at)
     await _record(
         session,
         registration,

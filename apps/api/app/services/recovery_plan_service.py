@@ -43,6 +43,7 @@ from app.integrations.gemini import (
     RecoveryPlannerSource,
     build_recovery_evidence_tools,
 )
+from app.services.link_withdrawal import stop_case
 from app.services.original_order_service import OriginalOrderRules, payable_original_order
 from app.services.purchase_service import lock_purchase_for_attempt
 from app.services.recovery_approval_service import (
@@ -197,6 +198,7 @@ def _said_by_others(case: RecoveryCaseSnapshot) -> dict[str, object]:
         "promise_until": _serialize_timestamp(case.promise_until),
         "another_agent_until": _serialize_timestamp(case.another_agent_until),
         "another_agent_charge_open": case.another_agent_charge_open,
+        "messages_by_another_agent": case.messages_by_another_agent,
     }
     return {name: value for name, value in said.items() if value}
 
@@ -372,19 +374,25 @@ def _append_approval_policy_check(
     )
 
 
-def _apply_case_projection(
+async def _apply_case_projection(
+    session: AsyncSession,
     recovery_case: RecoveryCase,
     *,
+    case: RecoveryCaseSnapshot,
     plan: RecoveryPlan,
     actions: Sequence[RecoveryAction],
     planned_at: datetime,
     recheck_at: datetime | None,
 ) -> None:
     if any(action.status == RecoveryActionStatus.STOPPED.value for action in actions):
-        recovery_case.status = RecoveryCaseStatus.CANCELLED.value
-        recovery_case.next_action_at = None
-        recovery_case.closed_at = planned_at
-        recovery_case.close_reason = "bounded_plan_stop"
+        await stop_case(
+            session,
+            recovery_case,
+            close_reason="bounded_plan_stop",
+            purchase_paid=case.purchase_paid,
+            purchase_ended=case.purchase_ended,
+            at=planned_at,
+        )
 
     elif any(action.status == RecoveryActionStatus.ESCALATED.value for action in actions):
         recovery_case.status = RecoveryCaseStatus.ESCALATED.value
@@ -813,8 +821,10 @@ async def plan_and_persist_recovery_case(
     for action in approval_actions:
         action.status = RecoveryActionStatus.APPROVAL_REQUIRED.value
 
-    _apply_case_projection(
+    await _apply_case_projection(
+        session,
         recovery_case,
+        case=context.case,
         plan=plan,
         actions=actions,
         planned_at=planned_at,

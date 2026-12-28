@@ -207,6 +207,8 @@ class RecoveryCaseSnapshot:
     another_agent_until: datetime | None = None
     # It may have charged, and Razorpay has not answered since.
     another_agent_charge_open: bool = False
+    # Part of ``customer_message_count``: what other agents were told they may send.
+    messages_by_another_agent: int = 0
 
     def __post_init__(self) -> None:
         provider_payment_id = _normalize_required_text(

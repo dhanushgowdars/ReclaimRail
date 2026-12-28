@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.guard_query import GuardQuery
-from app.db.models.recovery import RecoveryAction, RecoveryCase
+from app.db.models.purchase import Purchase
 from app.domain.guard.verdict import (
     EarlierAllow,
     GuardAnswer,
@@ -21,10 +21,10 @@ from app.domain.guard.verdict import (
 from app.domain.recovery.models import RecoveryChannel
 from app.services.collect_guard_service import (
     OPEN_STEP,
-    OWN_STEPS,
     AskedQuestion,
     PurchaseName,
     Question,
+    load_own_steps,
 )
 from app.services.outside_collection import lock_against_other_agents
 
@@ -95,8 +95,8 @@ class StoredQuestions:
             if answer.verdict is Verdict.ALLOW:
                 assert answer.purchase_id is not None
                 await lock_against_other_agents(session, answer.purchase_id)
-                if await _own_step_is_open(session, answer.purchase_id):
-                    # Our own worker began while this question was judged. It is judged again.
+                if await _own_step_moved(session, asked):
+                    # Our own worker did something while this question was judged. Judge it again.
                     return False
             elif asked.question.question_id is None and await _said_already(session, asked):
                 return True
@@ -109,18 +109,17 @@ class StoredQuestions:
             return new is not None
 
 
-async def _own_step_is_open(session: AsyncSession, purchase_id: UUID) -> bool:
-    return bool(
-        await session.scalar(
-            select(
-                exists().where(
-                    RecoveryAction.recovery_case_id == RecoveryCase.id,
-                    RecoveryCase.purchase_id == purchase_id,
-                    RecoveryAction.action_type.in_(OWN_STEPS),
-                    RecoveryAction.status.in_(OPEN_STEP),
-                )
-            )
-        )
+async def _own_step_moved(session: AsyncSession, asked: AskedQuestion) -> bool:
+    """One of our steps is open, or one began or ended since the facts were read."""
+    root = asked.answer.purchase_id
+    ids = await session.scalars(
+        select(Purchase.id).where(or_(Purchase.id == root, Purchase.joined_into_id == root))
+    )
+    steps = await load_own_steps(session, ids.all())
+    if any(status in OPEN_STEP for _, status in steps):
+        return True
+    return asked.own_steps is not None and asked.own_steps != tuple(
+        f"{step}:{status}" for step, status in steps
     )
 
 
@@ -133,9 +132,10 @@ async def _said_already(session: AsyncSession, asked: AskedQuestion) -> bool:
                 exists().where(
                     GuardQuery.account_id == question.account_id,
                     GuardQuery.agent == question.agent,
-                    or_(
-                        GuardQuery.asked_order_id == question.purchase.order_id,
-                        GuardQuery.asked_purchase_number == question.purchase.purchase_number,
+                    # Both, with None as a value: another purchase is another question.
+                    GuardQuery.asked_order_id.is_not_distinct_from(question.purchase.order_id),
+                    GuardQuery.asked_purchase_number.is_not_distinct_from(
+                        question.purchase.purchase_number
                     ),
                     GuardQuery.intended_action == question.action.value,
                     GuardQuery.channel.is_not_distinct_from(

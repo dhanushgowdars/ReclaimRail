@@ -96,8 +96,9 @@ def require_payment_lab_access(
         )
 
     if provided_token is None or not secrets.compare_digest(
-        provided_token,
-        configured_token.get_secret_value(),
+        # As bytes: a text with other letters would raise an error instead of being wrong.
+        provided_token.encode(),
+        configured_token.get_secret_value().encode(),
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

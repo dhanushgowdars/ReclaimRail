@@ -34,6 +34,11 @@ class GuardQuery(Base):
             "answered_at",
             postgresql_where=text("verdict <> 'allow'"),
         ),
+        Index(
+            "ix_guard_queries_allowed_charge",
+            "valid_until",
+            postgresql_where=text("verdict = 'allow' AND intended_action = 'charge'"),
+        ),
         CheckConstraint(
             "num_nonnulls(asked_order_id, asked_purchase_number) = 1 "
             "AND intended_action IN ('charge', 'send_payment_link', 'send_reminder') "

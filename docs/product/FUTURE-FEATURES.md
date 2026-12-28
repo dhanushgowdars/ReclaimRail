@@ -10,7 +10,6 @@ Nothing here is authorized. Moving an item back needs an owner decision in
 | Rank actions by expected money recovered | F-19, P18-10 to P18-12 | there is no real payment data to calibrate it; an uncalibrated score could mislead. **Its feasibility check is active since 25 December 2026** (EFF-04, `DEC-182`); the feature comes back only if that says yes and the owner agrees |
 | Chaos panel in the product | F-35 | crash tests give the same proof without a screen that can break the demo |
 | Two-person approval | P19-09 | one approval tied to exact facts covers the demo; the second approver adds no new safety idea |
-| Let other AI agents ask "is it safe to charge?" | none | a possible extra after Stage 6 |
 | Wait by failure reason ("bank not available" 10 hours) | F-05 | not proven in 2.5c; needs real late-success data |
 | **Approve** the cases of one outage together | F-22 | changes how an approval is tied to facts, so the owner decides. Reading them together exists since 25 December 2026 (`DEC-161`) |
 | Search recent orders for the same purchase number | F-05 | a second source. Stays disabled until Test Mode shows that the order list holds notes and new payments quickly. Never by receipt: Razorpay receipts are unique |
@@ -36,7 +35,7 @@ Nothing here is authorized. Moving an item back needs an owner decision in
 | Feature | Original ID | Moved |
 | --- | --- | --- |
 | Rank by expected money recovered | F-19, P18-10 to P18-12 | 25 December 2026, `DEC-188`; AR-04, still behind the check EFF-04 |
-| Let other AI agents ask "is it safe to charge?" | AR-13 | 25 December 2026, `DEC-188`; M12 |
+| Let other AI agents ask "is it safe to charge?" | AR-13 | 25 December 2026, `DEC-188`; M12. Built by B3 and A4, off |
 | Take the new payment on the original order | F-25, AR-01 | 25 December 2026, `DEC-185`; built only if M1 works |
 | Result to the shop; cancelled, sold out, new price | RR-13, AR-10 | 25 December 2026, `DEC-188`; M10 |
 | Shops register every new order with us before checkout | F-05 | 24 December 2026, `DEC-125`; priority 1 in [`MASTER-ROADMAP.md`](MASTER-ROADMAP.md). It was deferred by `DEC-084` |

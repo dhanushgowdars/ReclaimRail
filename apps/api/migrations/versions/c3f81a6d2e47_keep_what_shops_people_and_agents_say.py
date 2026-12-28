@@ -253,6 +253,13 @@ def upgrade() -> None:
         unique=False,
         postgresql_where=sa.text("verdict <> 'allow'"),
     )
+    op.create_index(
+        "ix_guard_queries_allowed_charge",
+        "guard_queries",
+        ["valid_until"],
+        unique=False,
+        postgresql_where=sa.text("verdict = 'allow' AND intended_action = 'charge'"),
+    )
     op.create_table(
         "late_payments",
         sa.Column("id", sa.UUID(), nullable=False),

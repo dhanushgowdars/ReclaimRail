@@ -43,6 +43,7 @@ from app.services.contact_permission_service import (
     waits_for_permission,
 )
 from app.services.decision_intelligence import DecisionIntelligence
+from app.services.link_withdrawal import AMOUNT_CHANGED_REASON
 from app.services.original_order_service import OriginalOrderRules
 from app.services.outage_resumption import join_resumption
 from app.services.payment_check_service import check_purchase_payments_now
@@ -153,7 +154,15 @@ async def discover_unrecovered_failed_payment_ids(
             PaymentAttempt.state_event_created_at <= reference_time - settle_delay,
             PaymentAttempt.state_event_created_at >= reference_time - MAXIMUM_FAILURE_AGE,
             Purchase.status == PurchaseStatus.UNPAID.value,
-            ~exists().where(RecoveryCase.purchase_id == PaymentAttempt.purchase_id),
+            ~exists().where(
+                RecoveryCase.purchase_id == PaymentAttempt.purchase_id,
+                or_(
+                    # The shop changed the amount and a new order with it has failed too. Only
+                    # then may a purchase get a second case, with the amount of that order.
+                    RecoveryCase.close_reason.is_distinct_from(AMOUNT_CHANGED_REASON),
+                    RecoveryCase.amount_minor == PaymentAttempt.amount_minor,
+                ),
+            ),
             _in_scope(only_orders_of),
             ~_belongs_to_payment_lab(),
             func.lower(

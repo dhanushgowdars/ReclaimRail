@@ -12,6 +12,10 @@ from app.domain.recovery.models import (
     RecoveryCaseStatus,
     RecoveryChannel,
 )
+from app.domain.recovery.policy import DEFAULT_RECOVERY_POLICY
+
+# So long may a charge of another agent stay without an answer of Razorpay.
+CHARGE_WITHOUT_ANSWER: Final = timedelta(hours=24)
 
 
 class RecoveryPlanDecision(StrEnum):
@@ -237,6 +241,17 @@ def _held_back(
     return None
 
 
+def _a_person_instead(context: RecoveryPlanningContext) -> bool:
+    """What must reach a person although the case is held back anyway."""
+    case = context.case
+    return case.dispute_reported or (
+        # Razorpay never answered about that charge. Nobody else would ever notice.
+        case.another_agent_charge_open
+        and case.another_agent_until is not None
+        and context.planned_at >= case.another_agent_until + CHARGE_WITHOUT_ANSWER
+    )
+
+
 def build_deterministic_recovery_plan(
     context: RecoveryPlanningContext,
     *,
@@ -346,6 +361,8 @@ def build_deterministic_recovery_plan(
         case.new_order_until is not None and context.planned_at < case.new_order_until
     )
     held = _held_back(context, policy)
+    if held is not None and _a_person_instead(context):
+        return _escalation(context, policy)
     if held is not None:
         reason, look_again = held
         return _bounded_plan(
@@ -381,6 +398,25 @@ def build_deterministic_recovery_plan(
                         else "Wait because the customer has just been given a new order"
                     ),
                     execute_after=context.planned_at + policy.incident_recheck_delay,
+                ),
+            ),
+            context=context,
+            policy=policy,
+        )
+
+    if (
+        case.messages_by_another_agent > 0
+        and case.customer_message_count >= DEFAULT_RECOVERY_POLICY.maximum_customer_messages
+        and case.active_payment_link_id is None
+    ):
+        # A way to pay that nobody may announce helps nobody.
+        return _bounded_plan(
+            decision=RecoveryPlanDecision.STOP,
+            reasoning_summary="Other agents of the shop used up the messages for this purchase",
+            proposals=(
+                RecoveryActionProposal(
+                    action_type=RecoveryActionType.STOP_RECOVERY,
+                    reason="Stop because the customer may get no further message",
                 ),
             ),
             context=context,

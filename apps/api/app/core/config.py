@@ -10,9 +10,9 @@ from app.domain.recovery.contact_hours import DEFAULT_TIMEZONE, ContactHours, Co
 _THIS_COMPUTER = {"localhost", "127.0.0.1", "::1"}
 
 
-def _is_web_address(value: str | None, *, path_allowed: bool) -> bool:
+def is_web_address(value: str | None, *, path_allowed: bool) -> bool:
     """HTTPS, or HTTP on this computer. Without sign-in data, question mark or fragment."""
-    if not value or any(character.isspace() for character in value):
+    if not value or "\\" in value or any(character.isspace() for character in value):
         return False
     try:
         parts = urlsplit(value)
@@ -654,10 +654,10 @@ class Settings(BaseSettings):
             "original_order_shop_name is missing": bool(
                 (self.original_order_shop_name or "").strip()
             ),
-            "original_order_page_url must be an HTTPS address without a path": _is_web_address(
+            "original_order_page_url must be an HTTPS address without a path": is_web_address(
                 self.original_order_page_url, path_allowed=False
             ),
-            "original_order_shop_url must be an HTTPS address": _is_web_address(
+            "original_order_shop_url must be an HTTPS address": is_web_address(
                 self.original_order_shop_url, path_allowed=True
             ),
         }
@@ -695,9 +695,14 @@ class Settings(BaseSettings):
             ),
             "approval_notice_key is missing": key is not None,
             "approval_notice_key is used for something else": (
-                key is None or key.get_secret_value() not in self._other_secrets()
+                key is None
+                or key.get_secret_value() not in self._other_secrets()
+                and all(
+                    key.get_secret_value() != token.get_secret_value()
+                    for token in self.collect_guard_mcp_tokens.values()
+                )
             ),
-            "approval_notice_page_url must be an HTTPS address": _is_web_address(
+            "approval_notice_page_url must be an HTTPS address": is_web_address(
                 self.approval_notice_page_url, path_allowed=True
             ),
         }

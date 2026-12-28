@@ -395,6 +395,7 @@ def build_recovery_case_snapshot(
         promise_until=promise.until if promise is not None else None,
         another_agent_until=limits.outside.until,
         another_agent_charge_open=limits.outside.charge_not_checked,
+        messages_by_another_agent=limits.outside.messages,
     )
 
 
@@ -404,6 +405,13 @@ def temporary_refusal_recheck_at(
 ) -> datetime | None:
     """When to look again at a refusal that ends by itself, or None if it does not."""
     guardrails = set(decision.guardrails)
+    if (
+        RecoveryGuardrail.CONTACT_LIMIT_REACHED in guardrails
+        and snapshot.messages_by_another_agent > 0
+        and snapshot.active_payment_link_id is None
+    ):
+        # It does not end by itself. The next plan ends the case instead of leaving it asleep.
+        return decision.evaluated_at + TEMPORARY_REFUSAL_RECHECK
     if not guardrails or not guardrails <= TEMPORARY_GUARDRAILS:
         return None
     if guardrails == {RecoveryGuardrail.OUTAGE_RESUMING}:

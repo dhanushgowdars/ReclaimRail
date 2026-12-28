@@ -29,6 +29,7 @@ from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
 from app.db.models.recovery import RecoveryAction, RecoveryAuditActor, RecoveryCase
 from app.db.models.recovery_receipt import RecoveryReceipt
+from app.domain.purchase_endings.reports import Standing, can_change_again, why_not_to_ask
 from app.domain.recovery import ContactHoursPolicy, ContactRefusal, RecoveryCaseStatus
 from app.domain.recovery.original_order import CloseReason, PageAnswer
 from app.domain.recovery.shop_messages import (
@@ -376,7 +377,8 @@ async def _in_the_way(
         is not None
     ):
         return later
-    refused = await refusal_now(session, found, now=now)
+    # The shop writes to its customer because of this message, so it is our asking.
+    refused = await refusal_now(session, found, now=now, we_ask=True)
     if refused is PageAnswer.CLOSED:
         await end_address(session, found, reason=CloseReason.NEEDS_PERSON, now=now)
         give_to_person(found)
@@ -661,10 +663,36 @@ def _paid_twice(purchase: Purchase, returned: Sequence[str]) -> bool:
     return purchase.possible_double_payment_at is not None and not returned
 
 
+async def _paid_against_the_shop(
+    session: AsyncSession, recovery_case: RecoveryCase, purchase: Purchase, standing: Standing
+) -> Reason | None:
+    """The shop ended the purchase or changed its amount, and money came all the same.
+
+    It must not hand out goods because of our message. Which came first does not matter: a person
+    of the shop has to look either way.
+    """
+    paid = (
+        await session.execute(
+            select(PaymentAttempt.amount_minor, PaymentAttempt.currency).where(
+                PaymentAttempt.provider == purchase.provider,
+                PaymentAttempt.provider_payment_id == purchase.paid_provider_payment_id,
+            )
+        )
+    ).one_or_none()
+    amount, currency = paid or (recovery_case.amount_minor, recovery_case.currency)
+    against = why_not_to_ask(standing, amount_minor=amount, currency=currency)
+    if against is None:
+        return None
+    return Reason.AMOUNT_CHANGED if can_change_again(against) else Reason.PURCHASE_ENDED
+
+
 async def _what_happened(
     session: AsyncSession, recovery_case: RecoveryCase, purchase: Purchase
 ) -> _Said | None:
     """None: too early to say, for example because the credit is not stored yet."""
+    limits = await load_purchase_recovery_limits(
+        session, purchase_id=purchase.id, account_id=purchase.account_id
+    )
     returned = (
         await session.scalars(
             select(PaymentAttempt.provider_payment_id).where(
@@ -687,6 +715,9 @@ async def _what_happened(
         ) in (returned):
             # The money went back. The shop must not hand out goods for it.
             return _Said(Result.NEEDS_ATTENTION, reason=Reason.PAYMENT_RETURNED)
+        against = await _paid_against_the_shop(session, recovery_case, purchase, limits.standing)
+        if against is not None:
+            return _Said(Result.NEEDS_ATTENTION, reason=against)
         if credit is None and purchase.paid_source == PurchasePaidSource.RECOVERY_LINK.value:
             # The Outcome Ledger holds the evidence of a link. It keeps no row for its credit.
             return _Said(
@@ -701,9 +732,6 @@ async def _what_happened(
             credit=Credit(credit.basis),
             payment_id=credit.provider_payment_id,
         )
-    limits = await load_purchase_recovery_limits(
-        session, purchase_id=purchase.id, account_id=purchase.account_id
-    )
     if recovery_case.status == RecoveryCaseStatus.ESCALATED.value:
         reason = Reason.OTHER
         if limits.dispute_reported:
@@ -715,6 +743,9 @@ async def _what_happened(
         if purchase.paid_source != PurchasePaidSource.CUSTOMER_PAYMENT.value:
             # Paid through us. The case is still on its way to "recovered".
             return None
+        against = await _paid_against_the_shop(session, recovery_case, purchase, limits.standing)
+        if against is not None:
+            return _Said(Result.NEEDS_ATTENTION, reason=against)
         return _Said(Result.STOPPED, reason=Reason.PAID_WITHOUT_US)
     if limits.standing.ended is not None:
         return _Said(Result.STOPPED, reason=Reason.PURCHASE_ENDED)

@@ -129,6 +129,7 @@ async def run_recovery_outcome_worker(
     )
 
     await heartbeat.start()
+    beside = None if run_once else asyncio.create_task(side_jobs.run_beside(pause=LEDGER_PAUSE))
     try:
         if not run_once:
             links_due_at = monotonic() + await _rest_of_the_pause(session_factory, usual_pause)
@@ -175,14 +176,11 @@ async def run_recovery_outcome_worker(
                 await run_shadow_jobs(session_factory, now=utc_now())
             except Exception:
                 LOGGER.exception("The shadow parts could not run. The ledger goes on without them")
-            beside: dict[str, int] = {}
-            try:
-                beside = await side_jobs.run()
-            except Exception:
-                LOGGER.exception("The jobs beside could not run. The ledger goes on without them")
+            if run_once:
+                side_jobs.last = await side_jobs.run()
             await heartbeat.record_success(
                 {
-                    **beside,
+                    **side_jobs.last,
                     "discovered": result.discovered,
                     "reconciled": result.reconciled,
                     "recovered": result.recovered,
@@ -197,6 +195,9 @@ async def run_recovery_outcome_worker(
 
             await asyncio.sleep(LEDGER_PAUSE)
     finally:
+        if beside is not None:
+            beside.cancel()
+            await asyncio.gather(beside, return_exceptions=True)
         await heartbeat.stop()
         await asyncio.gather(close_redis(), close_database())
 

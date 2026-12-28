@@ -533,14 +533,15 @@ async def known_facts(
 
 
 async def refusal_now(
-    session: AsyncSession, found: LockedAddress, *, now: datetime
+    session: AsyncSession, found: LockedAddress, *, now: datetime, we_ask: bool = False
 ) -> PageAnswer | None:
     """Every rule of recovery again, at this moment. None: nothing speaks against paying.
 
-    A day that the customer named and the asking of another agent do not count here. Four rules
-    are about making or announcing a way to pay, and that is done: the number of tries and
-    messages, the pause between messages, the open address itself, and the amount above which a
-    person must have agreed before the address was made.
+    A day that the customer named and the asking of another agent hold back our asking
+    (``we_ask``), and not a customer who opens the page by themselves. Four rules are about
+    making or announcing a way to pay, and that is done: the number of tries and messages, the
+    pause between messages, the open address itself, and the amount above which a person must
+    have agreed before the address was made.
     """
     recovery_case = found.recovery_case
     incident = await load_active_recovery_incident_context(
@@ -563,11 +564,14 @@ async def refusal_now(
         customer_message_count=0,
         last_customer_contact_at=None,
         pay_address_live=False,
-        # They hold back our asking. A customer who opens the page by themselves may pay.
-        customer_named_a_day=False,
-        another_agent_until=None,
-        another_agent_charge_open=False,
     )
+    if not we_ask:
+        snapshot = replace(
+            snapshot,
+            customer_named_a_day=False,
+            another_agent_until=None,
+            another_agent_charge_open=False,
+        )
     decision = evaluate_recovery_proposal(
         snapshot,
         RecoveryActionProposal(

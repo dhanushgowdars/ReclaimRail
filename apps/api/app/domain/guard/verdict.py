@@ -146,6 +146,8 @@ class GuardFacts:
     # A link, address or message of ours is planned, waits for approval, is being made or was
     # perhaps made. The case names a link only after Razorpay has answered.
     own_step_open: bool = False
+    # The same steps one by one, also the finished ones. It only tells whether one moved since.
+    own_steps: tuple[str, ...] = ()
     # False: we do not know who the customer is, so a stop on another purchase stays unseen.
     person_known: bool = False
 
@@ -162,7 +164,7 @@ class GuardFacts:
 
     def _content(self) -> dict[str, object]:
         content = asdict(self)
-        del content["as_of"]
+        del content["as_of"], content["own_steps"]
         content["purchase_ids"] = sorted(map(str, self.purchase_ids))
         return content
 

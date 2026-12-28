@@ -280,12 +280,17 @@ class ModeListResponse(BaseModel):
 
 async def _mode(modes: AIModes, stored: PartMode, settings: Settings) -> ModeResponse:
     reader = installed_reader(stored.part, settings)
-    in_force = await modes.current(stored.account_id, stored.part, reader_version=reader or "")
+    in_force = AIMode.OFF
+    if reader is not None and stored.part is AIPart.MESSAGE_READER:
+        in_force = await modes.of_the_message_reader(stored.account_id, reader_version=reader)
+    elif reader is not None:
+        held = await modes.current(stored.account_id, stored.part, reader_version=reader)
+        in_force = held.mode
     return ModeResponse(
         account_id=stored.account_id,
         part=stored.part,
         chosen=stored.mode,
-        in_force=in_force.mode if reader is not None else AIMode.OFF,
+        in_force=in_force,
         ceiling=ceiling_of(stored.part, settings),
         reader_version=reader,
         missing_for_live=tuple(

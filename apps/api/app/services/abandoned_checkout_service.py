@@ -48,7 +48,9 @@ class AbandonedStore(Protocol):
         """Once per ``found.key``. True: it is new."""
         ...
 
-    async def not_paid(self, noticed_since: datetime) -> Sequence[AbandonedCheckout]:
+    async def not_paid(
+        self, noticed_since: datetime, *, at_most: int
+    ) -> Sequence[AbandonedCheckout]:
         """Entries noticed since then whose ``later`` is not "paid"."""
         ...
 
@@ -62,12 +64,14 @@ class AbandonedInMemory:
     async def note(self, found: AbandonedCheckout) -> bool:
         return self.kept.setdefault(found.key, found) is found
 
-    async def not_paid(self, noticed_since: datetime) -> Sequence[AbandonedCheckout]:
+    async def not_paid(
+        self, noticed_since: datetime, *, at_most: int
+    ) -> Sequence[AbandonedCheckout]:
         return [
             item
             for item in self.kept.values()
             if item.later is not CheckoutState.PAID and item.noticed_at >= noticed_since
-        ]
+        ][:at_most]
 
     async def note_later(self, changed: AbandonedCheckout) -> None:
         self.kept[changed.key] = changed
@@ -211,7 +215,7 @@ async def look_for_abandoned_checkouts(
             noticed.append(entry)
 
     changed = []
-    for entry in await store.not_paid(now - 2 * LOOK_BACK):
+    for entry in await store.not_paid(now - 2 * LOOK_BACK, at_most=at_most):
         key = PurchaseKey(entry.account_id, entry.purchase_number)
         current = purchases.get(key) or await load_reported_purchase(session, key, endings=endings)
         state = judge(current, now=now, after=after) if current is not None else None

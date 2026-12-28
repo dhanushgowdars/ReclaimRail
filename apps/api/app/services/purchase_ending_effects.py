@@ -15,14 +15,19 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.db.models.order_registration import OrderRegistration
+from app.db.models.order_registration import OrderRegistration, OrderRegistrationStatus
 from app.db.models.original_order import LIVE_ADDRESS_STATES, ResumeSession
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase, PurchaseReferenceType, PurchaseStatus
 from app.db.models.purchase_ending import PurchaseStatusReport
 from app.db.models.recovery import RecoveryAction, RecoveryAuditActor, RecoveryCase
-from app.domain.purchase_endings.reports import can_change_again, why_not_to_ask
+from app.domain.purchase_endings.reports import Standing, can_change_again, why_not_to_ask
 from app.domain.recovery import RecoveryCaseStatus
+from app.services.link_withdrawal import (
+    AMOUNT_CHANGED_REASON,
+    ENDED_BY_SHOP_REASON,
+    link_may_exist,
+)
 from app.services.order_registration_facts import belongs_to_purchase
 from app.services.purchase_report_store import load_shop_standing
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, lock_purchase_for_attempt
@@ -30,12 +35,7 @@ from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
 )
-from app.services.recovery_compensation_service import (
-    AMOUNT_CHANGED_REASON,
-    ENDED_BY_SHOP_REASON,
-    lock_actions_before_case,
-    may_have_unrecorded_link,
-)
+from app.services.recovery_compensation_service import lock_actions_before_case
 
 LOGGER = logging.getLogger("reclaimrail.purchase-endings")
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -132,9 +132,7 @@ async def _withdraw(session: AsyncSession, case_id: UUID, *, now: datetime) -> b
     actions = await session.scalars(
         select(RecoveryAction).where(RecoveryAction.recovery_case_id == case_id)
     )
-    link_exists = recovery_case.active_payment_link_id is not None or any(
-        may_have_unrecorded_link(action) for action in actions
-    )
+    link_exists = link_may_exist(recovery_case, actions)
     if not link_exists and recovery_case.status == RecoveryCaseStatus.ESCALATED.value:
         # A person has it already, and nothing can be paid through us.
         return False
@@ -145,7 +143,8 @@ async def _withdraw(session: AsyncSession, case_id: UUID, *, now: datetime) -> b
                 PurchaseStatusReport.purchase_number.in_(await _numbers(session, purchase)),
             )
         )
-        if latest is None or now < latest + AMOUNT_WAIT:
+        waited = latest is not None and now >= latest + AMOUNT_WAIT
+        if not waited and not await _new_order_is_there(session, purchase, standing):
             return False
     reason = AMOUNT_CHANGED_REASON if can_change_again(against) else ENDED_BY_SHOP_REASON
     recovery_case.link_withdrawal_reason = reason
@@ -167,6 +166,22 @@ async def _withdraw(session: AsyncSession, case_id: UUID, *, now: datetime) -> b
         ),
     )
     return True
+
+
+async def _new_order_is_there(session: AsyncSession, purchase: Purchase, said: Standing) -> bool:
+    """The customer has an order with the new amount. The old case only stands in the way of it."""
+    return bool(
+        await session.scalar(
+            select(
+                exists().where(
+                    belongs_to_purchase(purchase.id),
+                    OrderRegistration.status == OrderRegistrationStatus.VERIFIED.value,
+                    OrderRegistration.amount_minor == said.amount_minor,
+                    OrderRegistration.currency == said.currency,
+                )
+            )
+        )
+    )
 
 
 async def _numbers(session: AsyncSession, purchase: Purchase) -> list[str]:

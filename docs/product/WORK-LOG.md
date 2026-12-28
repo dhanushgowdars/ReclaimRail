@@ -2464,3 +2464,36 @@ Asked for by the owner: one focused read of `ec2a821` by a reader (an AI helper)
 - **Corrected** in `integrations/razorpay/orders.py` and `downtimes.py`. The same forced run then paused as it should.
 - **Checked:** 12 new test cases. The two that plan a payment read from the API fail on the old code; the full run here in four parts gave 3,397 passed and 1 failed: the first form of the correction loosened the rule that an "@oksbi" without a name is no UPI ID. Now the kept part has a field of its own, `vpa_handle`, and that rule is as before. After that, 589 tests of the 22 files that read payments, both tests of the whole way and the forced run passed. GitHub Actions: result in the pull request.
 - **Setup** (`DEC-160`): no setting, migration, worker or dependency changed. More is stored of a payment that the API tells of: the bank and the UPI app, never the customer's part of a UPI ID. Not run: Razorpay, outside AI, protected data.
+
+## 28 December 2026: A4, tables, entries and workers for B3 and C3
+
+`DEC-237` to `DEC-243`; AR-06, AR-08, AR-10, AR-12, AR-13, AR-14, AR-16, AR-17, EFF-09; T-18, T-23, T-39, T-84 to T-103. Base `b0d3f63`. Not run: Razorpay, outside AI, drand, protected data, live payment, a real notice, and no old experiment again.
+
+**Brought in first: the merge of A3 and the notes of C3 and B3.** Results and raw files: `ENGINEERING-EVIDENCE.md`, "History".
+
+- **A3** ([41](https://github.com/dhanushgowdars/ReclaimRail/pull/41)): last commit `aaf8e87`, push [52121899273](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52121899273), pull request [52121905698](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52121905698); merged as `ee4555d`; `main` [52123561826](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52123561826). All ten jobs passed.
+- **C3** ([42](https://github.com/dhanushgowdars/ReclaimRail/pull/42), `08c3cb4`): two independent reads found 17 defects, all corrected with a test. The worst: a notice could not commit its lock and wait for the decision at once; a payment reported by a browser was called "clear"; the sample shop took silence of Razorpay for "unpaid" and could make a new order without asking about the first.
+  The first two runs of the eight rows of EFF-09 failed in 5 and 4 rows; the test was wrong, not the product. EFF-05 is declared (`declared.json`, SHA-256 `68cc84c6…`) and not run. Its rule leaves out "uncertain failure after 24 hours"; invariant 30 asks for a person there, so nothing may follow from it without the owner.
+- **B3** ([43](https://github.com/dhanushgowdars/ReclaimRail/pull/43), `884a8e2`): 21 findings of two reads, then 10 more in a second look, all corrected; nobody has read the last ten again. The worst: "allow" while our own link was planned; a repeated question got the old "allow" after a payment; one message could block a worker for 52 seconds.
+  **Failed approach:** correcting the word lists after each set of messages. Each new set found other wrong days. **Cost of the guard in the simulation:** 7,379 instead of 8,752 purchases paid in the end.
+- **B3 with C3:** 580 tests. Alone, the guard said "allow" for a cancelled purchase. That gap was left for A4.
+
+**Built**
+
+- **Ten tables** in one migration, `c3f81a6d2e47`. What a shop, a person or an agent said cannot be changed or deleted; PostgreSQL refuses it. Going back is refused while a table holds a row.
+- **Entries:** signed reports of shops and questions of agents on the webhook process, MCP beside it, lists and decisions behind the logins on the API.
+- **Workers:** no new process. `recovery-outcome` does endings, late payments, second opinion, notices and left checkouts; `recovery-message` does promises and the check after a charge.
+- **The gap is closed:** one question about the shop's reports is asked at plan, policy, approval, link, address, message, reminder, promise and guard. Our own steps wait for what the guard allowed to others.
+- **Found by myself while joining, corrected before the first commit `339c3d0`:** the MCP package was loaded while switched off; a case slept on after a person had refused a promise; an error at the start of a side job could end a round of the ledger.
+
+**Three independent reads of `339c3d0`** (AI helpers that had not written the code, with trial tests on PostgreSQL) found 23 different points. All were tried here, all are corrected: T-88 to T-103. The two worst: **questions of agents held up payment events for up to 20 seconds** (T-94), and **one shop could end another shop's recovery** through a foreign ID in the notes of a payment (T-95). The corrections themselves were read by nobody else.
+
+- **Measured again with the readers' own programs, on this computer:** 600 questions at once: payment events wait at most 0.2 seconds, before 12 to 20. Late payments, 5,000 reports and nothing new: 0.6 seconds, before 20.5. 3,000 left checkouts: 1.8 seconds, before 6.5.
+- **A first correction was not enough:** the late-payment look skipped what was known but still read all reports, 1.8 seconds for 5,000. Now each round reads a page of 500.
+- **One old test had to change:** each reason of a result belonged to exactly one kind of result. `purchase_ended` now stands for "stopped" and for "money came all the same".
+
+**Checked here:** 1,720 neighbouring tests after the first corrections (one failed, the old test above); after all corrections @@LOCAL@@; ruff, format, mypy (377 files) and `alembic check` clean; migration up, down and up again, also with stored rows. The full run is left to GitHub Actions: @@RUN@@.
+
+**Left open:** nothing is sent by a real notice; no real shop, agent or model was asked; a second's gap between storing a message and noticing its day; a wrong clock at a shop; T-84 to T-87.
+
+**Setup** (`DEC-160`): eleven settings with the same default in `config.py` and `apps/api/.env.example`, all off or safe; package `mcp` 2.4.1 in manifest and lockfile; `docs/operations/local-control-plane.md`. No new worker, process, image, CI job or change of the web app.

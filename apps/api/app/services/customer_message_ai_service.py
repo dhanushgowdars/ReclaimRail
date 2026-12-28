@@ -123,6 +123,11 @@ class OutsideReader:
     model: str
 
 
+def _mode_of(outside: OutsideReader) -> AIMode:
+    """What really runs. Neither has an effect."""
+    return AIMode.RECORDED if outside.provider == RECORDED_PROVIDER else AIMode.SHADOW
+
+
 def outside_reader(transport: StructuredTransport) -> OutsideReader:
     """The only way to build one, so no reader can skip the privacy step or repeat by itself."""
     return OutsideReader(
@@ -252,9 +257,12 @@ async def _claim(
             _end(job, state="fell_back", reason=reason[:200], at=now)
             return JobResult.FELL_BACK
 
-        chosen = await StoredModes(session).get(message.account_id, AIPart.MESSAGE_READER)
-        if chosen is not None and chosen.mode is AIMode.OFF:
-            # A person switched this part off for this shop. Without a choice the setting counts.
+        modes = AIModes(StoredModes(session), ceiling=_mode_of(outside))
+        in_force = await modes.of_the_message_reader(
+            message.account_id, reader_version=f"{outside.reader.name}/{outside.reader.version}"
+        )
+        if in_force is AIMode.OFF:
+            # A person switched it off for this shop, or allowed another version than this one.
             return fall_back("switched_off_for_this_shop")
         if now >= job.give_up_at:
             return fall_back(f"gave_up_after:{job.reason or 'waiting'}")
@@ -451,14 +459,12 @@ async def _note_the_answer(
     """Keep whether the answer could be used. Many refused ones in live send the part back."""
     store = StoredModes(session)
     stored = await store.get(claim.account_id, AIPart.MESSAGE_READER)
-    recorded = outside.provider == RECORDED_PROVIDER
     await AIModes(store).answered(
         AnswerRecord(
             call_id=f"customer-message-attempt:{claim.attempt_id}",
             account_id=claim.account_id,
             part=AIPart.MESSAGE_READER,
-            # What really ran. Neither has an effect.
-            mode=AIMode.RECORDED if recorded else AIMode.SHADOW,
+            mode=_mode_of(outside),
             mode_version=stored.version if stored is not None else 0,
             fate=fate_of(attempt.failure),
             reason=attempt.failure[:200] if attempt.failure is not None else None,

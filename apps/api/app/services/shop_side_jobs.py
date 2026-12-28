@@ -1,25 +1,28 @@
 """What the outcome worker does beside the ledger: endings, late payments, notices, shadow looks.
 
 Each job has its own transaction and its own time limit. One that fails is counted and shows in
-the health of the worker; the ledger and the other jobs go on.
+the health of the worker; the other jobs go on. The ledger does not wait for any of them.
 """
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from time import monotonic
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, case, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
+from app.db.models.approval_notice import ApprovalNoticeRecord
 from app.db.models.recovery import RecoveryApproval, RecoveryApprovalStatus
+from app.domain.exceptions.rules import ShadowAnswer
 from app.services.abandoned_checkout_service import look_for_abandoned_checkouts
 from app.services.approval_notice_service import (
+    OPEN_STATES,
     NoticeRules,
     NoticeTransport,
     Question,
@@ -31,7 +34,7 @@ from app.services.approval_notice_service import (
 from app.services.approval_notice_store import StoredNotices, StoredShadowAnswers
 from app.services.exception_queue_service import look_at_waiting_steps
 from app.services.purchase_ending_effects import withdraw_reported_recoveries
-from app.services.purchase_ending_service import look_for_late_payments
+from app.services.purchase_ending_service import PurchaseKey, look_for_late_payments
 from app.services.purchase_report_store import StoredAbandoned, StoredReports
 
 LOGGER = logging.getLogger("reclaimrail.shop-side-jobs")
@@ -50,6 +53,20 @@ def notice_rules(settings: Settings) -> NoticeRules | None:
     return NoticeRules(key=key.get_secret_value(), page_url=page)
 
 
+class _EachAnswerAlone(StoredShadowAnswers):
+    """An answer about a step holds a small lock on it. Kept one by one, nobody waits for a list."""
+
+    def __init__(
+        self, session: AsyncSession, session_factory: async_sessionmaker[AsyncSession]
+    ) -> None:
+        super().__init__(session)
+        self._sessions = session_factory
+
+    async def save(self, answer: ShadowAnswer) -> bool:
+        async with self._sessions.begin() as session:
+            return await StoredShadowAnswers(session).save(answer)
+
+
 @dataclass
 class ShopSideJobs:
     session_factory: async_sessionmaker[AsyncSession]
@@ -59,6 +76,20 @@ class ShopSideJobs:
     transport: Callable[[], NoticeTransport] = SimulatedTransport
     slow_pause: float = SLOW_PAUSE
     _slow_due_at: float = field(default=0.0, init=False)
+    # The look for late payments goes through all reports in rounds.
+    _late_after: PurchaseKey | None = field(default=None, init=False)
+    # What the last round did, for the health of the worker.
+    last: Counts = field(default_factory=dict, init=False)
+
+    async def run_beside(self, *, pause: float) -> None:
+        """Round after round until it is cancelled."""
+        while True:
+            try:
+                self.last = await self.run()
+            except Exception as error:
+                self.last = {"side_jobs_failed": 1}
+                LOGGER.error("The jobs beside could not run: %s", type(error).__name__)
+            await asyncio.sleep(pause)
 
     async def run(self) -> dict[str, int]:
         jobs: list[tuple[str, Callable[[], Awaitable[Counts]]]] = [
@@ -72,9 +103,8 @@ class ShopSideJobs:
                 jobs.append(("exceptions", self._exceptions))
             if self.settings.abandoned_checkout_enabled:
                 jobs.append(("abandoned", self._abandoned))
-        rules = notice_rules(self.settings)
-        if rules is not None:
-            jobs.append(("notices", lambda: self._notices(rules, prepare=slow)))
+        if self.settings.approval_notices_enabled:
+            jobs.append(("notices", lambda: self._notices(prepare=slow)))
         counts: dict[str, int] = {}
         for name, job in jobs:
             try:
@@ -93,15 +123,17 @@ class ShopSideJobs:
     async def _late_payments(self) -> Counts:
         async with self.session_factory.begin() as session:
             look = await look_for_late_payments(
-                session, store=StoredReports(session), now=self.clock()
+                session, store=StoredReports(session), now=self.clock(), after=self._late_after
             )
+        # Only now: what was not stored is looked at again.
+        self._late_after = look.go_on_after
         return {"late_payments_opened": len(look.newly_open)}
 
     async def _exceptions(self) -> Counts:
-        async with self.session_factory.begin() as session:
+        async with self.session_factory() as session:
             queue = await look_at_waiting_steps(
                 session,
-                store=StoredShadowAnswers(session),
+                store=_EachAnswerAlone(session, self.session_factory),
                 now=self.clock(),
                 limit_minor=self.settings.recovery_approval_threshold_minor,
             )
@@ -130,22 +162,38 @@ class ShopSideJobs:
                 limit_minor=self.settings.recovery_approval_threshold_minor,
             )
 
-    async def _notices(self, rules: NoticeRules, *, prepare: bool) -> Counts:
+    async def _approvals_to_look_at(self) -> Sequence[UUID]:
+        """Those that wait, first the ones without a notice, and those that were decided or ran
+        out while a notice was still open."""
+        noticed = exists().where(
+            ApprovalNoticeRecord.approval_id == RecoveryApproval.id,
+            ApprovalNoticeRecord.state.in_([state.value for state in OPEN_STATES]),
+        )
+        waits = and_(
+            RecoveryApproval.status == RecoveryApprovalStatus.PENDING.value,
+            RecoveryApproval.expires_at > self.clock(),
+        )
+        async with self.session_factory() as session:
+            return (
+                await session.scalars(
+                    select(RecoveryApproval.id)
+                    .where(or_(waits, noticed))
+                    # In any order behind the new ones, so that no end of the list is left out.
+                    .order_by(
+                        noticed,
+                        case((noticed, func.random()), else_=0.0),
+                        RecoveryApproval.expires_at,
+                    )
+                    .limit(APPROVALS_A_ROUND)
+                )
+            ).all()
+
+    async def _notices(self, *, prepare: bool) -> Counts:
+        rules = notice_rules(self.settings)
+        assert rules is not None
         store, failed = StoredNotices(self.session_factory), 0
         if prepare:
-            async with self.session_factory() as session:
-                waiting = (
-                    await session.scalars(
-                        select(RecoveryApproval.id)
-                        .where(
-                            RecoveryApproval.status == RecoveryApprovalStatus.PENDING.value,
-                            RecoveryApproval.expires_at > self.clock(),
-                        )
-                        .order_by(RecoveryApproval.expires_at, RecoveryApproval.id)
-                        .limit(APPROVALS_A_ROUND)
-                    )
-                ).all()
-            for approval_id in waiting:
+            for approval_id in await self._approvals_to_look_at():
                 try:
                     await prepare_notice(
                         store, approval_id, ask=self.ask, rules=rules, now=self.clock()

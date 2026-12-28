@@ -36,6 +36,7 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProviderError,
     RazorpayPaymentLinkRequest,
 )
+from app.services.link_withdrawal import stop_case
 from app.services.outside_collection import lock_against_other_agents
 from app.services.purchase_service import (
     attach_recovery_link_order,
@@ -269,18 +270,24 @@ def _policy_disposition(
     }[outcome]
 
 
-def _apply_denied_case_projection(
+async def _apply_denied_case_projection(
+    session: AsyncSession,
     recovery_case: RecoveryCase,
     *,
+    snapshot: RecoveryCaseSnapshot,
     outcome: RecoveryPolicyOutcome,
     executed_at: datetime,
     recheck_at: datetime | None,
 ) -> None:
     if outcome is RecoveryPolicyOutcome.STOP:
-        recovery_case.status = RecoveryCaseStatus.CANCELLED.value
-        recovery_case.next_action_at = None
-        recovery_case.closed_at = executed_at
-        recovery_case.close_reason = "execution_policy_stop"
+        await stop_case(
+            session,
+            recovery_case,
+            close_reason="execution_policy_stop",
+            purchase_paid=snapshot.purchase_paid,
+            purchase_ended=snapshot.purchase_ended,
+            at=executed_at,
+        )
     elif outcome is RecoveryPolicyOutcome.ESCALATE:
         recovery_case.status = RecoveryCaseStatus.ESCALATED.value
         recovery_case.next_action_at = None
@@ -518,7 +525,7 @@ async def recheck_locked_action(
     decision = evaluate_recovery_proposal(snapshot, proposal, evaluated_at=executed_at)
 
     if (
-        purchase.status == PurchaseStatus.PAID.value
+        (snapshot.purchase_paid or snapshot.purchase_ended or snapshot.purchase_amount_changed)
         and action.action_type == RecoveryActionType.CREATE_PAYMENT_LINK.value
         and action.execution_attempt_count > 0
         and action.provider_action_id is None
@@ -555,8 +562,10 @@ async def recheck_locked_action(
         ).value
         action.completed_at = executed_at
 
-        _apply_denied_case_projection(
+        await _apply_denied_case_projection(
+            session,
             recovery_case,
+            snapshot=snapshot,
             outcome=decision.outcome,
             executed_at=executed_at,
             recheck_at=temporary_refusal_recheck_at(decision, snapshot),

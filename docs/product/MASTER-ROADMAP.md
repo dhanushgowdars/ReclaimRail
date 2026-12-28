@@ -358,8 +358,10 @@ document in `docs/`. B and C write what they need from A, and their results for 
 | 2 | B1 and C1. **Merged**, `105d6d6` and `7a9164a` | done: every job passed on `main` at `52579cb`, [52095229001](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52095229001), with 3,114 backend tests |
 | 3 | A2: tables and hooks for B and C; pages, sample shop and the test from webhook to ledger; containers (`DEC-221`). **Merged**, `52579cb` | done; the joined check found gaps, corrected by migration `9c4e17d2b6a0` before anything was stored (T-65, T-66) |
 | 4 | The integration batch of A (`DEC-226` to `DEC-231`), then B2, then C2, both in shadow: stored and shown, decide nothing. **Merged**, `e30ee32` | done: every job passed on `main`, [52102823005](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52102823005) |
-| 5 | A3: joined decision path behind settings (`DEC-232` to `DEC-236`). **Waits for the owner's review** | **B2 and C2 checked together:** M3-13 again, with diagnosis, downtime and choice: `test_whole_intelligent_way_integration.py` |
-| 6 | B3 and C3, first part, in any order; then the tables, settings and entries of A (A4); then their second part. See "What B3 and C3 do next" | each with a switch of its own, off; then one run of the whole way with all of them |
+| 5 | A3: joined decision path behind settings (`DEC-232` to `DEC-236`). **Merged**, `ee4555d` | **B2 and C2 checked together:** M3-13 again, with diagnosis, downtime and choice: `test_whole_intelligent_way_integration.py` |
+| 6 | C3 and B3, first part. **Merged**, `f13d56c` and `b0d3f63` | done: 580 tests of both together; every job passed on `main` |
+| 7 | A4: tables, settings, entries, workers for both (`DEC-237` to `DEC-243`). **Waits for the owner's review** | done: the whole way with all of them, `test_whole_runtime_integration.py`, `test_shop_acceptance_integration.py` |
+| 8 | B4 and C4, in any order. See "What B4 and C4 do" | each on its own files; no migration |
 
 #### Permanent rules for working side by side
 
@@ -377,9 +379,25 @@ Set by the owner on 27 December 2026 (`DEC-230`). They hold for every session an
 10. After each join, status and evidence in the documents are brought in line.
 11. A3 checks B2 and C2 together after both are merged. Done on 27 December 2026.
 
-#### What B3 and C3 do next
+#### What B4 and C4 do
 
-**Proposed on 27 December 2026, waits for the owner's start.** Base: `main` after the pull request of A3 is merged. Head of the database: `b7d20c5e9a31`. The two share no file and do not wait for each other.
+**Proposed on 28 December 2026, waits for the owner's start.** Base: `main` after the pull request of A4. Head of the database: `c3f81a6d2e47`. They share no file and do not wait for each other. A4 already joined what B3 and C3 had built, so this is what is really left, not another phase.
+
+| | B4: proof for words, modes and the guard | C4: shop, notices and the study of approvals |
+| --- | --- | --- |
+| Branch | `stage3/evidence-and-guard-runtime` | `stage3/shop-and-approvals-runtime` |
+| Rows | AR-13, AR-14, AR-17; T-84, T-86, T-87 | AR-06, AR-12, AR-16, EFF-05, EFF-09; T-02, T-39 |
+| Owns | `domain/customer_messages/`, `domain/promises/`, `domain/guard/`, `evaluation/promises/`, `evaluation/guard/`, `services/customer_message_ai_modes.py`, `services/shadow_diagnosis.py`, `services/requested_investigation_service.py`; new `evaluation/missed_stops/`; their tests and `benchmarks/` | `apps/sample-shop/`, `domain/exceptions/`, `services/exception_queue_service.py`, `services/approval_notice_service.py`, `studies/exception_approvals/`, new `integrations/resend/approval_notices.py`; their tests |
+| Builds | (1) the measure of missed stops: counts `noticed_stop_reviews` and labelled messages, with range and "not enough yet". (2) the other two AI parts read their mode and note each answer. (3) an agent that asks the running guard over HTTP and MCP, declared first, with endings, promises and our own worker beside it. (4) import and check of messages labelled by other people, without the messages | (1) a page for the shop's staff: what needs a person, reports that nobody confirmed. (2) a transport for notices by e-mail with a stand-in server, off, only to one configured address. (3) for EFF-05 the person who refuses and the hours for messages in the simulation; `run` still refuses. (4) the start of the shop from its README alone, in a clean container |
+| Frozen | `docs/contracts.md`, sections 36 to 43; tables, settings, entries, workers | the same |
+| Must not | change a gate, ask a model, let a reading change contact, write in the guard | send an e-mail, run EFF-05, write to people who never tried to pay |
+| Needs from the owner | messages and labels by other people; a budget before any model | approval of the run of EFF-05; choice of a sender; a stranger for the README; Test Mode |
+
+A joins the setting for the e-mail transport and the entry that shows the measure (a small A5, no new table expected). If time is short, C4 (1) and B4 (1) come first.
+
+#### What B3 and C3 did first
+
+**Done, 28 December 2026.** Written on 27 December 2026 as a proposal; kept as it was. Base: `main` after the pull request of A3 is merged. Head of the database: `b7d20c5e9a31`. The two share no file and do not wait for each other.
 As with B1 and C1, the **first part needs no table and no setting**: rules and services that take plain values, and a small typed store (a `Protocol`) with a version in memory for tests. What they need from A stands in the pull request under "For session A": the columns, the setting with its default, the line in `main.py`. A4 builds that for both at once. The **second part** joins them.
 
 | | B3: customers' words and other agents | C3: people, cancellation, abandoned checkout |

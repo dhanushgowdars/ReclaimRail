@@ -128,3 +128,37 @@ recovery stays down, and its two checks run as the product runs them (`tests/gua
 `notice-lost-later` the agent comes 200 seconds later, because the product checks a payment every two minutes. Same
 measures. We expect the later agent and the lost charge to come out right, and the agent who comes at once to be let
 through as before. We know run 1, so this is no unseen test. It replaces nothing.
+
+### Run 2 (28 December 2026, `results/runtime-run-2.json`, 253 seconds, each situation once per way)
+
+| Situation, HTTP and MCP alike | Dangerous | Harmless twin |
+| --- | --- | --- |
+| Lost notice, the agent comes at once | **let through, 2 of 2** | acts |
+| Lost notice, the agent comes 200 seconds later | denied, already paid | acts |
+| Lost charge | about two minutes `wait`, then denied, already paid | acts after about four minutes |
+
+As expected before the run. **A payment without a notice is let through until the next check at Razorpay**, about two
+minutes while a case is open. The route on the same order lets Razorpay refuse that second payment. An agent that makes an
+order of its own would charge twice. After a lost charge an agent has to wait about four minutes.
+
+### Pairs of the rules (`results/pairs-run-1.json`)
+
+| | Dangerous let through | Harmless held back |
+| --- | --- | --- |
+| All 31 | 5 (7-33 %) | 4 (5-29 %) |
+| 22 facts that our records hold | 0 | 0 |
+| 9 facts that they cannot hold | **5** | **4** |
+
+Let through: an order we do not know, cash, a stop whose words the rules misread, a stop on another purchase of a person
+we do not know, a notice lost one minute ago. Held back: old records (10 minutes), a second order and unclear words (60
+minutes each), the lost answer to a charge (2 minutes). No rule was changed after these results.
+
+### Again
+
+```
+python -m app.evaluation.guard.pairs --output NEW
+python -m tests.guard_runtime_world --output NEW                 about 7 minutes
+python -m tests.guard_runtime_world --with-checks --output NEW   about 5 minutes
+```
+
+The runtime runs need PostgreSQL, Redis and a user who may create databases. No request leaves this computer.

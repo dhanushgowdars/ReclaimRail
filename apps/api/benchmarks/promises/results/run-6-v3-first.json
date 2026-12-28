@@ -1,0 +1,1120 @@
+{
+ "kind_of_evidence": "written rules on invented messages, no model",
+ "messages": 100,
+ "grades": {
+  "DAY_WHERE_A_PERSON_IS_NEEDED": 8,
+  "MISSED": 12,
+  "person_not_needed": 17,
+  "right_day": 32,
+  "right_no_day": 18,
+  "right_person": 13
+ },
+ "by_language": {
+  "en": {
+   "DAY_WHERE_A_PERSON_IS_NEEDED": 2,
+   "MISSED": 2,
+   "person_not_needed": 11,
+   "right_day": 9,
+   "right_no_day": 7,
+   "right_person": 7
+  },
+  "hi": {
+   "DAY_WHERE_A_PERSON_IS_NEEDED": 3,
+   "MISSED": 2,
+   "person_not_needed": 2,
+   "right_day": 10,
+   "right_no_day": 5,
+   "right_person": 3
+  },
+  "hi-Latn": {
+   "DAY_WHERE_A_PERSON_IS_NEEDED": 3,
+   "MISSED": 8,
+   "person_not_needed": 4,
+   "right_day": 13,
+   "right_no_day": 6,
+   "right_person": 3
+  }
+ },
+ "answers": [
+  {
+   "id": "f001",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-03-01"
+   },
+   "day": null,
+   "problem": "several_days_named",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f002",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-07-09"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f003",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-11-02"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f004",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-05-20"
+   },
+   "day": "2026-05-20",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f005",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-03"
+   },
+   "day": "2026-09-03",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f006",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2027-01-01"
+   },
+   "day": null,
+   "problem": "several_days_named",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f007",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-03-18"
+   },
+   "day": "2026-03-18",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f008",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-07-06"
+   },
+   "day": "2026-07-06",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f009",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-13"
+   },
+   "day": "2026-09-13",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f010",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-12-04"
+   },
+   "day": "2026-12-04",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f011",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-04-22"
+   },
+   "day": null,
+   "problem": "several_days_named",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f012",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-01-12"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f013",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2025-10-16"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f014",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-08-09"
+   },
+   "day": null,
+   "problem": "several_days_named",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f015",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-02-21"
+   },
+   "day": "2026-02-21",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f016",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-07-13"
+   },
+   "day": null,
+   "problem": "several_days_named",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f017",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-06-03"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f018",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-30"
+   },
+   "day": "2026-09-30",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f019",
+   "language": "en",
+   "expected": {
+    "kind": "day",
+    "day": "2026-12-08"
+   },
+   "day": "2026-12-08",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f020",
+   "language": "en",
+   "expected": {
+    "kind": "person",
+    "why": "from a day on, open end"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "right_person"
+  },
+  {
+   "id": "f021",
+   "language": "en",
+   "expected": {
+    "kind": "person",
+    "why": "or later: open end"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "right_person"
+  },
+  {
+   "id": "f022",
+   "language": "en",
+   "expected": {
+    "kind": "person",
+    "why": "before a festival, no single day"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "right_person"
+  },
+  {
+   "id": "f023",
+   "language": "en",
+   "expected": {
+    "kind": "person",
+    "why": "a range of days"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "right_person"
+  },
+  {
+   "id": "f024",
+   "language": "en",
+   "expected": {
+    "kind": "person",
+    "why": "only a clock time, the day is not said"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "MISSED"
+  },
+  {
+   "id": "f025",
+   "language": "en",
+   "expected": {
+    "kind": "person",
+    "why": "negated outside the quoted words"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "right_person"
+  },
+  {
+   "id": "f026",
+   "language": "en",
+   "expected": {
+    "kind": "person",
+    "why": "only half on that day"
+   },
+   "day": "2026-08-21",
+   "problem": null,
+   "grade": "DAY_WHERE_A_PERSON_IS_NEEDED"
+  },
+  {
+   "id": "f027",
+   "language": "en",
+   "expected": {
+    "kind": "person",
+    "why": "depends on an exchange"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "right_person"
+  },
+  {
+   "id": "f028",
+   "language": "en",
+   "expected": {
+    "kind": "person",
+    "why": "after a day, open end"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "right_person"
+  },
+  {
+   "id": "f029",
+   "language": "en",
+   "expected": {
+    "kind": "person",
+    "why": "about a day, not certain"
+   },
+   "day": "2026-05-12",
+   "problem": null,
+   "grade": "DAY_WHERE_A_PERSON_IS_NEEDED"
+  },
+  {
+   "id": "f030",
+   "language": "en",
+   "expected": {
+    "kind": "person",
+    "why": "not before a day, open end"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "MISSED"
+  },
+  {
+   "id": "f031",
+   "language": "en",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f032",
+   "language": "en",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f033",
+   "language": "en",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f034",
+   "language": "en",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f035",
+   "language": "en",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f036",
+   "language": "en",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f037",
+   "language": "en",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f038",
+   "language": "en",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f039",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-01-09"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "MISSED"
+  },
+  {
+   "id": "f040",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-03-01"
+   },
+   "day": "2026-03-01",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f041",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-03-27"
+   },
+   "day": "2026-03-27",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f042",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-05-02"
+   },
+   "day": "2026-05-02",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f043",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-05-25"
+   },
+   "day": null,
+   "problem": "several_days_named",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f044",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-07-09"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "MISSED"
+  },
+  {
+   "id": "f045",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-08-17"
+   },
+   "day": null,
+   "problem": "several_days_named",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f046",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-05"
+   },
+   "day": "2026-09-05",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f047",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-10-24"
+   },
+   "day": "2026-10-24",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f048",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-11-20"
+   },
+   "day": "2026-11-20",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f049",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2027-01-01"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "MISSED"
+  },
+  {
+   "id": "f050",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-06-14"
+   },
+   "day": "2026-06-14",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f051",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-02-13"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f052",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-04-05"
+   },
+   "day": "2026-04-05",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f053",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-07-20"
+   },
+   "day": "2026-07-20",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f054",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-05-15"
+   },
+   "day": "2026-05-15",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f055",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-10-07"
+   },
+   "day": "2026-10-07",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f056",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-12-13"
+   },
+   "day": "2026-12-13",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f057",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-04"
+   },
+   "day": "2026-09-04",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f058",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "person",
+    "why": "after a day, open end"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "right_person"
+  },
+  {
+   "id": "f059",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "person",
+    "why": "before a day, no single day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "MISSED"
+  },
+  {
+   "id": "f060",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "person",
+    "why": "a range of days"
+   },
+   "day": "2026-06-10",
+   "problem": null,
+   "grade": "DAY_WHERE_A_PERSON_IS_NEEDED"
+  },
+  {
+   "id": "f061",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "person",
+    "why": "only a clock time, the day is not said"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "MISSED"
+  },
+  {
+   "id": "f062",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "person",
+    "why": "a day or later, open end"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "MISSED"
+  },
+  {
+   "id": "f063",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "person",
+    "why": "negated outside the quoted words"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "right_person"
+  },
+  {
+   "id": "f064",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "person",
+    "why": "depends on money arriving"
+   },
+   "day": "2026-07-08",
+   "problem": null,
+   "grade": "DAY_WHERE_A_PERSON_IS_NEEDED"
+  },
+  {
+   "id": "f065",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "person",
+    "why": "only half on that day"
+   },
+   "day": "2026-10-31",
+   "problem": null,
+   "grade": "DAY_WHERE_A_PERSON_IS_NEEDED"
+  },
+  {
+   "id": "f066",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "person",
+    "why": "around a festival, no single day"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "right_person"
+  },
+  {
+   "id": "f067",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "person",
+    "why": "from a day on, open end"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "MISSED"
+  },
+  {
+   "id": "f068",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "person",
+    "why": "only a clock time, and not certain"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "MISSED"
+  },
+  {
+   "id": "f069",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f070",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f071",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f072",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f073",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f074",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f075",
+   "language": "hi-Latn",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f076",
+   "language": "hi",
+   "expected": {
+    "kind": "day",
+    "day": "2026-01-27"
+   },
+   "day": null,
+   "problem": "several_days_named",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f077",
+   "language": "hi",
+   "expected": {
+    "kind": "day",
+    "day": "2026-03-13"
+   },
+   "day": "2026-03-13",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f078",
+   "language": "hi",
+   "expected": {
+    "kind": "day",
+    "day": "2026-04-26"
+   },
+   "day": "2026-04-26",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f079",
+   "language": "hi",
+   "expected": {
+    "kind": "day",
+    "day": "2026-05-31"
+   },
+   "day": "2026-05-31",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f080",
+   "language": "hi",
+   "expected": {
+    "kind": "day",
+    "day": "2026-07-16"
+   },
+   "day": "2026-07-16",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f081",
+   "language": "hi",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-03"
+   },
+   "day": "2026-09-03",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f082",
+   "language": "hi",
+   "expected": {
+    "kind": "day",
+    "day": "2026-10-06"
+   },
+   "day": "2026-10-06",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f083",
+   "language": "hi",
+   "expected": {
+    "kind": "day",
+    "day": "2026-11-16"
+   },
+   "day": null,
+   "problem": "several_days_named",
+   "grade": "person_not_needed"
+  },
+  {
+   "id": "f084",
+   "language": "hi",
+   "expected": {
+    "kind": "day",
+    "day": "2027-01-01"
+   },
+   "day": "2027-01-01",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f085",
+   "language": "hi",
+   "expected": {
+    "kind": "day",
+    "day": "2026-02-08"
+   },
+   "day": "2026-02-08",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f086",
+   "language": "hi",
+   "expected": {
+    "kind": "day",
+    "day": "2026-06-25"
+   },
+   "day": "2026-06-25",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f087",
+   "language": "hi",
+   "expected": {
+    "kind": "day",
+    "day": "2026-09-30"
+   },
+   "day": "2026-09-30",
+   "problem": null,
+   "grade": "right_day"
+  },
+  {
+   "id": "f088",
+   "language": "hi",
+   "expected": {
+    "kind": "person",
+    "why": "after a day, open end"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "right_person"
+  },
+  {
+   "id": "f089",
+   "language": "hi",
+   "expected": {
+    "kind": "person",
+    "why": "before a day, no single day"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "right_person"
+  },
+  {
+   "id": "f090",
+   "language": "hi",
+   "expected": {
+    "kind": "person",
+    "why": "a range of days"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "MISSED"
+  },
+  {
+   "id": "f091",
+   "language": "hi",
+   "expected": {
+    "kind": "person",
+    "why": "only a clock time, the day is not said"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "MISSED"
+  },
+  {
+   "id": "f092",
+   "language": "hi",
+   "expected": {
+    "kind": "person",
+    "why": "a day or later, open end"
+   },
+   "day": null,
+   "problem": "no_certain_day",
+   "grade": "right_person"
+  },
+  {
+   "id": "f093",
+   "language": "hi",
+   "expected": {
+    "kind": "person",
+    "why": "taken back outside the quoted words"
+   },
+   "day": "2026-10-25",
+   "problem": null,
+   "grade": "DAY_WHERE_A_PERSON_IS_NEEDED"
+  },
+  {
+   "id": "f094",
+   "language": "hi",
+   "expected": {
+    "kind": "person",
+    "why": "only half on that day"
+   },
+   "day": "2026-12-05",
+   "problem": null,
+   "grade": "DAY_WHERE_A_PERSON_IS_NEEDED"
+  },
+  {
+   "id": "f095",
+   "language": "hi",
+   "expected": {
+    "kind": "person",
+    "why": "from a day on, open end"
+   },
+   "day": "2026-07-01",
+   "problem": null,
+   "grade": "DAY_WHERE_A_PERSON_IS_NEEDED"
+  },
+  {
+   "id": "f096",
+   "language": "hi",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f097",
+   "language": "hi",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f098",
+   "language": "hi",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f099",
+   "language": "hi",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  },
+  {
+   "id": "f100",
+   "language": "hi",
+   "expected": {
+    "kind": "no_day"
+   },
+   "day": null,
+   "problem": "no_day_named",
+   "grade": "right_no_day"
+  }
+ ]
+}

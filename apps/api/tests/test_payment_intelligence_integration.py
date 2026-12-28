@@ -30,8 +30,10 @@ from app.db.models.intelligence import (
     ShadowJob,
 )
 from app.db.models.payment import PaymentAttempt
+from app.db.models.payment_promise import AIPartModeRecord
 from app.db.models.purchase import Purchase
 from app.db.models.webhook import WebhookEvent
+from app.domain.customer_messages.ai_modes import AIPart
 from app.domain.incidents.downtime import (
     DowntimeSeverity,
     DowntimeState,
@@ -741,12 +743,33 @@ async def open_question(shop: Shop) -> None:
     await shop.webhook("b", "failed", 10, extra=card | {"error_reason": "authentication_failed"})
 
 
+async def switch_explanations(shop: Shop, mode: str) -> None:
+    """Off without a choice for the shop (contracts, section 43)."""
+    reader = reader_of(settings(shop, payment_diagnosis_model="recorded"))
+    assert reader is not None
+    async with shop.sessions.begin() as session:
+        session.add(
+            AIPartModeRecord(
+                account_id=shop.account_id,
+                part=AIPart.FAILURE_EXPLANATION.value,
+                mode=mode,
+                reader_version=shadow_diagnosis.version_of(reader),
+                changed_at=at(0),
+                changed_by="a test",
+                reason="a test",
+                version=1,
+            )
+        )
+
+
 @pytest.mark.asyncio
 async def test_a_recorded_answer_is_stored_beside_the_rules(
     ours: Shop, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     recorded = settings(ours, payment_diagnosis_model="recorded")
     monkeypatch.setattr(payment_intelligence, "get_settings", lambda: recorded)
+    monkeypatch.setattr(shadow_diagnosis, "get_settings", lambda: recorded)
+    await switch_explanations(ours, "recorded")
     await open_question(ours)
     await run_jobs(ours)
     found = await evidence(ours)

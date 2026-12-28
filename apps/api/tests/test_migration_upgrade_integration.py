@@ -16,6 +16,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import MetaData, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.core.config import get_settings
@@ -263,8 +264,10 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
     async def rows() -> list[dict[object, object]]:
         return [
             await copy.read(
-                # A later migration added this column. It is empty in every old row.
-                f"SELECT id, to_jsonb(t) - 'outcome_checked_at' FROM {table} AS t"  # noqa: S608
+                # Later migrations added these columns. They say nothing in every old row.
+                "SELECT id, to_jsonb(t) - ARRAY['outcome_checked_at', 'refund_started_minor', "
+                "'refund_unclear_minor', 'refund_unclear_reason', 'refund_said_minor', "
+                f"'refund_said_at', 'refund_changed_at'] FROM {table} AS t"  # noqa: S608
             )
             for table in (
                 "purchases",
@@ -304,6 +307,8 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
         "guard_late_payments",
         "guard_noticed_stop_reviews",
         "guard_payment_promises",
+        # Since e6a4c1d95b70.
+        "guard_payment_refund_notices",
         "guard_purchase_status_reports",
     }
     # Nothing is guessed afterwards for recoveries from before.
@@ -320,7 +325,7 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
     copy.alembic("downgrade", before, refused_with="purchases paid on a resumed order")
     sources = await copy.read("SELECT id, paid_source FROM purchases")
     assert sources[resumed] == "resumed_order"
-    assert len(await guards()) == 20
+    assert len(await guards()) == 21
 
 
 @pytest.mark.asyncio
@@ -605,3 +610,61 @@ async def test_a_new_database_goes_up_down_and_up(copy: Copy) -> None:
     copy.alembic("downgrade", "7bdc34f4c31c")
     copy.alembic("upgrade", "head")
     copy.alembic("check")
+
+
+@pytest.mark.asyncio
+async def test_refunds_from_before_keep_their_amount_and_new_ones_are_never_lost(
+    copy: Copy,
+) -> None:
+    before = "c3f81a6d2e47"
+    copy.alembic("upgrade", before)
+    event = await copy.add("webhook_events", processing_status="processed")
+    money = {"currency": "INR", "amount_minor": 500}
+    paid = {
+        "account_id": "acc",
+        "current_state": "refunded",
+        "state_webhook_event_id": event,
+        "recovery_eligible": False,
+    }
+    old = await copy.add(
+        "payment_attempts",
+        provider_payment_id="pay_old",
+        amount_refunded_minor=500,
+        **paid,
+        **money,
+    )
+    copy.alembic("upgrade", "head")
+    amounts = "SELECT id, amount_refunded_minor FROM payment_attempts"
+    unknown = "SELECT id, 1 FROM payment_attempts WHERE refund_said_minor IS NOT NULL"
+    assert await copy.read(amounts) == {old: 500}
+    assert await copy.read(unknown) == {}, "old payments are not worked out again"
+    copy.alembic("downgrade", before)
+    copy.alembic("upgrade", "head")
+    assert await copy.read(amounts) == {old: 500}
+
+    # From here on something stands there that the older form cannot keep.
+    unclear = "UPDATE payment_attempts SET amount_refunded_minor = {}, refund_unclear_minor = {}, "
+    for values, reason in ((("0", "500"), "'total_too_low'"), (("500", "0"), "NULL")):
+        async with copy.engine.begin() as connection:
+            await connection.execute(
+                text(unclear.format(*values) + f"refund_unclear_reason = {reason}")
+            )
+        if reason != "NULL":
+            copy.alembic("downgrade", before, refused_with="payments with a refund that is unclear")
+    refund = {
+        "payment_attempt_id": old,
+        "webhook_event_id": event,
+        "kind": "failed",
+        "currency": "INR",
+        "amount_minor": 500,
+    }
+    notice = await copy.add("payment_refund_notices", **refund)
+    copy.alembic("downgrade", before, refused_with="refunds that Razorpay told us about")
+    assert await copy.read("SELECT id, kind FROM payment_refund_notices") == {notice: "failed"}
+    for change in (
+        "UPDATE payment_refund_notices SET kind = 'created'",
+        "DELETE FROM payment_refund_notices",
+    ):
+        with pytest.raises(IntegrityError, match="payment_refund_notices"):
+            async with copy.engine.begin() as connection:
+                await connection.execute(text(change))

@@ -360,8 +360,11 @@ document in `docs/`. B and C write what they need from A, and their results for 
 | 4 | The integration batch of A (`DEC-226` to `DEC-231`), then B2, then C2, both in shadow: stored and shown, decide nothing. **Merged**, `e30ee32` | done: every job passed on `main`, [52102823005](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52102823005) |
 | 5 | A3: joined decision path behind settings (`DEC-232` to `DEC-236`). **Merged**, `ee4555d` | **B2 and C2 checked together:** M3-13 again, with diagnosis, downtime and choice: `test_whole_intelligent_way_integration.py` |
 | 6 | C3 and B3, first part. **Merged**, `f13d56c` and `b0d3f63` | done: 580 tests of both together; every job passed on `main` |
-| 7 | A4: tables, settings, entries, workers for both (`DEC-237` to `DEC-243`). **Waits for the owner's review** | done: the whole way with all of them, `test_whole_runtime_integration.py`, `test_shop_acceptance_integration.py` |
-| 8 | B4 and C4, in any order. See "What B4 and C4 do" | each on its own files; no migration |
+| 7 | A4: tables, settings, entries, workers for both (`DEC-237` to `DEC-243`). **Merged**, `8875dbc` | done: every job passed on `main`, [52248212075](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52248212075); the whole way with all of them, `test_whole_runtime_integration.py`, `test_shop_acceptance_integration.py` |
+| 8 | **A4.1**, alone. **Built, waits for the owner's merge** ([45](https://github.com/dhanushgowdars/ReclaimRail/pull/45), `DEC-246`, `DEC-247`). See "A4.1: financial safety" | whole test run: see `PROGRESS.md`, "Latest checks"; one migration, `e6a4c1d95b70` |
+| 9 | B4 and C4, in any order, after A4.1 is in `main`. See "What B4 and C4 do" | each on its own files; no migration |
+| 10 | A5, small: the setting for the e-mail transport of C4 and the entry that shows the measure of B4 | whole test run; no new table expected |
+| 11 | **Final backend acceptance**. See below | whole test run; then pages (M13) and the Test Mode run (M14) |
 
 #### Permanent rules for working side by side
 
@@ -379,21 +382,122 @@ Set by the owner on 27 December 2026 (`DEC-230`). They hold for every session an
 10. After each join, status and evidence in the documents are brought in line.
 11. A3 checks B2 and C2 together after both are merged. Done on 27 December 2026.
 
+#### A4.1: financial safety
+
+**Sequence set by the owner on 28 December 2026 (`DEC-244`): A4.1, then B4 and C4 side by side, then the final backend acceptance.** **Built on 28 December 2026 with the owner's approval of the refund rules (`DEC-246`); not merged yet.** The plan stands as it was approved; what became different is under "What was built". It comes from the audit of A4,
+[`research/a4-audit-2026-12-28/`](research/a4-audit-2026-12-28/AXIOMPAY-AUDIT-RECLAIMRAIL-2026-12-28.md). It adds no product, feature, requirement ID, setting, worker or dependency, and changes no gate and no rule of `INVARIANTS.md`. **ReclaimRail still refunds nothing.**
+Rows: F-27, F-34, AR-10, AR-11, EFF-10; for the 15 scenarios also F-22, F-24, F-25. Tracker: T-112 to T-114. Base: `main` at `8875dbc`. Head of the database: `c3f81a6d2e47`. Only session A works until it is merged.
+
+**Rules for refunds**
+
+| Case | What counts |
+| --- | --- |
+| Refund *created* | "return started". The money is not returned yet; a warning about two payments stays |
+| Refund *processed* | returned, as today |
+| Refund *failed*, also after "processed" | not returned. The warning, the ledger and the result to the shop are corrected with **new** entries; old ones stay |
+| "Processed" later than or in the same second as "failed" for one refund, a refund larger than its payment, or a total that Razorpay lowers without a failed refund | **unclear**: a person looks. The warning stays open and the money is not counted as recovered |
+| Total on the payment without any refund we know | returned, as today, noted as "said by the payment". Old rows keep this and are not worked out again |
+| Total on the payment beside known refunds | the part that no refund explains counts as returned. A refund that is pending or failed explains its part. So it does not matter when Razorpay raises the total, which its documentation leaves open |
+
+The time of the event decides, never the order of arrival. A payment whose refund failed is `captured` again, by this one way only. The purchase stays paid, contact stays stopped, and no case, link or message follows from it.
+
+**Six consequences the audit did not name.** Found on 28 December by reading `main`, not by a test:
+
+1. A second payment that we first see as *refunded* never gets the warning (`record_purchase_success`), so a failure has nothing to bring back.
+2. "Found" and "returned" are written into the case once for ever (`_unrecorded_double_payments`), so a second turn would be silent.
+3. The answer of Razorpay's API with a lower total has the name of an older event and is dropped (`project_provider_payment`, `payment_is_stored`).
+4. A late payment that a person has closed as refunded cannot open again (`open_late_payment`).
+5. The shop hears nothing new about a case that ended more than 7 days ago (`RESULT_LOOK_BACK`), and refunds take that long.
+6. The outcomes for learning add up every growth and never take one back (`purchase_outcome_reader._returns`).
+
+**Tasks, in this order**
+
+| # | Task | Done when |
+| --- | --- | --- |
+| 1 | **Safety net first, no product change.** Tests for the seven gaps, and the 15 temporary scenarios as permanent tests with the same expectations | they pass on today's code; each of the seven planted faults, put in by hand, makes its named test fail. For the one-credit rule, the limit for each *purchase* is hit too: the trial only hit the one for each payment |
+| 2 | **Contract and pure rule:** the table above as one function without database | every order of created, processed and failed, with repeats, gives one answer |
+| 3 | **Storage and reading:** a table `payment_refund_notices` that is only added to, three columns on `payment_attempts` (started, said by the payment, unclear), one migration; the three refund events through the existing webhook way | migration up, down and up with stored rows; an old row keeps its amount; going down is refused while a refund is stored |
+| 4 | **Consequences:** warning, history, ledger both ways, result, receipt, late payments, outcomes for learning, one line on the purchase page | the acceptance below |
+| 5 | **Proof and documents:** the way through the real processes, contract section 45, list of events for the Dashboard, tracker, evidence | whole test run in GitHub Actions |
+| 6 | **Independent read** by somebody who did not write it | every point corrected or written down as a limit |
+
+**Accepted when** (tests with a simulated Razorpay):
+
+1. The reproduction of the audit, in both forms, ends with "possible double payment Rs 3,499" and nothing recovered. It fails on `8875dbc`.
+2. All orders of the three events and any repeats give the same money, warning and state. Two workers at once also.
+3. A failed refund brings the warning back within one round of the worker, on the dashboard, in the case and to the shop; also ten days after the case ended, and also for a payment first seen as refunded.
+4. A failed refund of the *recovered* payment puts the money back into the ledger once, and the shop gets `recovered` again with a higher `sequence`. A result that has not left yet waits while a full return is only started.
+5. A part-refund, two refunds of one payment, a refund for an unknown payment and one of another account are each covered.
+6. In none of these cases is there a new case, link, message, approval or permission, and the guard never says "allow".
+7. A failed refund opens a late payment again that a person had closed as refunded. An older decision of the person stays readable.
+8. Nothing is asked of Razorpay for it, and repeated events add no rows.
+9. The seven gaps and the 15 scenarios are permanent tests. All existing tests pass unchanged, except where a test held the old rule about refunds; each such change is named.
+10. The frozen pilot, the saved studies, `benchmarks/` and the locked branch are untouched, and the saved results still rebuild.
+
+**Files of A4.1**
+
+| | Files |
+| --- | --- |
+| New | `domain/payments/refunds.py`, `db/models/payment_refund.py`, `services/payment_refund_service.py`, one migration; `tests/test_refund_finality.py`, `tests/test_refund_finality_integration.py`, `tests/test_amount_change_safety_integration.py` |
+| Changed, reading events | `integrations/razorpay/payment_events.py`, `domain/payments/state_machine.py`, `events.py`, `__init__.py`; `db/models/payment.py`, `__init__.py`; `services/payment_webhook_processor.py`, `payment_projector.py`, `payment_truth_reconciliation.py` |
+| Changed, consequences | `services/purchase_service.py`, `recovery_outcome_batch.py`, `recovery_dashboard_service.py`, `recovery_purchase_view.py`, `shop_delivery_service.py`, `purchase_outcome_reader.py`, `purchase_ending_service.py`, `purchase_report_store.py`; `api/routes/recovery_safety.py`; in the web app `lib/recovery-api.ts` and `components/purchase-safety.tsx`, one line |
+| Changed, tests | the seven gaps: `test_collect_guard.py` (1), `test_recovery_policy.py` (5), `test_payment_truth_resolver.py` (1). Neighbours: `test_payment_event_normalization.py`, `test_payment_state_machine.py`, `test_payment_projector.py`, `test_purchase_outcome_reader.py`, `test_migration_upgrade_integration.py`, `test_whole_intelligent_way_integration.py` |
+| Changed, documents | `docs/contracts.md`, `docs/domain-model.md`, `README.md` and `docs/operations/` (events to switch on), the governing documents |
+| **Not touched** | `domain/recovery/policy.py`, `domain/payments/truth.py`, `domain/guard/` (their code is right, only tests were missing); `domain/purchase_investigation/`, `evaluation/`, `simulation/`, `benchmarks/`, `studies/`; `core/config.py`; everything B4 and C4 own except the one test in `test_collect_guard.py` |
+
+Another file is touched only for a reason that the pull request names.
+
+**What was built, and what differs from the plan**
+
+- All six tasks and all ten points are done, as tests with a simulated Razorpay. The six consequences were tested before their correction: **five were real, the first went away** as soon as failed refunds were read (T-118).
+- The rule for "total beside known refunds" is finer than the table: rises and drops of the total are followed through time (`DEC-247`). The first form was wrong in four ways, which the independent read showed (T-119, T-120).
+- Six columns on `payment_attempts` instead of three: also the reason, the time of the newest total and the time of the last news about a refund.
+- Point 8: the refund itself asks nothing. When the state of a payment changes, its usual checks begin once more, a limited number, as with every other event.
+- Two existing tests in `test_purchase_outcome_reader.py` changed: they gave a payment whose events told a refund and whose own amount did not. `test_migration_upgrade_integration.py` lists one more guard and leaves the new columns out of its comparison. No other existing test changed its expectation.
+- Files beside the list: `db/models/purchase_ending.py` (one *open* row for each late payment), `tests/simulated_razorpay.py` (a notice about one refund). Not needed: `payment_webhook_processor.py`, `recovery_dashboard_service.py`, `test_payment_state_machine.py` and `test_payment_projector.py`; the last two pass unchanged.
+
+**Needs:** the merge of A4 (done), the owner's start (given). Nothing of B or C, no key, no model. **Not proved by it:** when Razorpay really raises or lowers the total. That needs one refund in Test Mode, with the owner's approval, at the run of M3. If Razorpay's "failed" never reaches us, a return stays "started" on the page; it does not go away by itself.
+**Unchanged:** T-81 to T-83 and T-104 to T-111 still need an independent read before those parts are switched on.
+
+#### Final backend acceptance
+
+After B4, C4 and A5; before the Test Mode run. Session A. Rows: F-27, F-34, AR-15, EFF-10. Tracker: T-115, T-116. Its own start approval.
+
+| Part | Work | Accepted when |
+| --- | --- | --- |
+| **Independent reconciliation of money** | a read-only second calculation of paid, returned and credited money for each purchase, from the stored raw events alone. It is compared with ledger, credit and result to the shop. It imports nothing from the services it checks, and a test enforces that. A difference goes to a person; it corrects nothing. It extends the check of impossible states and replaces nothing | no difference in all random stories, the replays of `studies/hero_scenarios` and the way through the real processes; at least ten planted faults of the ledger are found; missing events give "cannot be checked", never "right" |
+| **Wider random stories** | steps for a payment on the original order, end or new amount from the shop, a promise and its decision, a question of another agent, and part, pending and failed refunds | the 27 old seeds pass unchanged; new seeds cover each new step at least 20 times; no "allow" after a stop, an end or a payment; at most one credit; each fault found stays as a seed |
+
+**Limit:** both calculations read the same stored events. A lost event stays unseen by both. **Order inside:** the calculation first, because the stories then use it as judge.
+
 #### What B4 and C4 do
 
-**Proposed on 28 December 2026, waits for the owner's start.** Base: `main` after the pull request of A4. Head of the database: `c3f81a6d2e47`. They share no file and do not wait for each other. A4 already joined what B3 and C3 had built, so this is what is really left, not another phase.
+**Ready to start once A4.1 is in `main` and the owner says so.** Base: `main` after [45](https://github.com/dhanushgowdars/ReclaimRail/pull/45) (`DEC-244`; before: of A4). Head of the database: `e6a4c1d95b70`. They share no file and do not wait for each other. A4 already joined what B3 and C3 had built, so this is what is really left, not another phase.
 
 | | B4: proof for words, modes and the guard | C4: shop, notices and the study of approvals |
 | --- | --- | --- |
 | Branch | `stage3/evidence-and-guard-runtime` | `stage3/shop-and-approvals-runtime` |
 | Rows | AR-13, AR-14, AR-17; T-84, T-86, T-87 | AR-06, AR-12, AR-16, EFF-05, EFF-09; T-02, T-39 |
 | Owns | `domain/customer_messages/`, `domain/promises/`, `domain/guard/`, `evaluation/promises/`, `evaluation/guard/`, `services/customer_message_ai_modes.py`, `services/shadow_diagnosis.py`, `services/requested_investigation_service.py`; new `evaluation/missed_stops/`; their tests and `benchmarks/` | `apps/sample-shop/`, `domain/exceptions/`, `services/exception_queue_service.py`, `services/approval_notice_service.py`, `studies/exception_approvals/`, new `integrations/resend/approval_notices.py`; their tests |
-| Builds | (1) the measure of missed stops: counts `noticed_stop_reviews` and labelled messages, with range and "not enough yet". (2) the other two AI parts read their mode and note each answer. (3) an agent that asks the running guard over HTTP and MCP, declared first, with endings, promises and our own worker beside it. (4) import and check of messages labelled by other people, without the messages | (1) a page for the shop's staff: what needs a person, reports that nobody confirmed. (2) a transport for notices by e-mail with a stand-in server, off, only to one configured address. (3) for EFF-05 the person who refuses and the hours for messages in the simulation; `run` still refuses. (4) the start of the shop from its README alone, in a clean container |
-| Frozen | `docs/contracts.md`, sections 36 to 43; tables, settings, entries, workers | the same |
+| Builds | (1) the measure of missed stops: counts `noticed_stop_reviews` and labelled messages, with range and "not enough yet". (2) the other two AI parts read their mode and note each answer. (3) an agent that asks the running guard over HTTP and MCP, declared first, with endings, promises and our own worker beside it. (4) import and check of messages labelled by other people, without the messages. **Added by `DEC-244`:** (5) pairs in (1) and (3), see below | (1) a page for the shop's staff: what needs a person, reports that nobody confirmed. (2) a transport for notices by e-mail with a stand-in server, off, only to one configured address. (3) for EFF-05 the person who refuses and the hours for messages in the simulation; `run` still refuses. (4) the start of the shop from its README alone, in a clean container |
+| Frozen | `docs/contracts.md`, sections 36 to 43 and 45; tables, settings, entries, workers | the same |
 | Must not | change a gate, ask a model, let a reading change contact, write in the guard | send an e-mail, run EFF-05, write to people who never tried to pay |
 | Needs from the owner | messages and labels by other people; a budget before any model | approval of the run of EFF-05; choice of a sender; a stranger for the README; Test Mode |
 
 A joins the setting for the e-mail transport and the entry that shows the measure (a small A5, no new table expected). If time is short, C4 (1) and B4 (1) come first.
+
+**Pairs in B4** (AR-13, AR-14, AR-17; T-84, T-86, T-117). Each dangerous case gets a harmless twin that differs in **one** fact, for example a customer who writes "please stop writing to me" and one who writes "please do not stop, send me the link", or a paid purchase and the same one unpaid. Both numbers are reported, each with its range and its count: **dangerous let through** and **harmless held back**.
+The pairs, the fact that differs and the expected answer are written down and hashed before the first run. No pair is changed or left out after it. The labels are ours, so they prove nothing about real customers. The saved runs, the five criteria of the guard and all gates stay as they are; the new numbers get no pass mark of their own. No model is asked.
+
+**C4 is unchanged.** Its scope and rows are exactly those of the table.
+
+**Do B4 and C4 get in each other's way? No,** checked against the code on 28 December 2026, under these conditions:
+
+- `main` holds A4.1 first. It changes a test that B4 owns (`test_collect_guard.py`), and the meaning of "returned" that both read: `amount_refunded_minor` is only what was processed and did not fail; `refund_started_minor` and `refund_unclear_minor` stand beside it.
+- **B4's own tests:** `test_collect_guard*.py`, `test_ai_modes.py`, `test_payment_promises.py`, `test_customer_message_*.py`, `test_shadow_parts_integration.py`, `test_requested_investigation_integration.py`. **C4's own tests:** `test_exception_rules.py`, `test_approval_notices.py`, `test_sample_shop.py`, and those in `studies/exception_approvals/`. New tests go into new files.
+- **Changed by neither:** `conftest.py`, `simulated_razorpay.py`, `test_shop_*`, `test_whole_*`, `test_apart_and_bounded_integration.py`, `test_exceptions_and_endings_integration.py`, `test_guard_beside_endings_integration.py`, `test_migration_upgrade_integration.py`, manifests and lockfiles, CI. What they need there stands under "For session A".
+- C4 (3) needs a person and hours in the simulation. They go into new files in `studies/exception_approvals/`. The files of `app/simulation/` stay as they are, because saved results are rebuilt from them. B4's agent run does not use that folder.
+- `domain/exceptions/` and `domain/guard/` do not import each other.
 
 #### What B3 and C3 did first
 

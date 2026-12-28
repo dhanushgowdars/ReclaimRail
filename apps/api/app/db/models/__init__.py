@@ -76,6 +76,7 @@ from app.db.models.payment_promise import (
     NoticedStopReview,
     PaymentPromiseRecord,
 )
+from app.db.models.payment_refund import PaymentRefundNotice
 from app.db.models.payment_truth import (
     MissingPaymentCheck,
     PaymentEvidenceRecord,
@@ -177,6 +178,7 @@ __all__ = [
     "PaymentLabRunMode",
     "PaymentLabRunProvenance",
     "PaymentLabRunStatus",
+    "PaymentRefundNotice",
     "PaymentStateTransition",
     "PaymentTruthReconciliationState",
     "PaymentTruthSnapshotRecord",

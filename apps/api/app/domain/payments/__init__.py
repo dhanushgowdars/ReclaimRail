@@ -11,6 +11,14 @@ from app.domain.payments.failures import (
     FailurePolicy,
     VagueFailures,
 )
+from app.domain.payments.refunds import (
+    RefundKind,
+    RefundNotice,
+    RefundPicture,
+    ToldTotal,
+    UnclearReason,
+    read_refunds,
+)
 from app.domain.payments.reliability import (
     DEFAULT_DELAY_THRESHOLD,
     MAX_EVENT_AGE,
@@ -27,6 +35,7 @@ from app.domain.payments.state_machine import (
     PaymentTransitionOutcome,
     PaymentTransitionReason,
     decide_payment_transition,
+    decide_settled_transition,
 )
 from app.domain.payments.truth import (
     PaymentTruthDecision,
@@ -55,9 +64,16 @@ __all__ = [
     "PaymentTransitionReason",
     "PaymentTruthDecision",
     "PaymentTruthEvidenceFact",
+    "RefundKind",
+    "RefundNotice",
+    "RefundPicture",
+    "ToldTotal",
+    "UnclearReason",
     "classify_payment_event_reliability",
     "decide_payment_transition",
+    "decide_settled_transition",
     "next_payment_check",
     "next_slow_retry",
+    "read_refunds",
     "resolve_payment_truth",
 ]

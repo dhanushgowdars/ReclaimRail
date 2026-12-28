@@ -181,6 +181,39 @@ def test_an_outage_holds_the_step_back_and_its_end_lets_it_go(
     assert len(rows(copy, "SELECT id FROM recovery_credits")) == 1
     assert world.shop_rows("fulfilments") == [delivered]
 
+    # A second later the refund has failed. The money is with the shop again: in the ledger, on
+    # the page of the case, and once.
+    def everything_begun() -> dict[str, list[dict[str, Any]]]:
+        return {
+            table: rows(copy, f"SELECT id FROM {table} ORDER BY id")  # noqa: S608
+            for table in (
+                "recovery_cases",
+                "recovery_actions",
+                "recovery_approvals",
+                "resume_sessions",
+                "recovery_credits",
+            )
+        }
+
+    wait_for("the money leaves the ledger", lambda: world.amounts()["recovered"] == [])
+    begun = everything_begun()
+    time.sleep(1.1)
+    for status in ("failed", "failed", "created"):
+        about = razorpay.refund_notice(
+            paid["id"], status, ACCOUNT, WEBHOOK_SECRET, refund_id="rfnd_whole_way"
+        )
+        assert world.notify(about) in {200, 202}
+    wait_for("the money is back", lambda: world.amounts()["recovered"] == [amount], 120)
+    (payment,) = [
+        item
+        for item in world.ask(f"/recovery/dashboard/cases/{case_id}/purchase")["attempts"]
+        if item["provider_payment_id"] == paid["id"]
+    ]
+    assert (payment["state"], payment["refunded_minor"]) == ("captured", 0)
+    assert len(rows(copy, "SELECT id FROM recovery_credits")) == 1
+    assert everything_begun() == begun
+    assert world.shop_rows("fulfilments") == [delivered]
+
     # What the shadow can say: one customer is followed, and nobody was left alone.
     measured = world.ask("/recovery/dashboard/commercial-measurement")
     shadow = measured["measurement"]["shadow"]

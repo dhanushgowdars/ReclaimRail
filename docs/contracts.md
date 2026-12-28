@@ -78,6 +78,7 @@ Verification requirements:
 - `payment.failed`
 - `payment.authorized`
 - `payment.captured`
+- `refund.created`, `refund.processed`, `refund.failed` (section 45)
 
 Additional event types may be stored but remain unsupported until a normaliser and tests are added.
 
@@ -1996,3 +1997,51 @@ The setting `RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE` is the ceiling; a shop can on
 - [Razorpay — Set Up Payment Webhooks](https://razorpay.com/docs/webhooks/setup-edit-payments/)
 - [Gemini API — Structured Outputs](https://ai.google.dev/gemini-api/docs/structured-output)
 - [Gemini API — Function Calling](https://ai.google.dev/gemini-api/docs/function-calling)
+
+## 45. Refunds that are started, returned or failed
+
+`app/domain/payments/refunds.py` (one rule, no database), `app/services/payment_refund_service.py`, table `payment_refund_notices`. No setting. **ReclaimRail refunds nothing.** This part asks Razorpay nothing. The usual checks of a payment begin once more when its state changes, as with every other event; their number is limited.
+
+**Events to switch on in the Razorpay Dashboard:** `refund.created`, `refund.processed`, `refund.failed`. Without `refund.failed` a return that failed stays "returned", as before. `refund.speed_changed` is not needed and is skipped.
+
+| What Razorpay said about one refund | Counts as |
+| --- | --- |
+| only *created* | started. The money is still with the shop |
+| *processed* | returned |
+| *failed*, alone or later than *processed* | not returned |
+| *processed* later than *failed*, or in the same second | unclear |
+| two amounts, another currency, more than the payment, or an event that its own refund denies (`refund.processed` with the state `failed`) | unclear |
+
+Beside that the payment itself names a total. Razorpay does not document when it raises it (refund made, or processed) and whether it lowers it after a failure. So the totals are followed through time:
+
+| The total on the payment | Means |
+| --- | --- |
+| no refund is known | returned as told. Also for payments from before; those are worked out again only when something new is told |
+| goes up | a refund that we know explains it, up to its amount. What none explains was returned by a refund that nobody told us about |
+| goes up after a refund had failed and a total was told since | this refund cannot explain it any more |
+| goes down | a failed refund explains it once. What none explains is unclear |
+| was told after a refund was processed, and does not contain it | the missing part is unclear, until a total contains it |
+
+- **Time, not arrival.** A signed event counts with its own time. An answer of the API counts with the time at which our round of questions began; it may already contain a refund made up to an hour later. It may also be up to five minutes old: such an answer cannot make a failed refund count again, and a short dip that the next total takes back is left out. Everything that was ever said is read again each time, so order and repeats change nothing. Of one second the largest total counts.
+- **Unclear wins.** It is neither returned nor kept: the warning about two payments stays, the ledger does not count it as recovered, the shop gets `needs_attention` with `conflicting_evidence` if we had called the purchase recovered, a late payment opens again, and the outcome for learning is unknown.
+- **Back to `captured`.** A payment that was `refunded` becomes `captured` again only by this rule, with the reason `refund_not_returned`. The purchase stays paid and contact stays stopped.
+- **Nothing is overwritten.** `payment_refund_notices` holds one row for each signed event; the database refuses every change and every deletion except together with the payment. History, ledger observations, receipts and messages to the shop get new entries.
+
+| Place | After a refund failed |
+| --- | --- |
+| `payment_attempts` | `amount_refunded_minor` (returned), `refund_started_minor`, `refund_unclear_minor` and `…_reason`; `refund_said_minor` and `…_at`: the newest total on the payment; `refund_changed_at` |
+| history of the case | `purchase.double_payment_open_again`; `outcome.recovery_refund_failed` or `…_refund_unclear` |
+| ledger | the recovered money is back once, or "possible double payment" |
+| result to the shop | a new message with a higher `sequence`, also if the case ended long ago (seven days count from the news about the refund). `recovered` waits while a full return is started |
+| late payments | a **new** row, if a person had closed the old one before the failure. The old decision stays |
+| page of the purchase | "Refund of … started, not returned yet", or "Razorpay's records disagree about …" |
+
+An event with a refund that cannot be read, or that names another payment, is stored as `failed` and changes nothing. One of another account changes nothing either.
+
+**Not known:** when Razorpay really changes the total on the payment. The rule gave the right answer for both ways in 160,000 invented stories with old and late answers; with 30% of the signed events lost it never counted more as returned than the newest total. **Limits:**
+
+- If "failed" never reaches us and no lower total either, a return stays "started" or "returned".
+- A refund that failed without the total ever changing afterwards still explains its part. A return of the same amount that nobody told us about is hidden behind it.
+- If "processed" never reaches us but "created" did, the refund stays "started", also when the total contains it. The ledger then still counts the money, and an unsent result waits.
+- A refund that nobody named, of the same amount and less than an hour before one that we know, is taken for that one until its end is told.
+- If Razorpay's API answers with an old total just after "processed", the refund is unclear until the next answer.

@@ -102,7 +102,8 @@ class PurchaseReportStore(Protocol):
         ...
 
     async def open_late_payment(self, found: LatePayment) -> bool:
-        """Once for each payment of a shop. True: it is new."""
+        """Once for each payment of a shop, and again when its refund failed after a person had
+        closed it. True: it is new."""
         ...
 
 

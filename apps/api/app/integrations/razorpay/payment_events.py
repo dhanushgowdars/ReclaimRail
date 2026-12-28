@@ -14,6 +14,8 @@ from pydantic import (
 from app.domain.payments import (
     PaymentLifecycleEvent,
     PaymentState,
+    RefundKind,
+    RefundNotice,
 )
 from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLink,
@@ -30,6 +32,8 @@ from app.integrations.razorpay.webhooks import (
 
 EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
 MAX_PROVIDER_TIMESTAMP: Final = 253_402_300_799
+# The largest amount that a column of ours holds.
+MAX_AMOUNT: Final = 2**63 - 1
 
 PAYMENT_EVENT_STATES: Final[Mapping[str, frozenset[PaymentState]]] = {
     "payment.authorized": frozenset({PaymentState.AUTHORIZED}),
@@ -37,7 +41,16 @@ PAYMENT_EVENT_STATES: Final[Mapping[str, frozenset[PaymentState]]] = {
     "payment.failed": frozenset({PaymentState.FAILED}),
     "payment.refunded": frozenset({PaymentState.REFUNDED}),
     # A partly refunded payment stays captured.
+    "refund.created": frozenset({PaymentState.CAPTURED, PaymentState.REFUNDED}),
     "refund.processed": frozenset({PaymentState.CAPTURED, PaymentState.REFUNDED}),
+    "refund.failed": frozenset({PaymentState.CAPTURED, PaymentState.REFUNDED}),
+}
+# What the event says about the refund, and which state of the refund inside contradicts it. A
+# refund that was made may be shown with a later state: then its own event follows.
+REFUND_EVENTS: Final[Mapping[str, tuple[RefundKind, frozenset[str]]]] = {
+    "refund.created": (RefundKind.CREATED, frozenset()),
+    "refund.processed": (RefundKind.PROCESSED, frozenset({"pending", "failed"})),
+    "refund.failed": (RefundKind.FAILED, frozenset({"pending", "processed"})),
 }
 
 PAYMENT_LINK_EVENT_STATUSES: Final[Mapping[str, RazorpayPaymentLinkStatus]] = {
@@ -120,6 +133,25 @@ class RazorpayPaymentEntity(BaseModel):
         return keep_reference_notes(value)
 
 
+class RazorpayRefundEntity(BaseModel):
+    """The refund of a signed refund event. Notes and references of the shop are not read."""
+
+    id: str = Field(min_length=1, max_length=128)
+    entity: Literal["refund"]
+    amount: int = Field(gt=0, le=MAX_AMOUNT)
+    currency: str = Field(min_length=3, max_length=3)
+    payment_id: str = Field(min_length=1, max_length=128)
+    status: str | None = Field(default=None, max_length=32)
+    created_at: int | None = Field(default=None, ge=0, le=MAX_PROVIDER_TIMESTAMP)
+
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    @field_validator("currency")
+    @classmethod
+    def normalize_currency(cls, value: str) -> str:
+        return value.upper()
+
+
 class RazorpayPaymentLinkWebhookEvent(BaseModel):
     """Sanitised Payment Link state received through a signed webhook."""
 
@@ -132,6 +164,52 @@ class RazorpayPaymentLinkWebhookEvent(BaseModel):
 
 def timestamp_to_datetime(timestamp: int) -> datetime:
     return EPOCH + timedelta(seconds=timestamp)
+
+
+def told_total(payment: RazorpayPaymentEntity) -> int | None:
+    """What the payment says was given back in all. None: it does not say."""
+    if payment.status == PaymentState.REFUNDED.value:
+        return payment.amount
+    if payment.amount_refunded is None:
+        return None
+    return min(payment.amount_refunded, payment.amount)
+
+
+def _refund_notice(
+    envelope: RazorpayWebhookEnvelope, *, payment_id: str, event_created_at: datetime
+) -> RefundNotice | None:
+    if envelope.event not in REFUND_EVENTS:
+        return None
+    kind, contradicting = REFUND_EVENTS[envelope.event]
+    wrapper = envelope.payload.get("refund")
+    if wrapper is None and kind is RefundKind.PROCESSED:
+        # Only the total on the payment is known then, as before refunds were read.
+        return None
+    try:
+        refund = RazorpayRefundEntity.model_validate(
+            wrapper.get("entity") if isinstance(wrapper, dict) else None
+        )
+    except ValidationError as error:
+        raise PaymentEventNormalizationError(
+            "Webhook contains no valid refund entity",
+        ) from error
+    if refund.payment_id != payment_id:
+        raise PaymentEventNormalizationError(
+            "Webhook names a refund of another payment",
+        )
+    return RefundNotice(
+        refund_id=refund.id,
+        kind=kind,
+        amount_minor=refund.amount,
+        currency=refund.currency,
+        refund_created_at=(
+            event_created_at
+            if refund.created_at is None
+            else timestamp_to_datetime(refund.created_at)
+        ),
+        happened_at=event_created_at,
+        contradicts_itself=refund.status in contradicting,
+    )
 
 
 def normalize_razorpay_payment_event(
@@ -215,11 +293,8 @@ def normalize_razorpay_payment_event(
         error_reason=payment.error_reason,
         merchant_reference=merchant_reference(payment.notes),
         recovery_action_id=recovery_action_id(payment.notes),
-        amount_refunded_minor=(
-            payment.amount
-            if provider_state is PaymentState.REFUNDED
-            else min(payment.amount_refunded or 0, payment.amount)
-        ),
+        amount_refunded_minor=told_total(payment),
+        refund=_refund_notice(envelope, payment_id=payment.id, event_created_at=event_created_at),
     )
 
 

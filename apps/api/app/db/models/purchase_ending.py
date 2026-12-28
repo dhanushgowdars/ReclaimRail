@@ -78,7 +78,16 @@ class LatePaymentRecord(Base):
 
     __tablename__ = "late_payments"
     __table_args__ = (
-        UniqueConstraint("account_id", "payment_id", name="uq_late_payments_payment"),
+        # One open row for a payment. A refund that failed after a person had closed it opens it
+        # again as a new row, and the old decision stays.
+        Index(
+            "uq_late_payments_open",
+            "account_id",
+            "payment_id",
+            unique=True,
+            postgresql_where=text("resolved_at IS NULL"),
+        ),
+        Index("ix_late_payments_payment", "account_id", "payment_id"),
         Index("ix_late_payments_open", "noticed_at", postgresql_where=text("resolved_at IS NULL")),
         CheckConstraint(
             "reason IN ('paid_and_cancelled', 'paid_and_expired', 'paid_another_amount', "

@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Final
 
@@ -26,6 +26,8 @@ class PaymentTransitionReason(StrEnum):
     REGRESSION_BLOCKED = "regression_blocked"
     TERMINAL_STATE = "terminal_state"
     INVALID_TARGET = "invalid_target"
+    # The payment was called refunded, and the refund failed or is only started.
+    REFUND_NOT_RETURNED = "refund_not_returned"
 
 
 STOP_RECOVERY_STATES: Final[frozenset[PaymentState]] = frozenset(
@@ -160,4 +162,35 @@ def decide_payment_transition(
         reason=reason,
         late_authorization=late_authorization,
         stop_recovery=(recovery_already_stopped or incoming_state in STOP_RECOVERY_STATES),
+    )
+
+
+def decide_settled_transition(
+    current_state: PaymentState, incoming_state: PaymentState, *, is_refunded: bool
+) -> PaymentTransitionDecision:
+    """The same, once refunds are known. ``is_refunded`` is what all of them together say.
+
+    This is the only way back from "refunded" to "captured": the money was not returned.
+    """
+    decision = decide_payment_transition(current_state, incoming_state)
+    if incoming_state not in {PaymentState.CAPTURED, PaymentState.REFUNDED}:
+        return decision
+    wanted = PaymentState.REFUNDED if is_refunded else PaymentState.CAPTURED
+    if decision.next_state is wanted:
+        return decision
+    if current_state is wanted:
+        # The event calls the payment refunded, and nothing was returned yet.
+        return replace(
+            decision,
+            next_state=wanted,
+            outcome=PaymentTransitionOutcome.IGNORED,
+            reason=PaymentTransitionReason.REFUND_NOT_RETURNED,
+        )
+    if current_state is not PaymentState.REFUNDED:
+        return decide_payment_transition(current_state, wanted)
+    return replace(
+        decision,
+        next_state=wanted,
+        outcome=PaymentTransitionOutcome.APPLIED,
+        reason=PaymentTransitionReason.REFUND_NOT_RETURNED,
     )

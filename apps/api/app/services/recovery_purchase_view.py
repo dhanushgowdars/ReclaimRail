@@ -56,6 +56,9 @@ class PurchaseAttemptView:
     state: str
     amount_minor: int
     refunded_minor: int
+    # A refund was made and has no end yet, or nobody can say whether it was returned.
+    refund_started_minor: int
+    refund_unclear_minor: int
     payment_method: str | None
     created_at: datetime
     failure_reason: str | None
@@ -435,6 +438,8 @@ async def load_recovery_purchase_view(
                 state=attempt.current_state,
                 amount_minor=attempt.amount_minor,
                 refunded_minor=attempt.amount_refunded_minor,
+                refund_started_minor=attempt.refund_started_minor,
+                refund_unclear_minor=attempt.refund_unclear_minor,
                 payment_method=attempt.method,
                 created_at=attempt.payment_created_at,
                 failure_reason=attempt.error_reason or attempt.error_code,

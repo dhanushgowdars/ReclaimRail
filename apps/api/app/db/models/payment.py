@@ -12,6 +12,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -49,10 +50,22 @@ class PaymentAttempt(Base):
             "NOT recovery_eligible OR current_state = 'failed'",
             name="ck_payment_attempts_recovery_eligible",
         ),
+        CheckConstraint(
+            "refund_started_minor >= 0 AND refund_unclear_minor >= 0 "
+            "AND (refund_unclear_minor > 0) = (refund_unclear_reason IS NOT NULL) "
+            "AND (refund_started_minor + refund_unclear_minor = 0 OR amount_refunded_minor "
+            "+ refund_started_minor + refund_unclear_minor <= amount_minor)",
+            name="ck_payment_attempts_refunds",
+        ),
         Index(
             "ix_payment_attempts_state_updated",
             "current_state",
             "updated_at",
+        ),
+        Index(
+            "ix_payment_attempts_refund_changed",
+            "refund_changed_at",
+            postgresql_where=text("refund_changed_at IS NOT NULL"),
         ),
         Index(
             "ix_payment_attempts_recovery_queue",
@@ -102,6 +115,22 @@ class PaymentAttempt(Base):
         nullable=False,
         default=0,
         server_default="0",
+    )
+    # The rest of the picture of its refunds (domain/payments/refunds.py). "Returned" above is
+    # only what was processed and did not fail.
+    refund_started_minor: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
+    refund_unclear_minor: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
+    refund_unclear_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # The newest total on the payment itself, and from when it is.
+    refund_said_minor: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    refund_said_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When we last heard something new about a refund. Empty: never, or before this was kept.
+    refund_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
     provider_order_id: Mapped[str | None] = mapped_column(
         String(128),

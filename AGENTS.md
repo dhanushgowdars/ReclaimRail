@@ -54,6 +54,7 @@ Each document has one job. Do not record the same fact in two of them.
 | `docs/product/research/INDEPENDENT-PRODUCT-REVIEW-2026-12-25.md` | the independent review the direction comes from. Never edited; additions stand at its end. It approves nothing |
 | `docs/product/research/INDEPENDENT-PRODUCT-REVIEW-2026-12-27.md` | the second independent review. Never edited. It approves nothing |
 | `docs/product/research/RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md` | the final specification, adopted as reference for implementation (`DEC-198`). Never edited. **Always read it with its corrections `DEC-200` to `DEC-209`, which win** |
+| `docs/product/research/a4-audit-2026-12-28/` | the audit of A4 with its scripts and raw results, and the trial about changed amounts. Never edited. It approves nothing (`DEC-245`) |
 | `docs/product/SAME-ORDER-PROOF.md` | plan, limits and result of the same-order proof (M1), and the open questions for Razorpay |
 | `docs/product/ENGINEERING-EVIDENCE.md` | the index of all evidence since Phase 1: results, failed experiments, commits, pull requests, CI runs, raw files. It plans nothing and decides no status |
 

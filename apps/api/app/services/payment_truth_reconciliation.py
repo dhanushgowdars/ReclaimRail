@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.payment import PaymentAttempt
+from app.db.models.payment_refund import PaymentRefundNotice
 from app.db.models.payment_truth import (
     PaymentEvidenceRecord,
     PaymentTruthReconciliationState,
@@ -559,6 +560,85 @@ def _provider_event(payment: RazorpayOrderPayment, observed_at: datetime) -> Web
     )
 
 
+async def _stored_event(session: AsyncSession, provider_event_id: str) -> WebhookEvent | None:
+    found: WebhookEvent | None = await session.scalar(
+        select(WebhookEvent)
+        .where(
+            WebhookEvent.provider == "razorpay",
+            WebhookEvent.provider_event_id == provider_event_id,
+        )
+        .with_for_update(),
+    )
+    return found
+
+
+def _told_total(payment: RazorpayOrderPayment) -> int | None:
+    if payment.status.value == PaymentState.REFUNDED.value:
+        return payment.amount_minor
+    return payment.amount_refunded
+
+
+@dataclass(frozen=True, slots=True)
+class _Known:
+    id: UUID
+    current_state: str
+    # The newest total that was told, and since when. A payment from before refunds were read has
+    # only the amount.
+    said_minor: int
+    said_at: datetime
+    returned_minor: int
+    refund_changed_at: datetime | None
+
+
+async def _what_is_said(session: AsyncSession, payment_id: str) -> _Known | None:
+    row = (
+        await session.execute(
+            select(
+                PaymentAttempt.id,
+                PaymentAttempt.current_state,
+                func.coalesce(
+                    PaymentAttempt.refund_said_minor, PaymentAttempt.amount_refunded_minor
+                ),
+                func.coalesce(PaymentAttempt.refund_said_at, PaymentAttempt.state_event_created_at),
+                PaymentAttempt.amount_refunded_minor,
+                PaymentAttempt.refund_changed_at,
+            ).where(
+                PaymentAttempt.provider == "razorpay",
+                PaymentAttempt.provider_payment_id == payment_id,
+            )
+        )
+    ).one_or_none()
+    return None if row is None else _Known(*row)
+
+
+async def _name_of_new_answer(
+    session: AsyncSession, payment: RazorpayOrderPayment, observed_at: datetime
+) -> str | None:
+    """How to call an answer whose words we have heard before. None: it says nothing new.
+
+    It is new if it names another total than the newest word, or less than what we count as
+    returned. The name says what it contradicts and whether it is newer: an answer from before that
+    word changes nothing, and must not take the name of the next one.
+    """
+    told = _told_total(payment)
+    known = await _what_is_said(session, payment.payment_id)
+    if told is None or known is None:
+        return None
+    if told != known.said_minor:
+        when = "after" if observed_at > known.said_at else "before"
+        return f"{when}-{known.said_minor}-{int(known.said_at.timestamp())}"
+    if told < known.returned_minor and known.refund_changed_at is not None:
+        # The total never contained the refund. Said once from before the refund, and once after.
+        newest = await session.scalar(
+            select(func.max(PaymentRefundNotice.happened_at)).where(
+                PaymentRefundNotice.payment_attempt_id == known.id
+            )
+        )
+        when = "after" if newest is None or observed_at > newest else "before"
+        return f"{when}-refund-{int(known.refund_changed_at.timestamp())}"
+    return None
+
+
 async def project_provider_payment(
     session: AsyncSession,
     *,
@@ -571,14 +651,15 @@ async def project_provider_payment(
     rejected because an earlier version built it wrongly is rebuilt once.
     """
     event = _provider_event(payment, observed_at)
-    existing = await session.scalar(
-        select(WebhookEvent)
-        .where(
-            WebhookEvent.provider == "razorpay",
-            WebhookEvent.provider_event_id == event.provider_event_id,
-        )
-        .with_for_update(),
-    )
+    existing = await _stored_event(session, event.provider_event_id)
+    if existing is not None and existing.processing_status != WebhookProcessingStatus.FAILED.value:
+        # The same words as before, but in between we were told something else, for example
+        # because a refund failed. The answer is new then. Its name says what it contradicts, so
+        # that asking again adds nothing.
+        name = await _name_of_new_answer(session, payment, observed_at)
+        if name is not None:
+            event.provider_event_id += f":{name}"
+            existing = await _stored_event(session, event.provider_event_id)
     if existing is None:
         session.add(event)
     elif (
@@ -601,22 +682,13 @@ async def project_provider_payment(
 
 async def payment_is_stored(session: AsyncSession, payment: RazorpayOrderPayment) -> bool:
     """Whether we already know everything that Razorpay says about this payment."""
-    known = (
-        await session.execute(
-            select(
-                PaymentAttempt.current_state,
-                PaymentAttempt.amount_refunded_minor,
-            ).where(
-                PaymentAttempt.provider == "razorpay",
-                PaymentAttempt.provider_payment_id == payment.payment_id,
-            ),
-        )
-    ).first()
-    return (
-        known is not None
-        and known.current_state == payment.status.value
-        and known.amount_refunded_minor >= (payment.amount_refunded or 0)
-    )
+    # What Razorpay said last counts here, not only what we made of it: a refund that is only
+    # started may already be part of its total.
+    known = await _what_is_said(session, payment.payment_id)
+    if known is None or known.current_state != payment.status.value:
+        return False
+    told = _told_total(payment)
+    return told is None or (told == known.said_minor and told >= known.returned_minor)
 
 
 async def _project_sibling_payments(

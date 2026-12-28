@@ -278,6 +278,41 @@ def test_action_above_hard_amount_limit_requires_human_escalation() -> None:
     assert decision.guardrails == (RecoveryGuardrail.AUTOMATIC_AMOUNT_LIMIT,)
 
 
+def test_the_hard_amount_limit_itself_is_still_automatic() -> None:
+    limit = RecoveryPolicy().automatic_amount_limit_minor
+    case, link = replace(create_case(), amount_minor=limit), create_payment_link_proposal
+    decision = evaluate_recovery_proposal(case, link(amount_minor=limit), evaluated_at=NOW)
+    assert decision.outcome is RecoveryPolicyOutcome.ALLOW
+    checks = build_recovery_policy_checks(case, link(amount_minor=limit), evaluated_at=NOW)
+    assert {item.code: item.result for item in checks}["automatic_amount_limit"] == "passed"
+
+
+@pytest.mark.parametrize(
+    ("situation", "code"),
+    [
+        ({"purchase_paid": True}, "purchase_not_paid"),
+        ({"payment_evidence_conflict": True}, "payment_sources_agree"),
+        ({"customer_named_a_day": True}, "no_day_named_by_customer"),
+        ({"currency": "USD"}, "currency_matches_original"),
+    ],
+)
+def test_the_list_for_a_person_names_what_stops_and_nothing_else(
+    situation: dict[str, object], code: str
+) -> None:
+    def results(case: RecoveryCaseSnapshot) -> dict[str, str]:
+        checks = build_recovery_policy_checks(
+            case, create_payment_link_proposal(), evaluated_at=NOW
+        )
+        return {item.code: item.result for item in checks}
+
+    free = results(create_case())
+    stopped = results(replace(create_case(), **situation))  # type: ignore[arg-type]
+    assert free[code] == "passed"
+    assert {name: found for name, found in stopped.items() if found != free[name]} == {
+        code: "failed"
+    }
+
+
 def test_missing_consent_and_quiet_period_are_both_audited() -> None:
     case = replace(
         create_case(),

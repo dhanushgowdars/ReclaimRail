@@ -10,13 +10,26 @@ from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID, uuid4
 
-from sqlalchemy import Select, and_, case, exists, func, literal, or_, select, tuple_, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    case,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    tuple_,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.db.models.order_registration import OrderRegistration
 from app.db.models.payment import PaymentAttempt
+from app.db.models.payment_refund import PaymentRefundNotice
 from app.db.models.purchase import Purchase, PurchaseReferenceType
 from app.db.models.purchase_ending import (
     AbandonedCheckoutRecord,
@@ -24,6 +37,7 @@ from app.db.models.purchase_ending import (
     PurchaseStatusReport,
 )
 from app.domain.abandoned.rules import AbandonedCheckout, CheckoutState
+from app.domain.payments import RefundKind
 from app.domain.purchase_endings.late_payments import HAS_MONEY
 from app.domain.purchase_endings.reports import (
     NOTHING_REPORTED,
@@ -101,6 +115,25 @@ class _Locked:
         self._reports.append(report)
 
 
+def _with_a_person() -> ColumnElement[bool]:
+    """A person has this late payment before them, or closed it knowing all about its refunds."""
+    refund = PaymentRefundNotice
+    return or_(
+        LatePaymentRecord.resolved_at.is_(None),
+        ~or_(
+            exists().where(
+                refund.payment_attempt_id == PaymentAttempt.id,
+                refund.kind == RefundKind.FAILED.value,
+                refund.received_at > LatePaymentRecord.resolved_at,
+            ),
+            and_(
+                PaymentAttempt.refund_unclear_minor > 0,
+                PaymentAttempt.refund_changed_at > LatePaymentRecord.resolved_at,
+            ),
+        ),
+    )
+
+
 class StoredReports:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
@@ -128,6 +161,7 @@ class StoredReports:
             ~exists().where(
                 LatePaymentRecord.account_id == report.account_id,
                 LatePaymentRecord.payment_id == PaymentAttempt.provider_payment_id,
+                _with_a_person(),
             ),
         )
         order, root = aliased(Purchase), aliased(Purchase)
@@ -192,6 +226,20 @@ class StoredReports:
         )
 
     async def open_late_payment(self, found: LatePayment) -> bool:
+        """Once, and once more when the refund failed after a person had closed it. The row they
+        closed stays as it is."""
+        if await self._session.scalar(
+            select(
+                exists().where(
+                    LatePaymentRecord.account_id == found.purchase.account_id,
+                    LatePaymentRecord.payment_id == found.payment.payment_id,
+                    PaymentAttempt.provider == PROVIDER,
+                    PaymentAttempt.provider_payment_id == found.payment.payment_id,
+                    _with_a_person(),
+                )
+            )
+        ):
+            return False
         new = await self._session.scalar(
             insert(LatePaymentRecord)
             .values(
@@ -206,7 +254,10 @@ class StoredReports:
                 reason=found.reason.value,
                 noticed_at=found.noticed_at,
             )
-            .on_conflict_do_nothing(constraint="uq_late_payments_payment")
+            .on_conflict_do_nothing(
+                index_elements=("account_id", "payment_id"),
+                index_where=LatePaymentRecord.resolved_at.is_(None),
+            )
             .returning(LatePaymentRecord.id)
         )
         return new is not None

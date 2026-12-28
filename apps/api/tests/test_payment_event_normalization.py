@@ -1,8 +1,9 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
 
-from app.domain.payments import PaymentState
+from app.domain.payments import PaymentLifecycleEvent, PaymentState, RefundKind
 from app.integrations.razorpay.payment_events import (
     PaymentEventNormalizationError,
     UnsupportedPaymentEventError,
@@ -269,3 +270,89 @@ def test_only_the_purchase_number_and_our_marker_are_read_from_notes() -> None:
     assert normalized.merchant_reference == "P-1"
     assert normalized.recovery_action_id == UUID(action_id)
     assert "person@example.com" not in repr(normalized)
+
+
+def refund_envelope(
+    event_type: str, *, payment_status: str = "captured", **changes: object
+) -> RazorpayWebhookEnvelope:
+    envelope = make_envelope(event_type=event_type, payment_status=payment_status)
+    refund = {
+        "id": "rfnd_1",
+        "entity": "refund",
+        "amount": 20_000,
+        "currency": "inr",
+        "payment_id": envelope.payload["payment"]["entity"]["id"],
+        "created_at": 1_700_000_000,
+        "notes": {"private": "never read"},
+    } | changes
+    envelope.payload["refund"] = {"entity": refund}
+    return envelope
+
+
+def read_refund(envelope: RazorpayWebhookEnvelope) -> PaymentLifecycleEvent:
+    return normalize_razorpay_payment_event(
+        webhook_event_id=WEBHOOK_EVENT_ID, provider_event_id=PROVIDER_EVENT_ID, envelope=envelope
+    )
+
+
+@pytest.mark.parametrize("kind", list(RefundKind))
+@pytest.mark.parametrize("payment_status", ["captured", "refunded"])
+def test_the_three_words_about_a_refund_are_read(kind: RefundKind, payment_status: str) -> None:
+    found = read_refund(refund_envelope(f"refund.{kind.value}", payment_status=payment_status))
+    assert found.state.value == payment_status
+    assert found.refund is not None
+    assert (found.refund.kind, found.refund.refund_id) == (kind, "rfnd_1")
+    assert (found.refund.amount_minor, found.refund.currency) == (20_000, "INR")
+    assert found.refund.happened_at == found.event_created_at
+    assert found.refund.refund_created_at == datetime.fromtimestamp(1_700_000_000, tz=UTC)
+    assert found.refund.contradicts_itself is False
+
+
+@pytest.mark.parametrize(
+    ("event", "status", "contradicts"),
+    [
+        ("created", "pending", False),
+        ("created", "processed", False),
+        ("processed", "processed", False),
+        ("processed", "failed", True),
+        ("processed", "pending", True),
+        ("failed", "failed", False),
+        ("failed", "processed", True),
+    ],
+)
+def test_a_refund_whose_state_denies_its_event_is_marked(
+    event: str, status: str, contradicts: bool
+) -> None:
+    found = read_refund(refund_envelope(f"refund.{event}", status=status))
+    assert found.refund is not None and found.refund.contradicts_itself is contradicts
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"payment_id": "pay_other"},
+        {"amount": 0},
+        {"amount": 2**63},
+        {"currency": "RUPEE"},
+        {"id": ""},
+        {"entity": "payment"},
+    ],
+)
+def test_a_refund_that_cannot_be_read_is_an_error_and_not_a_guess(
+    changes: dict[str, object],
+) -> None:
+    with pytest.raises(PaymentEventNormalizationError):
+        read_refund(refund_envelope("refund.processed", **changes))
+
+
+def test_only_a_processed_refund_may_come_without_the_refund_itself() -> None:
+    without = make_envelope(event_type="refund.processed", payment_status="captured")
+    assert read_refund(without).refund is None
+    for event_type in ("refund.created", "refund.failed"):
+        with pytest.raises(PaymentEventNormalizationError):
+            read_refund(make_envelope(event_type=event_type, payment_status="captured"))
+
+
+def test_a_total_that_is_not_told_is_not_zero() -> None:
+    envelope = make_envelope(overrides={"amount_refunded": None})
+    assert read_refund(envelope).amount_refunded_minor is None

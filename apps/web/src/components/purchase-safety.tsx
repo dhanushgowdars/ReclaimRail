@@ -52,6 +52,19 @@ function Attempts({ purchase }: { purchase: RecoveryPurchase }) {
               {attempt.refunded_minor > 0 ? (
                 <span>{formatMoney(attempt.refunded_minor, purchase.currency)} refunded</span>
               ) : null}
+              {attempt.refund_started_minor > 0 ? (
+                <span>
+                  Refund of {formatMoney(attempt.refund_started_minor, purchase.currency)} started,
+                  not returned yet
+                </span>
+              ) : null}
+              {attempt.refund_unclear_minor > 0 ? (
+                <span>
+                  Razorpay&apos;s records disagree about{" "}
+                  {formatMoney(attempt.refund_unclear_minor, purchase.currency)} of refunds. A person has
+                  to check it.
+                </span>
+              ) : null}
             </div>
             <div>
               <b

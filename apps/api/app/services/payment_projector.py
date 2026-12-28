@@ -16,11 +16,14 @@ from app.domain.payments import (
     PaymentTransitionDecision,
     PaymentTransitionOutcome,
     PaymentTransitionReason,
+    RefundPicture,
     classify_payment_event_reliability,
     decide_payment_transition,
+    decide_settled_transition,
 )
 from app.domain.recovery.contracts import PaymentEvidenceSource, PaymentTruthState
 from app.services.original_order_credit import lock_recovery_of_order
+from app.services.payment_refund_service import hear_refunds
 from app.services.payment_truth_service import record_webhook_transition_truth
 from app.services.purchase_service import (
     PurchaseConflictError,
@@ -154,14 +157,50 @@ def apply_applied_transition(
         attempt.late_authorization_detected_at = event.event_created_at
 
 
+def apply_refunds(
+    attempt: PaymentAttempt,
+    refunds: RefundPicture,
+    *,
+    new_notice: bool,
+    processed_at: datetime,
+) -> None:
+    """Everything that is known about its refunds, worked out anew. It may go up and down."""
+    found = (
+        refunds.returned_minor,
+        refunds.started_minor,
+        refunds.unclear_minor,
+        refunds.unclear_reason.value if refunds.unclear_reason is not None else None,
+    )
+    if new_notice or found != (
+        attempt.amount_refunded_minor,
+        attempt.refund_started_minor,
+        attempt.refund_unclear_minor,
+        attempt.refund_unclear_reason,
+    ):
+        attempt.refund_changed_at = processed_at
+        attempt.updated_at = processed_at
+    (
+        attempt.amount_refunded_minor,
+        attempt.refund_started_minor,
+        attempt.refund_unclear_minor,
+        attempt.refund_unclear_reason,
+    ) = found
+    attempt.refund_said_minor = refunds.said_minor
+    attempt.refund_said_at = refunds.said_at
+
+
 def apply_payment_event_to_projection(
     attempt: PaymentAttempt,
     event: PaymentLifecycleEvent,
     *,
     processed_at: datetime,
     evidence_source: PaymentEvidenceSource = PaymentEvidenceSource.VERIFIED_WEBHOOK,
+    refunds: RefundPicture | None = None,
 ) -> PaymentStateTransition:
-    """Apply one normalized event and return its immutable audit record."""
+    """Apply one normalized event and return its immutable audit record.
+
+    ``refunds`` is what all words about its refunds say together. None: there was never one.
+    """
     validate_payment_identity(
         attempt,
         event,
@@ -174,9 +213,10 @@ def apply_payment_event_to_projection(
             "Existing payment projection contains an invalid state",
         ) from error
 
-    decision = decide_payment_transition(
-        current_state,
-        event.state,
+    decision = (
+        decide_payment_transition(current_state, event.state)
+        if refunds is None
+        else decide_settled_transition(current_state, event.state, is_refunded=refunds.is_refunded)
     )
     reliability = classify_payment_event_reliability(
         evidence_source=evidence_source.value,
@@ -189,10 +229,10 @@ def apply_payment_event_to_projection(
     # about one event, so the first one seen is kept.
     attempt.merchant_reference = attempt.merchant_reference or event.merchant_reference
     attempt.recovery_action_id = attempt.recovery_action_id or event.recovery_action_id
-    attempt.amount_refunded_minor = max(
-        attempt.amount_refunded_minor or 0,
-        event.amount_refunded_minor,
-    )
+    if refunds is not None:
+        apply_refunds(
+            attempt, refunds, new_notice=event.refund is not None, processed_at=processed_at
+        )
 
     if decision.applied:
         apply_applied_transition(
@@ -366,11 +406,17 @@ async def project_payment_lifecycle_event(
             duplicate=True,
         )
 
+    # Before a refund is stored: one of another shop must leave nothing behind.
+    validate_payment_identity(attempt, event)
+    refunds = await hear_refunds(
+        session, attempt, event, heard_at=processed_at, evidence_source=evidence_source
+    )
     transition = apply_payment_event_to_projection(
         attempt,
         event,
         processed_at=processed_at,
         evidence_source=evidence_source,
+        refunds=refunds,
     )
 
     session.add(transition)

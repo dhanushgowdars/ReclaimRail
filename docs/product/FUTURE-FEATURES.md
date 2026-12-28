@@ -78,3 +78,18 @@ A message during the wait, an early end of the wait and the original order are *
 | Several shops with sign-in through Razorpay | F-49 | one shop works from end to end and Razorpay gives partner access |
 | General recovery switched on for every shop | T-40 | a failed payment on our own link was seen in Test Mode |
 | Removing Gemini and Mistral code | `DEC-208` | a replacement is verified |
+
+## Proposed by the audit of A4, not approved
+
+28 December 2026, `DEC-245`. Source: [the report](research/a4-audit-2026-12-28/AXIOMPAY-AUDIT-RECLAIMRAIL-2026-12-28.md), sections 6 to 8. What was taken stands in the roadmap (A4.1, B4, final backend acceptance).
+
+| Item | In the report; rows | Why it waits |
+| --- | --- | --- |
+| The tool for planted faults as a study that can be started by hand | A-2, second half; F-34 | only the seven tests are approved. The script is kept as it was |
+| Compare our simulated Razorpay with the saved Test Mode answers | A-6; AR-12 | proposed before the Test Mode run |
+| Search for secrets in CI | A-7 | own small approval |
+| "Right in all repeats" for runs with a model | A-8; F-31, F-36 | needs a budget and a new plan; the frozen pilot stays |
+| A page about the health of the checks | report, section 2 | part of the evidence page, M13 |
+| A reusable library for payment truth | report, section 8 | only when a second project uses it |
+
+**Excluded, as before:** refunds made by us, recovery through Razorpay's own MCP server, more currencies, a model as judge, paid benchmarks, a separate product.

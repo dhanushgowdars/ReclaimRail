@@ -2501,3 +2501,68 @@ Asked for by the owner: one focused read of `ec2a821` by a reader (an AI helper)
 **Left open:** nothing is sent by a real notice; no real shop, agent or model was asked; a second's gap between storing a message and noticing its day; a wrong clock at a shop; T-84 to T-87.
 
 **Setup** (`DEC-160`): twelve settings with the same default in `config.py` and `apps/api/.env.example`, all off or safe; package `mcp` 2.4.1 in manifest and lockfile; `docs/operations/local-control-plane.md`. No new worker, process, image or CI job. In the web app only the words for four new reasons.
+
+## 28 December 2026: audit of A4 stored, plan for A4.1
+
+`DEC-244`, `DEC-245`; F-27, F-34, AR-10, AR-11, AR-13, AR-14, AR-17, EFF-10; T-112 to T-117. Base `8875dbc`. Documents only. Not run: the whole test suite, planted faults, simulations, Razorpay, outside AI, drand, protected data.
+
+- **Stored in `research/a4-audit-2026-12-28/`.** The three files of the owner, unchanged: report `1cf1a023…`, `planted_faults.py` `f72efdf3…`, `refund_reproduction.py` `9361199d…`. Added, because they existed only in the workspaces of two sessions: `raw-results.txt` with the commands and every missed fault, copied from the record of the audit's session, and the trial about changed amounts with its output.
+  The scripts were written for `apps/api/tests` and are kept as they were; CI neither runs nor formats them.
+- **Checked against `main`, by reading:** the seven audited files are the same as at `817d088`; the seven places stand at the lines the report names; the sums of the raw results are 435, 354 and 81. The refund defect is in `main`: `PAYMENT_EVENT_STATES` has one refund event, and `apply_payment_event_to_projection` takes the larger amount.
+- **Six more consequences found while reading** (roadmap, "A4.1"). They are conclusions from the code; no test has shown them yet.
+- **Ownership of B4 and C4 checked:** their folders do not import each other, and `evaluation/guard` does not use `app/simulation`. Files that both could want are named, with who may change them.
+- **One gap in the evidence:** of the second pass over 13 faults, the output for the policy file is not in the record. The third pass tried the same five again.
+- **Checks:** links and table columns of the changed documents by a script, no fault; no row of the matrix or tracker is gone and no status was changed; the evidence folder holds no key, address of a database or customer data.
+- **Tests that read documents:** `test_runtime_configuration.py`, `test_original_order_contract.py`, `test_sample_shop.py`, `test_shop_runtime_rules.py`: 138 passed. `ruff check` and `ruff format --check` clean. The whole suite was not run, no code changed.
+- `README.md` names the open defect.
+
+## 28 December 2026: A4.1, financial safety
+
+`DEC-246` to `DEC-248`; F-22, F-24, F-25, F-27, F-34, AR-10, AR-11, AR-13, EFF-10; T-112 to T-114, T-118 to T-122. Base `8875dbc`, plan `df8610e`. Simulated Razorpay, invented events. Not run: Razorpay, outside AI, simulations, the seven faults against the whole suite, drand, protected data.
+
+**1. Safety net, before any change of the product**
+
+- 13 new cases in `test_collect_guard.py`, `test_recovery_policy.py` and `test_payment_truth_resolver.py` for the seven gaps, and the 15 scenarios in `test_amount_change_safety_integration.py`: all pass on the old code. The seven faults, planted once each and taken out again, each fail their new test (4, 1, 1, 1, 1, 1 and 2 cases).
+- The one-credit scenario now also hits the limit for each purchase, with a second payment that was really captured.
+
+**2. The defect and the six consequences, on the old code**
+
+- The reproduction in six forms and one or two tests for each consequence: 13 of 13 failed. Twelve for the expected reason; the one about learning failed because the test was not set up right, so it proved nothing yet.
+- **Again after failed refunds were read, before any consequence was corrected:** the six forms and consequence 1 passed. Consequences 2, 3, 4, 5 and 6 failed, each for its own reason. So five were real and one was not a defect of its own (T-118).
+
+**3. Built**
+
+- `domain/payments/refunds.py`: one rule without a database. `payment_refund_notices`: one row for each signed event; the database refuses changes. Six columns on `payment_attempts`. Migration `e6a4c1d95b70`.
+- `refund.created`, `refund.processed` and `refund.failed` through the existing webhook way. An event that cannot be read, or names another payment or account, changes nothing and is stored as `failed`.
+- Ledger both ways, turns in the history, new result to the shop, late payments open again, outcomes for learning, two lines on the purchase page.
+- One way through all real processes: `test_whole_intelligent_way_integration.py` now goes on after the refund: it fails, the money is back once, and no case, action, approval, address or credit is new.
+
+**4. Independent read of `24b0f1d`** by an AI helper that had not written it, with trial tests on PostgreSQL. **Verdict: not ready.** Four money errors, all shown, although all ten jobs had passed (T-119, T-120), and small ones (T-121):
+
+| Found | Result before → after |
+| --- | --- |
+| half returned while our round of questions was running | counted twice, warning gone → counted once, warning stays |
+| first refund failed, second processed, its failure lost, total 0 | "returned" → unclear, warning back |
+| refunded before the upgrade, lower total from the API | answer dropped → unclear, warning back |
+| failed refund, later a full return without its own event | "recovered" → taken out of the ledger |
+
+- The rule was written anew: the total is followed through time. A test with invented refunds and a known truth found three more wrong stories in 4,000 and led to two more corrections.
+- It also said which tests proved less than their names. They have the missing cases now.
+- It tried and could not break: repeats, endless new rows, three rounds with four workers in the ledger, six workers at one late payment, events of another account, the way from a refund to any new step.
+
+**A second look by the same reader, at the corrections only** (`03842fc`): the old stories are right, but three gaps were shown (T-122): an answer that was a moment old, an answer that came too early, and two doubts that were not added. All are corrected.
+
+- The test with invented refunds had let answers be late but never old. With old answers it failed in about 1 of 45 stories, always with too much returned. A first correction of that halved the errors and was thrown away; the second one leaves none in 160,000. 4,000 of these stories stay as a test.
+- The same stories with 30% of the signed events lost and a true last total, 80,000: never more returned than that total supports.
+- **The last corrections were read by nobody else.** Written down as limits: a lost "processed", and an unnamed refund of the same amount shortly before a known one.
+
+**5. Checks**
+
+- `uv run pytest`, in parts with databases of their own: 130 tests of the rule and its storage; 275 of ledger, truth, outcomes and webhooks; 39 of changed amounts and ended purchases; 183 of learning, receipts and dashboard; 551 of original order, random stories, registration and guard; 121 of shop, endings and the whole way with real processes; migration tests. All passed, some of them on `03842fc` and not again after the last corrections; GitHub Actions ran everything on the last code. One comparison in the migration tests first failed because of the new columns and was corrected.
+- `ruff check`, `ruff format --check`, `mypy app` (380 files), ESLint and TypeScript of the web app: clean.
+- GitHub Actions on `24b0f1d`: push [52255883146](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52255883146), all ten jobs: 4,196 backend tests (1,182, 1,040, 1,154 and 820), 71 in `studies`, 27 browser tests. last code `c116f2a`: push [52259353490](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52259353490) and pull request [52259398595](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52259398595), all ten jobs passed in both: 4,220 backend tests (1,182, 1,055, 1,163 and 820), 71 in `studies`, 27 browser tests
+- `benchmarks/`, `studies/`, `simulation/`, `evaluation/`, the frozen pilot and the locked branch are unchanged. The saved results were rebuilt by the job "Saved studies and replays".
+
+**Setup** (`DEC-160`): no setting, worker, image, dependency or CI job. Events to switch on in the Dashboard: `README.md`, `docs/operations/local-control-plane.md`. Migration up, down and up again, also with stored rows; going down is refused while a refund notice or an unclear refund is stored.
+
+**Left open:** how Razorpay really changes the total (one refund in Test Mode, pending decision 42); the page was not looked at in a browser with a failed refund, only built and typed; T-115 to T-117; the independent read of T-81 to T-83 and T-104 to T-111.

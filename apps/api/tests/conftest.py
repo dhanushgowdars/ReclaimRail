@@ -76,6 +76,8 @@ SCRIPTED_ANSWERS: tuple[tuple[Any, str, Any], ...] = (
     (recovery_incident_context, "load_rail", Rail()),
     (recovery_plan_service, "load_approval_facts", {"purchase.status": "unpaid"}),
     (recovery_action_executor, "lock_action_approval", None),
+    (recovery_action_executor, "lock_against_other_agents", None),
+    (recovery_message_executor, "lock_against_other_agents", None),
     (recovery_action_executor, "attach_recovery_link_order", None),
     (recovery_outcome_reconciler, "attach_recovery_link_order", None),
     (recovery_compensation_service, "attach_recovery_link_order", None),

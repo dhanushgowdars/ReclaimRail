@@ -1,4 +1,5 @@
 from app.db.base import Base
+from app.db.models.approval_notice import ApprovalNoticeRecord, ExceptionShadowAnswer
 from app.db.models.contact_permission import ContactPermission, ContactPermissionSource
 from app.db.models.customer_message import (
     AIProviderCircuit,
@@ -10,6 +11,7 @@ from app.db.models.customer_message import (
 )
 from app.db.models.evaluation import EvaluationRun, EvaluationScenario  # noqa: F401
 from app.db.models.event_replay import PaymentEventReplayAudit
+from app.db.models.guard_query import GuardQuery
 from app.db.models.incident import (
     IncidentDetectionObservation,
     IncidentEvent,
@@ -68,6 +70,12 @@ from app.db.models.payment_lab import (
     PaymentLabRunProvenance,
     PaymentLabRunStatus,
 )
+from app.db.models.payment_promise import (
+    AIPartAnswerRecord,
+    AIPartModeRecord,
+    NoticedStopReview,
+    PaymentPromiseRecord,
+)
 from app.db.models.payment_truth import (
     MissingPaymentCheck,
     PaymentEvidenceRecord,
@@ -79,6 +87,11 @@ from app.db.models.purchase import (
     PurchasePaidSource,
     PurchaseReferenceType,
     PurchaseStatus,
+)
+from app.db.models.purchase_ending import (
+    AbandonedCheckoutRecord,
+    LatePaymentRecord,
+    PurchaseStatusReport,
 )
 from app.db.models.recovery import (
     RecoveryAction,
@@ -110,6 +123,16 @@ from app.db.models.webhook import (
 )
 
 __all__ = [
+    "AIPartAnswerRecord",
+    "AIPartModeRecord",
+    "AbandonedCheckoutRecord",
+    "ApprovalNoticeRecord",
+    "ExceptionShadowAnswer",
+    "GuardQuery",
+    "LatePaymentRecord",
+    "NoticedStopReview",
+    "PaymentPromiseRecord",
+    "PurchaseStatusReport",
     "DecisionLook",
     "MissingPaymentCheck",
     "DowntimeReadProgress",

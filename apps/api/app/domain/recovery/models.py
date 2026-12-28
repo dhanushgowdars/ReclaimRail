@@ -48,6 +48,12 @@ class RecoveryPolicyOutcome(StrEnum):
 class RecoveryGuardrail(StrEnum):
     PAYMENT_ALREADY_COMPLETED = "payment_already_completed"
     PURCHASE_ALREADY_PAID = "purchase_already_paid"
+    # The shop said in a signed report: cancelled, or expired.
+    PURCHASE_ENDED = "purchase_ended"
+    # The shop said that it costs something else now, or gave two amounts at once.
+    PURCHASE_AMOUNT_CHANGED = "purchase_amount_changed"
+    CUSTOMER_NAMED_A_DAY = "customer_named_a_day"
+    ANOTHER_AGENT_COLLECTS = "another_agent_collects"
     LATE_AUTHORIZATION_DETECTED = "late_authorization_detected"
     CASE_TERMINAL = "case_terminal"
     CASE_ALREADY_ESCALATED = "case_already_escalated"
@@ -91,6 +97,9 @@ TEMPORARY_GUARDRAILS: Final = frozenset(
         RecoveryGuardrail.ORDER_REGISTRATION_OPEN,
         RecoveryGuardrail.NEW_ORDER_STARTED,
         RecoveryGuardrail.PAY_ADDRESS_LIVE,
+        RecoveryGuardrail.PURCHASE_AMOUNT_CHANGED,
+        RecoveryGuardrail.CUSTOMER_NAMED_A_DAY,
+        RecoveryGuardrail.ANOTHER_AGENT_COLLECTS,
     },
 )
 
@@ -186,6 +195,18 @@ class RecoveryCaseSnapshot:
     customer_asked_to_stop: bool = False
     # An address on the original order can still be used or has a payment on its way.
     pay_address_live: bool = False
+    # The shop said that nobody may be asked for this money any more. It never comes back.
+    purchase_ended: bool = False
+    # The shop said that this case asks for the wrong amount. A newer report can change that.
+    purchase_amount_changed: bool = False
+    # A day that the customer named for paying holds contact back. None: until a person or an
+    # answer about the payment comes.
+    customer_named_a_day: bool = False
+    promise_until: datetime | None = None
+    # Another agent of the shop was told that it may collect, and may be doing it.
+    another_agent_until: datetime | None = None
+    # It may have charged, and Razorpay has not answered since.
+    another_agent_charge_open: bool = False
 
     def __post_init__(self) -> None:
         provider_payment_id = _normalize_required_text(

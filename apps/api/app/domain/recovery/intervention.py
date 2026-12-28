@@ -66,6 +66,7 @@ _GUARDRAILS: Final[Mapping[str, tuple[Intervention, HoldKind | None]]] = {
     "payment_already_completed": (Intervention.SUPPRESS_PAID, None),
     "purchase_already_paid": (Intervention.SUPPRESS_PAID, None),
     "late_authorization_detected": (Intervention.SUPPRESS_PAID, None),
+    "purchase_ended": (Intervention.CLOSE_CASE, None),
     "case_terminal": (Intervention.CLOSE_CASE, None),
     "max_attempts_reached": (Intervention.CLOSE_CASE, None),
     "payment_evidence_conflict": (Intervention.HUMAN_INVESTIGATION, HoldKind.MONEY_SAFETY),
@@ -84,6 +85,9 @@ _GUARDRAILS: Final[Mapping[str, tuple[Intervention, HoldKind | None]]] = {
     "uncertain_failure_hold": (Intervention.WAIT_FOR_PAYMENT, HoldKind.MONEY_SAFETY),
     "pay_address_live": (Intervention.WAIT_FOR_PAYMENT, HoldKind.MONEY_SAFETY),
     "new_order_started": (Intervention.WAIT_FOR_PAYMENT, HoldKind.MONEY_SAFETY),
+    "customer_named_a_day": (Intervention.WAIT_FOR_PAYMENT, HoldKind.CONTACT_TIMING),
+    "another_agent_collects": (Intervention.WAIT_FOR_PAYMENT, HoldKind.MONEY_SAFETY),
+    "purchase_amount_changed": (Intervention.CONTINUE_RECONCILIATION, HoldKind.ORDER_EVIDENCE),
     "order_registration_open": (Intervention.CONTINUE_RECONCILIATION, HoldKind.ORDER_EVIDENCE),
     "purchase_join_pending": (Intervention.CONTINUE_RECONCILIATION, HoldKind.ORDER_EVIDENCE),
 }
@@ -208,11 +212,22 @@ class InterventionDecision:
 
 def _evidence_for(reason: str, facts: PurchaseFacts, gaps: Sequence[EvidenceGap]) -> list[str]:
     payments = [payment.evidence_id for payment in facts.payments]
-    if reason in {"order_registration_open", "purchase_join_pending", "new_order_started"}:
+    if reason in {
+        "order_registration_open",
+        "purchase_join_pending",
+        "new_order_started",
+        "purchase_ended",
+        "purchase_amount_changed",
+    }:
         return [order.evidence_id for order in facts.orders if order.registration is not None] or [
             facts.view_id("get_purchase_orders")
         ]
-    if reason in {"customer_message_open", "customer_asked_to_stop", "contact_consent_missing"}:
+    if reason in {
+        "customer_message_open",
+        "customer_asked_to_stop",
+        "contact_consent_missing",
+        "customer_named_a_day",
+    }:
         return [
             *(statement.evidence_id for statement in facts.statements),
             facts.view_id("get_customer_statements"),
@@ -256,6 +271,9 @@ def _wake_ups(reasons: Collection[str]) -> tuple[str, ...]:
         "emergency_stop_account": "an_operator_releases_the_stop",
         "order_registration_open": "razorpay_answers_about_the_reported_order",
         "purchase_join_pending": "the_other_order_is_joined",
+        "purchase_amount_changed": "the_shop_reports_an_amount_that_fits",
+        "customer_named_a_day": "the_named_day_is_over_or_a_person_decides",
+        "another_agent_collects": "razorpay_answers_after_the_other_agent",
         "payment_evidence_conflict": "the_sources_agree_again",
     }
     return tuple(
@@ -290,6 +308,9 @@ def _next_look(
         "order_registration_open",
         "payment_evidence_conflict",
         "purchase_join_pending",
+        "purchase_amount_changed",
+        "customer_named_a_day",
+        "another_agent_collects",
     }:
         moments.append(soon)
     return max(moments, default=None)

@@ -12,7 +12,7 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, String, and_, cast, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import InstrumentedAttribute, aliased
 
 from app.core.config import get_settings
 from app.db.models.order_registration import OrderRegistration, OrderRegistrationStatus
@@ -71,7 +71,7 @@ def registration_is_open(registration: OrderRegistration) -> bool:
     )
 
 
-def belongs_to_purchase(purchase_id: UUID) -> ColumnElement[bool]:
+def belongs_to_purchase(purchase_id: UUID | InstrumentedAttribute[UUID]) -> ColumnElement[bool]:
     """The report names this purchase or one of its orders. Only the shop's own report counts."""
     row = aliased(Purchase)
     number = func.substr(row.provider_reference, func.strpos(row.provider_reference, ":") + 1)

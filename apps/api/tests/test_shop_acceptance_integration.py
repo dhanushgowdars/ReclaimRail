@@ -1,7 +1,7 @@
 """The eight situations every shop meets, with the sample shop and all processes (EFF-09, AR-12).
 
 One product, one shop, eight tests. Razorpay is a stand-in on this computer, so nothing here says
-how Razorpay behaves. What waits for batch A4 is named in the test of its row.
+how Razorpay behaves.
 """
 
 import asyncio
@@ -15,26 +15,17 @@ from uuid import uuid4
 
 import httpx2
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.api.routes.customer_messages import message_signature
 from app.core.config import get_settings
-from app.domain.purchase_endings.reports import StopReason, why_not_to_ask
-from app.services.purchase_ending_service import (
-    PurchaseKey,
-    PurchaseReportsInMemory,
-    load_standing,
-)
-from tests.purchase_status_entry import PATH, entry
+from tests.purchase_status_entry import PATH
 from tests.simulated_razorpay import signature_of
 from tests.test_migration_upgrade_integration import Copy
 from tests.test_whole_way_integration import (
     ACCOUNT,
     EARLIER,
-    SHARED,
     WEBHOOK_SECRET,
     Everything,
     wait_for,
@@ -446,8 +437,27 @@ def test_8_trouble_stale_answers_and_a_cancelled_order(world: World) -> None:
         world.all.razorpay.answer = whole  # type: ignore[method-assign]
     assert len(refused) == 1 and len(slow.rows("addresses")) == 1
 
-    # The customer cancels. The shop never delivers it, whatever arrives later.
+    # The customer cancels. The shop never delivers it, whatever arrives later, and ReclaimRail asks
+    # for nothing any more: the report closes the address that the customer already has.
+    token = slow.token  # The shop forgets the address as soon as it hears that it is closed.
     assert slow.press("cancel").status_code == 303
+    (report,) = wait_for(
+        "the confirmed report",
+        lambda: [
+            r
+            for r in world.all.shop_rows("reports")
+            if r["path"] == PATH and r["confirmed_with"] is not None
+        ],
+    )
+    assert report["confirmed_with"] == 202
+    (address,) = wait_for(
+        "the closed address",
+        lambda: [r for r in slow.rows("addresses") if r["ended_at"] is not None],
+    )
+    assert address["close_reason"] == "purchase_ended"
+    refused_page = world.all.page("open", token=token).json()
+    assert refused_page["answer"] != "open" and refused_page.get("checkout") is None
+
     paid = slow.pays("captured")
     assert slow.comes_back_from_checkout(paid) is False
     assert slow.delivered == [] and slow.row["needs_person"] == "paid_and_cancelled"
@@ -455,27 +465,15 @@ def test_8_trouble_stale_answers_and_a_cancelled_order(world: World) -> None:
         "the stored payment",
         lambda: [p for p in slow.rows("payments") if p["current_state"] == "captured"],
     )
-    # A4: this product has no entry for the report yet, so it waits in the shop ...
-    (report,) = [r for r in world.all.shop_rows("reports") if r["path"] == PATH]
-    assert report["confirmed_with"] is None and report["tries"] >= 1
-    # ... and the entry A4 will build reads exactly these bytes and stops the purchase.
-    store = PurchaseReportsInMemory()
-    asyncio.run(the_entry_stops_it(store, report["body"].encode(), slow))
-
-
-async def the_entry_stops_it(store: PurchaseReportsInMemory, body: bytes, customer: Bought) -> None:
-    stamp = str(int(time.time()))
-    headers = {
-        "X-ReclaimRail-Account": ACCOUNT,
-        "X-ReclaimRail-Timestamp": stamp,
-        "X-ReclaimRail-Signature": message_signature(
-            SHARED, account_id=ACCOUNT, timestamp=stamp, body=body
-        ),
-    }
-    client = TestClient(entry(store, account_id=ACCOUNT, secret=SHARED))
-    assert client.post(PATH, content=body, headers=headers).status_code == 202
-    assert client.post(PATH, content=body, headers=headers).status_code == 200
-    number = json.loads(body)["purchase_number"]
-    found = await load_standing(store, PurchaseKey(ACCOUNT, number))
-    amount = customer.row["amount_minor"]
-    assert why_not_to_ask(found, amount_minor=amount, currency="INR") is StopReason.CANCELLED
+    # The money is stored as always, and a person is asked what to do with it.
+    (late,) = wait_for(
+        "the late payment",
+        lambda: [
+            item
+            for item in world.all.ask("/recovery/late-payments")["late_payments"]
+            if item["payment_id"] == paid["id"]
+        ],
+    )
+    assert late["reason"] == "paid_and_cancelled"
+    number = json.loads(report["body"])["purchase_number"]
+    assert late["purchase_number"] == number

@@ -1,7 +1,7 @@
 """POST /guard/v1/collect-check: another agent of a shop asks before it collects (AR-13).
 
-Not joined in ``main.py`` yet: that line, the table and the switch belong to the runtime part. Until
-``get_collect_guard`` is given a real guard, the address answers 503.
+While ``RECLAIMRAIL_COLLECT_GUARD_ENABLED`` is off, the address answers 503. An agent that gets no
+answer has no permission.
 """
 
 from datetime import datetime
@@ -9,8 +9,11 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.routes.customer_messages import signed_shop_body
+from app.core.config import Settings, get_settings
+from app.core.database import get_session_factory
 from app.domain.guard.verdict import GuardAnswer, GuardReason, IntendedAction, Verdict
 from app.domain.recovery.models import RecoveryChannel
 from app.services.collect_guard_service import (
@@ -19,6 +22,7 @@ from app.services.collect_guard_service import (
     Question,
     QuestionConflictError,
 )
+from app.services.guard_runtime import GuardRuntime
 
 router = APIRouter(prefix="/guard/v1", tags=["collect-guard"])
 AGENT_NAME = r"^[A-Za-z0-9][A-Za-z0-9 ._:-]{0,63}$"
@@ -107,10 +111,33 @@ def wrong_fields(error: ValidationError, form: type[BaseModel]) -> str:
     return ", ".join(sorted({name if name in known else "unknown_field" for name in found}))
 
 
-def get_collect_guard() -> CollectGuard:
-    raise HTTPException(
-        status.HTTP_503_SERVICE_UNAVAILABLE, "The question about collecting is switched off"
-    )
+Sessions = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
+
+
+def get_collect_guard(
+    settings: Annotated[Settings, Depends(get_settings)], sessions: Sessions
+) -> CollectGuard:
+    if not settings.collect_guard_enabled:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "The question about collecting is switched off"
+        )
+    return GuardRuntime.of(settings, session_factory=sessions).guard
+
+
+async def within_the_daily_limit(
+    signed: Annotated[tuple[str, bytes], Depends(signed_shop_body)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    sessions: Sessions,
+) -> None:
+    if not settings.collect_guard_enabled:
+        return  # The address answers 503.
+    wait = await GuardRuntime.of(settings, session_factory=sessions).over_the_limit(signed[0])
+    if wait is not None:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Too many questions today. No answer is no permission",
+            headers={"Retry-After": str(wait)},
+        )
 
 
 @router.post(
@@ -121,6 +148,7 @@ def get_collect_guard() -> CollectGuard:
 async def may_i_collect(
     signed: Annotated[tuple[str, bytes], Depends(signed_shop_body)],
     guard: Annotated[CollectGuard, Depends(get_collect_guard)],
+    _: Annotated[None, Depends(within_the_daily_limit)],
 ) -> CollectAnswer:
     account_id, body = signed
     try:

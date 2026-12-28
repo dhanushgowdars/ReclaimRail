@@ -28,6 +28,7 @@ from app.db.models.original_order import (
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
 from app.db.models.recovery import RecoveryAuditActor, RecoveryCase
+from app.domain.purchase_endings.reports import can_change_again, why_not_to_ask
 from app.domain.recovery import (
     DEFAULT_RECOVERY_POLICY,
     TEMPORARY_GUARDRAILS,
@@ -154,6 +155,16 @@ async def reason_to_close(session: AsyncSession, found: LockedAddress) -> CloseR
         return CloseReason.CUSTOMER_STOPPED
     if found.limits.dispute_reported:
         return CloseReason.DISPUTE
+    against = why_not_to_ask(
+        found.limits.standing, amount_minor=address.amount_minor, currency=address.currency
+    )
+    if against is not None:
+        # Razorpay would still take the money for this order. So the page closes.
+        return (
+            CloseReason.AMOUNT_CHANGED
+            if can_change_again(against)
+            else (CloseReason.PURCHASE_ENDED)
+        )
     reported = await load_registered_orders(session, purchase_id=purchase.id)
     if not reported or reported[-1].provider_order_id != address.provider_order_id:
         # The customer started again in the shop, or the report was taken back.
@@ -209,7 +220,7 @@ def _next_step_of_case(
         return {"case": "needs_person"}
     # A look that every rule refuses for good would leave the case waiting without an end.
     ended: tuple[RecoveryCaseStatus, str] | None = None
-    if reason is CloseReason.CUSTOMER_STOPPED:
+    if reason in {CloseReason.CUSTOMER_STOPPED, CloseReason.PURCHASE_ENDED}:
         ended = RecoveryCaseStatus.CANCELLED, reason.value
     elif (
         limits.recovery_attempt_count >= DEFAULT_RECOVERY_POLICY.maximum_recovery_attempts
@@ -526,9 +537,10 @@ async def refusal_now(
 ) -> PageAnswer | None:
     """Every rule of recovery again, at this moment. None: nothing speaks against paying.
 
-    Four rules are about making or announcing a way to pay, and that is done: the number of
-    tries and messages, the pause between messages, the open address itself, and the amount
-    above which a person must have agreed before the address was made.
+    A day that the customer named and the asking of another agent do not count here. Four rules
+    are about making or announcing a way to pay, and that is done: the number of tries and
+    messages, the pause between messages, the open address itself, and the amount above which a
+    person must have agreed before the address was made.
     """
     recovery_case = found.recovery_case
     incident = await load_active_recovery_incident_context(
@@ -551,6 +563,10 @@ async def refusal_now(
         customer_message_count=0,
         last_customer_contact_at=None,
         pay_address_live=False,
+        # They hold back our asking. A customer who opens the page by themselves may pay.
+        customer_named_a_day=False,
+        another_agent_until=None,
+        another_agent_charge_open=False,
     )
     decision = evaluate_recovery_proposal(
         snapshot,

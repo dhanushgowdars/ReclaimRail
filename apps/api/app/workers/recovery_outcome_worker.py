@@ -21,6 +21,7 @@ from app.services.recovery_outcome_batch import (
     run_recovery_outcome_batch,
 )
 from app.services.shadow_parts import run_shadow_jobs
+from app.services.shop_side_jobs import ShopSideJobs
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
@@ -116,6 +117,7 @@ async def run_recovery_outcome_worker(
         batch_size=settings.recovery_outcome_batch_size,
         configured=settings.recovery_outcome_poll_interval_seconds,
     )
+    side_jobs = ShopSideJobs(session_factory, settings, utc_now)
     links_in_a_round = settings.recovery_outcome_batch_size if run_once else 1
     links_pause, links_due_at = usual_pause, 0.0
 
@@ -173,8 +175,14 @@ async def run_recovery_outcome_worker(
                 await run_shadow_jobs(session_factory, now=utc_now())
             except Exception:
                 LOGGER.exception("The shadow parts could not run. The ledger goes on without them")
+            beside: dict[str, int] = {}
+            try:
+                beside = await side_jobs.run()
+            except Exception:
+                LOGGER.exception("The jobs beside could not run. The ledger goes on without them")
             await heartbeat.record_success(
                 {
+                    **beside,
                     "discovered": result.discovered,
                     "reconciled": result.reconciled,
                     "recovered": result.recovered,

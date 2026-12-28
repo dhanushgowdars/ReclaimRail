@@ -34,6 +34,7 @@ from app.domain.payments.check_schedule import (
     next_payment_check,
     next_slow_retry,
 )
+from app.domain.purchase_endings.reports import standing
 from app.integrations.razorpay.orders import (
     RazorpayOrder,
     RazorpayOrderPayment,
@@ -67,6 +68,8 @@ from app.services.payment_truth_reconciliation import (
 )
 from app.services.payment_truth_service import canonical_sha256
 from app.services.payment_webhook_processor import PaymentWebhookDisposition
+from app.services.purchase_ending_service import PurchaseKey
+from app.services.purchase_report_store import StoredReports
 from app.services.purchase_service import (
     TERMINAL_CASE_STATUS_VALUES,
     RegisteredOrderProblem,
@@ -660,6 +663,24 @@ ATTACH_REASONS: Final = {
 }
 
 
+async def _is_the_changed_amount(session: AsyncSession, registration: OrderRegistration) -> bool:
+    """The shop said in a signed report that the purchase costs exactly this now."""
+    reports = StoredReports(session)
+    now = standing(
+        [
+            item.report
+            for item in await reports.reports(
+                PurchaseKey(registration.account_id, registration.merchant_reference)
+            )
+        ]
+    )
+    return (
+        now.ended is None
+        and not now.amount_unclear
+        and (now.amount_minor, now.currency) == (registration.amount_minor, registration.currency)
+    )
+
+
 async def _judge_order(
     session: AsyncSession, claim: _Claim, order: RazorpayOrder, *, now: datetime
 ) -> OrderRegistrationStatus | None:
@@ -709,7 +730,8 @@ async def _judge_order(
         amount_minor=registration.amount_minor,
         currency=registration.currency,
         observed_at=now,
-        other_amount_accepted=registration.other_amount_accepted,
+        other_amount_accepted=registration.other_amount_accepted
+        or await _is_the_changed_amount(session, registration),
     )
     if problem is not None:
         await _refuse(session, registration, ATTACH_REASONS[problem], cases=cases, now=now)

@@ -2,7 +2,7 @@
 
 Read only. No lock is taken, nothing is planned, approved, rejected or executed, and no answer of
 this file reaches the rule that decides (`build_recovery_approval_requirement`). The answers go to
-a store. The table for it comes with the shared schema; until then there is one in memory.
+a store: `StoredShadowAnswers` in the product, one in memory in fast tests.
 """
 
 from collections.abc import Sequence

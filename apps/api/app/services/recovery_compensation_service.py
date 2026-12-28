@@ -63,6 +63,11 @@ PENDING_RECOVERY_ACTION_STATUSES = frozenset(
 )
 
 
+# The shop ended the purchase or changed its amount, so our link may not take the money.
+ENDED_BY_SHOP_REASON = "purchase_ended_by_shop"
+AMOUNT_CHANGED_REASON = "purchase_amount_changed_by_shop"
+SAID_BY_THE_SHOP = frozenset({ENDED_BY_SHOP_REASON, AMOUNT_CHANGED_REASON})
+
 OPEN_APPROVAL_STATUSES = (
     RecoveryApprovalStatus.PENDING.value,
     RecoveryApprovalStatus.APPROVED.value,
@@ -190,7 +195,7 @@ def _closed_without_link_reason(recovery_case: RecoveryCase) -> str:
     return "payment_completed_without_active_recovery_link"
 
 
-def _may_have_unrecorded_link(action: RecoveryAction) -> bool:
+def may_have_unrecorded_link(action: RecoveryAction) -> bool:
     """A link request was sent, but no provider link ID was stored for it."""
     return (
         action.action_type == RecoveryActionType.CREATE_PAYMENT_LINK.value
@@ -234,6 +239,7 @@ async def cancel_pending_actions(
     recovery_case_id: UUID,
     cancelled_at: datetime,
     purchase_paid: bool,
+    withdrawal_reason: str | None = None,
 ) -> list[str]:
     cancelled_action_ids: list[str] = []
     for action in actions:
@@ -252,6 +258,8 @@ async def cancel_pending_actions(
     change = (
         {"fact": "purchase.status", "before": "unpaid", "after": "paid"}
         if purchase_paid
+        else {"fact": "purchase.standing", "before": "open", "after": withdrawal_reason}
+        if withdrawal_reason in SAID_BY_THE_SHOP
         else {"fact": "purchase.id", "before": "separate order", "after": "joined purchase"}
     )
     # A used approval stays as it was; only decisions that never ran are ended.
@@ -384,7 +392,7 @@ async def prepare_late_authorization_compensation(
             )
     else:
         payment_link_action = next(
-            (action for action in actions if _may_have_unrecorded_link(action)),
+            (action for action in actions if may_have_unrecorded_link(action)),
             None,
         )
 
@@ -395,6 +403,7 @@ async def prepare_late_authorization_compensation(
         recovery_case_id=recovery_case.id,
         cancelled_at=detected_at,
         purchase_paid=payment_succeeded,
+        withdrawal_reason=recovery_case.link_withdrawal_reason,
     )
     first_detection = payment_succeeded and recovery_case.late_authorization_detected_at is None
     if payment_succeeded:
@@ -426,6 +435,8 @@ async def prepare_late_authorization_compensation(
                 event_type=(
                     "recovery.late_authorization.closed_without_link"
                     if payment_succeeded
+                    else "recovery.purchase_ending.closed_without_link"
+                    if recovery_case.link_withdrawal_reason in SAID_BY_THE_SHOP
                     else "recovery.joined_purchase.closed_without_link"
                 ),
                 actor_type=RecoveryAuditActor.SYSTEM,

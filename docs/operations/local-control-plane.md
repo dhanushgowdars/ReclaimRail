@@ -172,6 +172,22 @@ No new process is needed. `payment-lab-recovery` opens cases for reported orders
 makes the address, and the `recovery-message` worker sends the messages and ends addresses. It also ends old
 addresses after the switch is turned off.
 
+## Reports, notices, promises and the guard
+
+All switches are off (`apps/api/.env.example`, section "What the shop, its people and other agents say"). No new process is needed:
+`recovery-outcome` does the work for endings, late payments, the second opinion, notices and abandoned checkouts; `recovery-message` does
+the work for promises and for the check after a charge that another agent was allowed. Both show counts in their health.
+
+| To try | Switch on | Then |
+| --- | --- | --- |
+| a purchase that ended | nothing | cancel an order in the sample shop, then `GET /recovery/late-payments` |
+| the guard | `COLLECT_GUARD_ENABLED`, `CONTACT_FINGERPRINT_KEY` | signed `POST /guard/v1/collect-check` on the webhook process |
+| the guard for MCP | also `COLLECT_GUARD_MCP_ENABLED`, `COLLECT_GUARD_MCP_TOKENS` | an MCP client at `/guard/mcp` with `Authorization: Bearer …` |
+| promises | `PAYMENT_PROMISES_ENABLED` | **somebody must look at `GET /recovery/promises`**; until a decision, contact waits |
+
+Behind a public name, set `COLLECT_GUARD_MCP_HOSTS` to that name, and let only `/webhooks`, `/merchant` and `/guard` reach the webhook process.
+Several worker machines are safe: every row is claimed in the database.
+
 **The shop.** `apps/sample-shop/shop.py` needs only Python. Its settings are listed in `apps/sample-shop/.env.example`; it reads them from the environment:
 
 ```powershell

@@ -36,6 +36,7 @@ from app.db.models.customer_message import (
 )
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryAuditActor
+from app.domain.customer_messages.ai_modes import AIMode, AIPart, fate_of
 from app.domain.customer_messages.baseline import RuleReader, read_by_rules
 from app.domain.customer_messages.claims import (
     Caution,
@@ -61,6 +62,7 @@ from app.domain.customer_messages.privacy import (
 from app.domain.customer_messages.shadow import ShadowAnswer, shadow_answer
 from app.integrations.recorded_answers import RECORDED_PROVIDER, RecordedTransport
 from app.integrations.structured_output import StructuredTransport
+from app.services.customer_message_ai_modes import AIModes, AnswerRecord
 from app.services.customer_message_limits import (
     MessageLimits,
     ai_uses,
@@ -80,6 +82,7 @@ from app.services.customer_message_service import (
     lock_subject,
     save_reading,
 )
+from app.services.payment_promise_store import StoredModes
 
 SessionFactory = async_sessionmaker[AsyncSession]
 Clock = Callable[[], datetime]
@@ -249,6 +252,10 @@ async def _claim(
             _end(job, state="fell_back", reason=reason[:200], at=now)
             return JobResult.FELL_BACK
 
+        chosen = await StoredModes(session).get(message.account_id, AIPart.MESSAGE_READER)
+        if chosen is not None and chosen.mode is AIMode.OFF:
+            # A person switched this part off for this shop. Without a choice the setting counts.
+            return fall_back("switched_off_for_this_shop")
         if now >= job.give_up_at:
             return fall_back(f"gave_up_after:{job.reason or 'waiting'}")
         if job.attempt_count >= policy.max_attempts:
@@ -433,6 +440,33 @@ async def _provider_failed(
         )
 
 
+async def _note_the_answer(
+    session: AsyncSession,
+    *,
+    claim: _Claim,
+    outside: OutsideReader,
+    attempt: ReadingAttempt,
+    now: datetime,
+) -> None:
+    """Keep whether the answer could be used. Many refused ones in live send the part back."""
+    store = StoredModes(session)
+    stored = await store.get(claim.account_id, AIPart.MESSAGE_READER)
+    recorded = outside.provider == RECORDED_PROVIDER
+    await AIModes(store).answered(
+        AnswerRecord(
+            call_id=f"customer-message-attempt:{claim.attempt_id}",
+            account_id=claim.account_id,
+            part=AIPart.MESSAGE_READER,
+            # What really ran. Neither has an effect.
+            mode=AIMode.RECORDED if recorded else AIMode.SHADOW,
+            mode_version=stored.version if stored is not None else 0,
+            fate=fate_of(attempt.failure),
+            reason=attempt.failure[:200] if attempt.failure is not None else None,
+            answered_at=now,
+        )
+    )
+
+
 async def _finish(
     session_factory: SessionFactory,
     *,
@@ -477,6 +511,7 @@ async def _finish(
         if job.state != "running" or job.lease_token != claim.token:
             return JobResult.TOO_LATE
 
+        await _note_the_answer(session, claim=claim, outside=outside, attempt=attempt, now=now)
         if kind in {FailureClass.PASSING, FailureClass.QUOTA}:
             wait = wait_before_retry(policy, claim.attempt, jitter=jitter)
             if attempt.retry_after is not None:
@@ -511,6 +546,12 @@ async def _finish(
             shadow=True,
             read_at=now,
             receipt=attempt.receipt(),
+        )
+        # The part for promises may use this reading, too. It has its own mode.
+        await session.execute(
+            update(CustomerMessage)
+            .where(CustomerMessage.id == claim.message_id)
+            .values(promise_looked_at=None),
         )
         if reading is None:
             _end(job, state="fell_back", reason=attempt.failure, at=now)

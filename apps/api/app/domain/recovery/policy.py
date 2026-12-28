@@ -158,6 +158,16 @@ def _build_decision(
     )
 
 
+def _named_day_holds(case: RecoveryCaseSnapshot, at: datetime) -> bool:
+    return case.customer_named_a_day and (case.promise_until is None or at < case.promise_until)
+
+
+def _another_agent_collects(case: RecoveryCaseSnapshot, at: datetime) -> bool:
+    return case.another_agent_charge_open or (
+        case.another_agent_until is not None and at < case.another_agent_until
+    )
+
+
 def evaluate_recovery_proposal(
     case: RecoveryCaseSnapshot,
     proposal: RecoveryActionProposal,
@@ -193,6 +203,9 @@ def evaluate_recovery_proposal(
         stop_guardrails.append(
             RecoveryGuardrail.LATE_AUTHORIZATION_DETECTED,
         )
+
+    if case.purchase_ended:
+        stop_guardrails.append(RecoveryGuardrail.PURCHASE_ENDED)
 
     if stop_guardrails:
         return _build_decision(
@@ -278,6 +291,12 @@ def evaluate_recovery_proposal(
             evaluated_at < case.uncertain_failure_until
         ):
             block_guardrails.append(RecoveryGuardrail.UNCERTAIN_FAILURE_HOLD)
+        if case.purchase_amount_changed:
+            block_guardrails.append(RecoveryGuardrail.PURCHASE_AMOUNT_CHANGED)
+        if _named_day_holds(case, evaluated_at):
+            block_guardrails.append(RecoveryGuardrail.CUSTOMER_NAMED_A_DAY)
+        if _another_agent_collects(case, evaluated_at):
+            block_guardrails.append(RecoveryGuardrail.ANOTHER_AGENT_COLLECTS)
 
     if proposal.action_type in MONEY_REQUEST_ACTIONS:
         if case.customer_asked_to_stop:
@@ -421,6 +440,13 @@ def build_recovery_policy_checks(
         not case.purchase_paid,
     )
     append(
+        "purchase_not_ended",
+        "The shop did not end the purchase",
+        "Cancelled or expired" if case.purchase_ended else "No end reported",
+        "Nobody is asked for the money of a purchase that the shop has ended",
+        not case.purchase_ended,
+    )
+    append(
         "late_authorization_absent",
         "No late authorization detected",
         "Not detected" if case.late_authorization_detected_at is None else "Detected",
@@ -536,6 +562,35 @@ def build_recovery_policy_checks(
             "A customer who has just been given a new order is left to pay in peace",
             new_order is None or evaluated_at >= new_order,
         )
+        append(
+            "purchase_amount_current",
+            "The amount is the one the shop named last",
+            "Changed or unclear" if case.purchase_amount_changed else "No other amount reported",
+            "Nobody is asked for an amount that the shop has changed",
+            not case.purchase_amount_changed,
+        )
+        named_day = _named_day_holds(case, evaluated_at)
+        append(
+            "no_day_named_by_customer",
+            "No day that the customer named for paying",
+            (
+                "None"
+                if not named_day
+                else "Until it is settled"
+                if case.promise_until is None
+                else f"Until {case.promise_until.isoformat()}"
+            ),
+            "A customer who named a day is not asked again before it",
+            not named_day,
+        )
+        outside = _another_agent_collects(case, evaluated_at)
+        append(
+            "no_other_agent_collects",
+            "No other agent of the shop is collecting",
+            "One may be collecting" if outside else "None",
+            "An agent that was told it may collect counts as collecting until that is checked",
+            not outside,
+        )
     else:
         for code, label in (
             ("outage_resumption_turn", "Turn after an outage"),
@@ -547,6 +602,9 @@ def build_recovery_policy_checks(
             ("reported_orders_checked", "Every order the shop reported is checked"),
             ("payment_sources_agree", "Sources about every payment agree"),
             ("no_new_order_started", "No new order started a moment ago"),
+            ("purchase_amount_current", "The amount is the one the shop named last"),
+            ("no_day_named_by_customer", "No day that the customer named for paying"),
+            ("no_other_agent_collects", "No other agent of the shop is collecting"),
         ):
             not_applicable(
                 code,

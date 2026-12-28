@@ -236,6 +236,7 @@ async def load_signals(session: AsyncSession, *, purchase_id: UUID) -> PurchaseS
         asked_to_stop=limits.customer_asked_to_stop,
         disputed=limits.dispute_reported or ReviewReason.DISPUTE.value in waiting,
         says_paid=ReviewReason.SAYS_PAID.value in waiting,
+        ended_by_shop=limits.standing.ended is not None,
     )
 
 

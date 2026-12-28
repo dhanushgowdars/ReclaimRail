@@ -53,7 +53,7 @@ def limits_from(settings: Settings) -> MessageLimits:
 class Use:
     scope: Literal["purchase", "shop", "provider"]
     subject: str
-    what: Literal["messages", "ai_calls", "ai_tokens"]
+    what: Literal["messages", "ai_calls", "ai_tokens", "guard_questions"]
     limit: int = field(compare=False)
     amount: int = field(default=1, compare=False)
 

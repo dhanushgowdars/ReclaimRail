@@ -33,6 +33,7 @@ from app.domain.guard.verdict import (
     without_facts,
 )
 from app.domain.promises.promise import ContactHold
+from app.domain.purchase_endings.reports import why_not_to_ask
 from app.domain.purchase_investigation.facts import PurchaseFacts
 from app.domain.recovery.contact_hours import ContactHoursPolicy
 from app.domain.recovery.models import RecoveryActionType, RecoveryChannel
@@ -43,8 +44,10 @@ from app.services.contact_permission_service import (
     person_refusal,
 )
 from app.services.original_order_service import OriginalOrderRules
+from app.services.outside_collection import ASKED_BY_THE_GUARD
 from app.services.payment_promise_service import load_signals
 from app.services.purchase_evidence import load_facts_without_case, load_purchase_facts
+from app.services.purchase_report_store import load_shop_standing
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, merchant_purchase_reference
 from app.services.recovery_decision_service import make_decision
 from app.services.recovery_options import options_of_case
@@ -284,15 +287,17 @@ async def read_only(session: AsyncSession, *, limit: timedelta = READ_LIMIT) -> 
     await session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
     milliseconds = int(limit.total_seconds() * 1000)
     await session.execute(text(f"SET LOCAL statement_timeout = {milliseconds}"))
+    # The guard counts what it allowed itself, so the limits leave it out here.
+    session.info[ASKED_BY_THE_GUARD] = True
 
 
-_OWN_STEPS: Final = (
+OWN_STEPS: Final = (
     RecoveryActionType.CREATE_PAYMENT_LINK.value,
     RecoveryActionType.RESUME_ORIGINAL_ORDER.value,
     RecoveryActionType.SEND_RECOVERY_MESSAGE.value,
     RecoveryActionType.OFFER_ALTERNATE_METHOD.value,
 )
-_OPEN_STEP: Final = (
+OPEN_STEP: Final = (
     RecoveryActionStatus.ALLOWED.value,
     RecoveryActionStatus.APPROVAL_REQUIRED.value,
     RecoveryActionStatus.SCHEDULED.value,
@@ -406,8 +411,8 @@ async def load_guard_facts(
         select(
             exists().where(
                 RecoveryAction.recovery_case_id.in_([item.id for item in cases]),
-                RecoveryAction.action_type.in_(_OWN_STEPS),
-                RecoveryAction.status.in_(_OPEN_STEP),
+                RecoveryAction.action_type.in_(OWN_STEPS),
+                RecoveryAction.status.in_(OPEN_STEP),
             )
         )
     )
@@ -422,6 +427,7 @@ async def load_guard_facts(
         )
     }
     signals = await load_signals(session, purchase_id=purchase_id)
+    standing = await load_shop_standing(session, purchase_id=purchase_id)
     contact = facts.contact
     return GuardFacts(
         purchase_id=purchase_id,
@@ -450,6 +456,9 @@ async def load_guard_facts(
         or any(item.order_id is None for item in facts.payments),
         asked_to_stop=signals.asked_to_stop,
         disputed=signals.disputed,
+        shop_stop=why_not_to_ask(
+            standing, amount_minor=facts.amount_minor, currency=facts.currency
+        ),
         message_waits=signals.says_paid
         or (contact.message_waits_for_person if contact is not None else False),
         contact_refusal=refusal,

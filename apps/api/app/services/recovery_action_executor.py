@@ -36,6 +36,7 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProviderError,
     RazorpayPaymentLinkRequest,
 )
+from app.services.outside_collection import lock_against_other_agents
 from app.services.purchase_service import (
     attach_recovery_link_order,
     lock_purchase_for_attempt,
@@ -494,6 +495,7 @@ async def recheck_locked_action(
         payment_attempt,
         observed_at=executed_at,
     )
+    await lock_against_other_agents(session, purchase.id)
     incident_context = await _load_active_incident_context(
         session,
         recovery_case=recovery_case,

@@ -63,6 +63,11 @@ class CustomerMessage(Base):
         ),
         Index("ix_customer_messages_purchase", "purchase_id", "received_at"),
         Index(
+            "ix_customer_messages_promise_waits",
+            "received_at",
+            postgresql_where=sql_text("promise_looked_at IS NULL AND text IS NOT NULL"),
+        ),
+        Index(
             "ix_customer_messages_open",
             "received_at",
             postgresql_where=sql_text("cardinality(review_reasons) > 0 AND resolved_at IS NULL"),
@@ -118,6 +123,10 @@ class CustomerMessage(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     resolved_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     resolution: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # When it was last read for a day the customer named for paying. Empty: it waits for that.
+    promise_looked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class CustomerMessageReading(Base):
@@ -256,7 +265,7 @@ class CustomerMessageUsage(Base):
         CheckConstraint("used >= 0", name="ck_customer_message_usage_used"),
         CheckConstraint(
             "scope IN ('purchase', 'shop', 'provider') "
-            "AND what IN ('messages', 'ai_calls', 'ai_tokens')",
+            "AND what IN ('messages', 'ai_calls', 'ai_tokens', 'guard_questions')",
             name="ck_customer_message_usage_names",
         ),
     )

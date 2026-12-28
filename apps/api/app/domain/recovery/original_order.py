@@ -36,6 +36,9 @@ class CloseReason(StrEnum):
     PURCHASE_JOINED = "purchase_joined"
     NEEDS_PERSON = "needs_person"
     RECOVERY_ENDED = "recovery_ended"
+    # The shop said so in a signed report.
+    PURCHASE_ENDED = "purchase_ended"
+    AMOUNT_CHANGED = "amount_changed"
 
 
 _NEXT: dict[AddressState, frozenset[AddressState]] = {

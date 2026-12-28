@@ -31,6 +31,8 @@ from app.domain.payments import (
     FailurePolicy,
     PaymentState,
 )
+from app.domain.promises.promise import ContactHold
+from app.domain.purchase_endings.reports import NOTHING_REPORTED, Standing, why_not_to_ask
 from app.domain.recovery import (
     CUSTOMER_CONTACT_ACTIONS,
     DEFAULT_RECOVERY_POLICY,
@@ -44,12 +46,21 @@ from app.domain.recovery import (
 from app.domain.recovery.contracts import PaymentTruthState
 from app.services.order_registration_facts import load_registered_orders
 from app.services.outage_resumption import load_outage_resume_at
+from app.services.outside_collection import (
+    NOBODY_ELSE,
+    OutsideCollection,
+    load_outside_collection,
+)
+from app.services.payment_promise_store import load_promise_hold
+from app.services.purchase_report_store import load_shop_standing
 from app.services.recovery_stop_service import load_active_stop_scopes
 
 # A simulated run may put its own policy into the ``info`` of its own sessions. The product
 # never does, so every product session uses the default.
 FAILURE_POLICY_KEY = "failure_policy"
 TEMPORARY_REFUSAL_RECHECK = timedelta(minutes=15)
+# A day that a customer named can be days away, and a person or a payment can end it earlier.
+NAMED_DAY_RECHECK = timedelta(hours=1)
 # Every dispute event Razorpay documents. A closed dispute still needs a person.
 DISPUTE_EVENTS = tuple(
     f"payment.dispute.{name}"
@@ -118,6 +129,10 @@ class PurchaseRecoveryLimits:
     payment_evidence_conflict: bool = False
     outage_resume_at: datetime | None = None
     pay_address_live: bool = False
+    # What the shop reported about this purchase in signed messages.
+    standing: Standing = NOTHING_REPORTED
+    promise: ContactHold | None = None
+    outside: OutsideCollection = NOBODY_ELSE
 
 
 async def load_purchase_recovery_limits(
@@ -186,16 +201,18 @@ async def load_purchase_recovery_limits(
     )
     policy = failure_policy_of(session)
     reported = await load_registered_orders(session, purchase_id=purchase_id)
+    outside = await load_outside_collection(session, purchase_id)
+    contacts = [at for at in (last_contact, outside.last_message_at) if at is not None]
     return PurchaseRecoveryLimits(
         recovery_attempt_count=int(attempts),
-        last_customer_contact_at=last_contact,
+        last_customer_contact_at=max(contacts, default=None),
         emergency_stops=stops,
         uncertain_failure_until=policy.hold_end(
             FailedPayment(*failure) for failure in failures.tuples()
         ),
         failure_policy=policy,
         join_pending=bool(join_pending),
-        customer_message_count=int(messages or 0) + int(asked_the_shop or 0),
+        customer_message_count=int(messages or 0) + int(asked_the_shop or 0) + outside.messages,
         dispute_reported=await _dispute_reported(session, purchase_id),
         customer_message_open=await customer_message_is_open(session, purchase_id),
         customer_asked_to_stop=await _customer_asked_to_stop(session, purchase_id),
@@ -220,6 +237,9 @@ async def load_purchase_recovery_limits(
                 ),
             ),
         ),
+        standing=await load_shop_standing(session, purchase_id=purchase_id),
+        promise=await load_promise_hold(session, purchase_id),
+        outside=outside,
         order_registration_open=any(order.open for order in reported),
         new_order_until=max(
             (order.new_order_until for order in reported if order.new_order_until is not None),
@@ -325,6 +345,8 @@ def build_recovery_case_snapshot(
         for moment in (recovery_case.last_customer_contact_at, limits.last_customer_contact_at)
         if moment is not None
     )
+    ended = limits.standing.ended is not None
+    promise = limits.promise
     return RecoveryCaseSnapshot(
         case_id=recovery_case.id,
         payment_attempt_id=recovery_case.payment_attempt_id,
@@ -361,6 +383,18 @@ def build_recovery_case_snapshot(
         payment_evidence_conflict=limits.payment_evidence_conflict,
         outage_resume_at=limits.outage_resume_at,
         pay_address_live=limits.pay_address_live,
+        purchase_ended=ended,
+        purchase_amount_changed=not ended
+        and why_not_to_ask(
+            limits.standing,
+            amount_minor=recovery_case.amount_minor,
+            currency=recovery_case.currency,
+        )
+        is not None,
+        customer_named_a_day=promise is not None,
+        promise_until=promise.until if promise is not None else None,
+        another_agent_until=limits.outside.until,
+        another_agent_charge_open=limits.outside.charge_not_checked,
     )
 
 
@@ -397,4 +431,12 @@ def temporary_refusal_recheck_at(
         )
     if RecoveryGuardrail.NEW_ORDER_STARTED in guardrails and snapshot.new_order_until is not None:
         moments.append(snapshot.new_order_until)
+    if (
+        RecoveryGuardrail.ANOTHER_AGENT_COLLECTS in guardrails
+        and snapshot.another_agent_until is not None
+    ):
+        moments.append(snapshot.another_agent_until)
+    if RecoveryGuardrail.CUSTOMER_NAMED_A_DAY in guardrails:
+        look = decision.evaluated_at + NAMED_DAY_RECHECK
+        moments.append(min(look, snapshot.promise_until or look))
     return max(moments)

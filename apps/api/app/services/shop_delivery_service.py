@@ -716,6 +716,8 @@ async def _what_happened(
             # Paid through us. The case is still on its way to "recovered".
             return None
         return _Said(Result.STOPPED, reason=Reason.PAID_WITHOUT_US)
+    if limits.standing.ended is not None:
+        return _Said(Result.STOPPED, reason=Reason.PURCHASE_ENDED)
     if limits.customer_asked_to_stop:
         return _Said(Result.STOPPED, reason=Reason.CUSTOMER_STOPPED)
     if recovery_case.close_reason in ENDED_BY_PERSON:

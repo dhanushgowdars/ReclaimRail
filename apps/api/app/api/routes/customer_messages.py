@@ -2,18 +2,19 @@
 
 import hashlib
 import hmac
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.reviewer_access import require_reviewer_access
 from app.api.routes.recovery_approvals import OperatorTokenHeader, require_operator_access
 from app.core.config import Settings, get_settings
-from app.core.database import get_database_session
+from app.core.database import get_database_session, get_session_factory
 from app.services.customer_message_limits import limits_from
 from app.services.customer_message_service import (
     IncomingCustomerMessage,
@@ -24,7 +25,9 @@ from app.services.customer_message_service import (
     list_customer_messages,
     resolve_customer_message,
 )
+from app.services.promise_runtime import consider_message
 
+LOGGER = logging.getLogger("reclaimrail.customer-messages")
 DatabaseSessionDependency = Annotated[AsyncSession, Depends(get_database_session)]
 SettingsDependency = Annotated[Settings, Depends(get_settings)]
 
@@ -103,6 +106,7 @@ async def receive_customer_message(
     response: Response,
     session: DatabaseSessionDependency,
     settings: SettingsDependency,
+    sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
 ) -> CustomerMessageReceipt:
     account_id, body = signed
     try:
@@ -150,6 +154,14 @@ async def receive_customer_message(
         ) from error
     if result.duplicate:
         response.status_code = status.HTTP_200_OK
+    elif settings.payment_promises_enabled:
+        try:
+            await consider_message(
+                sessions, settings=settings, message_id=result.message_id, now=datetime.now(UTC)
+            )
+        except Exception as error:
+            # The message is stored and the rules have acted. The worker looks at the day later.
+            LOGGER.error("A named day was not looked at: %s", type(error).__name__)
     return CustomerMessageReceipt(
         status="duplicate" if result.duplicate else "accepted",
         message_id=result.message_id,

@@ -25,6 +25,7 @@ from app.domain.recovery import (
     MONEY_REQUEST_ACTIONS,
     PaymentFailureEvidence,
     RecoveryActionProposal,
+    RecoveryCaseSnapshot,
     RecoveryCaseStatus,
     RecoveryChannel,
     RecoveryPlan,
@@ -183,7 +184,21 @@ def _input_snapshot(context: RecoveryPlanningContext) -> dict[str, object]:
         "new_order_until": _serialize_timestamp(case.new_order_until),
         "pay_address_live": case.pay_address_live,
         "original_order_payable": context.original_order_id is not None,
+        **_said_by_others(case),
     }
+
+
+def _said_by_others(case: RecoveryCaseSnapshot) -> dict[str, object]:
+    """Only what is there, so that plans without it look as they always did."""
+    said: dict[str, object] = {
+        "purchase_ended": case.purchase_ended,
+        "purchase_amount_changed": case.purchase_amount_changed,
+        "customer_named_a_day": case.customer_named_a_day,
+        "promise_until": _serialize_timestamp(case.promise_until),
+        "another_agent_until": _serialize_timestamp(case.another_agent_until),
+        "another_agent_charge_open": case.another_agent_charge_open,
+    }
+    return {name: value for name, value in said.items() if value}
 
 
 def _planning_evidence(

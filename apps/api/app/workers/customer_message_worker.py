@@ -1,7 +1,8 @@
 """Move up customer messages that waited too long, and compare AI and rules when that is on.
 
 The first part always runs and needs no provider. The second is off unless
-``RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE`` says otherwise, and never changes a decision.
+``RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE`` says otherwise, and never changes a decision. Beside them
+it looks after promised days and what the guard for other agents leaves to do.
 """
 
 import argparse
@@ -29,6 +30,9 @@ from app.services.customer_message_ai_service import (
 )
 from app.services.customer_message_limits import forget_old_usage
 from app.services.customer_message_service import due_pauses, move_pause_up
+from app.services.guard_query_store import forget_old_questions
+from app.services.guard_runtime import check_payments_after_charges
+from app.services.promise_runtime import look_after_promises
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
@@ -77,6 +81,7 @@ async def run_customer_message_pass(
             if result is None:
                 break
             results[result.value] += 1
+    beside = await _beside_the_messages(session_factory, settings=settings, clock=clock)
     await forget_old_usage(session_factory, clock())
     async with session_factory() as session:
         states: dict[str, int] = {
@@ -103,7 +108,39 @@ async def run_customer_message_pass(
         "ai_mode": settings.customer_message_ai_mode,
         "ai_provider_needs_operator": circuit is not None and circuit.needs_operator,
         **{f"ai_{name}": count for name, count in results.items()},
+        **beside,
     }
+
+
+async def _beside_the_messages(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    settings: Settings,
+    clock: Callable[[], datetime],
+) -> Metrics:
+    """Promised days, and what questions of other agents leave to do. Each part fails alone."""
+    metrics: Metrics = {}
+
+    async def promises() -> None:
+        looked = await look_after_promises(session_factory, settings=settings, clock=clock)
+        metrics.update({f"promises_{name}": count for name, count in looked.items()})
+
+    async def charges() -> None:
+        metrics["guard_payment_checks"] = await check_payments_after_charges(
+            session_factory, now=clock()
+        )
+
+    async def questions() -> None:
+        async with session_factory.begin() as session:
+            metrics["guard_questions_forgotten"] = await forget_old_questions(session, now=clock())
+
+    for name, part in (("promises", promises), ("charges", charges), ("questions", questions)):
+        try:
+            await part()
+        except Exception as error:
+            metrics[f"{name}_round_failed"] = True
+            LOGGER.error("The round for %s failed: %s", name, type(error).__name__)
+    return metrics
 
 
 async def run_customer_message_worker(*, run_once: bool = False) -> None:

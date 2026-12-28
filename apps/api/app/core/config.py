@@ -268,6 +268,34 @@ class Settings(BaseSettings):
     # Whether a payment that only our recovery link names may be looked up at Razorpay. A new read,
     # so it waits for the owner. Off: the gap is noted and counted, and Razorpay is not asked.
     missing_payment_lookup_enabled: bool = False
+    # A second opinion about which waiting steps need a person (contracts, section 39). It is stored
+    # and counted, and the rule that decides never reads it.
+    exception_shadow_enabled: bool = False
+    # Notices with a link that works once, for approvals that wait (section 40). There is no way to
+    # deliver one yet: the transport is simulated, so nothing leaves this computer.
+    approval_notices_enabled: bool = False
+    approval_notice_key: SecretStr | None = Field(default=None, min_length=32)
+    # The page of the operator that opens such a link.
+    approval_notice_page_url: str | None = Field(default=None, max_length=500)
+    # Notes checkouts that were left before the first try to pay (section 41). It writes to nobody.
+    abandoned_checkout_enabled: bool = False
+    # A start value that nobody has measured. From five minutes to six days.
+    abandoned_checkout_after_minutes: int = Field(default=60, ge=5, le=6 * 24 * 60)
+    # Whether another agent of a shop may ask before it collects (section 42). An "allow" is no
+    # permission to skip the agent's own checks.
+    collect_guard_enabled: bool = False
+    # The same guard for agents that speak MCP, on the process for webhooks, with its own secrets.
+    collect_guard_mcp_enabled: bool = False
+    # One secret per Razorpay account, as JSON. Not the ones that sign messages: an agent that may
+    # ask must not be able to speak as the shop.
+    collect_guard_mcp_tokens: dict[str, SecretStr] = Field(default_factory=dict)
+    # The names under which that address is reached, as JSON: ["guard.example.com"].
+    collect_guard_mcp_hosts: tuple[str, ...] = ("127.0.0.1:*", "localhost:*")
+    # For one UTC day, over both ways to ask.
+    collect_guard_daily_questions_per_shop: int = Field(default=20_000, ge=1, le=10_000_000)
+    # Whether a day that a customer names for paying is put before a person (section 43). A person
+    # confirms every day, and a promise can only hold contact back.
+    payment_promises_enabled: bool = False
     # Who may guess where the rules leave a cause open. No live model without an approval.
     payment_diagnosis_model: Literal["off", "recorded"] = "off"
     # Makes the draws of control group and choice repeatable. A new one changes every later draw.
@@ -502,6 +530,10 @@ class Settings(BaseSettings):
             raise ValueError(f"Recovery on the original order cannot start: {'; '.join(problems)}")
         if problems := self.outage_pause_problems():
             raise ValueError(f"Notices of outages cannot pause recovery: {'; '.join(problems)}")
+        if problems := self.approval_notice_problems():
+            raise ValueError(f"Notices about approvals cannot start: {'; '.join(problems)}")
+        if problems := self.collect_guard_problems():
+            raise ValueError(f"The question about collecting cannot start: {'; '.join(problems)}")
         if any(not account.strip() for account in self.merchant_contact_hours):
             raise ValueError("Contact hours of a shop need its account")
         for name, pauses in (
@@ -570,7 +602,11 @@ class Settings(BaseSettings):
     )
 
     @field_validator(
-        "original_order_address_key", "contact_fingerprint_key", "learning_draw_key", mode="before"
+        "original_order_address_key",
+        "contact_fingerprint_key",
+        "learning_draw_key",
+        "approval_notice_key",
+        mode="before",
     )
     @classmethod
     def _an_empty_line_is_no_key(cls, value: object) -> object:
@@ -626,6 +662,75 @@ class Settings(BaseSettings):
             ),
         }
         return waiting + [problem for problem, fulfilled in rules.items() if not fulfilled]
+
+    def _other_secrets(self) -> set[str]:
+        """Every secret that is not for notices and not for agents. Each has one purpose."""
+        single = (
+            self.original_order_address_key,
+            self.contact_fingerprint_key,
+            self.learning_draw_key,
+            self.razorpay_key_secret,
+            self.razorpay_webhook_secret,
+            self.reviewer_access_token,
+            self.recovery_operator_access_token,
+            self.payment_lab_access_token,
+            self.gemini_api_key,
+            self.groq_api_key,
+            self.resend_api_key,
+        )
+        return {
+            item.get_secret_value()
+            for item in (*single, *self.merchant_message_keys.values())
+            if item is not None
+        }
+
+    def approval_notice_problems(self) -> list[str]:
+        """Why no notice may be made. It names settings, never values."""
+        if not self.approval_notices_enabled:
+            return []
+        key = self.approval_notice_key
+        rules = {
+            "nothing can deliver them yet, so they are not for production": (
+                self.app_env != "production"
+            ),
+            "approval_notice_key is missing": key is not None,
+            "approval_notice_key is used for something else": (
+                key is None or key.get_secret_value() not in self._other_secrets()
+            ),
+            "approval_notice_page_url must be an HTTPS address": _is_web_address(
+                self.approval_notice_page_url, path_allowed=True
+            ),
+        }
+        return [problem for problem, fulfilled in rules.items() if not fulfilled]
+
+    def collect_guard_problems(self) -> list[str]:
+        """Why the guard may not answer. It names settings, never values."""
+        if not (self.collect_guard_enabled or self.collect_guard_mcp_enabled):
+            return []
+        tokens = [item.get_secret_value() for item in self.collect_guard_mcp_tokens.values()]
+        rules = {
+            "contact_fingerprint_key is needed to see a stop": (
+                self.contact_fingerprint_key is not None
+            ),
+        }
+        if self.collect_guard_mcp_enabled:
+            rules |= {
+                "collect_guard_mcp_enabled needs collect_guard_enabled": self.collect_guard_enabled,
+                "collect_guard_mcp_tokens has no shop": bool(tokens),
+                "every one of collect_guard_mcp_tokens needs an account and 32 characters": (
+                    all(account.strip() for account in self.collect_guard_mcp_tokens)
+                    and all(len(token) >= 32 and token.isascii() for token in tokens)
+                ),
+                "two shops have the same one of collect_guard_mcp_tokens": (
+                    len(set(tokens)) == len(tokens)
+                ),
+                "one of collect_guard_mcp_tokens is used for something else": (
+                    self._other_secrets().isdisjoint(tokens)
+                ),
+                "collect_guard_mcp_hosts is empty": bool(self.collect_guard_mcp_hosts)
+                and all(host.strip() for host in self.collect_guard_mcp_hosts),
+            }
+        return [problem for problem, fulfilled in rules.items() if not fulfilled]
 
     def outage_pause_problems(self) -> list[str]:
         """Why notices of outages may not pause anything yet. It names settings, never values."""

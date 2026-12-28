@@ -294,6 +294,17 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
         "guard_provider_downtimes",
         "guard_purchase_outcomes",
         "guard_strategy_choices",
+        # Since c3f81a6d2e47.
+        "guard_abandoned_checkouts",
+        "guard_ai_part_answers",
+        "guard_ai_part_modes",
+        "guard_approval_notices",
+        "guard_exception_shadow_answers",
+        "guard_guard_queries",
+        "guard_late_payments",
+        "guard_noticed_stop_reviews",
+        "guard_payment_promises",
+        "guard_purchase_status_reports",
     }
     # Nothing is guessed afterwards for recoveries from before.
     for table in ("resume_sessions", "recovery_credits", "merchant_deliveries"):
@@ -309,7 +320,7 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
     copy.alembic("downgrade", before, refused_with="purchases paid on a resumed order")
     sources = await copy.read("SELECT id, paid_source FROM purchases")
     assert sources[resumed] == "resumed_order"
-    assert len(await guards()) == 10
+    assert len(await guards()) == 20
 
 
 @pytest.mark.asyncio
@@ -475,6 +486,116 @@ async def test_a_look_before_a_plan_is_never_lost(copy: Copy, new: str) -> None:
         )
     copy.alembic("downgrade", before, refused_with=new)
     assert await copy.read(count) == {1: 1}
+
+
+WORDS = {
+    "purchase_status_reports": (
+        "(account_id, purchase_number, event_id, sequence, status, occurred_at, received_at, "
+        "contradicts) VALUES ('acc', 'n1', gen_random_uuid(), 1, 'cancelled', now(), now(), false)"
+    ),
+    "ai_part_modes": (
+        "(account_id, part, mode, reader_version, changed_at, changed_by, reason, version) "
+        "VALUES ('acc', 'message_reader', 'off', 'r', now(), 'asha', 'why', 1)"
+    ),
+    "ai_part_answers": (
+        "(call_id, account_id, part, mode, mode_version, fate, answered_at) "
+        "VALUES ('c1', 'acc', 'message_reader', 'recorded', 0, 'refused', now())"
+    ),
+    "abandoned_checkouts": (
+        "(account_id, purchase_number, order_id, amount_minor, currency, order_registered_at, "
+        "waited_seconds, noticed_at) VALUES ('acc', 'n1', 'order_1', 500, 'INR', now(), 3600, "
+        "now())"
+    ),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("new", list(WORDS))
+async def test_what_a_shop_or_a_person_said_is_never_lost(copy: Copy, new: str) -> None:
+    before = "b7d20c5e9a31"
+    copy.alembic("upgrade", before)
+    # A message, a counter and a closed address from before.
+    purchase = await copy.add(
+        "purchases", status="unpaid", reference_type="order", currency="INR", amount_minor=500
+    )
+    old = await copy.add(
+        "customer_messages",
+        purchase_id=purchase,
+        channel="sms",
+        text="I will pay on Friday",
+        text_sha256="a" * 64,
+        text_expires_at=NOW + timedelta(days=30),
+    )
+    event = await copy.add("webhook_events", processing_status="received")
+    money = {"currency": "INR", "amount_minor": 500}
+    attempt = await copy.add(
+        "payment_attempts", state_webhook_event_id=event, purchase_id=purchase, **money
+    )
+    case = await copy.add(
+        "recovery_cases", payment_attempt_id=attempt, purchase_id=purchase, **money
+    )
+    run = await copy.add(
+        "recovery_agent_runs",
+        recovery_case_id=case,
+        status="succeeded",
+        planner_provider="deterministic",
+        completed_at=NOW,
+    )
+    action = await copy.add(
+        "recovery_actions",
+        recovery_case_id=case,
+        agent_run_id=run,
+        action_type="resume_original_order",
+        status="allowed",
+        policy_outcome="allow",
+        **money,
+    )
+    order = {"provider": "razorpay", "account_id": "acc", "provider_order_id": "order_1"}
+    await copy.add(
+        "merchant_order_registrations",
+        status="verified",
+        purchase_id=purchase,
+        verified_at=NOW,
+        payments_checked_at=NOW,
+        **order,
+        **money,
+    )
+    address = await copy.add(
+        "resume_sessions",
+        purchase_id=purchase,
+        recovery_case_id=case,
+        recovery_action_id=action,
+        **order,
+        token_sha256="b" * 64,
+        currency="INR",
+        amount_minor=500,
+        state="ready",
+        expires_at=NOW + timedelta(hours=1),
+    )
+    async with copy.engine.begin() as connection:
+        await connection.execute(
+            text(
+                "UPDATE resume_sessions SET state = 'closed', close_reason = 'dispute', "
+                "ended_at = created_at + INTERVAL '1 minute'"
+            )
+        )
+    copy.alembic("upgrade", "head")
+    # Nobody looks at old messages again to find days that are long over.
+    assert await copy.read("SELECT id, text FROM customer_messages") == {
+        old: "I will pay on Friday"
+    }
+    waits = "SELECT id, 1 FROM customer_messages WHERE promise_looked_at IS NULL"
+    assert await copy.read(waits) == {}
+    copy.alembic("downgrade", before)
+    copy.alembic("upgrade", "head")
+    reasons = "SELECT id, close_reason FROM resume_sessions"
+    assert await copy.read(reasons) == {address: "dispute"}
+
+    async with copy.engine.begin() as connection:
+        await connection.execute(text(f"INSERT INTO {new} {WORDS[new]}"))  # noqa: S608
+    copy.alembic("downgrade", before, refused_with=new)
+    assert await copy.read(f"SELECT 1, count(*) FROM {new}") == {1: 1}  # noqa: S608
+    assert await copy.read(reasons) == {address: "dispute"}
 
 
 @pytest.mark.asyncio

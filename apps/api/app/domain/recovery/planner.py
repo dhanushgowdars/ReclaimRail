@@ -214,6 +214,29 @@ def _escalation(context: RecoveryPlanningContext, policy: RecoveryPlannerPolicy)
     )
 
 
+def _held_back(
+    context: RecoveryPlanningContext, policy: RecoveryPlannerPolicy
+) -> tuple[str, datetime] | None:
+    """What the shop, the customer or another agent said that makes a step wrong for now."""
+    case, now = context.case, context.planned_at
+    if case.purchase_amount_changed:
+        return "Wait because the shop reported another amount", now + timedelta(hours=6)
+    if case.customer_named_a_day and (case.promise_until is None or now < case.promise_until):
+        look = now + timedelta(hours=1)
+        return (
+            "Wait for the day that the customer named for paying",
+            min(look, case.promise_until or look),
+        )
+    if case.another_agent_charge_open or (
+        case.another_agent_until is not None and now < case.another_agent_until
+    ):
+        return (
+            "Wait because another agent of the shop may be collecting",
+            now + policy.incident_recheck_delay,
+        )
+    return None
+
+
 def build_deterministic_recovery_plan(
     context: RecoveryPlanningContext,
     *,
@@ -225,14 +248,23 @@ def build_deterministic_recovery_plan(
         case.status in TERMINAL_CASE_STATUSES
         or case.payment_state in STOP_RECOVERY_STATES
         or case.late_authorization_detected_at is not None
+        or case.purchase_ended
     ):
         return _bounded_plan(
             decision=RecoveryPlanDecision.STOP,
-            reasoning_summary="Payment or recovery case is already terminal; stop intervention",
+            reasoning_summary=(
+                "The shop ended this purchase; stop intervention"
+                if case.purchase_ended
+                else "Payment or recovery case is already terminal; stop intervention"
+            ),
             proposals=(
                 RecoveryActionProposal(
                     action_type=RecoveryActionType.STOP_RECOVERY,
-                    reason="Stop recovery because terminal payment evidence is present",
+                    reason=(
+                        "Stop recovery because the shop ended this purchase"
+                        if case.purchase_ended
+                        else "Stop recovery because terminal payment evidence is present"
+                    ),
                 ),
             ),
             context=context,
@@ -313,6 +345,20 @@ def build_deterministic_recovery_plan(
     new_order_active = (
         case.new_order_until is not None and context.planned_at < case.new_order_until
     )
+    held = _held_back(context, policy)
+    if held is not None:
+        reason, look_again = held
+        return _bounded_plan(
+            decision=RecoveryPlanDecision.WAIT,
+            reasoning_summary="Recovery is paused; check again later",
+            proposals=(
+                RecoveryActionProposal(
+                    action_type=RecoveryActionType.WAIT, reason=reason, execute_after=look_again
+                ),
+            ),
+            context=context,
+            policy=policy,
+        )
     if (
         case.emergency_stops
         or case.purchase_join_pending

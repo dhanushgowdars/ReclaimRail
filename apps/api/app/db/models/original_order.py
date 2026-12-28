@@ -112,7 +112,8 @@ class ResumeSession(Base):
         ),
         CheckConstraint(
             "close_reason IS NULL OR close_reason IN ('purchase_paid', 'customer_stopped', "
-            "'dispute', 'newer_order', 'purchase_joined', 'needs_person', 'recovery_ended')",
+            "'dispute', 'newer_order', 'purchase_joined', 'needs_person', 'recovery_ended', "
+            "'purchase_ended', 'amount_changed')",
             name="ck_resume_sessions_close_reason",
         ),
         CheckConstraint(

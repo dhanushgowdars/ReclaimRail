@@ -26,6 +26,7 @@ from app.domain.payments import (
     next_payment_check,
     next_slow_retry,
 )
+from app.domain.payments.refunds import SECOND_OF_AN_EVENT
 from app.domain.recovery.contracts import PaymentEvidenceSource, PaymentTruthState
 from app.integrations.razorpay.orders import (
     RazorpayOrderPayment,
@@ -611,6 +612,12 @@ async def _what_is_said(session: AsyncSession, payment_id: str) -> _Known | None
     return None if row is None else _Known(*row)
 
 
+def _when(observed_at: datetime, word_at: datetime) -> str:
+    if observed_at >= word_at + SECOND_OF_AN_EVENT:
+        return "after"
+    return "within" if observed_at > word_at else "before"
+
+
 async def _name_of_new_answer(
     session: AsyncSession, payment: RazorpayOrderPayment, observed_at: datetime
 ) -> str | None:
@@ -618,14 +625,14 @@ async def _name_of_new_answer(
 
     It is new if it names another total than the newest word, or less than what we count as
     returned. The name says what it contradicts and whether it is newer: an answer from before that
-    word changes nothing, and must not take the name of the next one.
+    word, or from the same second, may change nothing and must not take the name of the next one.
     """
     told = _told_total(payment)
     known = await _what_is_said(session, payment.payment_id)
     if told is None or known is None:
         return None
     if told != known.said_minor:
-        when = "after" if observed_at > known.said_at else "before"
+        when = _when(observed_at, known.said_at)
         return f"{when}-{known.said_minor}-{int(known.said_at.timestamp())}"
     if told < known.returned_minor and known.refund_changed_at is not None:
         # The total never contained the refund. Said once from before the refund, and once after.
@@ -634,7 +641,7 @@ async def _name_of_new_answer(
                 PaymentRefundNotice.payment_attempt_id == known.id
             )
         )
-        when = "after" if newest is None or observed_at > newest else "before"
+        when = "after" if newest is None else _when(observed_at, newest)
         return f"{when}-refund-{int(known.refund_changed_at.timestamp())}"
     return None
 

@@ -459,7 +459,7 @@ async def test_the_job_after_a_decision_never_uses_an_outdated_diagnosis(
         )
     async with shop.sessions.begin() as session:
         await payment_intelligence.diagnose_and_store(
-            session, purchase_id=purchase, as_of=at(1), reader=None
+            session, purchase_id=purchase, as_of=at(1), reader_for=None
         )
     if newer == "payment":
         await shop.webhook("b", "failed", 5, extra={"error_reason": "insufficient_funds"})

@@ -37,11 +37,7 @@ NOTHING = {"credit": None, "payment_id": None}
 
 
 class WithRefunds(Razorpay):
-    """The stand-in, and beside it the list of refunds of one payment as Razorpay documents it."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.refunds: dict[str, dict[str, Any]] = {}
+    """The stand-in, whose refunds change here without a notice."""
 
     def back(self, payment: dict[str, Any], status: str, name: str = "rfnd_1") -> None:
         amount = payment["amount"]
@@ -49,12 +45,6 @@ class WithRefunds(Razorpay):
         done = status == "processed"
         payment |= {"status": "refunded" if done else "captured"}
         payment["amount_refunded"] = amount if done else 0
-
-    def answer(self, method: str, path: str, sent: Any) -> tuple[int, Any]:
-        if match := re.fullmatch(r"/v1/payments/(\w+)/refunds", path):
-            found = [item for item in self.refunds.values() if item["payment_id"] == match[1]]
-            return 200, {"entity": "collection", "count": len(found), "items": found}
-        return super().answer(method, path, sent)
 
 
 @pytest.fixture

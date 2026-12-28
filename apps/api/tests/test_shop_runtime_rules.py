@@ -32,9 +32,18 @@ NOTICES: dict[str, Any] = {
     "approval_notice_page_url": "https://ops.example/approvals",
 }
 
+EMAIL_KEY = "re_" + "e" * 30
+EMAIL: dict[str, Any] = NOTICES | {
+    "approval_notice_transport": "email",
+    "approval_notice_email_key": EMAIL_KEY,
+    "approval_notice_email_server": "https://mail.example",
+    "approval_notice_email_from": "ReclaimRail <notices@shop.example>",
+    "approval_notice_email_to": "asha@shop.example",
+}
+
 
 def settings(**values: Any) -> Settings:
-    return Settings(_env_file=None, app_env="test", **values)  # type: ignore[call-arg]
+    return Settings(**{"_env_file": None, "app_env": "test"} | values)
 
 
 def test_everything_new_is_off() -> None:
@@ -50,11 +59,13 @@ def test_everything_new_is_off() -> None:
         )
     )
     assert new.customer_message_ai_mode == "off"
+    assert new.approval_notice_transport == "simulated"
 
 
 def test_complete_switches_are_accepted() -> None:
     assert settings(**MCP).collect_guard_mcp_enabled
     assert settings(**NOTICES).approval_notices_enabled
+    assert settings(**EMAIL).approval_notice_transport == "email"
 
 
 @pytest.mark.parametrize(
@@ -74,6 +85,15 @@ def test_complete_switches_are_accepted() -> None:
         NOTICES | {"approval_notice_page_url": None},
         NOTICES | {"approval_notice_page_url": "http://ops.example/approvals"},
         NOTICES | {"approval_notice_page_url": "https://ops.example/approvals?x=1"},
+        *(EMAIL | {name: None} for name in EMAIL if name.startswith("approval_notice_email_")),
+        *(EMAIL | {name: ""} for name in EMAIL if name.startswith("approval_notice_email_")),
+        EMAIL | {"approval_notice_email_key": "two words"},
+        EMAIL | {"approval_notice_email_key": KEY},
+        EMAIL | {"resend_api_key": EMAIL_KEY},
+        EMAIL | {"approval_notice_email_server": "http://mail.example"},
+        EMAIL | {"approval_notice_email_to": "asha@shop.example,ravi@shop.example"},
+        EMAIL | {"app_env": "production"},
+        NOTICES | {"app_env": "production"},
         {"abandoned_checkout_after_minutes": 1},
         {"customer_message_ai_mode": "live"},
     ],
@@ -81,7 +101,8 @@ def test_complete_switches_are_accepted() -> None:
 def test_a_half_set_switch_stops_the_start_and_shows_no_secret(wrong: dict[str, Any]) -> None:
     with pytest.raises(ValidationError) as refused:
         settings(**wrong)
-    assert OTHER not in str(refused.value) and KEY not in str(refused.value)
+    text = str(refused.value)
+    assert OTHER not in text and KEY not in text and EMAIL_KEY not in text
 
 
 def test_each_process_has_its_own_entries() -> None:

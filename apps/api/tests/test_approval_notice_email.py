@@ -15,6 +15,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from pydantic import SecretStr
 
 from app.core.config import Settings
 from app.integrations.resend.approval_notices import CERTAINLY_REFUSED, EmailNoticeTransport
@@ -25,8 +26,8 @@ from app.services.approval_notice_service import (
     NoticeState,
     SimulatedTransport,
 )
-from app.services.shop_side_jobs import ShopSideJobs
-from tests.test_approval_notices import NOW, Desk, a_question
+from app.services.shop_side_jobs import notice_transport
+from tests.test_approval_notices import Desk, a_question
 from tests.test_runtime_startup_integration import free_port
 
 KEY, TO = "re_stand_in_key", "asha@shop.example"
@@ -231,14 +232,25 @@ async def test_the_email_tells_no_id_and_no_contact(mail: MailServer) -> None:
     assert written.count(secret) == 1
 
 
-def test_nothing_that_runs_can_send_an_email_about_an_approval() -> None:
-    """Session A changes this line together with the settings and the owner's yes."""
+def test_only_the_setting_makes_the_transport_and_it_is_off() -> None:
+    """Changed in A5: before, nothing that runs could make it. Now one place can, if told to."""
     app = Path(__file__).parents[1] / "app"
     using = [
         path.name
         for path in app.rglob("*.py")
         if "EmailNoticeTransport" in path.read_text("utf-8") and path.name != "approval_notices.py"
     ]
-    assert using == []
-    jobs = ShopSideJobs(None, Settings(_env_file=None), lambda: NOW)  # type: ignore[arg-type, call-arg]
-    assert jobs.transport is SimulatedTransport
+    assert using == ["shop_side_jobs.py"]
+    assert isinstance(notice_transport(Settings(_env_file=None)), SimulatedTransport)  # type: ignore[call-arg]
+    chosen = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        approval_notice_transport="email",
+        approval_notice_email_key=SecretStr(KEY),
+        approval_notice_email_server="https://mail.example",
+        approval_notice_email_from="notices@shop.example",
+        approval_notice_email_to=TO,
+    )
+    # Without the switch of the notices nothing is made or sent, whatever the transport is.
+    assert not chosen.approval_notices_enabled and chosen.approval_notice_problems() == []
+    assert isinstance(notice_transport(chosen), EmailNoticeTransport)
+    assert KEY not in repr(chosen) and KEY not in str(chosen.model_dump())

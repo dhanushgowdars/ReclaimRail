@@ -18,7 +18,7 @@ import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 from pydantic import SecretStr
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import DBAPIError
 
 from app.api.guard_mcp import MCP_PATH, GuardMcp, join
@@ -35,6 +35,7 @@ from app.db.models.guard_query import GuardQuery
 from app.db.models.payment_promise import NoticedStopReview, PaymentPromiseRecord
 from app.db.models.payment_truth import PaymentTruthReconciliationState
 from app.db.models.purchase_ending import LatePaymentRecord, PurchaseStatusReport
+from app.domain.customer_messages.ai_modes import AIMode, AIPart
 from app.domain.customer_messages.baseline import read_by_rules
 from app.domain.customer_messages.claims import (
     ClaimKind,
@@ -44,7 +45,10 @@ from app.domain.customer_messages.claims import (
 )
 from app.domain.guard.verdict import GuardReason, IntendedAction, Verdict
 from app.domain.recovery import MONEY_REQUEST_ACTIONS
+from app.evaluation.missed_stops.__main__ import saved_results
+from app.integrations.groq import GroqEvidenceInvestigator
 from app.main import create_app
+from app.services.ai_part_runtime import ceiling_of, installed_reader
 from app.services.approval_notice_service import NoticeRules
 from app.services.collect_guard_service import PurchaseName, Question
 from app.services.customer_message_service import save_reading
@@ -814,6 +818,83 @@ async def test_no_request_puts_a_part_of_the_ai_into_shadow_or_live(runtime: Run
     assert (await of_the_shop())["promise_reader"] == "off"
 
 
+@pytest.mark.asyncio
+async def test_the_other_two_parts_are_connected_and_reach_nobody(runtime: Runtime) -> None:
+    """Saved explanations can be played for one shop. The investigator has only its provider on the
+    network, and nothing leads there without a gate that nobody has passed."""
+    shop, settings = runtime.shop, runtime.settings
+    body = {"account_id": shop.account_id, "operator_id": "asha", "reason": "Let us try"}
+
+    async def turn(part: AIPart, mode: str, version: int = 0) -> int:
+        answer = await runtime.act(
+            f"/recovery/ai-modes/{part.value}", mode=mode, expected_version=version, **body
+        )
+        return answer.status_code
+
+    async def in_force(part: AIPart) -> str:
+        modes = (await runtime.look("/recovery/ai-modes"))["modes"]
+        ((found,),) = [
+            [m["in_force"] for m in modes if (m["account_id"], m["part"]) == key]
+            for key in [(shop.account_id, part.value)]
+        ]
+        return str(found)
+
+    explanation, investigator = AIPart.FAILURE_EXPLANATION, AIPart.PURCHASE_INVESTIGATOR
+    assert [await turn(explanation, mode) for mode in ("recorded", "shadow", "live")] == [409] * 3
+    settings.payment_diagnosis_model = "recorded"
+    assert await in_force(explanation) == "off", "a setting alone switches nothing on"
+    assert [await turn(explanation, mode) for mode in ("shadow", "live")] == [409] * 2
+    assert await turn(explanation, "recorded") == 200
+    assert await in_force(explanation) == "recorded"
+    assert await turn(explanation, "off", 1) == 200
+    assert await in_force(explanation) == "off"
+
+    # Every setting that the investigator has, with an invented key.
+    settings.recovery_investigator_on_request_enabled = True
+    settings.groq_api_key = SecretStr("not-a-key")
+    settings.groq_model_name = "a-model-that-nobody-reviewed"
+    assert (
+        await in_force(investigator) == "off" and installed_reader(investigator, settings) is None
+    )
+    settings.groq_model_name = min(GroqEvidenceInvestigator.model_allowlist)
+    assert ceiling_of(investigator, settings) is AIMode.SHADOW
+    assert installed_reader(investigator, settings) is not None
+    refused = [await turn(investigator, mode) for mode in ("recorded", "shadow", "live")]
+    assert refused == [409] * 3
+    assert await in_force(investigator) == "off"
+
+
+@pytest.mark.asyncio
+async def test_missed_stops_are_shown_for_one_shop_and_never_as_enough(runtime: Runtime) -> None:
+    shop, path = runtime.shop, "/recovery/missed-stops"
+    await shop.failed_case()
+    message = await say(shop, "Please stop messaging me")
+    async with shop.sessions.begin() as session:
+        await session.execute(
+            update(CustomerMessage)
+            .where(CustomerMessage.id == message.message_id)
+            .values(
+                received_at=datetime.now(UTC) - timedelta(days=1),
+                text_expires_at=datetime.now(UTC) + timedelta(days=1),
+            )
+        )
+    ours = await runtime.look(path, account_id=shop.account_id)
+    other = await runtime.look(path, account_id=OTHER)
+    assert ours["in_this_shop"]["all"]["contact_ended_by_the_rules"] == 1
+    assert other["in_this_shop"]["all"]["messages"] == 0
+    assert "stop messaging" not in str(ours), "no word of a customer"
+    # The saved runs, also the bad ones, as they are in the repository.
+    assert ours["status"] == "not_enough_yet"
+    assert ours["saved_results"] == saved_results()
+    worst = ours["saved_results"]["pairs-run-1"]["all"]["dangerous_let_through_if_nobody_comes"]
+    assert worst["count"] == 40, worst
+    for wrong, code in (({"account_id": "acc_nobody"}, 404), ({}, 422)):
+        answer = await runtime.web.get(
+            path, params=wrong, headers={"X-ReclaimRail-Reviewer-Token": REVIEWER}
+        )
+        assert answer.status_code == code
+
+
 # --- Pages. -------------------------------------------------------------------------------------
 
 
@@ -835,6 +916,7 @@ async def test_looking_at_the_queue_stores_nothing_and_needs_a_login(runtime: Ru
         "/recovery/abandoned-checkouts",
         "/recovery/promises",
         "/recovery/noticed-stops",
+        "/recovery/missed-stops",
         "/recovery/ai-modes",
     ):
         assert (await runtime.web.get(path)).status_code == 401, path

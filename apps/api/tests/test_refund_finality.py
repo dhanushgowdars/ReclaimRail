@@ -297,6 +297,35 @@ def test_the_total_is_followed_through_time(words, expected) -> None:
     assert money(read(*words)) == expected
 
 
+@pytest.mark.parametrize("told", [PRICE, 0])
+@pytest.mark.parametrize("second", [0.0, 0.4, 0.99, 1.0, 1.4])
+def test_our_look_in_the_second_of_a_refund_does_not_deny_it(second: float, told: int) -> None:
+    """Razorpay names whole seconds, so "at 6:00" is any moment until 6:01. Our own look has
+    fractions. In that second nobody can say which of the two was first (T-128)."""
+    look = replace(answer(6, 0), at=at(6) + timedelta(seconds=second))
+    words = said(PROCESSED, 6), total(6, told), look
+    unclear = second >= 1
+    assert money(read(*words)) == ((0, 0, PRICE) if unclear else (PRICE, 0, 0))
+    # A look that is certainly later still counts, whatever was asked in that second.
+    assert money(read(*words, answer(7, 0))) == (0, 0, PRICE)
+    assert money(read(*words, answer(7, PRICE))) == (PRICE, 0, 0)
+
+
+def test_two_looks_of_our_own_in_one_second_keep_their_order() -> None:
+    """Both times are ours. The first one saw the refund, so the second one saw it gone."""
+    seen, gone = (replace(answer(6, 0), at=at(6) + timedelta(seconds=s)) for s in (0.2, 0.4))
+    seen = replace(seen, total_minor=PRICE)
+    assert money(read(said(PROCESSED, 6), total(6, PRICE), seen, gone)) == (0, 0, PRICE)
+
+
+def test_our_look_in_the_second_of_a_failure_brings_nothing_back() -> None:
+    before = said(PROCESSED, 6), total(6, PRICE), said(FAILED, 20), total(20, 0)
+    for second in (0.0, 0.4, 0.99):
+        look = replace(answer(20, PRICE), at=at(20) + timedelta(seconds=second))
+        assert money(read(*before, look)) == (0, 0, 0)
+        assert money(read(*before, look, answer(26, 0))) == (0, 0, 0)
+
+
 def test_when_everything_was_told_the_truth_comes_out_however_razorpay_counts() -> None:
     """Invented refunds. Razorpay raises the total when a refund is made or when it is processed,
     and lowers it after a failure or never. Which one is not documented."""
@@ -343,6 +372,9 @@ def test_when_everything_was_told_the_truth_comes_out_however_razorpay_counts() 
             if draw.random() < 0.3:
                 # Our clock is ahead, or the API still shows what was true a moment ago.
                 words.append(answer(minute + 0.1, told_before))
+            if draw.random() < 0.3:
+                # In the second that the event names. The look was a moment before the refund.
+                words.append(answer(minute + draw.random() / 60, told_before))
         words.append(answer(clock + 200, sum(inside.values())))
         draw.shuffle(words)
         assert money(read(*words)) == (returned, started, 0), (raised_when_made, lowered, words)

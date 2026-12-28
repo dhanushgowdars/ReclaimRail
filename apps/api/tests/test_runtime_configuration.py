@@ -13,7 +13,7 @@ from app.core.config import Settings
 from app.services.recovery_approval_service import DEFAULT_APPROVAL_WINDOW
 from app.services.worker_supervision_service import WorkerName
 from app.workers.all_workers import WORKERS
-from tests.conftest import files_of_part
+from tests.conftest import SECONDS_OF_A_NEW_FILE, SECONDS_OF_FILES, files_of_part
 
 ROOT = Path(__file__).resolve().parents[3]
 PREFIX = "RECLAIMRAIL_"
@@ -204,9 +204,24 @@ def test_the_parts_in_ci_run_every_backend_test_once() -> None:
     parts = [files_of_part(files, f"{number}/{len(numbers)}") for number in numbers]
     assert sorted(name for part in parts for name in part) == files
     assert files_of_part(files, "1/1") == set(files)
+    # A new file has no measured time yet and still runs once.
+    with_new = [*files, "test_a_new_one.py", "test_zz_new.py"]
+    parts = [files_of_part(reversed(with_new), f"{number}/{len(numbers)}") for number in numbers]
+    assert sorted(name for part in parts for name in part) == sorted(with_new)
     for wrong in ("0/4", "5/4", "4", "a/b", ""):
         with pytest.raises(pytest.UsageError):
             files_of_part(files, wrong)
+
+
+def test_no_part_of_the_tests_takes_much_longer_than_the_others() -> None:
+    """By the measured times. In alphabetical turns one part took 12 minutes and another 5."""
+    files = {path.name for path in Path(__file__).parent.glob("test_*.py")}
+    assert set(SECONDS_OF_FILES) <= files, "a file that is gone keeps no time"
+    seconds = [
+        sum(SECONDS_OF_FILES.get(name, SECONDS_OF_A_NEW_FILE) for name in part)
+        for part in (files_of_part(files, f"{number}/4") for number in range(1, 5))
+    ]
+    assert max(seconds) <= 1.05 * sum(seconds) / 4, seconds
 
 
 def test_the_required_backend_check_fails_unless_every_job_behind_it_passed() -> None:

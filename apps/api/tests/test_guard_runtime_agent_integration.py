@@ -5,7 +5,6 @@ All 18 pairs run by hand (``benchmarks/guard/README.md``). They need about ten m
 
 import json
 import os
-import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -30,7 +29,7 @@ from tests.guard_runtime_world import RUNTIME_CASES, declared, guarded_product, 
 from tests.simulated_razorpay import KEY_ID, KEY_SECRET
 from tests.test_shop_acceptance_integration import ASKS, sql
 from tests.test_whole_runtime_integration import AGENT_SECRET, act
-from tests.test_whole_shop_staff_integration import PASSWORD, Line, Shop, give_refunds, refund
+from tests.test_whole_shop_staff_integration import PASSWORD, Line, Shop, refund
 from tests.test_whole_way_integration import ACCOUNT, SHARED, wait_for
 
 SHORT = {"cancelled", "restart", "answer-lost"}
@@ -169,9 +168,9 @@ def test_the_running_product_stops_the_agent_and_lets_its_twin_act() -> None:
 
 
 def test_refund_news_the_staff_page_and_the_guard_agree_while_running(tmp_path: Path) -> None:
-    """B4 beside C4: the shop warns its staff again, no agent may collect, and no AI part is on."""
+    """B4 beside C4: the shop warns its staff again, no agent may collect, and no AI part is on.
+    A refund may come in the very second of one of our own looks at Razorpay (T-128)."""
     with guarded_product(tmp_path) as world:
-        give_refunds(world.all.razorpay)
         shop = Shop(
             world,
             Line(""),
@@ -207,22 +206,14 @@ def test_refund_news_the_staff_page_and_the_guard_agree_while_running(tmp_path: 
             assert all(found.verdict is not Verdict.ALLOW for found in replies), replies
             return {f"{found.verdict}:{found.reason}" for found in replies}
 
-        def a_later_second() -> None:
-            """Our own look at Razorpay that began in the very second of a refund, just before it,
-            makes the refund unclear until the next look: `read_refunds` takes it for a later one.
-            The guard still refuses then. Here the refund comes later, as in a shop."""
-            time.sleep(1.1)
-
         # One payment, given back, and the refund fails: it is with the shop again.
         single = world.buys(contact=False)
         paid = single.pays("captured")
         already = {"deny:purchase_already_paid"}
         wait_for("the payment", lambda: may_nobody_collect(single.order_id) == already)
-        a_later_second()
         refund(world, paid, "processed", "rfnd_single")
         given_back = {"deny:purchase_was_refunded"}
         wait_for("the refund", lambda: may_nobody_collect(single.order_id) == given_back)
-        a_later_second()
         refund(world, paid, "failed", "rfnd_single")
         wait_for("its failure", lambda: may_nobody_collect(single.order_id) == already)
 
@@ -241,7 +232,6 @@ def test_refund_news_the_staff_page_and_the_guard_agree_while_running(tmp_path: 
             ("failed", "possible_double_payment"),
         ):
             if status is not None:
-                a_later_second()
                 refund(world, second, status, "rfnd_twice")
             wait_for(
                 f"the staff after {status}",

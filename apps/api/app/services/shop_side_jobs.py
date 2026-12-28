@@ -20,6 +20,7 @@ from app.core.config import Settings
 from app.db.models.approval_notice import ApprovalNoticeRecord
 from app.db.models.recovery import RecoveryApproval, RecoveryApprovalStatus
 from app.domain.exceptions.rules import ShadowAnswer
+from app.integrations.resend.approval_notices import EmailNoticeTransport
 from app.services.abandoned_checkout_service import look_for_abandoned_checkouts
 from app.services.approval_notice_service import (
     OPEN_STATES,
@@ -43,6 +44,8 @@ SECONDS_FOR_A_JOB: Final = 30.0
 # These read many rows, and nobody waits for them in the second.
 SLOW_PAUSE: Final = 60.0
 APPROVALS_A_ROUND: Final = 200
+# Each may take ten seconds. A round has thirty, and what is cut off in the middle stays unclear.
+EMAILS_A_ROUND: Final = 2
 
 
 def notice_rules(settings: Settings) -> NoticeRules | None:
@@ -51,6 +54,19 @@ def notice_rules(settings: Settings) -> NoticeRules | None:
     if not settings.approval_notices_enabled or key is None or page is None:
         return None
     return NoticeRules(key=key.get_secret_value(), page_url=page)
+
+
+def notice_transport(settings: Settings) -> NoticeTransport:
+    """The simulated one unless the settings name the other. ``Settings`` checked its values."""
+    if settings.approval_notice_transport == "simulated":
+        return SimulatedTransport()
+    key = settings.approval_notice_email_key
+    return EmailNoticeTransport(
+        api_key=key.get_secret_value() if key is not None else "",
+        server=settings.approval_notice_email_server or "",
+        sender=settings.approval_notice_email_from or "",
+        recipient=settings.approval_notice_email_to or "",
+    )
 
 
 class _EachAnswerAlone(StoredShadowAnswers):
@@ -72,8 +88,6 @@ class ShopSideJobs:
     session_factory: async_sessionmaker[AsyncSession]
     settings: Settings
     clock: Callable[[], datetime]
-    # Nothing leaves this computer. A real one waits for the owner.
-    transport: Callable[[], NoticeTransport] = SimulatedTransport
     slow_pause: float = SLOW_PAUSE
     _slow_due_at: float = field(default=0.0, init=False)
     # The look for late payments goes through all reports in rounds.
@@ -213,11 +227,13 @@ class ShopSideJobs:
         rules = notice_rules(self.settings)
         assert rules is not None
         # A new one each round: the simulated transport keeps every message it gets.
+        transport = notice_transport(self.settings)
         sent = await send_due_notices(
             StoredNotices(self.session_factory),
-            transport=self.transport(),
+            transport=transport,
             ask=self.ask,
             rules=rules,
             clock=self.clock,
+            at_most=20 if isinstance(transport, SimulatedTransport) else EMAILS_A_ROUND,
         )
         return {f"notices_{state.value}": number for state, number in sent.items()}

@@ -1,5 +1,7 @@
+import json
 from collections.abc import Awaitable, Callable, Iterable
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
 from uuid import UUID, uuid4
@@ -29,6 +31,14 @@ from app.services import (
 from app.services.recovery_incident_context import Rail
 from app.services.recovery_limits import PurchaseRecoveryLimits
 
+# Measured in CI: the mean of the runs 52282468450 and 52282476946 of 28 December 2026. To
+# `test_whole_runtime_integration.py` the 65 seconds of its newest test were added. A wrong or
+# missing number makes a part longer. It never loses a test.
+SECONDS_OF_FILES: dict[str, float] = json.loads(
+    Path(__file__).with_name("seconds_of_test_files.json").read_text(encoding="utf-8")
+)
+SECONDS_OF_A_NEW_FILE = 15.0
+
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
@@ -39,11 +49,16 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def files_of_part(files: Iterable[str], part: str) -> set[str]:
-    """Every file is in exactly one part. Whole files stay together, in alphabetical turns."""
+    """Every file is in exactly one part, and whole files stay together. The longest file goes
+    first, each to the part with the least to do so far. The same files give the same parts."""
     number, _, count = part.partition("/")
     if not (number.isdecimal() and count.isdecimal() and 1 <= int(number) <= int(count)):
         raise pytest.UsageError(f"--part must look like 2/4, not {part!r}")
-    return set(sorted(set(files))[int(number) - 1 :: int(count)])
+    seconds = {name: SECONDS_OF_FILES.get(name, SECONDS_OF_A_NEW_FILE) for name in set(files)}
+    parts: list[list[str]] = [[] for _ in range(int(count))]
+    for name in sorted(seconds, key=lambda name: (-seconds[name], name)):
+        min(parts, key=lambda names: sum(seconds[other] for other in names)).append(name)
+    return set(parts[int(number) - 1])
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -51,6 +66,20 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     chosen = files_of_part((item.path.name for item in items), part)
     config.hook.pytest_deselected(items=[item for item in items if item.path.name not in chosen])
     items[:] = [item for item in items if item.path.name in chosen]
+
+
+def pytest_terminal_summary(terminalreporter: Any, config: pytest.Config) -> None:
+    """What the files took here. The lines of a green CI run replace SECONDS_OF_FILES."""
+    if config.getoption("--part") == "1/1":
+        return
+    seconds: dict[str, float] = {}
+    for reports in terminalreporter.stats.values():
+        for report in reports:
+            if isinstance(report, pytest.TestReport):
+                name = Path(report.location[0]).name
+                seconds[name] = seconds.get(name, 0.0) + report.duration
+    measured = {name: round(took, 1) for name, took in sorted(seconds.items())}
+    terminalreporter.write_line(f"seconds of each file: {json.dumps(measured)}")
 
 
 PURCHASE_LOCKING_MODULES = (

@@ -20,6 +20,7 @@ import pytest
 import pytest_asyncio
 from pydantic import SecretStr
 from sqlalchemy import delete, func, select, text, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.models.intelligence import (
@@ -222,10 +223,19 @@ async def downtimes(shop: Shop) -> list[ProviderDowntime]:
         )
 
 
+def always(reader: SequenceReader | None) -> payment_intelligence.ReaderForShop:
+    """A model that explains at every shop. In the product the mode of the shop decides."""
+
+    async def for_shop(session: AsyncSession, account_id: str) -> SequenceReader | None:
+        return reader
+
+    return for_shop
+
+
 async def sweep(shop: Shop, minute: float = 60, reader: SequenceReader | None = None) -> int:
     """How many rows this purchase got in one round."""
     before = await diagnoses(shop)
-    result = await DiagnosisSweep(shop.sessions, reader=reader).run(now=at(minute))
+    result = await DiagnosisSweep(shop.sessions, reader_for=always(reader)).run(now=at(minute))
     assert result.looked >= 1
     return await diagnoses(shop) - before
 
@@ -261,7 +271,7 @@ async def test_two_at_the_same_moment_store_one_row(ours: Shop) -> None:
     async def look() -> bool:
         async with ours.sessions.begin() as session:
             return await diagnose_and_store(
-                session, purchase_id=purchase.id, as_of=at(60), reader=None
+                session, purchase_id=purchase.id, as_of=at(60), reader_for=None
             )
 
     assert sorted(await asyncio.gather(*(look() for _ in range(4)))) == [False] * 3 + [True]
@@ -352,7 +362,7 @@ async def test_one_bad_purchase_never_holds_back_the_others(
     await ours.webhook("a", "failed", 0)
     good = (await ours.purchase()).id
     first, last = UUID(int=0), UUID(int=2**128 - 1)
-    turns = DiagnosisSweep(ours.sessions, reader=None)
+    turns = DiagnosisSweep(ours.sessions, reader_for=None)
 
     async def next_ones(now: datetime) -> list[UUID]:
         return [first, good, last]
@@ -369,13 +379,13 @@ async def test_every_purchase_gets_its_turn(ours: Shop, monkeypatch: pytest.Monk
     orders = [ours.order_id, *(f"order_{n}{ours.order_id[-20:]}" for n in range(2))]
     for number, order_id in enumerate(orders):
         await ours.webhook(f"p{number}", "failed", number, order_id=order_id)
-    turns = DiagnosisSweep(ours.sessions, reader=None)
+    turns = DiagnosisSweep(ours.sessions, reader_for=None)
     for _ in range(3):
         assert (await turns.run(now=at(60))).looked == 1
     ids = select(Purchase.id).where(Purchase.account_id == ours.account_id)
     assert await count(ours, FailureDiagnosis, FailureDiagnosis.purchase_id.in_(ids)) == 3
     assert (await turns.run(now=at(60))).stored == 0, "it begins again at the first one"
-    late = DiagnosisSweep(ours.sessions, reader=None)
+    late = DiagnosisSweep(ours.sessions, reader_for=None)
     assert (await late.run(now=at(0) + timedelta(days=9))).looked == 0
 
 
@@ -446,7 +456,7 @@ async def test_what_a_payment_holds_is_read_without_waiting(ours: Shop) -> None:
             await session.execute(select(model).where(model.id == row_id).with_for_update())
         async with asyncio.timeout(2):
             assert await run_jobs(ours) == 2
-            result = await DiagnosisSweep(ours.sessions, reader=None).run(now=at(60))
+            result = await DiagnosisSweep(ours.sessions, reader_for=None).run(now=at(60))
     assert result.failed == result.busy == 0
     assert await diagnoses(ours) == 1 and len(await downtimes(ours)) == 1
 
@@ -462,7 +472,7 @@ async def test_a_payment_and_a_join_go_on_beside_an_open_look(ours: Shop, isolat
     root = await ours.purchase()
     async with ours.sessions.begin() as look:
         await look.connection(execution_options={"isolation_level": isolation})
-        result = await payment_intelligence.look_from(look, uuid4(), now=at(60))
+        result = await payment_intelligence.look_from(look, uuid4(), now=at(60), reader_for=None)
         await payment_intelligence.store_event(look, event_id, handled_at=at(60))
         assert result.stored >= 2
         async with asyncio.timeout(10):
@@ -499,7 +509,7 @@ async def test_a_slow_round_never_stores_what_it_knew_at_its_start(
         monkeypatch.setattr(payment_intelligence, "utc_now", lambda: at(clock))
         async with ours.sessions.begin() as session:
             return await diagnose_and_store(
-                session, purchase_id=purchase.id, as_of=at(5), reader=None
+                session, purchase_id=purchase.id, as_of=at(5), reader_for=None
             )
 
     assert await look(7)
@@ -544,7 +554,7 @@ async def test_two_looks_at_joined_purchases_take_their_locks_in_one_order(
 
     monkeypatch.setattr(payment_intelligence, "diagnose_and_store", note)
     async with ours.sessions.begin() as session:
-        await payment_intelligence.look_from(session, rows[2].id, now=at(60))
+        await payment_intelligence.look_from(session, rows[2].id, now=at(60), reader_for=None)
     assert [item for item in seen if item in roots] == roots and rows[0].id not in seen
 
 
@@ -575,7 +585,7 @@ async def test_a_look_that_was_overtaken_starts_again(
     async def look() -> bool:
         async with ours.sessions.begin() as session:
             return await diagnose_and_store(
-                session, purchase_id=purchase.id, as_of=at(60), reader=None
+                session, purchase_id=purchase.id, as_of=at(60), reader_for=None
             )
 
     slow = asyncio.create_task(look())
@@ -600,7 +610,7 @@ async def test_a_row_that_is_wrong_is_a_fault_and_no_race(
         return columns(found) | {"causes": []}
 
     monkeypatch.setattr(payment_intelligence, "_columns", wrong)
-    result = await DiagnosisSweep(ours.sessions, reader=None).run(now=at(60))
+    result = await DiagnosisSweep(ours.sessions, reader_for=None).run(now=at(60))
     assert result.failed >= 1 and result.busy == 0 and await diagnoses(ours) == 0
 
 

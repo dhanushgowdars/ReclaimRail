@@ -1,15 +1,16 @@
-"""Promises, the guard, MCP and notices with every process of the product running (A4).
+"""Promises, the guard, MCP, notices and AI modes with every process running (A4, A5).
 
-Everything new is switched on here. Razorpay is a stand-in on this computer, the notice goes to the
-simulated transport, and no message of a customer goes to a model.
+Everything new is switched on here. Razorpay and the e-mail server are stand-ins on this computer,
+no message of a customer goes to a model, and explanations of failures are saved answers.
 """
 
 import asyncio
 import json
+import re
+import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
-from uuid import UUID
 
 import httpx2
 import pytest
@@ -18,28 +19,45 @@ from mcp.client.streamable_http import streamable_http_client
 
 from app.api.guard_mcp import MCP_PATH
 from app.api.routes.customer_messages import message_signature
-from app.services.approval_notice_service import NoticeRules
+from tests.test_approval_notice_email import MailServer
 from tests.test_shop_acceptance_integration import ASKS, SETTINGS, World, own_database, sql
-from tests.test_whole_way_integration import ACCOUNT, SHARED, wait_for, whole_product
+from tests.test_whole_way_integration import ACCOUNT, EARLIER, SHARED, wait_for, whole_product
 
 OPERATOR = SETTINGS["RECOVERY_OPERATOR_ACCESS_TOKEN"]
 AGENT_SECRET, NOTICE_KEY = "g" * 40, "n" * 40
+EMAIL_KEY = "re_" + "e" * 40
 PAGE = "https://ops.example/approvals"
 
 
 @pytest.fixture(scope="module")
-def world(tmp_path_factory: pytest.TempPathFactory) -> Iterator[World]:
+def mail() -> Iterator[MailServer]:
+    found = MailServer()
+    threading.Thread(target=found.server.serve_forever, daemon=True).start()
+    yield found
+    found.server.shutdown()
+    found.server.server_close()
+
+
+@pytest.fixture(scope="module")
+def world(tmp_path_factory: pytest.TempPathFactory, mail: MailServer) -> Iterator[World]:
     with (
         own_database() as copy,
         whole_product(
             copy,
             tmp_path_factory.mktemp("runtime"),
+            hosts={"mail.example": mail.server.server_address[1]},
             **SETTINGS,
             EXCEPTION_SHADOW_ENABLED="true",
             ABANDONED_CHECKOUT_ENABLED="true",
             APPROVAL_NOTICES_ENABLED="true",
             APPROVAL_NOTICE_KEY=NOTICE_KEY,
             APPROVAL_NOTICE_PAGE_URL=PAGE,
+            APPROVAL_NOTICE_TRANSPORT="email",
+            APPROVAL_NOTICE_EMAIL_KEY=EMAIL_KEY,
+            APPROVAL_NOTICE_EMAIL_SERVER="https://mail.example",
+            APPROVAL_NOTICE_EMAIL_FROM="ReclaimRail <notices@shop.example>",
+            APPROVAL_NOTICE_EMAIL_TO="asha@shop.example",
+            PAYMENT_DIAGNOSIS_MODEL="recorded",
             COLLECT_GUARD_ENABLED="true",
             COLLECT_GUARD_MCP_ENABLED="true",
             COLLECT_GUARD_MCP_TOKENS=json.dumps({ACCOUNT: AGENT_SECRET}),
@@ -174,16 +192,25 @@ def test_a_named_day_holds_the_address_until_a_person_decides(world: World) -> N
     wait_for("the address after the decision", lambda: ASKS in customer.text)
 
 
-def test_a_notice_opens_one_question_and_its_answer_is_carried_out(world: World) -> None:
+def test_a_notice_opens_one_question_and_its_answer_is_carried_out(
+    world: World, mail: MailServer
+) -> None:
+    """The link comes out of the one e-mail that the worker sent to the stand-in."""
     customer = world.bought_and_failed(product="saree")
     (notice,) = wait_for(
         "the notice",
         lambda: sql(
             world.database,
-            "SELECT notice_id, approval_id FROM approval_notices WHERE state = 'sent'",
+            "SELECT notice_id, tries FROM approval_notices WHERE state = 'sent'",
         ),
+        90,
     )
-    token = NoticeRules(key=NOTICE_KEY, page_url=PAGE).token(UUID(str(notice["notice_id"])))
+    assert notice["tries"] == 1 and len(mail.heard) == 1
+    ((name, written),) = mail.sent.items()
+    assert name == f"approval-notice/{notice['notice_id']}"
+    assert written["to"] == ["asha@shop.example"]
+    ((_, token),) = re.findall(r"(https://ops\.example/approvals)#(\S+)", written["text"])
+    assert ASKS not in customer.text, "a notice approves nothing"
     path = "/recovery/approval-notices"
     opened = act(world, f"{path}/open", token=token)
     assert opened.json()["answer"] == "open", opened.text
@@ -197,6 +224,67 @@ def test_a_notice_opens_one_question_and_its_answer_is_carried_out(world: World)
     assert refused.status_code in {200, 409}
     assert refused.json().get("answer") != "taken"
     assert len(customer.rows("addresses")) == 1
+
+
+def test_a_shop_turns_saved_explanations_on_and_off_while_running(world: World) -> None:
+    """Every look of every worker asks for the mode. The rules explain in each of them."""
+
+    def fails() -> str:
+        """Twice, because one try alone is never a question for a model."""
+        customer = world.buys()
+        for age, reason in ((EARLIER + 300, "incorrect_otp"), (EARLIER, "authentication_failed")):
+            customer.pays("failed", age=age, method="card", reason={"error_reason": reason})
+        return customer.order_id
+
+    def explained(order_id: str) -> list[dict[str, Any]]:
+        """What the rules leave open, and beside it what a model said about it."""
+        return sql(
+            world.database,
+            "SELECT d.causes, h.provider, a.mode, a.mode_version FROM failure_diagnoses d "
+            "JOIN payment_attempts p ON p.purchase_id = d.purchase_id "
+            "LEFT JOIN failure_hypotheses h ON h.diagnosis_id = d.id "
+            "LEFT JOIN ai_part_answers a ON a.call_id LIKE '%' || h.id::text "
+            "WHERE p.provider_order_id = :order_id AND jsonb_array_length(d.causes) > 1",
+            order_id=order_id,
+        )
+
+    def turn(mode: str, version: int) -> None:
+        answer = act(
+            world,
+            "/recovery/ai-modes/failure_explanation",
+            account_id=ACCOUNT,
+            expected_version=version,
+            mode=mode,
+            operator_id="asha",
+            reason="A test of saved answers",
+        )
+        assert answer.status_code == 200, answer.text
+
+    def by_rules_alone(order_id: str) -> None:
+        wait_for("the rules", lambda: explained(order_id))
+        world.one_whole_round()
+        assert all(row["provider"] is None for row in explained(order_id))
+
+    by_rules_alone(fails())
+    turn("recorded", 0)
+    order_id = fails()
+    rows = wait_for(
+        "the noted answer",
+        lambda: [row for row in explained(order_id) if row["mode"] is not None],
+        60,
+    )
+    assert {(row["provider"], row["mode"], row["mode_version"]) for row in rows} == {
+        ("recorded", "recorded", 1)
+    }
+    turn("off", 1)
+    by_rules_alone(fails())
+    health = world.all.ask("/health/workers")
+    (counts,) = [
+        worker["metrics"]
+        for worker in health["workers"]
+        if "explanations_while_off" in json.dumps(worker)
+    ]
+    assert counts["explanations_while_off"] == 0
 
 
 def test_the_workers_say_what_they_did(world: World) -> None:

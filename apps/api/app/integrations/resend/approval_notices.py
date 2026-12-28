@@ -1,8 +1,8 @@
 """Sends the notice about a waiting approval as one plain e-mail, to one address that is configured.
 
-**Not used by anything that runs.** Nobody makes this transport in the product, and it has no
-default address to send to: whoever makes it names the server. Switching it on needs the owner's
-choice of a sender and settings (contracts, section 40).
+**Off by default.** Only ``RECLAIMRAIL_APPROVAL_NOTICE_TRANSPORT=email`` makes it, outside
+production, and it has no default server, sender or receiver. The owner has not chosen any yet
+(contracts, section 40).
 
 What it promises to ``send_due_notices``:
 
@@ -17,27 +17,19 @@ sends it once at most. That is a second protection. Nothing here relies on it.
 
 import asyncio
 import json
-import re
 from typing import Final
 
 import httpx2
 
-from app.core.config import is_web_address
+from app.core.config import is_email_sender, is_one_email_address, is_web_address
 from app.services.approval_notice_service import HOLD, Delivered, NoticeMessage
 
 EMAIL_PATH: Final = "/emails"
-# One plain address. No name beside it, no list and no line break: exactly one person gets it.
-_ONE_ADDRESS: Final = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
-_SENDER: Final = re.compile(r"(?:[A-Za-z0-9 ._-]{1,60} <([^<>]+)>|([^<>]+))")
 # The server read the request and says no to it. 409 is missing on purpose: it speaks of an
 # earlier request with the same key, and that one may have been sent.
 CERTAINLY_REFUSED: Final = frozenset({400, 401, 403, 404, 405, 413, 415, 422, 429})
 LONGEST_WAIT_SECONDS: Final = 30.0
 _LARGEST_ANSWER: Final = 64 * 1024
-
-
-def _is_one_address(value: str) -> bool:
-    return len(value) <= 254 and _ONE_ADDRESS.fullmatch(value) is not None
 
 
 class EmailNoticeTransport:
@@ -57,10 +49,9 @@ class EmailNoticeTransport:
             raise ValueError("The key of the e-mail server is missing or unusable")
         if not is_web_address(server, path_allowed=False):
             raise ValueError("The e-mail server needs a plain https address")
-        found = _SENDER.fullmatch(sender)
-        if found is None or not _is_one_address(found[1] or found[2]):
+        if not is_email_sender(sender):
             raise ValueError("The sender of notices must be one e-mail address")
-        if not _is_one_address(recipient):
+        if not is_one_email_address(recipient):
             raise ValueError("Notices go to exactly one e-mail address")
         # Its worker may hold a notice for HOLD. The answer has to be known well before.
         if not 0 < timeout_seconds <= min(LONGEST_WAIT_SECONDS, HOLD.total_seconds() / 2):

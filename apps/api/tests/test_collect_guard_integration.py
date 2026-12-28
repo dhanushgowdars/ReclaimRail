@@ -290,7 +290,7 @@ async def test_a_diagnosis_is_told_only_while_its_facts_hold(shop: Shop) -> None
     named = {"order_id": shop.order_id}
     async with shop.sessions.begin() as session:
         purchase_id = (await shop.purchase()).id
-        await diagnose_and_store(session, purchase_id=purchase_id, as_of=at(3), reader=None)
+        await diagnose_and_store(session, purchase_id=purchase_id, as_of=at(3), reader_for=None)
     told = await tools.call("explain_failure", named)
     assert told["available"] is True
     assert json.loads(json.dumps(told)) == told

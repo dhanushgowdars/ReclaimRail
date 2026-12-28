@@ -13,7 +13,7 @@ import hashlib
 import json
 import logging
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -93,6 +93,11 @@ SECONDS_FOR_AN_HOUR: Final = 2.5
 RECENTLY: Final = timedelta(days=1)
 
 
+# Who may explain for this shop. None: the rules alone speak. The caller brings the one that asks
+# for the mode of the shop (``shadow_diagnosis.explaining``), so no path here can pass it by.
+ReaderForShop = Callable[[AsyncSession, str], Awaitable[SequenceReader | None]]
+
+
 def utc_now() -> datetime:
     return datetime.now(UTC)
 
@@ -167,12 +172,13 @@ def reader_of(settings: Settings) -> SequenceReader | None:
 
 
 async def diagnose_and_store(
-    session: AsyncSession, *, purchase_id: UUID, as_of: datetime, reader: SequenceReader | None
+    session: AsyncSession, *, purchase_id: UUID, as_of: datetime, reader_for: ReaderForShop | None
 ) -> bool:
     """True: the facts are not those of the newest row, and have a row now. The caller owns the
     transaction. A purchase without a shop is skipped.
 
-    It locks no row of the product. A model is asked once for each new row.
+    It locks no row of the product. A model is asked once for each new row, and only if the shop of
+    the whole purchase allows it at that moment.
     """
     for _ in range(2):
         # A round can take a while, and a second try comes later. An old time would leave out what
@@ -189,7 +195,9 @@ async def diagnose_and_store(
         if newest is not None and (newest.is_about(digest) or newest.as_of > as_of):
             # The second: a clock elsewhere is ahead of ours. The next look compares again.
             return False
-        found = await diagnose_with_reader(stored, reader)
+        found = await diagnose_with_reader(
+            stored, await _reader_of_shop(session, root.account_id, reader_for)
+        )
         number = newest.number + 1 if newest is not None else 1
         try:
             async with session.begin_nested():
@@ -216,6 +224,20 @@ async def diagnose_and_store(
             await _store_hypothesis(session, added, found.model, at=as_of)
         return True
     raise ChangedMeanwhileError("Another look at this purchase was faster")
+
+
+async def _reader_of_shop(
+    session: AsyncSession, account_id: str, reader_for: ReaderForShop | None
+) -> SequenceReader | None:
+    """If nobody can say what the shop allows, nobody is asked, and the rules still answer."""
+    if reader_for is None:
+        return None
+    try:
+        async with session.begin_nested():
+            return await reader_for(session, account_id)
+    except DBAPIError as error:
+        LOGGER.error("The mode of the explanation is not known: %s", type(error.orig).__name__)
+        return None
 
 
 async def _root(session: AsyncSession, purchase_id: UUID) -> Purchase:
@@ -305,18 +327,6 @@ async def _store_hypothesis(
         LOGGER.error("An answer of a model was not stored: %s", type(error.orig).__name__)
 
 
-async def diagnose_attempt_of(session: AsyncSession, attempt_id: UUID, *, as_of: datetime) -> None:
-    """The first look after a failed payment."""
-    purchase_id = await session.scalar(
-        select(PaymentAttempt.purchase_id).where(PaymentAttempt.id == attempt_id)
-    )
-    # A payment that belongs to no purchase yet is found by the sweep as soon as it does.
-    if purchase_id is not None:
-        await diagnose_and_store(
-            session, purchase_id=purchase_id, as_of=as_of, reader=reader_of(get_settings())
-        )
-
-
 # --- Look again. ----------------------------------------------------------------------------------
 
 
@@ -334,9 +344,12 @@ class DiagnosisSweep:
     a restart the first ones are looked at once more, which changes nothing."""
 
     def __init__(
-        self, session_factory: async_sessionmaker[AsyncSession], *, reader: SequenceReader | None
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        *,
+        reader_for: ReaderForShop | None,
     ) -> None:
-        self._sessions, self._reader = session_factory, reader
+        self._sessions, self._reader_for = session_factory, reader_for
         self._after: UUID | None = None
 
     async def run(self, *, now: datetime) -> SweepResult:
@@ -359,7 +372,7 @@ class DiagnosisSweep:
                     )
                     await _limit(session)
                     stored += await diagnose_and_store(
-                        session, purchase_id=purchase_id, as_of=now, reader=self._reader
+                        session, purchase_id=purchase_id, as_of=now, reader_for=self._reader_for
                     )
             except ChangedMeanwhileError:
                 busy += 1
@@ -406,13 +419,14 @@ async def _recently_failed(
     return [item for item in await session.scalars(query) if item is not None]
 
 
-async def look_from(session: AsyncSession, start: UUID, *, now: datetime) -> SweepResult:
+async def look_from(
+    session: AsyncSession, start: UUID, *, now: datetime, reader_for: ReaderForShop | None
+) -> SweepResult:
     """One bounded look inside the transaction of a caller. ``start`` differs from hour to hour,
     so that a long list does not always end before the same purchases."""
     chosen = list(await _recently_failed(session, now, after=start, limit=PURCHASES_IN_AN_HOUR))
     if len(chosen) < PURCHASES_IN_AN_HOUR:
         chosen += await _recently_failed(session, now, limit=PURCHASES_IN_AN_HOUR - len(chosen))
-    reader = reader_of(get_settings())
     looked = stored = failed = busy = 0
     ends = asyncio.get_running_loop().time() + SECONDS_FOR_AN_HOUR
     # Each new row keeps a lock of its whole purchase until the end. Sorted by that purchase, two
@@ -432,7 +446,7 @@ async def look_from(session: AsyncSession, start: UUID, *, now: datetime) -> Swe
         try:
             async with session.begin_nested():
                 stored += await diagnose_and_store(
-                    session, purchase_id=purchase_id, as_of=now, reader=reader
+                    session, purchase_id=purchase_id, as_of=now, reader_for=reader_for
                 )
         except ChangedMeanwhileError:
             busy += 1

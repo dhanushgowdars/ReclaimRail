@@ -3,8 +3,8 @@
 A person decides here. What an AI read is shown and has no effect of its own.
 """
 
-from datetime import UTC, date, datetime
-from typing import Annotated, Literal
+from datetime import UTC, date, datetime, timedelta
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -24,7 +24,9 @@ from app.db.models.customer_message import CustomerMessage
 from app.db.models.payment_promise import AIPartModeRecord, PaymentPromiseRecord
 from app.domain.customer_messages.ai_modes import AIMode, AIPart, PartMode, missing_gates
 from app.domain.promises.promise import Promise, PromiseState
-from app.services.ai_part_runtime import ceiling_of, installed_reader
+from app.evaluation.missed_stops.__main__ import saved_results
+from app.evaluation.missed_stops.product import count_in_product
+from app.services.ai_part_runtime import ceiling_of, has_use_of, installed_reader
 from app.services.customer_message_ai_modes import (
     AIModes,
     ModeConflictError,
@@ -254,6 +256,46 @@ async def review_stop(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
 
 
+class MissedStopsResponse(BaseModel):
+    """How many customers asked for silence and were not heard. The page for it is Stage 4."""
+
+    account_id: str
+    # "measured" needs enough messages that people outside the project wrote and labelled.
+    status: Literal["not_enough_yet", "measured"]
+    # From our records of this shop: at least so many, never the true share.
+    in_this_shop: dict[str, Any]
+    # Each saved run by its file name, about invented messages. Never edited, never added together.
+    saved_results: dict[str, Any]
+
+
+@router.get(
+    "/missed-stops",
+    response_model=MissedStopsResponse,
+    summary="Stops that the rules missed: what this shop's records show, and every saved result",
+    dependencies=[Depends(require_reviewer_access)],
+)
+async def get_missed_stops(
+    session: DatabaseSessionDependency,
+    settings: SettingsDependency,
+    account_id: Annotated[str, Query(min_length=1, max_length=64)],
+    days: Annotated[int, Query(ge=1, le=92)] = 30,
+) -> MissedStopsResponse:
+    if account_id not in settings.merchant_message_keys:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "There is no such shop")
+    until = datetime.now(UTC)
+    saved = saved_results()
+    # Only a run on messages of other people has "stops" and can be enough.
+    enough = any(item.get("stops", {}).get("status") == "measured" for item in saved.values())
+    return MissedStopsResponse(
+        account_id=account_id,
+        status="measured" if enough else "not_enough_yet",
+        in_this_shop=await count_in_product(
+            session, account_id=account_id, since=until - timedelta(days=days), until=until
+        ),
+        saved_results=saved,
+    )
+
+
 # --- Modes. -------------------------------------------------------------------------------------
 
 
@@ -285,7 +327,7 @@ async def _mode(modes: AIModes, stored: PartMode, settings: Settings) -> ModeRes
         in_force = await modes.of_the_message_reader(stored.account_id, reader_version=reader)
     elif reader is not None:
         held = await modes.current(stored.account_id, stored.part, reader_version=reader)
-        in_force = held.mode
+        in_force = held.mode if has_use_of(stored.part, held.mode, settings) else AIMode.OFF
     return ModeResponse(
         account_id=stored.account_id,
         part=stored.part,
@@ -365,6 +407,8 @@ async def change_mode(
     reader = installed_reader(part, settings)
     if request.mode is not AIMode.OFF and reader is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "No reader for this part is switched on here")
+    if not has_use_of(part, request.mode, settings):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This part has no saved answers here")
     if request.account_id not in settings.merchant_message_keys:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "There is no such shop")
     try:

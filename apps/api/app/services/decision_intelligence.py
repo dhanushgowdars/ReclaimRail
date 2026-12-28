@@ -14,7 +14,7 @@ It must never cost a payment or a plan:
 - Each part has a transaction of its own. If it fails or is late, that is stored, and the next one
   goes on with less: without a fresh diagnosis the cause is "unclear", never an older guess.
 - A look has three seconds, and all looks of one round have ten. After that plans go on without it.
-- It asks no provider. A model is asked only through the reader that plays recorded answers.
+- It asks no provider. Recorded answers are played only for a shop that has that mode.
 """
 
 import asyncio
@@ -42,7 +42,6 @@ from app.services.payment_intelligence import (
     ChangedMeanwhileError,
     diagnose_and_store,
     load_diagnosis_evidence,
-    reader_of,
 )
 from app.services.payment_outage_notices import load_payment_notices
 from app.services.recovery_incident_context import (
@@ -50,6 +49,7 @@ from app.services.recovery_incident_context import (
     load_own_incident_context,
 )
 from app.services.recovery_options import PermittedOptions, options_of_case
+from app.services.shadow_diagnosis import explaining
 from app.services.shadow_learning import (
     KnownCause,
     ToChoose,
@@ -151,7 +151,7 @@ class DecisionIntelligence:
                 session,
                 purchase_id=found.purchase_id,
                 as_of=now,
-                reader=reader_of(self._settings),
+                reader_for=explaining(self._settings),
             )
             known = await load_diagnosis_evidence(session, purchase_id=found.purchase_id, as_of=now)
             if known is None or not known.current:

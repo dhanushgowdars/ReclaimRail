@@ -5,6 +5,7 @@ installation is not disturbed. The web app has its own browser tests.
 """
 
 import os
+import random
 import signal
 import socket
 import subprocess
@@ -30,10 +31,53 @@ __all__ = ["copy"]
 HOW_LONG = 60
 
 
+# Below the numbers that Linux (32768 up), macOS and Windows (49152 up) give to outgoing calls.
+PORTS = range(20_000, 32_000)
+_HELD: dict[int, socket.socket] = {}
+
+
 def free_port() -> int:
-    with socket.socket() as found:
-        found.bind(("127.0.0.1", 0))
-        return int(found.getsockname()[1])
+    """A number for one process that starts a little later, and for nobody else until then.
+
+    Before, the system named a number that was free at that moment. Until the process took it, any
+    outgoing call or the next question could get the same one, and the start failed. Now the number
+    is outside of that range, and this test process keeps its UDP side to the end. So no other call
+    of this function gets it, also not in tests that run beside these. TCP does not notice that.
+    """
+    for port in random.sample(PORTS, len(PORTS)):
+        held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            held.bind(("127.0.0.1", port))
+            with socket.socket() as asked:
+                asked.bind(("127.0.0.1", port))
+        except OSError:
+            held.close()
+            continue
+        _HELD[port] = held
+        return port
+    raise RuntimeError("No port is free for a test")
+
+
+def test_a_number_is_given_once_and_kept_for_its_process() -> None:
+    """The race that failed the run of 818a183 on main (T-129)."""
+    ports = [free_port() for _ in range(200)]
+    assert len(set(ports)) == 200 and all(port in PORTS for port in ports)
+    # Another test process on this computer cannot get one of them either.
+    asks = (
+        "from tests.test_runtime_startup_integration import free_port;"
+        "print(*(free_port() for _ in range(500)))"
+    )
+    found = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", asks],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert set(map(int, found.stdout.split())).isdisjoint(ports)
+    # The process that it was meant for can still listen there.
+    with socket.create_server(("127.0.0.1", ports[0])):
+        pass
 
 
 @dataclass

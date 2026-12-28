@@ -50,6 +50,7 @@ from app.services.contact_permission_service import (
     Recipient,
     current_contact_refusal,
 )
+from app.services.outside_collection import lock_against_other_agents
 from app.services.payment_check_service import check_purchase_payments_now
 from app.services.pre_contact_check import (
     VISIBILITY,
@@ -209,6 +210,7 @@ async def _apply_message_rules(
         payment_attempt,
         observed_at=evaluated_at,
     )
+    await lock_against_other_agents(session, purchase.id)
     incident_context = await load_active_recovery_incident_context(
         session,
         source_incident_id=recovery_case.source_incident_id,
@@ -264,8 +266,10 @@ async def _apply_message_rules(
         ).value
         action.completed_at = evaluated_at
 
-        _apply_denied_case_projection(
+        await _apply_denied_case_projection(
+            session,
             recovery_case,
+            snapshot=snapshot,
             outcome=decision.outcome,
             executed_at=evaluated_at,
             recheck_at=temporary_refusal_recheck_at(decision, snapshot),

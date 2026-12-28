@@ -24,6 +24,12 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProviderError,
     RazorpayPaymentLinkStatus,
 )
+from app.services.link_withdrawal import (
+    LINK_SEARCH_DELAYS,
+    SAID_BY_THE_SHOP,
+    lost_link_is_searched,
+    may_have_unrecorded_link,
+)
 from app.services.purchase_service import (
     attach_recovery_link_order,
     lock_purchase_for_attempt,
@@ -35,7 +41,6 @@ from app.services.recovery_action_executor import (
     DEFAULT_ACTION_CLAIM_TIMEOUT,
     DEFAULT_PAYMENT_LINK_LIFETIME,
     LINK_CONFIRMED_ABSENT_BY_PERSON,
-    LINK_SEARCH_DELAYS,
     payment_link_reference,
 )
 from app.services.recovery_approval_service import RecoveryApprovalInvalidation
@@ -190,21 +195,6 @@ def _closed_without_link_reason(recovery_case: RecoveryCase) -> str:
     return "payment_completed_without_active_recovery_link"
 
 
-def _may_have_unrecorded_link(action: RecoveryAction) -> bool:
-    """A link request was sent, but no provider link ID was stored for it."""
-    return (
-        action.action_type == RecoveryActionType.CREATE_PAYMENT_LINK.value
-        and action.provider_action_id is None
-        and action.execution_attempt_count > 0
-        and action.status
-        in {
-            RecoveryActionStatus.EXECUTING.value,
-            RecoveryActionStatus.NEEDS_CHECK.value,
-            RecoveryActionStatus.FAILED.value,
-        }
-    )
-
-
 def _next_link_search_at(
     action: RecoveryAction,
     *,
@@ -234,6 +224,7 @@ async def cancel_pending_actions(
     recovery_case_id: UUID,
     cancelled_at: datetime,
     purchase_paid: bool,
+    withdrawal_reason: str | None = None,
 ) -> list[str]:
     cancelled_action_ids: list[str] = []
     for action in actions:
@@ -252,6 +243,8 @@ async def cancel_pending_actions(
     change = (
         {"fact": "purchase.status", "before": "unpaid", "after": "paid"}
         if purchase_paid
+        else {"fact": "purchase.standing", "before": "open", "after": withdrawal_reason}
+        if withdrawal_reason in SAID_BY_THE_SHOP
         else {"fact": "purchase.id", "before": "separate order", "after": "joined purchase"}
     )
     # A used approval stays as it was; only decisions that never ran are ended.
@@ -342,10 +335,18 @@ async def prepare_late_authorization_compensation(
     payment_succeeded = (
         _payment_requires_recovery_stop(payment_attempt)
         or purchase_blocks_recovery(purchase, recovery_case_id=recovery_case.id)
-        # The case's own address was paid, but a link of it is open beside it.
+        # The case's own address was paid, but a link of it is open beside it, or may be.
         or (
             purchase.paid_source == PurchasePaidSource.RESUMED_ORDER.value
-            and recovery_case.active_payment_link_id is not None
+            and (
+                recovery_case.active_payment_link_id is not None
+                or await session.scalar(
+                    select(RecoveryCase.id).where(
+                        RecoveryCase.id == recovery_case.id, lost_link_is_searched()
+                    )
+                )
+                is not None
+            )
         )
     )
     if not payment_succeeded and recovery_case.link_withdrawal_reason is None:
@@ -384,7 +385,7 @@ async def prepare_late_authorization_compensation(
             )
     else:
         payment_link_action = next(
-            (action for action in actions if _may_have_unrecorded_link(action)),
+            (action for action in actions if may_have_unrecorded_link(action)),
             None,
         )
 
@@ -395,6 +396,7 @@ async def prepare_late_authorization_compensation(
         recovery_case_id=recovery_case.id,
         cancelled_at=detected_at,
         purchase_paid=payment_succeeded,
+        withdrawal_reason=recovery_case.link_withdrawal_reason,
     )
     first_detection = payment_succeeded and recovery_case.late_authorization_detected_at is None
     if payment_succeeded:
@@ -426,6 +428,8 @@ async def prepare_late_authorization_compensation(
                 event_type=(
                     "recovery.late_authorization.closed_without_link"
                     if payment_succeeded
+                    else "recovery.purchase_ending.closed_without_link"
+                    if recovery_case.link_withdrawal_reason in SAID_BY_THE_SHOP
                     else "recovery.joined_purchase.closed_without_link"
                 ),
                 actor_type=RecoveryAuditActor.SYSTEM,

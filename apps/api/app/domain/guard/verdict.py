@@ -16,13 +16,14 @@ from typing import Final
 from uuid import UUID
 
 from app.domain.promises.promise import ContactHold
+from app.domain.purchase_endings.reports import StopReason, can_change_again
 from app.domain.purchase_investigation.facts import ORDER_VISIBILITY, PaymentStatus
 from app.domain.recovery.contact_hours import ContactHours
 from app.domain.recovery.models import RecoveryGuardrail
 from app.domain.recovery.policy import DEFAULT_RECOVERY_POLICY
 
 VALID_FOR: Final = timedelta(seconds=120)
-RULES_VERSION: Final = "collect-guard-v1"
+RULES_VERSION: Final = "collect-guard-v2"
 TRY_AGAIN_AFTER: Final = timedelta(minutes=10)
 # When a person or the customer has to do something first. Asking every few minutes changes nothing.
 TRY_LATER_AFTER: Final = timedelta(hours=1)
@@ -55,6 +56,7 @@ class GuardReason(StrEnum):
     REFUNDED = "purchase_was_refunded"
     ASKED_TO_STOP = "customer_asked_to_stop"
     DISPUTE = "customer_disputes"
+    PURCHASE_ENDED = "shop_ended_the_purchase"
     NO_PERMISSION = "no_permission_to_contact"
     CONTACT_LIMIT = "contact_limit_reached"
     CHARGE_LIMIT = "charge_limit_reached"
@@ -70,6 +72,8 @@ class GuardReason(StrEnum):
     PAYMENT_NOT_DECIDED = "payment_not_decided"
     POSSIBLE_DOUBLE_PAYMENT = "possible_double_payment"
     ORDERS_NOT_CLEAR = "orders_of_the_purchase_are_not_clear"
+    # The shop said that it costs something else now. Our route would ask for the old amount.
+    AMOUNT_CHANGED = "amount_of_the_purchase_changed"
     MESSAGE_WAITS = "customer_message_waits_for_a_person"
     PROMISED = "customer_named_a_day"
     ALREADY_RUNNING = "recovery_is_already_running"
@@ -125,6 +129,8 @@ class GuardFacts:
     orders_not_clear: bool = False
     asked_to_stop: bool = False
     disputed: bool = False
+    # What the shop itself reported against asking for this amount.
+    shop_stop: StopReason | None = None
     message_waits: bool = False
     # None: a contact is permitted on the asked channel. Not looked at for a charge.
     contact_refusal: str | None = None
@@ -140,6 +146,8 @@ class GuardFacts:
     # A link, address or message of ours is planned, waits for approval, is being made or was
     # perhaps made. The case names a link only after Razorpay has answered.
     own_step_open: bool = False
+    # The same steps one by one, also the finished ones. It only tells whether one moved since.
+    own_steps: tuple[str, ...] = ()
     # False: we do not know who the customer is, so a stop on another purchase stays unseen.
     person_known: bool = False
 
@@ -156,7 +164,7 @@ class GuardFacts:
 
     def _content(self) -> dict[str, object]:
         content = asdict(self)
-        del content["as_of"]
+        del content["as_of"], content["own_steps"]
         content["purchase_ids"] = sorted(map(str, self.purchase_ids))
         return content
 
@@ -265,6 +273,7 @@ _NEEDS_SOMEBODY: Final = frozenset(
     {
         GuardReason.POSSIBLE_DOUBLE_PAYMENT,
         GuardReason.ORDERS_NOT_CLEAR,
+        GuardReason.AMOUNT_CHANGED,
         GuardReason.MESSAGE_WAITS,
         GuardReason.PROMISED,
         GuardReason.STOPPED_BY_OPERATOR,
@@ -330,6 +339,8 @@ def judge(
         return deny(GuardReason.ASKED_TO_STOP)
     if facts.disputed:
         return deny(GuardReason.DISPUTE)
+    if facts.shop_stop is not None and not can_change_again(facts.shop_stop):
+        return deny(GuardReason.PURCHASE_ENDED, facts.shop_stop.value)
     # --- From here on we have to know that nothing was paid. ---
     if PaymentStatus.CONFLICTING in states:
         return wait(GuardReason.RECORDS_DISAGREE)
@@ -352,6 +363,8 @@ def judge(
     if facts.orders_not_clear or len(facts.order_ids) != 1:
         # With two open orders the customer could pay both.
         return wait(GuardReason.ORDERS_NOT_CLEAR)
+    if facts.shop_stop is not None:
+        return wait(GuardReason.AMOUNT_CHANGED, facts.shop_stop.value)
     if facts.message_waits:
         return wait(GuardReason.MESSAGE_WAITS)
     if facts.promise is not None:

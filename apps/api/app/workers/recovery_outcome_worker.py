@@ -21,6 +21,7 @@ from app.services.recovery_outcome_batch import (
     run_recovery_outcome_batch,
 )
 from app.services.shadow_parts import run_shadow_jobs
+from app.services.shop_side_jobs import ShopSideJobs
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
@@ -116,6 +117,7 @@ async def run_recovery_outcome_worker(
         batch_size=settings.recovery_outcome_batch_size,
         configured=settings.recovery_outcome_poll_interval_seconds,
     )
+    side_jobs = ShopSideJobs(session_factory, settings, utc_now)
     links_in_a_round = settings.recovery_outcome_batch_size if run_once else 1
     links_pause, links_due_at = usual_pause, 0.0
 
@@ -127,6 +129,7 @@ async def run_recovery_outcome_worker(
     )
 
     await heartbeat.start()
+    beside = None if run_once else asyncio.create_task(side_jobs.run_beside(pause=LEDGER_PAUSE))
     try:
         if not run_once:
             links_due_at = monotonic() + await _rest_of_the_pause(session_factory, usual_pause)
@@ -173,8 +176,11 @@ async def run_recovery_outcome_worker(
                 await run_shadow_jobs(session_factory, now=utc_now())
             except Exception:
                 LOGGER.exception("The shadow parts could not run. The ledger goes on without them")
+            if run_once:
+                side_jobs.last = await side_jobs.run()
             await heartbeat.record_success(
                 {
+                    **side_jobs.last,
                     "discovered": result.discovered,
                     "reconciled": result.reconciled,
                     "recovered": result.recovered,
@@ -189,6 +195,9 @@ async def run_recovery_outcome_worker(
 
             await asyncio.sleep(LEDGER_PAUSE)
     finally:
+        if beside is not None:
+            beside.cancel()
+            await asyncio.gather(beside, return_exceptions=True)
         await heartbeat.stop()
         await asyncio.gather(close_redis(), close_database())
 

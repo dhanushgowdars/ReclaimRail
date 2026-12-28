@@ -43,6 +43,7 @@ from app.services.contact_permission_service import (
     waits_for_permission,
 )
 from app.services.decision_intelligence import DecisionIntelligence
+from app.services.link_withdrawal import AMOUNT_CHANGED_REASON
 from app.services.original_order_service import OriginalOrderRules
 from app.services.outage_resumption import join_resumption
 from app.services.payment_check_service import check_purchase_payments_now
@@ -130,6 +131,34 @@ def _in_scope(only_orders_of: str | None) -> ColumnElement[bool]:
     )
 
 
+def _no_case_stands_against_it() -> ColumnElement[bool]:
+    """A purchase has one case. Each new amount of the shop allows one more, never two at once.
+
+    The older ones must have ended because of the amount, and the payment must have failed after
+    the ones they are about, with another amount than the newest of them.
+    """
+    earlier, about, newer = aliased(RecoveryCase), aliased(PaymentAttempt), aliased(RecoveryCase)
+    return ~(
+        exists()
+        .where(
+            earlier.purchase_id == PaymentAttempt.purchase_id,
+            about.id == earlier.payment_attempt_id,
+            or_(
+                earlier.close_reason.is_distinct_from(AMOUNT_CHANGED_REASON),
+                about.state_event_created_at >= PaymentAttempt.state_event_created_at,
+                and_(
+                    earlier.amount_minor == PaymentAttempt.amount_minor,
+                    ~exists().where(
+                        newer.purchase_id == earlier.purchase_id,
+                        newer.opened_at > earlier.opened_at,
+                    ),
+                ),
+            ),
+        )
+        .correlate(PaymentAttempt)
+    )
+
+
 async def discover_unrecovered_failed_payment_ids(
     session: AsyncSession,
     *,
@@ -153,7 +182,7 @@ async def discover_unrecovered_failed_payment_ids(
             PaymentAttempt.state_event_created_at <= reference_time - settle_delay,
             PaymentAttempt.state_event_created_at >= reference_time - MAXIMUM_FAILURE_AGE,
             Purchase.status == PurchaseStatus.UNPAID.value,
-            ~exists().where(RecoveryCase.purchase_id == PaymentAttempt.purchase_id),
+            _no_case_stands_against_it(),
             _in_scope(only_orders_of),
             ~_belongs_to_payment_lab(),
             func.lower(

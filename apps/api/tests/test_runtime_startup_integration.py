@@ -163,11 +163,18 @@ def test_every_process_starts_and_reports_health(
             assert api.get("/health/queues", headers=headers).status_code == 200
             assert api.get("/health/workers").status_code == 401
             assert api.get("/recovery/dashboard/outages", headers=headers).json() == []
-            webhook = httpx2.post(
-                f"http://127.0.0.1:{processes.ports['webhook']}/webhooks/razorpay",
-                content=b"{}",
-                trust_env=False,
-            )
+            webhook = None
+            while webhook is None and time.monotonic() < deadline:
+                # It starts beside the others and is no worker, so nothing above waits for it.
+                try:
+                    webhook = httpx2.post(
+                        f"http://127.0.0.1:{processes.ports['webhook']}/webhooks/razorpay",
+                        content=b"{}",
+                        trust_env=False,
+                    )
+                except httpx2.TransportError:
+                    time.sleep(0.5)
+            assert webhook is not None, (tmp_path / "webhook").read_text()[-300:]
             # An unsigned message is refused, so the entry is there and closed.
             assert 400 <= webhook.status_code < 500
     finally:

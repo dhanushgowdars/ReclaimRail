@@ -105,8 +105,11 @@ Detailed trust boundaries and failure handling are documented in
 | **Recovery receipts** | One hashed document for a whole recovery: payments, claims, decision, approval, action, outcome, AI. An address checks it: valid, changed, or incomplete. It is not signed; its limits are written down |
 | **Two futures** | 1,200 **simulated** purchases with ReclaimRail and with a simpler approach. ReclaimRail earns less there and causes fewer double payments and late messages. No real income |
 | **Recovery on the original order** | A failed payment is finished on the same order instead of a second one, credited once, and the shop gets a signed result. **Off by default, tested with a simulated Razorpay only**, also through all running processes with a sample shop. The page for the customer works and is not designed yet |
+| **A purchase that ended** | The shop reports "cancelled", "expired" or a new amount. Every open step stops, an open link is cancelled, and money that comes all the same goes to a person |
+| **"May I collect?"** | Other agents of a shop ask before they charge or write, over HTTP or MCP. The answer is allow, wait or deny, for two minutes. It only reads. **Off by default** |
+| **Promised days and waiting approvals** | A person confirms each day that a customer names; until then nobody writes. A waiting approval gets a notice with a link that works once. **Off by default; notices are simulated only** |
 
-All: [`docs/contracts.md`](docs/contracts.md), sections 33, 34 and 36.
+All: [`docs/contracts.md`](docs/contracts.md), sections 33, 34, 36 and 38 to 43.
 
 ## Technology
 
@@ -249,6 +252,8 @@ Every number, its raw file and how to rebuild it: [`ENGINEERING-EVIDENCE.md`](do
 | A failed payment runs through API, nine workers, customer page and sample shop to one credit, one delivery and a receipt. Off by default | automated tests with the real processes, simulated Razorpay |
 | Written rules name why an invented purchase failed in 24 of 24 cases. For Razorpay's documented reasons the goal of 90% was **missed first (83 of 93)**, then 85 of 93 after corrections. No decision uses it | automated tests, cases of our own |
 | Our estimate of extra money held a known truth in 94 to 98% of the runs. **No learned choice has been shown to beat today's product,** and in one of two invented worlds a simple rule beat the learner | simulation |
+| An agent that asks our guard first wrote 519 instead of 14,926 messages after a payment, and 299 instead of 4,250 customers paid twice. **It missed three of its five goals, and fewer purchases were paid in the end:** 7,379 instead of 8,752 of 10,000 | simulation, before the last rules |
+| **Our rules for promised days are not good enough to act alone:** in three new sets of messages they accepted 7 of 80, 2 of 100 and 8 of 100 wrong days. So a person confirms each one | invented messages, labels by an AI helper |
 | One ₹10,001 recovery with approval, on 2 September 2026 with an older version | Razorpay Test Mode, described in pull request 14 |
 
 Not shown yet: real customers or income, a Test Mode run with today's version, and any money that AI adds.

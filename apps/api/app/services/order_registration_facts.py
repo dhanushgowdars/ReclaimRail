@@ -12,7 +12,7 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, String, and_, cast, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import InstrumentedAttribute, aliased
 
 from app.core.config import get_settings
 from app.db.models.order_registration import OrderRegistration, OrderRegistrationStatus
@@ -71,11 +71,22 @@ def registration_is_open(registration: OrderRegistration) -> bool:
     )
 
 
-def belongs_to_purchase(purchase_id: UUID) -> ColumnElement[bool]:
+def belongs_to_purchase(purchase_id: UUID | InstrumentedAttribute[UUID]) -> ColumnElement[bool]:
     """The report names this purchase or one of its orders. Only the shop's own report counts."""
-    row = aliased(Purchase)
+    row, root = aliased(Purchase), aliased(Purchase)
+    of_another_shop = (
+        select(root.id)
+        .where(
+            root.id == purchase_id,
+            root.account_id.is_not(None),
+            root.account_id != OrderRegistration.account_id,
+        )
+        .correlate_except(root)
+        .exists()
+    )
     number = func.substr(row.provider_reference, func.strpos(row.provider_reference, ":") + 1)
-    return exists().where(
+    # The query around it may stand two levels deep, and SQLAlchemy looks only one level up.
+    named = select(row.id).where(
         or_(row.id == purchase_id, row.joined_into_id == purchase_id),
         row.provider == OrderRegistration.provider,
         # A row without a known account matches nobody, so another shop cannot pause it.
@@ -107,6 +118,7 @@ def belongs_to_purchase(purchase_id: UUID) -> ColumnElement[bool]:
             ),
         ),
     )
+    return and_(named.correlate_except(row).exists(), ~of_another_shop)
 
 
 def _payment_known() -> ColumnElement[bool]:

@@ -398,8 +398,11 @@ async def record_customer_stop(
     cases: Sequence[RecoveryCase],
     message_id: UUID,
     recorded_at: datetime,
+    recorded_by: str = "shop-message",
 ) -> bool:
-    """Save a stop the customer wrote to the shop. A message can stop contact, never allow it."""
+    """Save a stop the customer wrote to the shop. A message can stop contact, never allow it.
+
+    ``recorded_by``: the person who read it, where the written rules did not see the stop."""
     return await _save_answer(
         session,
         purchase_id=purchase_id,
@@ -409,7 +412,7 @@ async def record_customer_stop(
         covered=None,
         source=ContactPermissionSource.CUSTOMER_MESSAGE,
         evidence=f"Customer message {message_id}",
-        recorded_by="shop-message",
+        recorded_by=recorded_by,
         recorded_at=recorded_at,
     )
 

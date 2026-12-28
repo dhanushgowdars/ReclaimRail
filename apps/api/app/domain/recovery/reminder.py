@@ -72,6 +72,7 @@ class ReminderReason(StrEnum):
     RAZORPAY_UNAVAILABLE = "razorpay_unavailable"
     PURCHASE_PAID = "purchase_paid"
     CASE_CLOSED = "case_closed"
+    PURCHASE_ENDED = "purchase_ended"
     LINK_NOT_ACTIVE = "link_not_active"
     LINK_ENDS_SOON = "link_ends_soon"
     NO_CONTACT_DETAILS = "no_contact_details"
@@ -118,6 +119,7 @@ _STOPPED: Final = {
     RecoveryGuardrail.PURCHASE_ALREADY_PAID: ReminderReason.PURCHASE_PAID,
     RecoveryGuardrail.PAYMENT_ALREADY_COMPLETED: ReminderReason.PURCHASE_PAID,
     RecoveryGuardrail.LATE_AUTHORIZATION_DETECTED: ReminderReason.PURCHASE_PAID,
+    RecoveryGuardrail.PURCHASE_ENDED: ReminderReason.PURCHASE_ENDED,
     RecoveryGuardrail.DISPUTE_REPORTED: ReminderReason.DISPUTE,
     RecoveryGuardrail.CASE_TERMINAL: ReminderReason.CASE_CLOSED,
     RecoveryGuardrail.CONTACT_CONSENT_MISSING: ReminderReason.PERMISSION_MISSING,

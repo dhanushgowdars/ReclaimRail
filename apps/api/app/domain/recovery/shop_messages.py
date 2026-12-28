@@ -42,6 +42,9 @@ class Reason(StrEnum):
     CUSTOMER_STOPPED = "customer_stopped"
     NO_CONFIRMED_PAYMENT = "no_confirmed_payment"
     ENDED_BY_PERSON = "ended_by_person"
+    # The shop itself said so. With "needs attention": and money came all the same.
+    PURCHASE_ENDED = "purchase_ended"
+    AMOUNT_CHANGED = "amount_changed"
     POSSIBLE_DOUBLE_PAYMENT = "possible_double_payment"
     PAYMENT_RETURNED = "payment_returned"
     CONFLICTING_EVIDENCE = "conflicting_evidence"
@@ -57,6 +60,7 @@ _REASONS = {
             Reason.CUSTOMER_STOPPED,
             Reason.NO_CONFIRMED_PAYMENT,
             Reason.ENDED_BY_PERSON,
+            Reason.PURCHASE_ENDED,
         }
     ),
     Result.NEEDS_ATTENTION: frozenset[Reason | None](
@@ -65,6 +69,8 @@ _REASONS = {
             Reason.PAYMENT_RETURNED,
             Reason.CONFLICTING_EVIDENCE,
             Reason.DISPUTE,
+            Reason.PURCHASE_ENDED,
+            Reason.AMOUNT_CHANGED,
             Reason.OTHER,
         }
     ),

@@ -18,6 +18,7 @@ from app.domain.recovery import RecoveryCaseStatus
 from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProvider,
 )
+from app.services.link_withdrawal import lost_link_is_searched
 from app.services.purchase_service import (
     discover_pending_purchase_joins,
     settle_purchase_join,
@@ -165,7 +166,10 @@ async def discover_compensatable_recovery_case_ids(
                         # Paid on an address that was over, while a link was open again.
                         and_(
                             Purchase.paid_source == PurchasePaidSource.RESUMED_ORDER.value,
-                            RecoveryCase.active_payment_link_id.is_not(None),
+                            or_(
+                                RecoveryCase.active_payment_link_id.is_not(None),
+                                lost_link_is_searched(),
+                            ),
                         ),
                         # Another case's link was paid for the same purchase.
                         Purchase.paid_recovery_case_id != RecoveryCase.id,

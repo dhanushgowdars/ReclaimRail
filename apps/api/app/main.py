@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.approval_notices import router as approval_notices_router
+from app.api.routes.collect_guard import router as collect_guard_router
 from app.api.routes.customer_messages import merchant_router, operator_router
 from app.api.routes.evaluations import router as evaluations_router
 from app.api.routes.health import router as health_router
@@ -12,6 +14,8 @@ from app.api.routes.order_registrations import merchant_orders_router, order_ope
 from app.api.routes.pay_addresses import router as pay_addresses_router
 from app.api.routes.payment_lab import router as payment_lab_router
 from app.api.routes.payment_lab_status import router as payment_lab_status_router
+from app.api.routes.promises import router as promises_router
+from app.api.routes.purchase_status import merchant_status_router
 from app.api.routes.recovery_approvals import router as recovery_approvals_router
 from app.api.routes.recovery_case_detail import router as recovery_case_detail_router
 from app.api.routes.recovery_dashboard import router as recovery_dashboard_router
@@ -25,6 +29,7 @@ from app.api.routes.recovery_outcomes import router as recovery_outcomes_router
 from app.api.routes.recovery_receipts import merchant_receipts_router
 from app.api.routes.recovery_receipts import router as recovery_receipts_router
 from app.api.routes.recovery_safety import router as recovery_safety_router
+from app.api.routes.shop_events import router as shop_events_router
 from app.api.routes.two_futures import router as two_futures_router
 from app.api.routes.webhooks import router as webhook_router
 from app.core.cache import close_redis
@@ -84,6 +89,11 @@ def create_app() -> FastAPI:
     application.include_router(pay_addresses_router)
     application.include_router(merchant_orders_router)
     application.include_router(merchant_receipts_router)
+    application.include_router(merchant_status_router)
+    application.include_router(collect_guard_router)
+    application.include_router(approval_notices_router)
+    application.include_router(shop_events_router)
+    application.include_router(promises_router)
     application.include_router(operator_router)
     application.include_router(order_operator_router)
     application.include_router(evaluations_router)

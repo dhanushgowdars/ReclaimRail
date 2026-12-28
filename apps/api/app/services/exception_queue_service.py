@@ -2,7 +2,7 @@
 
 Read only. No lock is taken, nothing is planned, approved, rejected or executed, and no answer of
 this file reaches the rule that decides (`build_recovery_approval_requirement`). The answers go to
-a store. The table for it comes with the shared schema; until then there is one in memory.
+a store: `StoredShadowAnswers` in the product, one in memory in fast tests.
 """
 
 from collections.abc import Sequence
@@ -300,7 +300,7 @@ async def look_at_waiting_steps(
         step = await load_current_step(session, action_id=action_id, as_of=now)
         if step is None:
             continue
-        answer = compare(step, limit_minor=limit_minor, looked_at=now)
+        answers.append(compare(step, limit_minor=limit_minor, looked_at=now))
+    for answer in answers:
         await store.save(answer)
-        answers.append(answer)
     return ExceptionQueue(in_order(answers), count(answers), incomplete=len(ids) > at_most)

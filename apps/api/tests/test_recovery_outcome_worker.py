@@ -33,6 +33,16 @@ NOW = datetime(
 )
 
 
+@pytest.fixture(autouse=True)
+def nothing_beside(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The jobs for endings and notices have their own tests, with a database."""
+
+    async def run(self: object) -> dict[str, int]:
+        return {}
+
+    monkeypatch.setattr("app.services.shop_side_jobs.ShopSideJobs.run", run)
+
+
 def create_settings() -> SimpleNamespace:
     return SimpleNamespace(
         recovery_outcome_batch_size=25,

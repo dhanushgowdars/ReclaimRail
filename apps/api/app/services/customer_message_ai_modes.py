@@ -153,6 +153,17 @@ class AIModes:
             mode = AIMode.OFF
         return replace(stored, mode=mode)
 
+    async def of_the_message_reader(self, account_id: str, *, reader_version: str) -> AIMode:
+        """The mode of the comparison beside the rules, which has no effect on anything.
+
+        While nobody chose a mode for this shop the setting alone switches it on. Every other part
+        is off without a choice. The reader and the page that shows the modes both ask here.
+        """
+        if await self._store.get(account_id, AIPart.MESSAGE_READER) is None:
+            return self._ceiling
+        held = await self.current(account_id, AIPart.MESSAGE_READER, reader_version=reader_version)
+        return held.mode
+
     async def set_mode(
         self,
         account_id: str,

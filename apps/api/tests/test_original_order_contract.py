@@ -286,7 +286,7 @@ def test_only_a_recovered_purchase_names_a_payment_and_a_credit() -> None:
             result(result=other, reason=Reason.DISPUTE)
 
 
-def test_each_reason_belongs_to_one_result() -> None:
+def test_each_reason_belongs_to_its_result() -> None:
     for reason in (*Reason, None):
         fits = []
         for kind in Result:
@@ -296,7 +296,9 @@ def test_each_reason_belongs_to_one_result() -> None:
             except ValidationError:
                 continue
             fits.append(kind)
-        assert len(fits) == 1, reason
+        # Ended by the shop: we stopped, or money came all the same and a person has to look.
+        both = [Result.STOPPED, Result.NEEDS_ATTENTION]
+        assert fits == both if reason is Reason.PURCHASE_ENDED else len(fits) == 1, reason
     # Paid without us is never "recovered".
     with pytest.raises(ValidationError):
         result(reason=Reason.PAID_WITHOUT_US)

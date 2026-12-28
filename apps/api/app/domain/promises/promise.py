@@ -91,6 +91,7 @@ class PromiseReason(StrEnum):
     DISPUTE_FIRST = "customer_disputes"
     SAYS_PAID_FIRST = "customer_says_paid"
     PURCHASE_PAID = "purchase_is_paid"
+    PURCHASE_ENDED = "the_shop_ended_the_purchase"
     NEWER_MESSAGE = "a_newer_promise_counts"
     DAY_CAME_UNPAID = "every_known_payment_failed_on_the_day"
 
@@ -222,6 +223,8 @@ class PurchaseSignals:
     disputed: bool = False
     # An open message says that the money was paid.
     says_paid: bool = False
+    # The shop cancelled it, or it expired. There is nothing left to pay on any day.
+    ended_by_shop: bool = False
 
     @property
     def ends_a_promise(self) -> PromiseReason | None:
@@ -229,7 +232,9 @@ class PurchaseSignals:
         and when a person settles them, the day the customer named still counts."""
         if self.paid:
             return PromiseReason.PURCHASE_PAID
-        return PromiseReason.STOP_FIRST if self.asked_to_stop else None
+        if self.asked_to_stop:
+            return PromiseReason.STOP_FIRST
+        return PromiseReason.PURCHASE_ENDED if self.ended_by_shop else None
 
     @property
     def first(self) -> PromiseReason | None:

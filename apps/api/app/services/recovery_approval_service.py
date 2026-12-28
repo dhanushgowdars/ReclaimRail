@@ -18,6 +18,7 @@ from app.db.models.recovery import (
     RecoveryCase,
 )
 from app.domain.incidents import IncidentSeverity
+from app.domain.purchase_endings.reports import NOTHING_REPORTED
 from app.domain.recovery import (
     DEFAULT_RECOVERY_POLICY,
     MONEY_REQUEST_ACTIONS,
@@ -32,6 +33,7 @@ from app.domain.recovery import (
 )
 from app.services.order_registration_facts import load_registered_orders
 from app.services.payment_truth_service import canonical_sha256
+from app.services.purchase_report_store import load_shop_standing
 from app.services.purchase_service import lock_purchase_for_attempt
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
@@ -382,6 +384,15 @@ async def load_approval_facts(
     # An order that appears after the person decided is a reason to ask again.
     for order in await load_registered_orders(session, purchase_id=purchase.id):
         facts[f"order.{order.provider_order_id}.registration"] = order.status
+    # Only when the shop said something, so that older approvals keep their facts.
+    standing = await load_shop_standing(session, purchase_id=purchase.id)
+    if standing != NOTHING_REPORTED:
+        facts["shop.standing"] = [
+            standing.ended.value if standing.ended is not None else None,
+            standing.amount_minor,
+            standing.currency,
+            standing.amount_unclear,
+        ]
     return facts
 
 

@@ -1567,7 +1567,7 @@ One address belongs to one purchase and its original Razorpay order.
 - `closed` and `expired` can still become `paid`: a customer who already had Checkout open can finish. Whether the payment is credited to us is decided by the ledger (M3-08), not by the state.
 - A refund changes the ledger, not the state.
 
-**Why it was closed:** `purchase_paid`, `customer_stopped`, `dispute`, `newer_order`, `purchase_joined`, `needs_person`, `recovery_ended`.
+**Why it was closed:** `purchase_paid`, `customer_stopped`, `dispute`, `newer_order`, `purchase_joined`, `needs_person`, `recovery_ended`, `purchase_ended` and `amount_changed` (the shop said so, section 38).
 
 ### The address
 
@@ -1649,7 +1649,7 @@ ReclaimRail sends two messages as `POST` to the one configured address of the sh
 | `result` | result | `recovered`, `stopped` or `needs_attention` |
 | `credit` | recovered only | `reported_by_address`, `paid_on_link` (the separate link), or `paid_while_address_open`. The last is not "recovered through ReclaimRail" (`DEC-203`). None is extra money |
 | `payment_id` | recovered only | the captured payment |
-| `reason` | the other two | `stopped`: `paid_without_us`, `customer_stopped`, `no_confirmed_payment`, `ended_by_person`. `needs_attention`: `possible_double_payment`, `payment_returned` (the payment that counted was refunded in full), `conflicting_evidence`, `dispute`, `other` |
+| `reason` | the other two | `stopped`: `paid_without_us`, `customer_stopped`, `no_confirmed_payment`, `ended_by_person`, `purchase_ended` (the shop itself said so). `needs_attention`: `possible_double_payment`, `payment_returned` (the payment that counted was refunded in full), `conflicting_evidence`, `dispute`, `purchase_ended` and `amount_changed` (the shop ended or changed the purchase and money came all the same: do not deliver by yourself), `other` |
 | `receipt_sha256` | result | hash of the receipt (section 33). The shop keeps it outside our database |
 
 There is no field for a name, phone number, e-mail address or an ID of ours, and unknown fields are refused.
@@ -1864,7 +1864,132 @@ Today it holds two options at most: **today's step** (the original order where i
 All off. The switches are above. The origin of a downtime comes from our own key, never from the event: `rzp_test_` is `provider_test_mode`. `RECLAIMRAIL_DOWNTIME_READS_ENABLED` cannot be switched on before the owner allows these reads at Razorpay; signed events need none. `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL` is `off` or `recorded`.
 `RECLAIMRAIL_LEARNING_DRAW_KEY` makes the draws. If the reads are allowed one day, the worker `incident-detection` does them; no new process is needed.
 
-## 38. References
+## 38. A purchase that ended or costs something else
+
+Since 28 December 2026 (C3 `DEC-237`, A4). Rules: `app/domain/purchase_endings/`. Table `purchase_status_reports`, migration `c3f81a6d2e47`. No switch: only a shop with a key in `RECLAIMRAIL_MERCHANT_MESSAGE_KEYS` can report.
+
+`POST /merchant/purchase-status` on the webhook process, signed as in section 28. No other field is accepted, and an error never repeats what was sent.
+
+| Field | Meaning |
+| --- | --- |
+| `version` | 1 |
+| `event_id` | UUID of this report, the same for each repeat |
+| `purchase_number` | the shop's own number. It stands in the body, because the signature does not cover the address |
+| `sequence` | the shop counts its reports about one purchase upwards. Gaps are allowed |
+| `status` | `cancelled`, `expired` or `amount_changed` |
+| `occurred_at` | shown to a person. No rule uses it |
+| `amount_minor`, `currency` | exactly for `amount_changed` |
+
+| Answer | Means |
+| --- | --- |
+| 202 `accepted` | stored |
+| 200 `already_known` | the same words are stored already |
+| 409 `conflict` | an event or a sequence was used for something else. **It is stored and counts** |
+| 401, 413, 422, 429 | wrong signature or old time; too large; not a report; more than 50 reports about one purchase (an end is stored even then) |
+
+The body of 200, 202 and 409 is `{"status", "ended", "purchase_known"}`. `purchase_known` false: we have no order with this number yet. The report counts when it comes.
+
+- **An end is final.** No later report takes it back. A replaced purchase is reported as `cancelled`; the new one has its own number.
+- For the amount the highest `sequence` counts. Two amounts with one number are "unclear" and stop everything until a newer one.
+- A report is never changed or deleted. The database refuses it.
+
+**What it does.** One question, `why_not_to_ask`, is asked in all these places, from the stored reports and in the same transaction:
+
+| Place | After an end | After another amount |
+| --- | --- | --- |
+| Plan, policy, approval | nothing is planned or approved; the case ends | waits (`purchase_amount_changed`) |
+| Right before a link, an address, a message or a reminder | not done | not done |
+| Address of the customer | closes with `purchase_ended` | closes with `amount_changed` |
+| Open Payment Link | is cancelled at Razorpay by the same service that cancels a link after a payment (`recovery_compensation_service.py`); a payment that arrives first wins | the same |
+| Message to the shop | `stopped`, reason `purchase_ended`. If money came all the same: `needs_attention`, whichever came first, never "recovered". A report after our result brings a new message, up to 7 days after the end of the case | `needs_attention`, reason `amount_changed`, if money came for the old amount |
+| Guard (section 42), promise (section 43) | `deny`; the promise ends | `wait` |
+
+An order with a new amount is accepted for a purchase only if it has exactly the newest reported amount. If the order was registered first and refused, it is judged once more when the report comes, in the same transaction.
+The case about the old amount ends as soon as that order is confirmed, or 3 days after the report. A payment that fails after that about the new amount may open **one more** case, so each new amount of the shop allows one, also the first amount again. Never two at once. A case that ended for any other reason opens none.
+**A link that may exist is never left behind.** Whatever ends the case, it stays open for the service that cancels links until Razorpay has confirmed the cancellation. That also holds for a link whose creation got no answer. If the original order was paid meanwhile, the case waits for the first searches only, about 13 minutes.
+**One shop only.** A report reaches a purchase only if the account of the report is the account of the purchase. A payment of another account never joins a purchase, also not with one of our IDs in its notes.
+
+**Money that comes anyway is stored as always.** The worker `recovery-outcome` goes through the reports in pages of 500 and writes it to `late_payments` once per payment: `paid_and_cancelled`, `paid_and_expired`, `paid_another_amount` or `paid_while_amount_unclear`.
+`GET /recovery/late-payments` lists it (reviewer). `POST /recovery/late-payments/{id}/close` with `operator_id` and `resolution` (operator) notes once what a person did. **Nothing is refunded by us.**
+
+## 39. Exceptions: a second opinion about approvals
+
+Rule `exceptions.v1` in `app/domain/exceptions/rules.py`, `RECLAIMRAIL_EXCEPTION_SHADOW_ENABLED`, off. **It decides nothing.** The rule of today (`build_recovery_approval_requirement`) decides alone (`DEC-201`, EFF-05).
+
+For each step that waits and asks for money it names, in this order: `possible_double_payment`, `conflicting_evidence`, `dispute`, `customer_message_open`, `amount_above_limit`, `evidence_incomplete`. A fact that nobody knows is `evidence_incomplete`, never "all is well".
+With today's answer this gives `both_ask`, `only_today`, `only_shadow` or `neither`. Table `exception_shadow_answers`: one row for each step, facts, limit and rule; the same answer again only moves `looked_at`.
+`GET /recovery/exceptions` works the queue out at the moment of the request and stores nothing.
+
+## 40. Notices about approvals
+
+`app/services/approval_notice_service.py`, `RECLAIMRAIL_APPROVAL_NOTICES_ENABLED`, off. Table `approval_notices`. **The only transport is simulated.** Another one needs the owner (EFF-08 and the decision about a sender).
+
+1. For each waiting approval the worker makes one notice: number of the approval, amount and a link. It says why a person is asked in fixed words of ours. No name, contact, order or ID stands in it.
+2. The link is `{page}#{token}`. The token is an HMAC of the notice with its own key; the database keeps only its SHA-256. The page sends it in a body, never in an address.
+3. `POST /recovery/approval-notices/open` with `{"token"}` answers `open` with the question, `already_used` or `not_valid`. `…/decide` adds `decision`, `reviewer_id` and `reason`. **Both need the operator's token:** the link shows the question, it is not a login.
+4. Deciding goes through the same function as every approval. All facts are read again. If one changed, the link is not valid, the approval becomes invalid as always (409), and the notice ends.
+
+| State | Means |
+| --- | --- |
+| `waiting`, `sending` | not sent; held by one worker for 2 minutes |
+| `sent` | the transport took it |
+| `unclear` | it may have arrived. It is never sent a second time |
+| `failed` | refused 4 times (pauses 1, 5 and 30 minutes) |
+| `used` | decided through this link, once |
+| `ended` | the approval was decided elsewhere, ran out, or its facts are other ones now |
+
+A lost or unclear notice loses no approval: the list of approvals stays as it is.
+
+## 41. Checkouts that were left
+
+`app/domain/abandoned/`, `RECLAIMRAIL_ABANDONED_CHECKOUT_ENABLED`, off. An order that the shop registered, that Razorpay answered for as unpaid and without any try after `…_AFTER_MINUTES` (60, not measured), and whose purchase did not end, becomes one row in `abandoned_checkouts`.
+Later facts go one way: `tried`, `ended`, `paid`. `GET /recovery/abandoned-checkouts` lists them. **It is a report. Nobody is written to and no case begins.** A quiet Razorpay gives no row.
+
+## 42. The guard: may another agent collect?
+
+`app/domain/guard/verdict.py` (`collect-guard-v2`), `RECLAIMRAIL_COLLECT_GUARD_ENABLED`, off; without it 503. **It reads and never acts.** Its "allow" means: nothing that we know speaks against it for 120 seconds. It authorizes no payment and replaces no check of the agent.
+
+`POST /guard/v1/collect-check` on the webhook process, signed as in section 28: exactly one of `order_id` and `purchase_number`; `intended_action` (`charge`, `send_payment_link`, `send_reminder`); `channel` for the last two; `agent`; optional `question_id`. The same `question_id` gets the same answer; after its end `this_answer_is_over_ask_with_a_new_question_id`. Without one the signature stands for it. The same signed request once more, also from a second worker in the same second, **never brings an "allow"**: it gets today's "wait" or "deny", or `this_answer_is_over_ask_with_a_new_question_id`. It does not count for the day. An agent that asks more than once in a second gives each question an ID.
+
+The answer: `verdict`, `reason`, `details`, `truth_version`, `evidence_digest`, `answered_at`, `valid_until`, `try_again_at`, `safe_route`, `rules_version`, `visibility` (always `known_orders_only`). The first rule that applies answers.
+
+| Verdict | Reasons |
+| --- | --- |
+| `allow` | `nothing_known_against_it` |
+| `deny` | `purchase_already_paid`, `purchase_was_refunded`, `customer_asked_to_stop`, `customer_disputes`, `shop_ended_the_purchase`, `no_permission_to_contact`, `contact_limit_reached`, `charge_limit_reached`, `recovery_has_ended`, `only_the_product_may_collect_here` |
+| `wait` | `purchase_not_known`, `payment_truth_unavailable`, `payment_truth_too_old`, `payment_records_disagree`, `payment_in_progress`, `payment_not_decided`, `possible_double_payment`, `orders_of_the_purchase_are_not_clear`, `amount_of_the_purchase_changed`, `customer_message_waits_for_a_person`, `customer_named_a_day`, `recovery_is_already_running`, `customer_was_contacted_recently`, `another_question_was_just_allowed`, `outside_contact_hours`, `recovery_is_stopped_by_an_operator`, `recovery_rules_say_wait`, `this_answer_is_over_ask_with_a_new_question_id`, `question_could_not_be_recorded` |
+
+- Each answer is stored in `guard_queries` before it is given. Two questions at once: the database numbers each allow of a purchase, so only one can have the next number. If it cannot be stored, the answer is `wait`. An "allow" is stored only if no step of ours began or ended since the facts were read; else it is judged again.
+- **Both directions.** An allow of the last 120 seconds, and a charge allow until the payment was checked after it, hold our own plan and our last check back. An allowed message counts as one of our messages. After a charge allow ended, the worker asks for one check of the payment. If 24 hours later there is still no answer about it, our case goes to a person. If other agents have used up the messages of a purchase and no way to pay is open, our case ends.
+- Answers other than "allow" are forgotten after 7 days. At most `…_DAILY_QUESTIONS_PER_SHOP` questions per shop and UTC day over both ways, then 429 with `Retry-After`.
+- **Payments first.** The guard has 4 database connections of its own, and never one of those for payment events. At most 8 questions of one shop wait at the same time; the next gets 503 (`too_many_at_once` in MCP) at once.
+
+**MCP:** `/guard/mcp` on the webhook process, `RECLAIMRAIL_COLLECT_GUARD_MCP_ENABLED`, off; package `mcp`, streamable HTTP, no session, JSON. `Authorization: Bearer` with the secret of one shop; it is not the secret that signs messages. The shop follows from the secret and never from an argument. An unknown host name gets 421, a body above 64 KB 413.
+Tools, all read-only: `may_i_collect`, `get_purchase_truth`, `explain_failure`, `get_recovery_receipt`.
+
+## 43. Days that customers name, and the modes of the AI
+
+**Promises:** `app/domain/promises/promise.py`, table `payment_promises`, `RECLAIMRAIL_PAYMENT_PROMISES_ENABLED`, off. **A person confirms every day (`DEC-238`); the database refuses a waiting day without one.** A promise can only hold contact back. It starts nothing.
+
+| State | Means | Contact |
+| --- | --- | --- |
+| `needs_person` | a customer named or seems to have named a day | waits |
+| `waiting` | a person confirmed the day | waits until it |
+| `looking` | the day came; the payments are looked at | waits for an answer from that day |
+| `proposed` | only a reading without effect saw it | goes on |
+| `paid`, `not_paid`, `overruled`, `replaced`, `refused` | over | the other rules decide |
+
+A stop, a dispute, "I have paid", a payment and an end of the purchase win over every promise. A dispute goes to a person at once, also while a promise holds. A message to the shop that asks it to write to the customer waits for the day as well; an address that the customer has open does not. Without an answer on the day (5, 10, 20, 40, 60 and 120 minutes) it goes back to a person. An error while the promise is read means wait.
+After a signed message was stored the entry looks at once; the worker `recovery-message` catches up with what it did not finish. Between the two lies a moment in which the promise does not hold contact yet; the open message itself does, if it needs a person.
+`GET /recovery/promises` lists them; `POST /recovery/promises/{id}/decision` with `account_id`, `expected_version`, `operator_id` and a `day` or none decides once.
+
+**"Stop" that only a reading saw:** it stops nothing by itself (`DEC-241`). `GET /recovery/noticed-stops` shows the words; `POST /recovery/noticed-stops/{message_id}/review` with `stop` or `no_stop` is stored once in `noticed_stop_reviews`. `stop` has the same effect as a stop that the rules found. The reviews are also the evidence that AR-14 lacks.
+
+**Modes:** tables `ai_part_modes` and `ai_part_answers`. Parts: `message_reader`, `promise_reader`, `failure_explanation`, `purchase_investigator`. Modes: `off`, `recorded`, `shadow`, `live`.
+The setting `RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE` is the ceiling; a shop can only be set lower. Without a choice for the shop, `message_reader` follows the setting (it only compares and has no effect); every other part is off. `in_force` shows what really runs. **`live` is refused by the gates and by the database.** Each answer is stored with its fate, `used`, `refused` or `no_answer`; too many refusals take a part one step back and leave a notice for a person.
+`GET /recovery/ai-modes`, `POST /recovery/ai-modes/{part}`, `POST /recovery/ai-modes/{part}/close-notice`.
+
+## 44. References
 
 - [Razorpay — Validate and Test Webhooks](https://razorpay.com/docs/webhooks/validate-test/)
 - [Razorpay — Payments Webhook Events](https://razorpay.com/docs/webhooks/payments/)

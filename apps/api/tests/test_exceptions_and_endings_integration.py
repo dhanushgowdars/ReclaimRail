@@ -342,10 +342,8 @@ async def test_any_news_about_the_purchase_kills_the_link(shop: Shop, what: str)
 # --- Endings of a purchase. --------------------------------------------------------------------
 
 
-def told(
-    client: TestClient, shop: Shop, sequence: int, status: str, *, secret: str = SECRET, **more: Any
-) -> int:
-    body = json.dumps(
+def told_body(shop: Shop, sequence: int, status: str, **more: Any) -> bytes:
+    return json.dumps(
         {
             "version": 1,
             "event_id": str(UUID(int=sequence)),
@@ -356,6 +354,12 @@ def told(
             **more,
         }
     ).encode()
+
+
+def told(
+    client: TestClient, shop: Shop, sequence: int, status: str, *, secret: str = SECRET, **more: Any
+) -> int:
+    body = told_body(shop, sequence, status, **more)
     stamp = str(int(datetime.now(UTC).timestamp()))
     signature = message_signature(secret, account_id=shop.account_id, timestamp=stamp, body=body)
     headers = {

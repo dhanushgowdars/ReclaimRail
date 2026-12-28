@@ -309,14 +309,22 @@ async def _join_order(
 async def _recovery_purchase_id(
     session: AsyncSession, payment_attempt: PaymentAttempt
 ) -> UUID | None:
-    """The purchase a recovery link was made for, when this payment names the link."""
+    """The purchase a recovery link was made for, when this payment names the link.
+
+    Everybody can write a note with any ID. A payment of another shop never joins the purchase.
+    """
     if payment_attempt.recovery_action_id is None:
         return None
     return await session.scalar(
         select(RecoveryCase.purchase_id)
         .join(RecoveryAction, RecoveryAction.recovery_case_id == RecoveryCase.id)
+        .join(Purchase, Purchase.id == RecoveryCase.purchase_id)
         .where(
             RecoveryAction.id == payment_attempt.recovery_action_id,
+            # Razorpay's API does not name the account, so one side may be unknown yet.
+            or_(Purchase.account_id.is_(None), Purchase.account_id == payment_attempt.account_id)
+            if payment_attempt.account_id is not None
+            else Purchase.id.is_not(None),
             RecoveryCase.currency == payment_attempt.currency,
             RecoveryCase.amount_minor == payment_attempt.amount_minor,
         ),

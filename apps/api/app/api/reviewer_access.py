@@ -26,7 +26,9 @@ def require_reviewer_access(
         )
 
     expected = configured_token.get_secret_value()
-    if provided_token is None or not secrets.compare_digest(provided_token, expected):
+    if provided_token is None or not secrets.compare_digest(
+        provided_token.encode(), expected.encode()
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Reviewer access denied",

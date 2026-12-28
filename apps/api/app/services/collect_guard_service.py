@@ -7,13 +7,13 @@ with its answer, in a ``QuestionStore`` of its own, so that two agents are not b
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Final, Protocol, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import exists, func, select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.payment import PaymentAttempt
@@ -33,6 +33,7 @@ from app.domain.guard.verdict import (
     without_facts,
 )
 from app.domain.promises.promise import ContactHold
+from app.domain.purchase_endings.reports import why_not_to_ask
 from app.domain.purchase_investigation.facts import PurchaseFacts
 from app.domain.recovery.contact_hours import ContactHoursPolicy
 from app.domain.recovery.models import RecoveryActionType, RecoveryChannel
@@ -43,8 +44,10 @@ from app.services.contact_permission_service import (
     person_refusal,
 )
 from app.services.original_order_service import OriginalOrderRules
+from app.services.outside_collection import ASKED_BY_THE_GUARD
 from app.services.payment_promise_service import load_signals
 from app.services.purchase_evidence import load_facts_without_case, load_purchase_facts
+from app.services.purchase_report_store import load_shop_standing
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, merchant_purchase_reference
 from app.services.recovery_decision_service import make_decision
 from app.services.recovery_options import options_of_case
@@ -71,6 +74,10 @@ class PurchaseName:
             raise ValueError("Name the purchase by order_id or by purchase_number")
 
 
+# Begins the ID of a question that came without one: its signature stands for it.
+SIGNATURE_ID: Final = "signed:"
+
+
 @dataclass(frozen=True, slots=True)
 class Question:
     # The shop that signed the request. The agent's name is its own word and proves nothing.
@@ -95,6 +102,8 @@ class AskedQuestion:
     answer: GuardAnswer
     # Counts the allows of this purchase, from 1. None beside "wait" and "deny".
     allow_number: int | None
+    # Our own steps as they were when the facts were read. Is one different now, it is asked again.
+    own_steps: tuple[str, ...] | None = None
 
 
 class QuestionStore(Protocol):
@@ -167,15 +176,30 @@ class CollectGuard:
         self._hours, self._policy = hours or ContactHoursPolicy(), policy or GuardPolicy()
         self._read_limit = read_limit
 
+    async def was_asked(self, question: Question) -> bool:
+        """This question has a stored answer already, so it is no new one."""
+        if question.question_id is None:
+            return False
+        try:
+            async with self._in_time():
+                asked = await self._questions.find(
+                    question.account_id, question.agent, question.question_id
+                )
+        except Exception as error:
+            LOGGER.error("The stored questions cannot be read: %s", type(error).__name__)
+            return False
+        return asked is not None
+
     async def ask(self, question: Question) -> GuardAnswer:
         """An allow is given only when it is stored. Anything that goes wrong is "wait"."""
         for _ in range(3):
+            own_steps: tuple[str, ...] | None = None
             try:
                 async with self._in_time():
                     known = await self._known(question)
                     if known is not None:
                         return known
-                    answer, number = await self._judge(question)
+                    answer, number, own_steps = await self._judge(question)
             except QuestionConflictError:
                 raise
             except UnknownPurchaseError:
@@ -187,7 +211,8 @@ class CollectGuard:
                 number = None
             try:
                 async with self._in_time():
-                    if await self._questions.add(AskedQuestion(uuid4(), question, answer, number)):
+                    asked = AskedQuestion(uuid4(), question, answer, number, own_steps)
+                    if await self._questions.add(asked):
                         return answer
             except Exception as error:
                 LOGGER.error("A question cannot be stored: %s", type(error).__name__)
@@ -220,6 +245,8 @@ class CollectGuard:
         if asked.question != question:
             raise QuestionConflictError("This question ID was already used for another question")
         stored = asked.answer
+        if question.question_id.startswith(SIGNATURE_ID):
+            return await self._sent_again(question)
         if self._clock() >= stored.valid_until:
             # A "no" stays a "no". Its times say that it is old.
             if stored.verdict is Verdict.DENY:
@@ -229,12 +256,27 @@ class CollectGuard:
             return stored
         # An allow is repeated only while nothing new speaks against it. The customer may have paid
         # or said stop since.
-        answer, _ = await self._judge(question, without=stored)
+        answer, _, _ = await self._judge(question, without=stored)
         return stored if answer.verdict is Verdict.ALLOW else answer
+
+    async def _sent_again(self, question: Question) -> GuardAnswer:
+        """The same signed request once more, and nobody said that it is the same question.
+
+        It may be a second worker of the agent in the same second, or somebody who recorded it. So
+        it never brings an allow, not even the stored one: two workers would both charge. A "no"
+        is a new one, because the purchase may have ended or been paid since.
+        """
+        try:
+            answer, _, _ = await self._judge(question)
+        except UnknownPurchaseError:
+            return without_facts(GuardReason.NOT_KNOWN, now=self._clock())
+        if answer.verdict is not Verdict.ALLOW:
+            return answer
+        return without_facts(GuardReason.ANSWER_ENDED, now=self._clock())
 
     async def _judge(
         self, question: Question, *, without: GuardAnswer | None = None
-    ) -> tuple[GuardAnswer, int | None]:
+    ) -> tuple[GuardAnswer, int | None, tuple[str, ...]]:
         facts = await self._facts.load(
             question.account_id, question.purchase, channel=question.channel
         )
@@ -251,7 +293,8 @@ class CollectGuard:
             now=self._clock(),
             policy=self._policy,
         )
-        return answer, len(earlier) + 1 if answer.verdict is Verdict.ALLOW else None
+        number = len(earlier) + 1 if answer.verdict is Verdict.ALLOW else None
+        return answer, number, facts.own_steps
 
 
 # --- The records of the product. ----------------------------------------------------------------
@@ -284,21 +327,38 @@ async def read_only(session: AsyncSession, *, limit: timedelta = READ_LIMIT) -> 
     await session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
     milliseconds = int(limit.total_seconds() * 1000)
     await session.execute(text(f"SET LOCAL statement_timeout = {milliseconds}"))
+    # The guard counts what it allowed itself, so the limits leave it out here.
+    session.info[ASKED_BY_THE_GUARD] = True
 
 
-_OWN_STEPS: Final = (
+OWN_STEPS: Final = (
     RecoveryActionType.CREATE_PAYMENT_LINK.value,
     RecoveryActionType.RESUME_ORIGINAL_ORDER.value,
     RecoveryActionType.SEND_RECOVERY_MESSAGE.value,
     RecoveryActionType.OFFER_ALTERNATE_METHOD.value,
 )
-_OPEN_STEP: Final = (
+OPEN_STEP: Final = (
     RecoveryActionStatus.ALLOWED.value,
     RecoveryActionStatus.APPROVAL_REQUIRED.value,
     RecoveryActionStatus.SCHEDULED.value,
     RecoveryActionStatus.EXECUTING.value,
     RecoveryActionStatus.NEEDS_CHECK.value,
 )
+
+
+async def load_own_steps(
+    session: AsyncSession, purchase_ids: Collection[UUID]
+) -> tuple[tuple[UUID, str], ...]:
+    """Each step of ours that asks for money or writes to the customer, with its state."""
+    rows = await session.execute(
+        select(RecoveryAction.id, RecoveryAction.status)
+        .join(RecoveryCase, RecoveryCase.id == RecoveryAction.recovery_case_id)
+        .where(
+            RecoveryCase.purchase_id.in_(purchase_ids), RecoveryAction.action_type.in_(OWN_STEPS)
+        )
+        .order_by(RecoveryAction.id)
+    )
+    return tuple(rows.tuples())
 
 
 @dataclass(frozen=True, slots=True)
@@ -402,15 +462,7 @@ async def load_guard_facts(
         if case is not None and options is not None
         else None
     )
-    own_step = await session.scalar(
-        select(
-            exists().where(
-                RecoveryAction.recovery_case_id.in_([item.id for item in cases]),
-                RecoveryAction.action_type.in_(_OWN_STEPS),
-                RecoveryAction.status.in_(_OPEN_STEP),
-            )
-        )
-    )
+    own_steps = await load_own_steps(session, ids)
     # Payment by payment, as the question to Razorpay is counted.
     control = PaymentTruthReconciliationState
     answered: dict[str, datetime | None] = {
@@ -422,6 +474,7 @@ async def load_guard_facts(
         )
     }
     signals = await load_signals(session, purchase_id=purchase_id)
+    standing = await load_shop_standing(session, purchase_id=purchase_id)
     contact = facts.contact
     return GuardFacts(
         purchase_id=purchase_id,
@@ -450,6 +503,9 @@ async def load_guard_facts(
         or any(item.order_id is None for item in facts.payments),
         asked_to_stop=signals.asked_to_stop,
         disputed=signals.disputed,
+        shop_stop=why_not_to_ask(
+            standing, amount_minor=facts.amount_minor, currency=facts.currency
+        ),
         message_waits=signals.says_paid
         or (contact.message_waits_for_person if contact is not None else False),
         contact_refusal=refusal,
@@ -457,7 +513,8 @@ async def load_guard_facts(
         last_contact_at=contact.last_contact_at if contact is not None else None,
         promise=await promise_hold(session, purchase_id) if promise_hold is not None else None,
         needs_approval=draft.decision.required_approval if draft is not None else (),
-        own_step_open=bool(own_step),
+        own_step_open=any(status in OPEN_STEP for _, status in own_steps),
+        own_steps=tuple(f"{step}:{status}" for step, status in own_steps),
         person_known=bool(person.known),
         rules_allow=options is not None and bool(options.allowed),
         guardrails=(

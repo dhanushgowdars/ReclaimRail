@@ -62,6 +62,7 @@ from app.services.contact_permission_service import (
     Recipient,
     current_contact_refusal,
 )
+from app.services.outside_collection import lock_against_other_agents
 from app.services.payment_check_service import check_purchase_payments_now
 from app.services.pre_contact_check import (
     VISIBILITY,
@@ -192,6 +193,7 @@ async def _load_facts(
     if attempt is None or first_message is None or first_message.channel is None:
         raise RuntimeError(f"Recovery case {recovery_case_id} has a reminder without a message")
     purchase = await lock_purchase_for_attempt(session, attempt, observed_at=now)
+    await lock_against_other_agents(session, purchase.id)
     link = await session.scalar(
         select(RecoveryAction).where(
             RecoveryAction.recovery_case_id == recovery_case_id,

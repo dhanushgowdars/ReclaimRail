@@ -53,6 +53,9 @@ class Gate(StrEnum):
     BUDGET = "budget_approved_by_the_owner"
     # On messages that other people wrote and labelled.
     QUALITY = "quality_on_independent_cases"
+    # Stops that only a reader saw: how many the written rules miss is measured on independent
+    # messages, and a person was shown each one before the next contact.
+    MISSED_STOPS = "stops_missed_by_the_rules_are_settled"
     SHADOW_RUN = "shadow_run_reviewed"
     OWNER = "live_approved_by_the_owner"
 

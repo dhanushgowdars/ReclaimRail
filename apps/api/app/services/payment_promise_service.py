@@ -3,6 +3,10 @@
 This is the part without tables. ``PromiseStore`` says what has to be kept, ``PromisesInMemory`` is
 for tests. ``StoredPayments`` reads our records and asks for a check through existing services.
 No model is called here: the readings come in as plain values, with the call each came from.
+
+**Open blocker, before this is switched on for real customers:** a stop that only a reading saw is
+shown to a person (``Promise.noticed``) and ends no contact by itself. See
+benchmarks/promises/README.md, "Acceptance blocker".
 """
 
 import logging

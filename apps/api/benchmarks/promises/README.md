@@ -26,4 +26,25 @@ person. Whether three readings of a model filter these cases is **not measured**
 "Missed" means that nothing holds contact back although the customer named a time. Between runs 7 and 8 a clock time
 without a day began to go to a person. With the last code, the sets 1 and 2 give the numbers of runs 4 and 5 again.
 
+## Acceptance blocker: stop requests that only the AI understands
+
+**Open. AR-14 may not be switched on for real customers before it is closed.** Outside live mode, what a reading sees
+changes no contact. So a stop that the written rules miss does not end contact by itself.
+
+What protects the customer today, tested in `tests/test_guard_beside_endings_integration.py`:
+
+1. When the rules do not understand a whole message, all contact waits for a person, with the AI off as well.
+2. A dated promise in it waits for a person a second time, and shows the stop as `noticed`.
+
+What is missing: a message that the rules believe to understand while they miss the stop, and a person who settles a
+message without seeing it. Then contact goes on. How often this happens is **not measured**.
+
+It is closed when all of these are true, and nothing here lowers another gate:
+
+- the share of stops that the rules miss is measured on messages that other people wrote and labelled;
+- the person sees what was noticed, for every message and not only for promises, before contact can go on;
+- the owner has accepted the result in writing.
+
+Live mode asks for it as well (`Gate.MISSED_STOPS`). No gate has passed.
+
     uv run --frozen python -m app.evaluation.promises --dataset v3 --output new.json

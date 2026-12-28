@@ -190,6 +190,7 @@ the work for promises and for the check after a charge that another agent was al
 | notices about approvals | `APPROVAL_NOTICES_ENABLED`, `APPROVAL_NOTICE_KEY`, `APPROVAL_NOTICE_PAGE_URL` | the health of `recovery-outcome` counts them. The transport is `simulated`: nothing is sent |
 | saved explanations of failures | `SHADOW_DIAGNOSIS_ENABLED`, `PAYMENT_DIAGNOSIS_MODEL=recorded` | they stay off until `POST /recovery/ai-modes/failure_explanation` sets `recorded` for one shop. No model is asked |
 | how often stops are missed | nothing | `GET /recovery/missed-stops?account_id=…` |
+| does the money follow from the raw events | nothing; the worker `recovery-compensation` checks it all the time and pauses a shop with a difference | `GET /recovery/money-check?account_id=…`, or in `apps/api`: `uv run --frozen python -m app.reconciliation --account …` |
 
 **Do not set `APPROVAL_NOTICE_TRANSPORT=email` yet.** It sends real e-mails and waits for the owner's choice of a service, a sender and one receiver. The start refuses it in production and without all four values.
 

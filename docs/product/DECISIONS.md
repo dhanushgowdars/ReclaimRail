@@ -389,3 +389,11 @@ because this file is append-only. Cite them with their subject.
 | DEC-251 | **An investigation that "off" ended stays ended for the same evidence.** New evidence may begin a new one, after the part is allowed again. | "Off" is somebody's decision. Starting again by itself would undo it, and could ask a paid model twice for one question. |
 | DEC-252 | **The e-mail transport for notices about approvals is connected and off.** The default stays `simulated`. It needs four own settings, sends to one address, that of the operator, and is refused in production. **The service, the sender and the address are still the owner's decision.** | Handover of C4. Without a setting nobody could try it later; with a default address somebody could send by accident. |
 | DEC-253 | **The backend tests are split by measured time,** longest file first, each to the part with the least so far. The times stand in `apps/api/tests/seconds_of_test_files.json`. A wrong or missing number only makes a part longer; it never loses a test. | By the alphabet one new file moved a part to 14 of its 15 minutes. |
+
+## Step 1 of the final backend acceptance, 28 December 2026
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| DEC-254 | **Step 1 of the final backend acceptance is approved and built: the second calculation of the money** (contracts, section 46). A5 is merged as `7e94dc3` ([48](https://github.com/dhanushgowdars/ReclaimRail/pull/48)). Step 2 is not approved. No table, migration, setting, financial rule, gate or acceptance changes. | Owner, 28 December 2026. |
+| DEC-255 | **A difference of the money uses the emergency stop that exists for impossible states,** for the one shop, until a person releases it. What cannot be checked is counted and stops nobody. During the first 15 minutes after an event a difference counts as "cannot be checked". | The owner asked for the existing way to a person and no change of money. A stop only holds back new links and messages. Without the waiting time each payment would look like a fault for some seconds. **Whether one difference may pause a whole shop stays the owner's to change** (pending decision 47). |
+| DEC-256 | **What the new calculation found in the product is written down and not corrected here** (T-135 to T-137). | A change of the refund rule needs its own approval and its own read. |

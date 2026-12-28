@@ -258,6 +258,7 @@ Every number, its raw file and how to rebuild it: [`ENGINEERING-EVIDENCE.md`](do
 | The written rules let no "stop" of 60 through at once. **But 40 of 60 only wait: after a day without a person contact goes on.** And they hold back all 60 harmless twins | invented messages, written and labelled by an AI helper |
 | **Our rules for promised days are not good enough to act alone:** in three new sets of messages they accepted 7 of 80, 2 of 100 and 8 of 100 wrong days. So a person confirms each one | invented messages, labels by an AI helper |
 | When a refund of a double payment fails at Razorpay, the warning about it comes back and nothing counts as recovered. Refunds that contradict each other go to a person. Nobody is charged, written to or asked because of a refund | automated tests, simulated Razorpay. How Razorpay really changes the returned total is not known yet |
+| A second calculation, which shares no code with the first, works out paid, returned and credited money from the stored events alone. It found all 28 faults that were planted, and no difference in the stories, replays and the run with all processes. **It cannot see an event that never reached us** | automated tests, simulated Razorpay |
 | All eight situations of a connected shop run through a sample shop, with a page for its staff. Nobody outside the project has set it up yet | automated tests with the real processes, simulated Razorpay |
 | One ₹10,001 recovery with approval, on 2 September 2026 with an older version | Razorpay Test Mode, described in pull request 14 |
 

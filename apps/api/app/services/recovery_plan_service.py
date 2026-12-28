@@ -37,6 +37,7 @@ from app.domain.recovery import (
     build_recovery_policy_checks,
     evaluate_recovery_proposal,
 )
+from app.domain.recovery.planner import wait_is_over
 from app.integrations.gemini import (
     BoundedRecoveryPlannerResult,
     GeminiPlannerFallbackReason,
@@ -547,8 +548,12 @@ async def plan_and_persist_recovery_case(
     approval_window: timedelta = DEFAULT_APPROVAL_WINDOW,
     original_order: OriginalOrderRules | None = None,
     plan_id: UUID | None = None,
+    made_from: RecoveryPlanningContext | None = None,
 ) -> PersistedRecoveryPlan:
-    """``plan_id`` is the ID under which a look before this plan was stored, if there was one."""
+    """``plan_id`` is the ID under which a look before this plan was stored, if there was one.
+
+    ``made_from`` are the facts that the plan was made from, read before this transaction.
+    """
     _require_timezone_aware(planned_at)
     if agent_started_at is not None:
         _require_timezone_aware(agent_started_at)
@@ -830,6 +835,13 @@ async def plan_and_persist_recovery_case(
         planned_at=planned_at,
         recheck_at=min(rechecks, default=None),
     )
+    if (
+        recovery_case.status == RecoveryCaseStatus.WAITING.value
+        and made_from is not None
+        and wait_is_over(made_from, context)
+    ):
+        # Somebody ended the wait while this plan was made. The case must not sleep on.
+        recovery_case.next_action_at = planned_at
 
     audit_event = await append_recovery_audit_event(
         session,

@@ -200,6 +200,7 @@ def test_a_notice_opens_one_question_and_its_answer_is_carried_out(world: World)
 
 
 def test_the_workers_say_what_they_did(world: World) -> None:
+    # The slow jobs have run once by now. Their numbers stay until they run again (T-111).
     text = json.dumps(world.all.ask("/health/workers"))
     assert "endings_withdrawn" in text and "exception_steps" in text
     world.all.processes.check()

@@ -78,6 +78,9 @@ class ShopSideJobs:
     _slow_due_at: float = field(default=0.0, init=False)
     # The look for late payments goes through all reports in rounds.
     _late_after: PurchaseKey | None = field(default=None, init=False)
+    # The numbers of the slow jobs stay until these run again. Otherwise the health of the worker
+    # would show them, and that one of them fails, for one short round only.
+    _slow_counts: dict[str, int] = field(default_factory=dict, init=False)
     # What the last round did, for the health of the worker.
     last: Counts = field(default_factory=dict, init=False)
 
@@ -92,19 +95,23 @@ class ShopSideJobs:
             await asyncio.sleep(pause)
 
     async def run(self) -> dict[str, int]:
-        jobs: list[tuple[str, Callable[[], Awaitable[Counts]]]] = [
-            ("endings", self._withdraw),
-            ("late_payments", self._late_payments),
-        ]
-        slow = monotonic() >= self._slow_due_at
-        if slow:
+        on = self.settings
+        counts = await self._each(
+            ("endings", self._withdraw), ("late_payments", self._late_payments)
+        )
+        if monotonic() >= self._slow_due_at:
             self._slow_due_at = monotonic() + self.slow_pause
-            if self.settings.exception_shadow_enabled:
-                jobs.append(("exceptions", self._exceptions))
-            if self.settings.abandoned_checkout_enabled:
-                jobs.append(("abandoned", self._abandoned))
-        if self.settings.approval_notices_enabled:
-            jobs.append(("notices", lambda: self._notices(prepare=slow)))
+            self._slow_counts = await self._each(
+                *((("exceptions", self._exceptions),) if on.exception_shadow_enabled else ()),
+                *((("abandoned", self._abandoned),) if on.abandoned_checkout_enabled else ()),
+                *((("new_notices", self._new_notices),) if on.approval_notices_enabled else ()),
+            )
+        if on.approval_notices_enabled:
+            counts |= await self._each(("notices", self._due_notices))
+        return self._slow_counts | counts
+
+    @staticmethod
+    async def _each(*jobs: tuple[str, Callable[[], Awaitable[Counts]]]) -> dict[str, int]:
         counts: dict[str, int] = {}
         for name, job in jobs:
             try:
@@ -188,24 +195,29 @@ class ShopSideJobs:
                 )
             ).all()
 
-    async def _notices(self, *, prepare: bool) -> Counts:
+    async def _new_notices(self) -> Counts:
         rules = notice_rules(self.settings)
         assert rules is not None
         store, failed = StoredNotices(self.session_factory), 0
-        if prepare:
-            for approval_id in await self._approvals_to_look_at():
-                try:
-                    await prepare_notice(
-                        store, approval_id, ask=self.ask, rules=rules, now=self.clock()
-                    )
-                except Exception as error:
-                    failed += 1
-                    LOGGER.error("No notice for %s: %s", approval_id, type(error).__name__)
+        for approval_id in await self._approvals_to_look_at():
+            try:
+                await prepare_notice(
+                    store, approval_id, ask=self.ask, rules=rules, now=self.clock()
+                )
+            except Exception as error:
+                failed += 1
+                LOGGER.error("No notice for %s: %s", approval_id, type(error).__name__)
+        return {"notices_not_prepared": failed}
+
+    async def _due_notices(self) -> Counts:
+        rules = notice_rules(self.settings)
+        assert rules is not None
         # A new one each round: the simulated transport keeps every message it gets.
         sent = await send_due_notices(
-            store, transport=self.transport(), ask=self.ask, rules=rules, clock=self.clock
+            StoredNotices(self.session_factory),
+            transport=self.transport(),
+            ask=self.ask,
+            rules=rules,
+            clock=self.clock,
         )
-        return {
-            "notices_not_prepared": failed,
-            **{f"notices_{state.value}": number for state, number in sent.items()},
-        }
+        return {f"notices_{state.value}": number for state, number in sent.items()}

@@ -241,6 +241,12 @@ def _held_back(
     return None
 
 
+def wait_is_over(before: RecoveryPlanningContext, now: RecoveryPlanningContext) -> bool:
+    """The step was held back when the plan was made, and no longer when it is stored."""
+    held, holds = (_held_back(facts, DEFAULT_RECOVERY_PLANNER_POLICY) for facts in (before, now))
+    return held is not None and holds is None
+
+
 def _a_person_instead(context: RecoveryPlanningContext) -> bool:
     """What must reach a person although the case is held back anyway."""
     case = context.case

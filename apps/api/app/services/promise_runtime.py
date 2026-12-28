@@ -33,6 +33,7 @@ from app.services.payment_promise_service import (
     StoredPayments,
 )
 from app.services.payment_promise_store import StoredModes, StoredPromises
+from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES
 
 LOGGER = logging.getLogger("reclaimrail.promises")
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -84,6 +85,8 @@ async def look_at_the_case_now(
     """A person ended the wait, so the case need not sleep until its next hourly look.
 
     Only the time of the look changes. The plan asks every rule again, and may wait on.
+    The case is locked first, whatever its state: a plan that is being stored right now may be
+    about to put it to sleep. A plan that is stored later sees by itself that the wait is over.
     """
     root = (
         select(func.coalesce(Purchase.joined_into_id, Purchase.id))
@@ -91,15 +94,22 @@ async def look_at_the_case_now(
         .scalar_subquery()
     )
     async with session_factory.begin() as session:
-        await session.execute(
-            update(RecoveryCase)
+        for recovery_case in await session.scalars(
+            select(RecoveryCase)
             .where(
                 RecoveryCase.purchase_id == root,
-                RecoveryCase.status == RecoveryCaseStatus.WAITING.value,
-                RecoveryCase.next_action_at > now,
+                RecoveryCase.status.not_in(TERMINAL_CASE_STATUS_VALUES),
             )
-            .values(next_action_at=now)
-        )
+            .order_by(RecoveryCase.id)
+            .with_for_update()
+        ):
+            sleeps_until = recovery_case.next_action_at
+            if (
+                recovery_case.status == RecoveryCaseStatus.WAITING.value
+                and sleeps_until is not None
+                and sleeps_until > now
+            ):
+                recovery_case.next_action_at = now
 
 
 async def consider_message(

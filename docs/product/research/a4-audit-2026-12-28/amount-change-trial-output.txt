@@ -1,0 +1,14 @@
+..SECOND customer_stop [('cancelled', 'purchase_amount_changed_by_shop', True), ('exhausted', 'no_contact_permission', False)]
+.SECOND attempts [('cancelled', 'purchase_amount_changed_by_shop', True), ('escalated', None, True)]
+.SECOND emergency [('cancelled', 'purchase_amount_changed_by_shop', True), ('waiting', None, True)]
+.....LEDGER before_second_case {}
+.LEDGER after_second_link {}
+.RESULT recovered
+RESULT recovered
+OLD duplicate_collection_prevented
+LEDGER {'recovered': 349800}
+..ADDRESS closed None closed amount_changed
+.DB <class 'asyncpg.exceptions.UniqueViolationError'>: duplicate key value violates unique constraint "uq_recovery_credits_payment"
+DETAIL:  Key (provider, provider
+.
+15 passed in 14.53s

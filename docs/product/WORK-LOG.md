@@ -2501,3 +2501,17 @@ Asked for by the owner: one focused read of `ec2a821` by a reader (an AI helper)
 **Left open:** nothing is sent by a real notice; no real shop, agent or model was asked; a second's gap between storing a message and noticing its day; a wrong clock at a shop; T-84 to T-87.
 
 **Setup** (`DEC-160`): twelve settings with the same default in `config.py` and `apps/api/.env.example`, all off or safe; package `mcp` 2.4.1 in manifest and lockfile; `docs/operations/local-control-plane.md`. No new worker, process, image or CI job. In the web app only the words for four new reasons.
+
+## 28 December 2026: audit of A4 stored, plan for A4.1
+
+`DEC-244`, `DEC-245`; F-27, F-34, AR-10, AR-11, AR-13, AR-14, AR-17, EFF-10; T-112 to T-117. Base `8875dbc`. Documents only. Not run: the whole test suite, planted faults, simulations, Razorpay, outside AI, drand, protected data.
+
+- **Stored in `research/a4-audit-2026-12-28/`.** The three files of the owner, unchanged: report `1cf1a023…`, `planted_faults.py` `f72efdf3…`, `refund_reproduction.py` `9361199d…`. Added, because they existed only in the workspaces of two sessions: `raw-results.txt` with the commands and every missed fault, copied from the record of the audit's session, and the trial about changed amounts with its output.
+  The scripts were written for `apps/api/tests` and are kept as they were; CI neither runs nor formats them.
+- **Checked against `main`, by reading:** the seven audited files are the same as at `817d088`; the seven places stand at the lines the report names; the sums of the raw results are 435, 354 and 81. The refund defect is in `main`: `PAYMENT_EVENT_STATES` has one refund event, and `apply_payment_event_to_projection` takes the larger amount.
+- **Six more consequences found while reading** (roadmap, "A4.1"). They are conclusions from the code; no test has shown them yet.
+- **Ownership of B4 and C4 checked:** their folders do not import each other, and `evaluation/guard` does not use `app/simulation`. Files that both could want are named, with who may change them.
+- **One gap in the evidence:** of the second pass over 13 faults, the output for the policy file is not in the record. The third pass tried the same five again.
+- **Checks:** links and table columns of the changed documents by a script, no fault; no row of the matrix or tracker is gone and no status was changed; the evidence folder holds no key, address of a database or customer data.
+- **Tests that read documents:** `test_runtime_configuration.py`, `test_original_order_contract.py`, `test_sample_shop.py`, `test_shop_runtime_rules.py`: 138 passed. `ruff check` and `ruff format --check` clean. The whole suite was not run, no code changed.
+- `README.md` names the open defect.

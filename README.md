@@ -254,6 +254,7 @@ Every number, its raw file and how to rebuild it: [`ENGINEERING-EVIDENCE.md`](do
 | Our estimate of extra money held a known truth in 94 to 98% of the runs. **No learned choice has been shown to beat today's product,** and in one of two invented worlds a simple rule beat the learner | simulation |
 | An agent that asks our guard first wrote 519 instead of 14,926 messages after a payment, and 299 instead of 4,250 customers paid twice. **It missed three of its five goals, and fewer purchases were paid in the end:** 7,379 instead of 8,752 of 10,000 | simulation, before the last rules |
 | **Our rules for promised days are not good enough to act alone:** in three new sets of messages they accepted 7 of 80, 2 of 100 and 8 of 100 wrong days. So a person confirms each one | invented messages, labels by an AI helper |
+| **Known defect, not corrected yet:** when a refund of a double payment fails at Razorpay, the warning about it does not come back. Nobody is charged again | automated test of an independent audit, invented events |
 | One ₹10,001 recovery with approval, on 2 September 2026 with an older version | Razorpay Test Mode, described in pull request 14 |
 
 Not shown yet: real customers or income, a Test Mode run with today's version, and any money that AI adds.

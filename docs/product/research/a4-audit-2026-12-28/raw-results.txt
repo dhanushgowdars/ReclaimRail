@@ -1,0 +1,241 @@
+Raw results behind AXIOMPAY-AUDIT-RECLAIMRAIL-2026-12-28.md
+
+Copied on 28 December 2026 from the record of the session that made the audit. Not run again.
+Kind: TEST, with simulated events. The work folder is written as $S. Nothing else was changed.
+The audited code is 817d088. None of the seven files with planted faults differs in main at 8875dbc.
+
+How to read a line: "line: kind of fault: the source line". The kinds are in planted_faults.py:
+cmp = the border of a comparison, bool = and/or, dropN = one condition left out, not = "not" removed,
+flip = True/False, plus1 = a number one higher, sign = plus/minus, minmax = min/max, never = an "if" that never applies.
+Seed of the random choice: 20261228.
+
+================ 1. The refund that fails
+both paid       {'possible_double_payment': 349900}
+refund told     {'recovered': 349900} ('refunded', 349900)
+refund took back {'recovered': 349900} ('refunded', 349900)
+.
+both paid       {'possible_double_payment': 349900}
+refund told     {'recovered': 349900} ('captured', 349900)
+refund took back {'recovered': 349900} ('captured', 349900)
+.
+2 passed in 1.14s
+
+Which refund events were read (a small second script, not kept as a file):
+refund.created -> UnsupportedPaymentEventError
+refund.processed -> stored, refunded 190000
+refund.failed -> UnsupportedPaymentEventError
+refund.speed_changed -> UnsupportedPaymentEventError
+
+================ 2. First pass: unit tests beside each file. 435 tried, 354 caught, 81 missed
+
+Command:
+S=$S; cd $S/audit/apps/api; . $S/env.sh; export RECLAIMRAIL_DATABASE_URL=$(echo $RECLAIMRAIL_DATABASE_URL | sed 's#/reclaimrail$#/rr_audit#')
+python3 - <<'E'
+p='$S/mut/mut.py'; s=open(p).read()
+s=s.replace("    out=[]\n","    out=[]; deco={id(x) for n in ast.walk(tree) for d in getattr(n,'decorator_list',[]) for x in ast.walk(d)}\n",1).replace("        if isinstance(n,ast.Compare): out","        if id(n) in deco: continue\n        if isinstance(n,ast.Compare): out",1)
+open(p,'w').write(s)
+E
+P=$PWD/.venv/bin/python; m(){ n=$1; shift; timeout 560 $P $S/mut/mut.py "$@" > $S/mut/$n.txt 2>&1; }
+( m truth app.domain.payments.truth 60 30 - tests/test_payment_truth_resolver.py; m state app.domain.payments.state_machine 60 30 - tests/test_payment_state_machine.py tests/test_payment_projector.py; m proof app.domain.recovery.outcomes 60 30 - tests/test_recovery_outcomes.py tests/test_recovery_outcome_classifier.py ) &
+( m policy app.domain.recovery.policy 90 30 - tests/test_recovery_policy.py tests/test_shop_runtime_rules.py ) &
+( m guard app.domain.guard.verdict 90 30 - tests/test_collect_guard.py tests/test_shop_runtime_rules.py; m fail app.domain.payments.failures 60 30 - tests/test_payment_failures.py ) &
+( m outc app.domain.experiments.outcomes 60 60 - tests/test_purchase_outcome_reader.py tests/test_control_group_and_extra_money.py; m cls app.domain.recovery.outcome_classifier 60 30 - tests/test_recovery_outcome_classifier.py ) &
+time wait; cat $S/mut/*.txt
+
+Results:
+app.domain.payments.failures: 50 places, 50 tried, 41 caught, 9 missed
+   101: flip: hold_by_reason: Mapping[str, timedelta] = field(default_factory=dict, hash=False)
+   104: never: if min([self.hold, *self.hold_by_reason.values()]) <= timedelta(0):
+   104: cmp: if min([self.hold, *self.hold_by_reason.values()]) <= timedelta(0):
+   104: minmax: if min([self.hold, *self.hold_by_reason.values()]) <= timedelta(0):
+   125: never: if reason in {"", "payment_failed", "na", "null"} and code in UNCERTAIN_ERROR_CODES:
+   125: cmp: if reason in {"", "payment_failed", "na", "null"} and code in UNCERTAIN_ERROR_CODES:
+   128: never: if code in UNCERTAIN_ERROR_CODES:
+   131: drop0: self.vague is VagueFailures.EVIDENCE
+   166: cmp: if delay < self.hold and failed_at + delay > now
+app.domain.guard.verdict: 186 places, 90 tried, 80 caught, 10 missed
+   194: flip: json.dumps(content, sort_keys=True, default=_text, separators=(",", ":")).encode()
+   232: flip: purchase_id: UUID | None = field(default=None, repr=False)
+   237: bool: if self.answered_at.tzinfo is None or self.answered_at.utcoffset() is None:
+   240: drop1: self.route is None or self.truth_version is None or self.evidence_digest is None
+   240: drop0: self.route is None or self.truth_version is None or self.evidence_digest is None
+   321: sign: again if again is None or again > now else now + TRY_AGAIN_AFTER,
+   342: never: if facts.shop_stop is not None and not can_change_again(facts.shop_stop):
+   356: drop0: oldest is None
+   403: minmax: item.last_answer_at is None or item.last_answer_at < max(charges) + VALID_FOR
+   403: sign: item.last_answer_at is None or item.last_answer_at < max(charges) + VALID_FOR
+app.domain.recovery.policy: 211 places, 90 tried, 62 caught, 28 missed
+   53: plus1: if self.maximum_recovery_attempts < 1:
+   58: never: if self.customer_quiet_period < timedelta(0):
+   63: never: if self.maximum_customer_messages < 1:
+   63: plus1: if self.maximum_customer_messages < 1:
+   66: cmp: if self.automatic_amount_limit_minor < 1:
+   66: plus1: if self.automatic_amount_limit_minor < 1:
+   71: never: if not self.circuit_breaker_severities:
+   118: never: if value.tzinfo is None or value.utcoffset() is None:
+   162: cmp: return case.customer_named_a_day and (case.promise_until is None or at < case.promise_until)
+   167: cmp: case.another_agent_until is not None and at < case.another_agent_until
+   326: cmp: and proposal.amount_minor > policy.automatic_amount_limit_minor
+   426: cmp: case.status not in TERMINAL_CASE_STATUSES,
+   440: not: not case.purchase_paid,
+   452: cmp: "Not detected" if case.late_authorization_detected_at is None else "Detected",
+   461: cmp: case.recovery_attempt_count < policy.maximum_recovery_attempts,
+   482: cmp: if evaluated_at < resume
+   487: drop2: resume is None
+   489: cmp: or incident in policy.circuit_breaker_severities,
+   514: cmp: if evaluated_at < hold
+   547: not: not case.payment_evidence_conflict,
+   558: cmp: if evaluated_at < new_order
+   580: cmp: if case.promise_until is None
+   584: not: not named_day,
+   592: not: not outside,
+   640: not: not case.pay_address_live,
+   654: cmp: proposal.currency == case.currency,
+   662: cmp: and proposal.amount_minor <= policy.automatic_amount_limit_minor,
+   724: cmp: if evaluated_at < quiet_until
+app.domain.recovery.outcomes: 98 places, 60 tried, 48 caught, 12 missed
+   59: never: if not normalized:
+   110: never: if len(currency) != 3:
+   202: cmp: if self.gross_recovered_minor <= 0:
+   212: bool: if self.recovery_action_id is None or not self.evidence_event_ids:
+   212: never: if self.recovery_action_id is None or not self.evidence_event_ids:
+   218: cmp: if self.gross_recovered_minor <= 0 or self.reversed_minor <= 0:
+   218: bool: if self.gross_recovered_minor <= 0 or self.reversed_minor <= 0:
+   218: cmp: if self.gross_recovered_minor <= 0 or self.reversed_minor <= 0:
+   218: plus1: if self.gross_recovered_minor <= 0 or self.reversed_minor <= 0:
+   229: never: if self.duplicate_collection_prevented_minor <= 0:
+   229: plus1: if self.duplicate_collection_prevented_minor <= 0:
+   246: drop2: self.gross_recovered_minor != 0
+app.domain.payments.state_machine: 25 places, 25 tried, 20 caught, 5 missed
+   105: flip: late_authorization=False,
+   115: flip: late_authorization=False,
+   125: flip: late_authorization=False,
+   137: flip: late_authorization=False,
+   141: bool: late_authorization = current_state is PaymentState.FAILED and incoming_state in {
+app.domain.payments.truth: 83 places, 60 tried, 48 caught, 12 missed
+   26: never: if not getattr(self, field_name).strip():
+   29: bool: if len(digest) != 64 or any(character not in hexdigits for character in digest):
+   34: never: if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+   34: bool: if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+   36: never: if self.reliability not in {"authoritative", "corroborating", "weak"}:
+   40: cmp: return self.fresh_until is None or self.fresh_until >= resolved_at
+   67: bool: if resolved_at.tzinfo is None or resolved_at.utcoffset() is None:
+   67: never: if resolved_at.tzinfo is None or resolved_at.utcoffset() is None:
+   86: minmax: max(scans, key=lambda item: item.observed_at).fact_value.strip() == "0"
+   119: drop2: if confirmed and failed and not late_authorization:
+   119: drop1: if confirmed and failed and not late_authorization:
+   136: never: if confirmed:
+app.domain.recovery.outcome_classifier: 75 places, 60 tried, 55 caught, 5 missed
+   36: bool: if value.tzinfo is None or value.utcoffset() is None:
+   49: never: if not normalized:
+   181: plus1: self.payment_link_paid_amount_minor <= 0
+   188: cmp: self.payment_link_paid_amount_minor <= 0 or self.payment_link_reversed_minor <= 0
+   188: plus1: self.payment_link_paid_amount_minor <= 0 or self.payment_link_reversed_minor <= 0
+
+Before it, a trial of the tool with 12 faults, not counted (it still changed decorators, corrected after it):
+app.domain.payments.state_machine: 27 places, 12 tried, 8 caught, 4 missed
+   79: flip: @dataclass(frozen=True, slots=True)
+   115: flip: late_authorization=False,
+   137: flip: late_authorization=False,
+   141: bool: late_authorization = current_state is PaymentState.FAILED and incoming_state in {
+
+================ 3. Second pass: 13 important misses against database tests
+
+Command:
+S=$S; cd $S/audit/apps/api; . $S/env.sh; B=$RECLAIMRAIL_DATABASE_URL
+python3 - <<'E'
+import json,ast,sys
+S='$S/mut/'
+sys.argv=['x']; src=open(S+'mut.py').read().rsplit('main()',1)[0]; exec(src)
+W={'payments_truth':('app/domain/payments/truth.py',[(86,'minmax'),(119,'drop1'),(119,'drop2'),(136,'never')]),
+'payments_state_machine':('app/domain/payments/state_machine.py',[(141,'bool')]),
+'guard_verdict':('app/domain/guard/verdict.py',[(342,'never'),(356,'drop0'),(403,'sign')]),
+'recovery_policy':('app/domain/recovery/policy.py',[(326,'cmp'),(440,'not'),(547,'not'),(584,'not'),(654,'cmp')])}
+for k,(p,w) in W.items():
+    s=open(p).read(); out=[x for x in json.load(open(S+k+'.json')) if (mutate(s,*x)[1],x[1]) in w]
+    print(k,len(out)); json.dump(out,open(S+k+'.pick','w'))
+E
+P=$PWD/.venv/bin/python; q(){ n=$1; o=$2; shift 2; RECLAIMRAIL_DATABASE_URL=$(echo $B | sed "s#/reclaimrail\$#/rr_audit$n#") timeout 560 $P $S/mut/mut.py "$@" > $S/mut/2_$o.txt 2>&1; }
+S1="tests/test_safe_core_integration.py tests/test_purchase_recovery_integration.py tests/test_payment_truth_reconciliation.py tests/test_payment_truth_service.py"
+( q 1 truth app.domain.payments.truth 9 110 $S/mut/payments_truth.pick $S1 ; q 1 state app.domain.payments.state_machine 9 110 $S/mut/payments_state_machine.pick $S1 ) &
+q 2 guard app.domain.guard.verdict 9 110 $S/mut/guard_verdict.pick tests/test_collect_guard_integration.py tests/test_guard_beside_endings_integration.py tests/test_ended_and_held_recoveries_integration.py tests/test_apart_and_bounded_integration.py &
+q 3 policy app.domain.recovery.policy 9 115 $S/mut/recovery_policy.pick tests/test_recovery_plan_service_integration.py tests/test_recovery_decision_integration.py tests/test_original_order_recovery_integration.py tests/test_recovery_reminder_integration.py tests/test_recovery_case_detail_service.py &
+wait; cat $S/mut/2_*.txt
+
+Results that the record shows:
+app.domain.guard.verdict: 186 places, 3 tried, 1 caught, 2 missed
+   356: drop0: oldest is None
+   403: sign: item.last_answer_at is None or item.last_answer_at < max(charges) + VALID_FOR
+
+app.domain.payments.truth: 83 places, 4 tried, 0 caught, 4 missed
+   86: minmax: max(scans, key=lambda item: item.observed_at).fact_value.strip() == "0"
+   119: drop2: if confirmed and failed and not late_authorization:
+   119: drop1: if confirmed and failed and not late_authorization:
+   136: never: if confirmed:
+app.domain.payments.state_machine: 25 places, 1 tried, 0 caught, 1 missed
+   141: bool: late_authorization = current_state is PaymentState.FAILED and incoming_state in {
+The output of the policy file in this pass is not in the record. Its five faults were tried again in the third pass.
+The program ended the baseline of each file with success, else it stops.
+
+================ 4. Third pass: the ones still missed, one by one, against every test that names the same rule
+
+Command:
+S=$S; cd $S/audit/apps/api; . $S/env.sh; B=$RECLAIMRAIL_DATABASE_URL; P=$PWD/.venv/bin/python
+grep -rln "resolve_payment_truth" app; T=$(grep -lE "payment_confirmed|PAYMENT_CONFIRMED|source_conflict|SOURCE_CONFLICT|resolve_payment_truth|late_authorization|LATE_AUTHORIZATION" tests/test_*.py | grep -v "phase17b\|simulation\|whole_\|zz_audit\|safe_core\|test_purchase_recovery_int"); echo "$T" | wc -l
+C=$(grep -lE "policy_checks|not_already_paid|\.checks\b" tests/test_*.py | grep -v "whole_\|simulation\|zz_audit"); echo $C
+python3 - <<'E'
+import json
+S='$S/mut/'
+for n in('payments_truth','payments_state_machine','recovery_policy'):
+    for i,x in enumerate(json.load(open(S+n+'.pick'))): json.dump([x],open(f'{S}{n}.{i}','w'))
+E
+su postgres -c "psql -qc 'create database rr_audit4 template rr_audit owner reclaimrail'"
+g(){ n=$1; o=$2; shift 2; RECLAIMRAIL_DATABASE_URL=$(echo $B | sed "s#/reclaimrail\$#/rr_audit$n#") timeout 280 $P $S/mut/mut.py "$@" > $S/mut/3_$o.txt 2>&1; }
+( g 1 t0 app.domain.payments.truth 9 130 $S/mut/payments_truth.0 $T; g 1 t1 app.domain.payments.truth 9 130 $S/mut/payments_truth.1 $T ) &
+( g 2 t2 app.domain.payments.truth 9 130 $S/mut/payments_truth.2 $T; g 2 t3 app.domain.payments.truth 9 130 $S/mut/payments_truth.3 $T ) &
+( g 3 s0 app.domain.payments.state_machine 9 130 $S/mut/payments_state_machine.0 $T; g 3 p0 app.domain.recovery.policy 9 100 $S/mut/recovery_policy.0 $C; g 3 p1 app.domain.recovery.policy 9 100 $S/mut/recovery_policy.1 $C ) &
+( for i in 2 3 4; do g 4 p$i app.domain.recovery.policy 9 100 $S/mut/recovery_policy.$i $C; done ) &
+wait; tail -n +1 $S/mut/3_*.txt
+
+Results:
+==> $S/mut/3_p0.txt <==
+app.domain.recovery.policy: 211 places, 1 tried, 0 caught, 1 missed
+   584: not: not named_day,
+
+==> $S/mut/3_p1.txt <==
+app.domain.recovery.policy: 211 places, 1 tried, 0 caught, 1 missed
+   547: not: not case.payment_evidence_conflict,
+
+==> $S/mut/3_p2.txt <==
+app.domain.recovery.policy: 211 places, 1 tried, 0 caught, 1 missed
+   654: cmp: proposal.currency == case.currency,
+
+==> $S/mut/3_p3.txt <==
+app.domain.recovery.policy: 211 places, 1 tried, 0 caught, 1 missed
+   440: not: not case.purchase_paid,
+
+==> $S/mut/3_p4.txt <==
+app.domain.recovery.policy: 211 places, 1 tried, 0 caught, 1 missed
+   326: cmp: and proposal.amount_minor > policy.automatic_amount_limit_minor
+
+==> $S/mut/3_s0.txt <==
+app.domain.payments.state_machine: 25 places, 1 tried, 1 caught, 0 missed
+
+==> $S/mut/3_t0.txt <==
+app.domain.payments.truth: 83 places, 1 tried, 0 caught, 1 missed
+   86: minmax: max(scans, key=lambda item: item.observed_at).fact_value.strip() == "0"
+
+==> $S/mut/3_t1.txt <==
+app.domain.payments.truth: 83 places, 1 tried, 1 caught, 0 missed
+
+==> $S/mut/3_t2.txt <==
+app.domain.payments.truth: 83 places, 1 tried, 1 caught, 0 missed
+
+==> $S/mut/3_t3.txt <==
+app.domain.payments.truth: 83 places, 1 tried, 1 caught, 0 missed
+
+================ 5. What the audit concluded from it
+
+13 tried again: 5 caught (guard 342; truth 119 twice and 136; state machine 141), 1 changes nothing (guard 356),
+7 real gaps (guard 403; policy 326, 440, 547, 584, 654; truth 86).
+Not finished: app.domain.experiments.outcomes was started; its tests were too slow. The other 68 misses were not looked at one by one.

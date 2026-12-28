@@ -5,10 +5,10 @@ that cancels the link first and closes the case afterwards (``recovery_compensat
 """
 
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Final
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.recovery import RecoveryAction, RecoveryActionStatus, RecoveryCase
@@ -20,6 +20,8 @@ AMOUNT_CHANGED_REASON: Final = "purchase_amount_changed_by_shop"
 SAID_BY_THE_SHOP: Final = frozenset({ENDED_BY_SHOP_REASON, AMOUNT_CHANGED_REASON})
 # Our own rules ended the recovery while its link was open.
 RECOVERY_STOPPED_REASON: Final = "recovery_stopped"
+# How long after each empty search for a link whose answer was lost the next one follows.
+LINK_SEARCH_DELAYS: Final = (timedelta(seconds=30), timedelta(minutes=2), timedelta(minutes=10))
 
 
 def may_have_unrecorded_link(action: RecoveryAction) -> bool:
@@ -34,6 +36,21 @@ def may_have_unrecorded_link(action: RecoveryAction) -> bool:
             RecoveryActionStatus.NEEDS_CHECK.value,
             RecoveryActionStatus.FAILED.value,
         }
+    )
+
+
+def lost_link_is_searched() -> ColumnElement[bool]:
+    """The case of the query around it asked for a link, nobody knows whether it exists, and the
+    first searches are not over. Later ones take up to a day: a payment does not wait for them."""
+    return exists().where(
+        RecoveryAction.recovery_case_id == RecoveryCase.id,
+        RecoveryAction.action_type == RecoveryActionType.CREATE_PAYMENT_LINK.value,
+        RecoveryAction.provider_action_id.is_(None),
+        RecoveryAction.execution_attempt_count > 0,
+        RecoveryAction.status.in_(
+            (RecoveryActionStatus.EXECUTING.value, RecoveryActionStatus.NEEDS_CHECK.value)
+        ),
+        RecoveryAction.provider_lookup_count < len(LINK_SEARCH_DELAYS),
     )
 
 

@@ -24,7 +24,12 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProviderError,
     RazorpayPaymentLinkStatus,
 )
-from app.services.link_withdrawal import SAID_BY_THE_SHOP, may_have_unrecorded_link
+from app.services.link_withdrawal import (
+    LINK_SEARCH_DELAYS,
+    SAID_BY_THE_SHOP,
+    lost_link_is_searched,
+    may_have_unrecorded_link,
+)
 from app.services.purchase_service import (
     attach_recovery_link_order,
     lock_purchase_for_attempt,
@@ -36,7 +41,6 @@ from app.services.recovery_action_executor import (
     DEFAULT_ACTION_CLAIM_TIMEOUT,
     DEFAULT_PAYMENT_LINK_LIFETIME,
     LINK_CONFIRMED_ABSENT_BY_PERSON,
-    LINK_SEARCH_DELAYS,
     payment_link_reference,
 )
 from app.services.recovery_approval_service import RecoveryApprovalInvalidation
@@ -331,10 +335,18 @@ async def prepare_late_authorization_compensation(
     payment_succeeded = (
         _payment_requires_recovery_stop(payment_attempt)
         or purchase_blocks_recovery(purchase, recovery_case_id=recovery_case.id)
-        # The case's own address was paid, but a link of it is open beside it.
+        # The case's own address was paid, but a link of it is open beside it, or may be.
         or (
             purchase.paid_source == PurchasePaidSource.RESUMED_ORDER.value
-            and recovery_case.active_payment_link_id is not None
+            and (
+                recovery_case.active_payment_link_id is not None
+                or await session.scalar(
+                    select(RecoveryCase.id).where(
+                        RecoveryCase.id == recovery_case.id, lost_link_is_searched()
+                    )
+                )
+                is not None
+            )
         )
     )
     if not payment_succeeded and recovery_case.link_withdrawal_reason is None:

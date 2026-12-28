@@ -360,8 +360,14 @@ def build_deterministic_recovery_plan(
     new_order_active = (
         case.new_order_until is not None and context.planned_at < case.new_order_until
     )
+    paused = (
+        case.emergency_stops
+        or case.purchase_join_pending
+        or case.order_registration_open
+        or new_order_active
+    )
     held = _held_back(context, policy)
-    if held is not None and _a_person_instead(context):
+    if (held is not None or paused) and _a_person_instead(context):
         return _escalation(context, policy)
     if held is not None:
         reason, look_again = held
@@ -376,12 +382,7 @@ def build_deterministic_recovery_plan(
             context=context,
             policy=policy,
         )
-    if (
-        case.emergency_stops
-        or case.purchase_join_pending
-        or case.order_registration_open
-        or new_order_active
-    ):
+    if paused:
         return _bounded_plan(
             decision=RecoveryPlanDecision.WAIT,
             reasoning_summary="Recovery is paused; check again later",

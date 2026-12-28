@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, and_, exists, or_, select, true
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.order_registration import OrderRegistration, OrderRegistrationStatus
@@ -27,6 +27,7 @@ from app.db.models.original_order import (
 )
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
+from app.db.models.purchase_ending import PurchaseStatusReport
 from app.db.models.recovery import RecoveryAction, RecoveryAuditActor, RecoveryCase
 from app.db.models.recovery_receipt import RecoveryReceipt
 from app.domain.purchase_endings.reports import Standing, can_change_again, why_not_to_ask
@@ -77,6 +78,7 @@ from app.services.pre_contact_check import (
     ask_razorpay,
     judge_answer,
 )
+from app.services.purchase_ending_effects import the_shop_said
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
@@ -95,6 +97,8 @@ HOLD: Final = timedelta(minutes=1)
 LOOK_AGAIN: Final = timedelta(minutes=2)
 # How long after its last change a case can still give a result. Older ones are history.
 RESULT_LOOK_BACK: Final = timedelta(days=7)
+# A report may have been taken before our last word and stored after it.
+REPORT_ON_ITS_WAY: Final = timedelta(minutes=5)
 ENDED_BY_PERSON = frozenset(
     {"approval_expired_without_execution", "approval_rejected_without_execution"}
 )
@@ -505,11 +509,20 @@ async def _cases_with_news(
     after: tuple[datetime, UUID] | None,
     page_size: int,
 ) -> list[tuple[UUID, datetime]]:
-    """Ended cases whose receipt no message has named yet, the newest first."""
+    """Ended cases with a receipt that no message has named, or with a report of the shop that is
+    newer than our last word. The newest first. Whether there is news is decided afterwards."""
     order = OrderRegistration
+    # One that was taken back never told the shop anything.
+    told = and_(
+        MerchantDelivery.purchase_id == RecoveryCase.purchase_id,
+        MerchantDelivery.kind == DeliveryKind.RESULT.value,
+        MerchantDelivery.status != DeliveryStatus.CANCELLED.value,
+    )
+    last_word = select(func.max(MerchantDelivery.created_at)).where(told).scalar_subquery()
     found = await session.execute(
         select(RecoveryCase.id, RecoveryCase.updated_at)
         .join(PaymentAttempt, PaymentAttempt.id == RecoveryCase.payment_attempt_id)
+        .join(Purchase, Purchase.id == RecoveryCase.purchase_id)
         .join(
             RecoveryReceipt,
             and_(
@@ -531,12 +544,14 @@ async def _cases_with_news(
                 order.provider_order_id == PaymentAttempt.provider_order_id,
                 order.status == OrderRegistrationStatus.VERIFIED.value,
             ),
-            # A newer message than the receipt means that nothing changed since.
-            ~exists().where(
-                MerchantDelivery.purchase_id == RecoveryCase.purchase_id,
-                MerchantDelivery.kind == DeliveryKind.RESULT.value,
-                MerchantDelivery.message["receipt_sha256"].astext
-                == RecoveryReceipt.document_sha256,
+            or_(
+                ~exists().where(
+                    told,
+                    MerchantDelivery.message["receipt_sha256"].astext
+                    == RecoveryReceipt.document_sha256,
+                ),
+                # A report changes neither the case nor its receipt.
+                the_shop_said(PurchaseStatusReport.received_at > last_word - REPORT_ON_ITS_WAY),
             ),
         )
         .where(

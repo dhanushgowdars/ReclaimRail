@@ -3,6 +3,7 @@ jobs that would hold up others. PostgreSQL and the product's own code; everythin
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -10,6 +11,7 @@ from uuid import uuid4
 
 import httpx2
 import pytest
+import pytest_asyncio
 from pydantic import SecretStr
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
@@ -57,8 +59,12 @@ __all__ = ["orders", "runtime", "shop"]
 GUARD = "/guard/v1/collect-check"
 
 
-def other_shop(shop: Shop) -> Shop:
-    return Shop(sessions=shop.sessions, account_id=OTHER, order_id=f"order_b{uuid4().hex}")
+@pytest_asyncio.fixture
+async def theirs(shop: Shop) -> AsyncIterator[Shop]:
+    """Another shop in the same database. It leaves nothing behind either."""
+    other = Shop(sessions=shop.sessions, account_id=OTHER, order_id=f"order_b{uuid4().hex}")
+    yield other
+    await other.cleanup()
 
 
 async def of_other(runtime: Runtime, path: str, body: bytes) -> httpx2.Response:
@@ -71,11 +77,11 @@ async def of_other(runtime: Runtime, path: str, body: bytes) -> httpx2.Response:
 @pytest.mark.asyncio
 async def test_a_note_with_the_id_of_another_shops_step_joins_and_ends_nothing(
     runtime: Runtime,
+    theirs: Shop,
 ) -> None:
     """A payment of shop B names a step of shop A in its notes. Then B cancels its own number."""
     shop = runtime.shop
     case_id, action_id = await shop.case_with_link()
-    theirs = other_shop(shop)
     notes = {"notes": {"recovery_action_id": str(action_id)}}
     await theirs.webhook("evil", "failed", 3, extra=notes)
     ours, foreign = await shop.purchase(), await theirs.purchase()
@@ -103,11 +109,11 @@ async def test_a_note_with_the_id_of_another_shops_step_joins_and_ends_nothing(
 @pytest.mark.asyncio
 async def test_a_row_that_was_joined_across_shops_before_still_reports_nothing(
     runtime: Runtime,
+    theirs: Shop,
 ) -> None:
     """The second lock: also with such a join in the records, B's report is not about A."""
     shop = runtime.shop
     await shop.case_with_link()
-    theirs = other_shop(shop)
     await theirs.webhook("b", "failed", 3)
     ours = await shop.purchase()
     async with shop.sessions.begin() as session:
@@ -152,13 +158,12 @@ async def test_a_payment_through_our_own_link_still_joins(runtime: Runtime) -> N
 
 @pytest.mark.asyncio
 async def test_a_report_selects_the_case_of_its_own_purchase_only(
-    runtime: Runtime, orders: Orders
+    runtime: Runtime, theirs: Shop, orders: Orders
 ) -> None:
     shop = runtime.shop
     await register(shop, orders.create(shop.order_id), 0)
     await orders.check(0.5)
     own = await shop.failed_case()
-    theirs = other_shop(shop)
     foreign = await theirs.failed_case()
     assert (await runtime.told(1, "cancelled")).status_code == 202
     async with shop.sessions() as session:

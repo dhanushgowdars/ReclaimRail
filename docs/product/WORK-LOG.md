@@ -2467,7 +2467,7 @@ Asked for by the owner: one focused read of `ec2a821` by a reader (an AI helper)
 
 ## 28 December 2026: A4, tables, entries and workers for B3 and C3
 
-`DEC-237` to `DEC-243`; AR-06, AR-08, AR-10, AR-12, AR-13, AR-14, AR-16, AR-17, EFF-09; T-18, T-23, T-39, T-84 to T-104. Base `b0d3f63`. Not run: Razorpay, outside AI, drand, protected data, live payment, a real notice, and no old experiment again.
+`DEC-237` to `DEC-243`; AR-06, AR-08, AR-10, AR-12, AR-13, AR-14, AR-16, AR-17, EFF-09; T-18, T-23, T-39, T-84 to T-109. Base `b0d3f63`. Not run: Razorpay, outside AI, drand, protected data, live payment, a real notice, and no old experiment again.
 
 **Brought in first: the merge of A3 and the notes of C3 and B3.** Results and raw files: `ENGINEERING-EVIDENCE.md`, "History".
 
@@ -2486,14 +2486,16 @@ Asked for by the owner: one focused read of `ec2a821` by a reader (an AI helper)
 - **The gap is closed:** one question about the shop's reports is asked at plan, policy, approval, link, address, message, reminder, promise and guard. Our own steps wait for what the guard allowed to others.
 - **Found by myself while joining, corrected before the first commit `339c3d0`:** the MCP package was loaded while switched off; a case slept on after a person had refused a promise; an error at the start of a side job could end a round of the ledger.
 
-**Three independent reads of `339c3d0`** (AI helpers that had not written the code, with trial tests on PostgreSQL) found 23 different points. All were tried here, all are corrected: T-88 to T-103. The two worst: **questions of agents held up payment events for up to 20 seconds** (T-94), and **one shop could end another shop's recovery** through a foreign ID in the notes of a payment (T-95). The corrections themselves were read by nobody else.
+**Three independent reads of `339c3d0`** (AI helpers that had not written the code, with trial tests on PostgreSQL) found 23 different points. All were tried here, all are corrected: T-88 to T-103. The two worst: **questions of agents held up payment events for up to 20 seconds** (T-94), and **one shop could end another shop's recovery** through a foreign ID in the notes of a payment (T-95). Then the corrections were read once more, see below.
 
 - **Measured again with the readers' own programs, on this computer:** 600 questions at once: payment events wait at most 0.2 seconds, before 12 to 20. Late payments, 5,000 reports and nothing new: 0.6 seconds, before 20.5. 3,000 left checkouts: 1.8 seconds, before 6.5.
 - **A first correction was not enough:** the late-payment look skipped what was known but still read all reports, 1.8 seconds for 5,000. Now each round reads a page of 500.
 - **Another first correction was wrong, and the last local run showed it** (T-104): 39 of 40 tests with real processes passed; one got an outdated "wait" from the guard. The cause was the correction against repeated questions. A trial test then showed the worse side: four workers in the same second got four times "allow". Now one. On the first version this test fails.
+- **Because of that a second read, of the corrections only** (`3a421ea`, by a reader that had not written them): five points, all proven with trial tests, T-105 to T-109. The worst: a shop that cancelled after our "recovered" never heard "needs attention". It found no way to two "allows", no foreign join and no weaker rule for stops, disputes and approvals. All nine new tests fail on `3a421ea`. **These last corrections were read by nobody else.**
+- **GitHub Actions on `3a421ea`:** pull request [52235665668](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52235665668) passed, 4,027 backend tests; push [52235661537](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52235661537) **failed, 1 test**, `test_every_purchase_gets_its_turn`. Cause: new tests of A4 left three purchases of a second shop in the database, and which purchase had its turn depended on random IDs. The tests now clean up; no product code was at fault.
 - **One old test had to change:** each reason of a result belonged to exactly one kind of result. `purchase_ended` now stands for "stopped" and for "money came all the same".
 
-**Checked here:** 1,720 neighbouring tests after the first corrections (one failed, the old test above); after all corrections @@LOCAL@@; ruff, format, mypy (377 files) and `alembic check` clean; migration up, down and up again, also with stored rows. The full run is left to GitHub Actions: @@RUN@@.
+**Checked here:** 1,720 neighbouring tests after the first corrections (one failed, the old test above); after all corrections three groups (677 and 427 passed; of 40 with real processes one failed and led to T-104), and after that correction 206 tests of the guard, the shop's entries and all whole-way tests, all passed; ruff, format, mypy (377 files) and `alembic check` clean; migration up, down and up again, also with stored rows. The full run is left to GitHub Actions: @@RUN@@.
 
 **Left open:** nothing is sent by a real notice; no real shop, agent or model was asked; a second's gap between storing a message and noticing its day; a wrong clock at a shop; T-84 to T-87.
 

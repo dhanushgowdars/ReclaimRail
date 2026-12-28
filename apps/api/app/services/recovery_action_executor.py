@@ -36,7 +36,7 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProviderError,
     RazorpayPaymentLinkRequest,
 )
-from app.services.link_withdrawal import stop_case
+from app.services.link_withdrawal import LINK_SEARCH_DELAYS, stop_case
 from app.services.outside_collection import lock_against_other_agents
 from app.services.purchase_service import (
     attach_recovery_link_order,
@@ -82,7 +82,6 @@ RATE_LIMIT_DEADLINE = timedelta(hours=6)
 # after each earlier look. One empty search is not proof, because a new link may not
 # be searchable yet. After the last one a person decides; nothing is created again.
 LINK_CONFIRMED_ABSENT_BY_PERSON = "link_confirmed_absent_by_person"
-LINK_SEARCH_DELAYS = (timedelta(seconds=30), timedelta(minutes=2), timedelta(minutes=10))
 LINK_SEARCH_RETRY_DELAY = timedelta(minutes=5)
 LINK_SEARCH_DEADLINE = timedelta(hours=6)
 

@@ -38,6 +38,7 @@ from app.domain.recovery.outcomes import (
 from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProvider,
 )
+from app.services.link_withdrawal import lost_link_is_searched
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
@@ -337,8 +338,9 @@ def _credits_without_outcome() -> Select[tuple[UUID]]:
         .join(RecoveryCase, RecoveryCase.id == RecoveryCredit.recovery_case_id)
         .where(
             RecoveryCredit.route == CreditRoute.ORIGINAL_ORDER.value,
-            # A link that is open beside it is taken back first.
+            # A link that is open beside it, or may be, is taken back first.
             RecoveryCase.active_payment_link_id.is_(None),
+            ~lost_link_is_searched(),
             ~exists().where(
                 RecoveryOutcome.recovery_case_id == RecoveryCase.id,
                 RecoveryOutcome.status.in_(

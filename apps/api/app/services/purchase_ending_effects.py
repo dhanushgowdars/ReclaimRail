@@ -60,18 +60,25 @@ def _address_is_open(purchase_id: UUID) -> ColumnElement[bool]:
     )
 
 
-async def _reported_cases(session: AsyncSession, *, at_most: int) -> tuple[UUID, ...]:
+def the_shop_said(*also: ColumnElement[bool]) -> ColumnElement[bool]:
+    """A report about the purchase of the query around it, for which ``also`` holds as well."""
     report = PurchaseStatusReport
     by_number = exists().where(
+        *also,
         Purchase.reference_type == PurchaseReferenceType.MERCHANT.value,
         report.account_id == Purchase.account_id,
         Purchase.provider_reference == report.account_id + ":" + report.purchase_number,
     )
     by_order = exists().where(
+        *also,
         belongs_to_purchase(Purchase.id),
         report.account_id == OrderRegistration.account_id,
         report.purchase_number == OrderRegistration.merchant_reference,
     )
+    return or_(by_number, by_order)
+
+
+async def _reported_cases(session: AsyncSession, *, at_most: int) -> tuple[UUID, ...]:
     rows = await session.scalars(
         select(RecoveryCase.id)
         .join(Purchase, Purchase.id == RecoveryCase.purchase_id)
@@ -79,7 +86,7 @@ async def _reported_cases(session: AsyncSession, *, at_most: int) -> tuple[UUID,
             RecoveryCase.status.not_in(TERMINAL_CASE_STATUS_VALUES),
             RecoveryCase.link_withdrawal_reason.is_(None),
             Purchase.status != PurchaseStatus.PAID.value,
-            or_(by_number, by_order),
+            the_shop_said(),
         )
         .order_by(func.random())
         .limit(at_most)

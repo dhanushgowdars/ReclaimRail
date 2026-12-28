@@ -9,6 +9,7 @@ Until the shared schema has a table, the reports are kept in memory, and no real
 """
 
 import asyncio
+import logging
 from collections import defaultdict
 from collections.abc import AsyncIterator, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
@@ -44,6 +45,8 @@ from app.domain.purchase_endings.reports import (
 from app.services.purchase_service import merchant_purchase_reference
 
 PROVIDER: Final = "razorpay"
+
+LOGGER = logging.getLogger("reclaimrail.purchase-endings")
 
 
 @dataclass(frozen=True, slots=True)
@@ -287,6 +290,7 @@ class LatePaymentLook:
     newly_open: tuple[LatePayment, ...]
     # Where the next look goes on. None: this one reached the end.
     go_on_after: PurchaseKey | None = None
+    failed: int = 0
 
 
 async def look_for_late_payments(
@@ -303,18 +307,34 @@ async def look_for_late_payments(
     One look has an end, so that many reports never keep the next payment from being found.
     """
     page = await store.reported_purchases(after=after, at_most=at_most)
-    opened = []
+    opened: list[LatePayment] = []
+    failed = 0
     for key in page.with_money:
-        found = await load_standing(store, key)
-        for payment in await load_payments(session, key):
-            reason = why_a_person_looks(payment, found)
-            if reason is None:
-                continue
-            late = LatePayment(key, payment, reason, now)
-            if await store.open_late_payment(late):
-                opened.append(late)
+        try:
+            # Of its own, so that one bad purchase never keeps the ones behind it from a person.
+            async with session.begin_nested():
+                opened += await _late_payments_of(session, store, key, now=now)
+        except Exception as error:
+            failed += 1
+            LOGGER.error("The payments of one purchase cannot be read: %s", type(error).__name__)
     return LatePaymentLook(
         purchases=len(page.with_money),
         newly_open=tuple(opened),
         go_on_after=page.go_on_after,
+        failed=failed,
     )
+
+
+async def _late_payments_of(
+    session: AsyncSession, store: PurchaseReportStore, key: PurchaseKey, *, now: datetime
+) -> list[LatePayment]:
+    opened = []
+    found = await load_standing(store, key)
+    for payment in await load_payments(session, key):
+        reason = why_a_person_looks(payment, found)
+        if reason is None:
+            continue
+        late = LatePayment(key, payment, reason, now)
+        if await store.open_late_payment(late):
+            opened.append(late)
+    return opened

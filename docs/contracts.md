@@ -1901,12 +1901,12 @@ The body of 200, 202 and 409 is `{"status", "ended", "purchase_known"}`. `purcha
 | Right before a link, an address, a message or a reminder | not done | not done |
 | Address of the customer | closes with `purchase_ended` | closes with `amount_changed` |
 | Open Payment Link | is cancelled at Razorpay by the same service that cancels a link after a payment (`recovery_compensation_service.py`); a payment that arrives first wins | the same |
-| Message to the shop | `stopped`, reason `purchase_ended`. If money came all the same: `needs_attention`, whichever came first, never "recovered" | `needs_attention`, reason `amount_changed`, if money came for the old amount |
+| Message to the shop | `stopped`, reason `purchase_ended`. If money came all the same: `needs_attention`, whichever came first, never "recovered". A report after our result brings a new message, up to 7 days after the end of the case | `needs_attention`, reason `amount_changed`, if money came for the old amount |
 | Guard (section 42), promise (section 43) | `deny`; the promise ends | `wait` |
 
 An order with a new amount is accepted for a purchase only if it has exactly the newest reported amount. If the order was registered first and refused, it is judged once more when the report comes, in the same transaction.
-The case about the old amount ends as soon as that order is confirmed, or 3 days after the report. A later failed payment about the new amount may then open **one** second case. A case that ended for any other reason opens none.
-**A link that may exist is never left behind.** Whatever ends the case, it stays open for the service that cancels links until Razorpay has confirmed the cancellation. That also holds for a link whose creation got no answer.
+The case about the old amount ends as soon as that order is confirmed, or 3 days after the report. A payment that fails after that about the new amount may open **one more** case, so each new amount of the shop allows one, also the first amount again. Never two at once. A case that ended for any other reason opens none.
+**A link that may exist is never left behind.** Whatever ends the case, it stays open for the service that cancels links until Razorpay has confirmed the cancellation. That also holds for a link whose creation got no answer. If the original order was paid meanwhile, the case waits for the first searches only, about 13 minutes.
 **One shop only.** A report reaches a purchase only if the account of the report is the account of the purchase. A payment of another account never joins a purchase, also not with one of our IDs in its notes.
 
 **Money that comes anyway is stored as always.** The worker `recovery-outcome` goes through the reports in pages of 500 and writes it to `late_payments` once per payment: `paid_and_cancelled`, `paid_and_expired`, `paid_another_amount` or `paid_while_amount_unclear`.

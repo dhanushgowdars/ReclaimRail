@@ -127,7 +127,7 @@ class ShopSideJobs:
             )
         # Only now: what was not stored is looked at again.
         self._late_after = look.go_on_after
-        return {"late_payments_opened": len(look.newly_open)}
+        return {"late_payments_opened": len(look.newly_open), "late_payments_unread": look.failed}
 
     async def _exceptions(self) -> Counts:
         async with self.session_factory() as session:

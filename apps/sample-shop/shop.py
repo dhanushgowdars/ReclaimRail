@@ -7,6 +7,7 @@ It works only with Razorpay Test Mode keys. No real money moves and nothing is r
 """
 
 import base64
+import binascii
 import hashlib
 import hmac
 import html
@@ -18,8 +19,8 @@ import sqlite3
 import sys
 import threading
 import time
-from collections.abc import Iterator, Mapping
-from contextlib import closing, contextmanager
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http.client import HTTPException
@@ -41,6 +42,8 @@ GIFT_WRAP_MINOR = 5_000
 MAXIMUM_BODY = 64 * 1024
 NO_ANSWER = "The payment provider cannot be reached. Please try again."
 SIGNATURE_LIFETIME_SECONDS = 300
+# Slows down whoever tries passwords.
+WRONG_PASSWORD_SECONDS = 1.0
 REPORT_PAUSE_SECONDS = 15
 # A report that nobody confirmed is repeated later and later, but never given up.
 LONGEST_REPORT_PAUSE_SECONDS = 3_600
@@ -56,21 +59,43 @@ OWN_FINDINGS = {
     "paid_another_amount",
     "paid_twice",
     "payment_returned",
+    "refund_failed",
+    "paid_after_closing",
 }
 
 # What Razorpay knows about the payments of one purchase.
 PAID, UNCLEAR, ON_ITS_WAY, NOTHING_PAID = "paid", "unclear", "on_its_way", "nothing_paid"
 
-# Columns that a shop from before 28 December 2026 does not have yet.
+# How a person can settle an order. None of them delivers, refunds or asks for money.
+MONEY_RETURNED, NO_PAYMENT, BY_HAND = "money_returned", "no_payment", "by_hand"
+SHORTEST_NOTE, LONGEST_NOTE = 10, 500
+STAFF_LIST = 200
+
+# A payment that is said to exist, and not the one that the order was delivered for.
+OPEN_PAYMENT = """(confirming IS NOT NULL AND confirming IS NOT
+    (SELECT payment_id FROM fulfilments WHERE order_id = orders.id))"""
+
+# Columns that a shop from before does not have yet.
 NEW_COLUMNS = {
-    "must_ask": "INTEGER NOT NULL DEFAULT 0",
-    # 0: from before, so nobody knows. Such an order never expires.
-    "created_at": "INTEGER NOT NULL DEFAULT 0",
-    "product": "TEXT NOT NULL DEFAULT 'shirt'",
-    # "cancelled" or "expired". Over for good.
-    "ended": "TEXT",
-    # Counts what we told ReclaimRail about the purchase itself.
-    "status_reports": "INTEGER NOT NULL DEFAULT 0",
+    "orders": {
+        "must_ask": "INTEGER NOT NULL DEFAULT 0",
+        # 0: from before, so nobody knows. Such an order never expires.
+        "created_at": "INTEGER NOT NULL DEFAULT 0",
+        "product": "TEXT NOT NULL DEFAULT 'shirt'",
+        # "cancelled" or "expired". Over for good.
+        "ended": "TEXT",
+        # Counts what we told ReclaimRail about the purchase itself.
+        "status_reports": "INTEGER NOT NULL DEFAULT 0",
+        # What a person decided last (settlements). From then on nothing is delivered by itself.
+        "closed": "INTEGER",
+        # When Razorpay is asked next about the payment in "confirming", and how often it was.
+        "ask_at": "INTEGER NOT NULL DEFAULT 0",
+        "asks": "INTEGER NOT NULL DEFAULT 0",
+        # What ReclaimRail said to the report about the order.
+        "last_answer": "INTEGER",
+    },
+    "replaced_orders": {"last_answer": "INTEGER"},
+    "reports": {"last_answer": "INTEGER"},
 }
 TABLES = """
 CREATE TABLE IF NOT EXISTS orders (
@@ -123,6 +148,38 @@ CREATE TABLE IF NOT EXISTS fulfilments (
     payment_id TEXT NOT NULL,
     fulfilled_at INTEGER NOT NULL
 );
+-- What a person decided, with what Razorpay showed at that moment. Never changed afterwards.
+CREATE TABLE IF NOT EXISTS settlements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES orders (id),
+    problem TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    note TEXT NOT NULL,
+    decided_by TEXT NOT NULL,
+    payments TEXT NOT NULL,
+    settled_at INTEGER NOT NULL
+);
+-- Everything that needs a person, each for itself. What ReclaimRail said, it can take back. What
+-- the shop found itself, only a person settles. "needs_person" of the order shows the first one.
+CREATE TABLE IF NOT EXISTS warnings (
+    order_id INTEGER NOT NULL REFERENCES orders (id),
+    source TEXT NOT NULL CHECK (source IN ('shop', 'reclaimrail')),
+    reason TEXT NOT NULL,
+    PRIMARY KEY (order_id, source, reason)
+);
+CREATE TRIGGER IF NOT EXISTS warning_comes AFTER INSERT ON warnings BEGIN
+    UPDATE orders SET needs_person = (SELECT reason FROM warnings WHERE order_id = NEW.order_id
+        ORDER BY source DESC, rowid LIMIT 1) WHERE id = NEW.order_id;
+END;
+CREATE TRIGGER IF NOT EXISTS warning_goes AFTER DELETE ON warnings BEGIN
+    UPDATE orders SET needs_person = (SELECT reason FROM warnings WHERE order_id = OLD.order_id
+        ORDER BY source DESC, rowid LIMIT 1) WHERE id = OLD.order_id;
+END;
+-- One failed refund asks for a person once, however often Razorpay tells it.
+CREATE TABLE IF NOT EXISTS failed_refunds (
+    refund_id TEXT PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES orders (id)
+);
 """
 
 
@@ -132,6 +189,10 @@ class NotGenuine(Exception):
 
 class NotPossible(Exception):
     """Another system could not be asked or said no. The text is for the customer."""
+
+
+class NotSettled(Exception):
+    """A person cannot close the order in this way now. The text is for the staff."""
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -158,6 +219,8 @@ class Config:
     port: int = 8100
     # An order that nobody paid ends after this time. 0: never.
     order_lifetime_minutes: int = 0
+    # Opens the page of the staff. Empty: there is no such page.
+    staff_password: str = field(default="", repr=False)
 
     def __post_init__(self) -> None:
         if not self.key_id.startswith("rzp_test_"):
@@ -170,6 +233,10 @@ class Config:
             raise ValueError("The secret of the Razorpay webhook needs at least 16 characters")
         if self.order_lifetime_minutes < 0:
             raise ValueError("The lifetime of an order cannot be negative")
+        if self.staff_password and len(self.staff_password) < 16:
+            raise ValueError("The password of the staff page needs at least 16 characters")
+        if self.staff_password in {self.shared_secret, self.key_secret, self.webhook_secret} - {""}:
+            raise ValueError("The password of the staff page is used for something else")
 
     @classmethod
     def from_environment(cls, names: Mapping[str, str]) -> "Config":
@@ -191,6 +258,7 @@ class Config:
             webhook_secret=names.get("SAMPLE_SHOP_RAZORPAY_WEBHOOK_SECRET", "").strip(),
             host=names.get("SAMPLE_SHOP_HOST") or "127.0.0.1",
             port=int(names.get("SAMPLE_SHOP_PORT") or 8100),
+            staff_password=names.get("SAMPLE_SHOP_STAFF_PASSWORD", "").strip(),
             order_lifetime_minutes=int(names.get("SAMPLE_SHOP_ORDER_LIFETIME_MINUTES") or 0),
         )
 
@@ -206,10 +274,17 @@ class Shop:
         with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(TABLES)
-            known = {column["name"] for column in db.execute("PRAGMA table_info(orders)")}
-            for name, kind in NEW_COLUMNS.items():
-                if name not in known:
-                    db.execute(f"ALTER TABLE orders ADD COLUMN {name} {kind}")
+            for table, columns in NEW_COLUMNS.items():
+                known = {column["name"] for column in db.execute(f"PRAGMA table_info({table})")}
+                for name, kind in columns.items():
+                    if name not in known:
+                        db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+            for old in db.execute(
+                "SELECT id, needs_person FROM orders WHERE needs_person IS NOT NULL"
+                " AND id NOT IN (SELECT order_id FROM warnings)"
+            ).fetchall():
+                source = "shop" if old["needs_person"] in OWN_FINDINGS else "reclaimrail"
+                self._warn(db, old["id"], old["needs_person"], source)
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.config.database, timeout=10, isolation_level=None)
@@ -228,6 +303,31 @@ class Shop:
                 db.execute("ROLLBACK")
                 raise
             db.execute("COMMIT")
+
+    @staticmethod
+    def _warn(db: sqlite3.Connection, order_id: int, reason: str, source: str = "shop") -> None:
+        db.execute(
+            "INSERT INTO warnings VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+            (order_id, source, reason),
+        )
+
+    @classmethod
+    def _told(cls, db: sqlite3.Connection, order_id: int, reason: str | None) -> None:
+        """The newest word of ReclaimRail replaces its earlier one. The shop's own findings stay."""
+        db.execute(
+            "DELETE FROM warnings WHERE order_id = ? AND source = 'reclaimrail'", (order_id,)
+        )
+        if reason is not None:
+            cls._warn(db, order_id, reason, "reclaimrail")
+
+    @staticmethod
+    def _found_here(db: sqlite3.Connection, order_id: int) -> bool:
+        return (
+            db.execute(
+                "SELECT 1 FROM warnings WHERE order_id = ? AND source = 'shop'", (order_id,)
+            ).fetchone()
+            is not None
+        )
 
     # --- Asking others. ---
 
@@ -277,18 +377,19 @@ class Shop:
             }
         ).encode()
         # 409: it was reported with other content. A person looks at it there.
-        done = self._tell("/merchant/orders", body) in (200, 202, 409)
+        answer = self._tell("/merchant/orders", body)
+        done = answer in (200, 202, 409)
         with self._write() as db:
             # The order may have been replaced while we were waiting for the answer.
             db.execute(
-                "UPDATE orders SET reported = ?, report_tries = report_tries + 1"
-                " WHERE id = ? AND razorpay_order_id = ?",
-                (done, order["id"], order["razorpay_order_id"]),
+                "UPDATE orders SET reported = MAX(reported, ?), report_tries = report_tries + 1,"
+                " last_answer = ? WHERE id = ? AND razorpay_order_id = ?",
+                (done, answer, order["id"], order["razorpay_order_id"]),
             )
             db.execute(
-                "UPDATE replaced_orders SET reported = MAX(reported, ?)"
+                "UPDATE replaced_orders SET reported = MAX(reported, ?), last_answer = ?"
                 " WHERE razorpay_order_id = ?",
-                (done, order["razorpay_order_id"]),
+                (done, answer, order["razorpay_order_id"]),
             )
         return done
 
@@ -353,19 +454,22 @@ class Shop:
                 (moment,),
             ).fetchall()
         for report in waiting:
-            answer = self._tell(report["path"], report["body"].encode())
-            confirmed = answer if answer in (200, 202, 409) else None
-            pause = min(
-                REPORT_PAUSE_SECONDS << min(report["tries"], 10), LONGEST_REPORT_PAUSE_SECONDS
-            )
-            with self._write() as db:
-                db.execute(
-                    "UPDATE reports SET tries = tries + 1, next_try_at = ?,"
-                    " confirmed_with = COALESCE(confirmed_with, ?) WHERE id = ?",
-                    (moment + pause, confirmed, report["id"]),
-                )
-            if answer is None:
+            if self._send(report, moment) is None:
                 return  # Nobody answers. The others wait for the next round.
+
+    def _send(self, report: sqlite3.Row, moment: int) -> int | None:
+        """The bytes are the stored ones, each time. Only the time and its signature are new,
+        because ReclaimRail takes a signature for five minutes only."""
+        answer = self._tell(report["path"], report["body"].encode())
+        confirmed = answer if answer in (200, 202, 409) else None
+        pause = min(REPORT_PAUSE_SECONDS << min(report["tries"], 10), LONGEST_REPORT_PAUSE_SECONDS)
+        with self._write() as db:
+            db.execute(
+                "UPDATE reports SET tries = tries + 1, next_try_at = ?, last_answer = ?,"
+                " confirmed_with = COALESCE(confirmed_with, ?) WHERE id = ?",
+                (moment + pause, answer, confirmed, report["id"]),
+            )
+        return answer
 
     # --- Selling. ---
 
@@ -425,6 +529,7 @@ class Shop:
             and order["razorpay_order_id"] is not None
             and order["because"] is None
             and order["ended"] is None
+            and order["closed"] is None
             and order["needs_person"] is None
             and order["confirming"] is None
         )
@@ -450,8 +555,9 @@ class Shop:
             old = order["razorpay_order_id"]
             changed = db.execute(
                 "UPDATE orders SET razorpay_order_id = ?, amount_minor = ?, reported = 0,"
-                " report_tries = 0, pay_url = NULL, pay_until = NULL, created_at = ?"
-                " WHERE id = ? AND razorpay_order_id = ? AND ended IS NULL"
+                " report_tries = 0, last_answer = NULL, pay_url = NULL, pay_until = NULL,"
+                " created_at = ? WHERE id = ? AND razorpay_order_id = ?"
+                " AND ended IS NULL AND closed IS NULL"
                 " AND needs_person IS NULL AND confirming IS NULL"
                 " AND NOT EXISTS (SELECT 1 FROM fulfilments WHERE order_id = orders.id)",
                 (created, amount, int(time.time()), order["id"], old),
@@ -459,8 +565,16 @@ class Shop:
             # Not changed: something happened meanwhile. Nobody ever sees the new order then.
             if changed:
                 db.execute(
-                    "INSERT INTO replaced_orders VALUES (?, ?, ?, ?)",
-                    (old, order["id"], order["amount_minor"], order["reported"]),
+                    "INSERT INTO replaced_orders"
+                    " (razorpay_order_id, order_id, amount_minor, reported, last_answer)"
+                    " VALUES (?, ?, ?, ?, ?)",
+                    (
+                        old,
+                        order["id"],
+                        order["amount_minor"],
+                        order["reported"],
+                        order["last_answer"],
+                    ),
                 )
                 if amount != order["amount_minor"]:
                     self._write_status(db, order["id"], "amount_changed")
@@ -491,7 +605,8 @@ class Shop:
         with self._write() as db:
             ended = db.execute(
                 "UPDATE orders SET ended = ?, must_ask = ?, pay_url = NULL, pay_until = NULL"
-                " WHERE id = ? AND ended IS NULL AND confirming IS NULL AND needs_person IS NULL"
+                " WHERE id = ? AND ended IS NULL AND closed IS NULL"
+                " AND confirming IS NULL AND needs_person IS NULL"
                 " AND NOT EXISTS (SELECT 1 FROM fulfilments WHERE order_id = orders.id)",
                 (because, must_ask, order["id"]),
             ).rowcount
@@ -507,8 +622,8 @@ class Shop:
         with closing(self._connect()) as db:
             old = db.execute(
                 "SELECT page_key FROM orders WHERE created_at > 0 AND created_at <= ?"
-                " AND ended IS NULL AND needs_person IS NULL AND confirming IS NULL"
-                " AND razorpay_order_id IS NOT NULL"
+                " AND ended IS NULL AND closed IS NULL AND needs_person IS NULL"
+                " AND confirming IS NULL AND razorpay_order_id IS NOT NULL"
                 " AND NOT EXISTS (SELECT 1 FROM fulfilments WHERE order_id = orders.id)"
                 " ORDER BY id LIMIT 20",
                 (int(time.time() if now is None else now) - lifetime,),
@@ -526,6 +641,26 @@ class Shop:
             if order is not None and self._ask_razorpay(order) != ON_ITS_WAY:
                 with self._write() as db:
                     db.execute("UPDATE orders SET must_ask = 0 WHERE id = ?", (order["id"],))
+
+    def ask_about_waiting_payments(self, now: float | None = None) -> None:
+        """Somebody is said to have paid, and Razorpay did not say yes or no yet. The pause grows to
+        an hour. Until then the order stands on the page of the staff."""
+        moment = int(time.time() if now is None else now)
+        with self._write() as db:
+            waiting = db.execute(
+                f"SELECT page_key, asks FROM orders WHERE {OPEN_PAYMENT} AND ask_at <= ?"
+                " ORDER BY ask_at, id LIMIT 20",
+                (moment,),
+            ).fetchall()
+            for each in waiting:
+                pause = REPORT_PAUSE_SECONDS << min(each["asks"], 10)
+                db.execute(
+                    "UPDATE orders SET asks = asks + 1, ask_at = ? WHERE page_key = ?",
+                    (moment + min(pause, LONGEST_REPORT_PAUSE_SECONDS), each["page_key"]),
+                )
+        for each in waiting:
+            with suppress(NotPossible):
+                self.look_again(each["page_key"])
 
     def customer_writes(self, page_key: str, text: str) -> bool:
         """Hand over what the customer wrote about this order (section 28). We answer nobody."""
@@ -566,7 +701,10 @@ class Shop:
             raise NotGenuine
         # Kept before Razorpay is asked: from now on nobody is offered to pay again.
         with self._write() as db:
-            db.execute("UPDATE orders SET confirming = ? WHERE id = ?", (payment_id, order["id"]))
+            db.execute(
+                "UPDATE orders SET confirming = ?, asks = 0, ask_at = 0 WHERE id = ?",
+                (payment_id, order["id"]),
+            )
         return self.look_again(page_key)
 
     def razorpay_event(self, headers: Mapping[str, str], body: bytes) -> None:
@@ -582,15 +720,17 @@ class Shop:
         ):
             raise NotGenuine
         event = json.loads(body)
-        if (
-            event["event"] not in ("payment.captured", "order.paid")
-            or event["account_id"] != self.config.account_id
-        ):
+        if event["account_id"] != self.config.account_id:
+            return
+        if event["event"] == "refund.failed":
+            return self._refund_failed(event["payload"])
+        if event["event"] not in ("payment.captured", "order.paid"):
             return
         payment = event["payload"]["payment"]["entity"]
         with self._write() as db:
             order = db.execute(
-                "UPDATE orders SET confirming = ? WHERE razorpay_order_id = ? OR id ="
+                "UPDATE orders SET confirming = ?, asks = 0, ask_at = 0"
+                " WHERE razorpay_order_id = ? OR id ="
                 " (SELECT order_id FROM replaced_orders WHERE razorpay_order_id = ?)"
                 " RETURNING page_key",
                 (str(payment["id"]), str(payment["order_id"]), str(payment["order_id"])),
@@ -598,36 +738,89 @@ class Shop:
         if order is None or self.look_again(order["page_key"]):
             return
         current = self.order(order["page_key"])
-        if current is not None and current["needs_person"] is None:
+        if current is None or (current["closed"] is not None and current["confirming"] is None):
+            return  # A person closed this order and knew this payment.
+        if current["needs_person"] is None:
             # Razorpay's own list does not show the payment yet. It shall send the event again.
             raise NotPossible("Razorpay does not show this payment as paid yet")
+
+    def _refund_failed(self, payload: dict[str, Any]) -> None:
+        """Money that we gave back is with us again. Only a person can say what follows."""
+        refund, payment = payload["refund"]["entity"], payload["payment"]["entity"]
+        if refund["payment_id"] != payment["id"]:
+            return
+        with self._write() as db:
+            order = db.execute(
+                "SELECT id FROM orders WHERE razorpay_order_id = :order OR id IN"
+                " (SELECT order_id FROM replaced_orders WHERE razorpay_order_id = :order"
+                # Paid through a link of ReclaimRail: another order at Razorpay, the same payment.
+                " UNION SELECT order_id FROM fulfilments WHERE payment_id = :payment"
+                " UNION SELECT order_id FROM messages"
+                " WHERE json_extract(body, '$.payment_id') = :payment)",
+                {"order": str(payment["order_id"]), "payment": str(payment["id"])},
+            ).fetchone()
+            if order is None:
+                return
+            new = db.execute(
+                "INSERT INTO failed_refunds VALUES (?, ?) ON CONFLICT (refund_id) DO NOTHING",
+                (str(refund["id"]), order["id"]),
+            ).rowcount
+            if new:
+                self._warn(db, order["id"], "refund_failed")
 
     def look_again(self, page_key: str) -> bool:
         """Ask Razorpay about a payment that is said to exist. True: the order is paid."""
         order = self.order(page_key)
         if order is None:
             return False
-        if order["because"] is not None:
-            self._look_at_a_second_payment(order)
-            return True
+        if order["because"] is not None or order["closed"] is not None:
+            self._look_at_another_payment(order)
+            return order["because"] is not None
         if order["needs_person"] != PAID_ELSEWHERE and (
             order["needs_person"] is not None or order["confirming"] is None
         ):
             return False
         return self._ask_razorpay(order) == PAID
 
-    def _look_at_a_second_payment(self, order: sqlite3.Row) -> None:
-        """The order is delivered, and another payment for it is said to exist."""
+    def _look_at_another_payment(self, order: sqlite3.Row) -> None:
+        """The order is delivered or closed, and a payment for it is said to exist."""
         other = order["confirming"]
-        if other in (None, order["paid_with"]) or order["needs_person"] is not None:
+        if other is None:
             return
-        payment = self._razorpay("GET", f"/v1/payments/{other}")
-        kept = payment.get("status") == "captured" and not payment.get("amount_refunded")
+        with closing(self._connect()) as db:
+            known = self._known_as_kept(db, order["closed"], other)
+        if known or (known is None and other == order["paid_with"]):
+            problem = None
+        else:
+            status = self._razorpay("GET", f"/v1/payments/{other}").get("status")
+            if status in ("created", "authorized"):
+                raise NotPossible("Razorpay does not show this payment as paid yet")
+            # A refund that is only started does not count: the money is still with us.
+            problem = self._paid_too_late(order) if status == "captured" else None
         with self._write() as db:
+            if problem is not None:
+                self._warn(db, order["id"], problem)
             db.execute(
-                "UPDATE orders SET needs_person = ?, confirming = NULL WHERE id = ?",
-                ("paid_twice" if kept else None, order["id"]),
+                "UPDATE orders SET confirming = NULL WHERE id = ? AND confirming IS ?",
+                (order["id"], other),
             )
+
+    @staticmethod
+    def _paid_too_late(order: sqlite3.Row) -> str:
+        if order["because"] is not None:
+            return "paid_twice"
+        return "paid_after_closing" if order["ended"] is None else f"paid_and_{order['ended']}"
+
+    @staticmethod
+    def _known_as_kept(db: sqlite3.Connection, closed: int | None, payment_id: str) -> bool | None:
+        """Did the person who closed the order know that we keep this payment? None: not seen."""
+        if closed is None:
+            return None
+        found = db.execute("SELECT payments FROM settlements WHERE id = ?", (closed,)).fetchone()
+        for payment in json.loads(found["payments"]):
+            if payment["id"] == payment_id:
+                return bool(payment["kept"])
+        return None
 
     def _orders_of(self, order: sqlite3.Row) -> list[sqlite3.Row]:
         """Every order at Razorpay for this purchase, the newest first."""
@@ -650,22 +843,30 @@ class Shop:
             for item, fits in seen
             if item.get("status") == "captured" and not item.get("amount_refunded")
         ]
-        if len(kept) == 1 and kept[0][1]:
+        # A payment of which only a part went back, or whose refund only began, is still a payment.
+        several = sum(item.get("status") == "captured" for item, _ in seen) > 1
+        if len(kept) == 1 and kept[0][1] and not several:
             with self._write() as db:
                 now = db.execute(
-                    "SELECT amount_minor, needs_person FROM orders WHERE id = ?", (order["id"],)
+                    "SELECT amount_minor FROM orders WHERE id = ?", (order["id"],)
                 ).fetchone()
-                if now["needs_person"] in OWN_FINDINGS:
+                if self._found_here(db, order["id"]):
                     return UNCLEAR
                 # The amount can have changed while Razorpay was asked.
                 if now["amount_minor"] == order["amount_minor"]:
                     done = self._fulfil(
                         db, order["id"], because="paid_in_the_shop", payment_id=kept[0][0]["id"]
                     )
+                    if done:
+                        # ReclaimRail knew a payment that this shop had not seen. This is it.
+                        db.execute(
+                            "DELETE FROM warnings WHERE order_id = ? AND reason = ?",
+                            (order["id"], PAID_ELSEWHERE),
+                        )
                     return PAID if done else UNCLEAR
             kept = [(kept[0][0], False)]
         problem = None
-        if len(kept) > 1:
+        if several:
             problem = "paid_twice"
         elif kept:
             problem = "paid_another_amount"
@@ -674,10 +875,7 @@ class Shop:
             problem = "payment_returned"
         if problem is not None:
             with self._write() as db:
-                db.execute(
-                    "UPDATE orders SET needs_person = ? WHERE id = ? AND needs_person IS NULL",
-                    (problem, order["id"]),
-                )
+                self._warn(db, order["id"], problem)
             return UNCLEAR
         states = {str(item.get("id")): item.get("status") for item, _ in seen}
         waiting = next((name for name, state in states.items() if state == "authorized"), None)
@@ -694,11 +892,19 @@ class Shop:
     def _fulfil(db: sqlite3.Connection, order_id: int, *, because: str, payment_id: str) -> bool:
         """Deliver once. A purchase that is over is never delivered: a person gives money back."""
         db.execute("UPDATE orders SET pay_url = NULL, pay_until = NULL WHERE id = ?", (order_id,))
-        ended = db.execute("SELECT ended FROM orders WHERE id = ?", (order_id,)).fetchone()["ended"]
+        order = db.execute(
+            "SELECT orders.*, fulfilments.because FROM orders"
+            " LEFT JOIN fulfilments ON fulfilments.order_id = orders.id WHERE orders.id = ?",
+            (order_id,),
+        ).fetchone()
+        if order["closed"] is not None and order["because"] is None:
+            # A person settled this order, perhaps by handing it over. Nothing leaves twice.
+            if not Shop._known_as_kept(db, order["closed"], payment_id):
+                Shop._warn(db, order_id, Shop._paid_too_late(order))
+            return False
+        ended = order["ended"]
         if ended is not None:
-            db.execute(
-                "UPDATE orders SET needs_person = ? WHERE id = ?", (f"paid_and_{ended}", order_id)
-            )
+            Shop._warn(db, order_id, f"paid_and_{ended}")
             return False
         db.execute(
             "INSERT INTO fulfilments VALUES (?, ?, ?, ?) ON CONFLICT (order_id) DO NOTHING",
@@ -709,9 +915,228 @@ class Shop:
         ).fetchone()["payment_id"]
         if paid_with != payment_id:
             # Delivered before for another payment. One of the two has to go back.
-            db.execute("UPDATE orders SET needs_person = 'paid_twice' WHERE id = ?", (order_id,))
+            Shop._warn(db, order_id, "paid_twice")
             return False
         return True
+
+    # --- The staff. Nothing here delivers, gives money back or asks a customer for money. ---
+
+    def staff_lists(self) -> dict[str, list[sqlite3.Row]]:
+        """Everything that waits for a person or for an answer. The oldest first."""
+        questions = {
+            "attention": "SELECT orders.*, fulfilments.because FROM orders"
+            " LEFT JOIN fulfilments ON fulfilments.order_id = orders.id"
+            " WHERE needs_person IS NOT NULL ORDER BY orders.id",
+            "waiting": "SELECT * FROM orders WHERE needs_person IS NULL"
+            f" AND (must_ask = 1 OR {OPEN_PAYMENT}) ORDER BY id",
+            "reports": "SELECT * FROM reports WHERE confirmed_with IS NULL ORDER BY id",
+            "orders": "SELECT id, razorpay_order_id, amount_minor, currency, last_answer"
+            " FROM orders WHERE reported = 0 AND razorpay_order_id IS NOT NULL UNION ALL"
+            " SELECT orders.id, old.razorpay_order_id, old.amount_minor, orders.currency,"
+            " old.last_answer FROM replaced_orders AS old JOIN orders ON orders.id = old.order_id"
+            " WHERE old.reported = 0 ORDER BY 1",
+            # Heard and kept there, but it contradicts something that ReclaimRail knew before.
+            "conflicts": "SELECT order_id, path FROM reports WHERE confirmed_with = 409"
+            " UNION SELECT id, '/merchant/orders' FROM orders WHERE last_answer = 409"
+            " UNION SELECT order_id, '/merchant/orders' FROM replaced_orders"
+            " WHERE last_answer = 409 ORDER BY 1",
+            "settled": "SELECT * FROM settlements ORDER BY id DESC",
+        }
+        with closing(self._connect()) as db:
+            return {
+                name: db.execute(f"{question} LIMIT {STAFF_LIST + 1}").fetchall()
+                for name, question in questions.items()
+            }
+
+    def order_number(self, order_id: int) -> sqlite3.Row | None:
+        with closing(self._connect()) as db:
+            found = db.execute("SELECT page_key FROM orders WHERE id = ?", (order_id,)).fetchone()
+        return None if found is None else self.order(found["page_key"])
+
+    def history(self, order: sqlite3.Row) -> tuple[list[dict[str, Any]], list[sqlite3.Row]]:
+        """What ReclaimRail said about this order, and what the staff decided. Newest first."""
+        with closing(self._connect()) as db:
+            said = db.execute(
+                "SELECT body, used FROM messages WHERE order_id = ? ORDER BY rowid DESC LIMIT 20",
+                (order["id"],),
+            ).fetchall()
+            settled = db.execute(
+                "SELECT * FROM settlements WHERE order_id = ? ORDER BY id DESC LIMIT 20",
+                (order["id"],),
+            ).fetchall()
+        return [json.loads(item["body"]) | {"used": item["used"]} for item in said], settled
+
+    def payments_of(self, order: sqlite3.Row) -> list[dict[str, Any]]:
+        """What Razorpay shows now about every payment we know. It only reads.
+
+        Money counts as given back only when Razorpay says that the refund is processed. One that
+        was started or failed is still with us.
+        """
+        found: dict[str, dict[str, Any]] = {}
+        for each in self._orders_of(order):
+            answer = self._razorpay("GET", f"/v1/orders/{each['razorpay_order_id']}/payments")
+            found |= {str(item["id"]): item for item in answer.get("items") or []}
+        # A payment through a link of ReclaimRail belongs to another order. It told us the number.
+        # Also a message that came late: it moves nothing, but its payment is a payment.
+        with closing(self._connect()) as db:
+            told = [
+                row["payment_id"]
+                for row in db.execute(
+                    "SELECT DISTINCT json_extract(body, '$.payment_id') AS payment_id"
+                    " FROM messages WHERE order_id = ?",
+                    (order["id"],),
+                )
+            ]
+        for name in (order["paid_with"], order["confirming"], *told):
+            if name is not None and name not in found:
+                found[name] = self._razorpay("GET", f"/v1/payments/{name}")
+        payments = []
+        for name, item in sorted(found.items()):
+            taken = item.get("status") in ("captured", "refunded")
+            refunds = (
+                self._razorpay("GET", f"/v1/payments/{name}/refunds?count=100").get("items") or []
+                if taken
+                else []
+            )
+            back = {
+                state: sum(int(r["amount"]) for r in refunds if r.get("status") == state)
+                for state in ("processed", "pending", "failed")
+            }
+            payments.append(
+                {
+                    "id": name,
+                    "status": str(item.get("status")),
+                    "amount_minor": int(item["amount"]),
+                    "returned_minor": back["processed"],
+                    "started_minor": back["pending"],
+                    "failed_minor": back["failed"],
+                    "kept": taken and back["processed"] < int(item["amount"]),
+                }
+            )
+        return payments
+
+    @staticmethod
+    def _facts(db: sqlite3.Connection, order_id: int) -> list[Any]:
+        """Everything the shop itself knows about the order and a person may have decided on."""
+        order = db.execute(
+            "SELECT last_sequence, ended, closed, confirming, razorpay_order_id, amount_minor"
+            " FROM orders WHERE id = ?",
+            (order_id,),
+        ).fetchone()
+        return [
+            [*order],
+            *(
+                [[*row] for row in db.execute(question, (order_id,))]
+                for question in (
+                    "SELECT source, reason FROM warnings WHERE order_id = ? ORDER BY 1 DESC, 2",
+                    "SELECT refund_id FROM failed_refunds WHERE order_id = ? ORDER BY 1",
+                    "SELECT payment_id FROM fulfilments WHERE order_id = ?",
+                )
+            ),
+        ]
+
+    def facts(self, order_id: int) -> list[Any]:
+        with closing(self._connect()) as db:
+            return self._facts(db, order_id)
+
+    def warnings(self, order_id: int) -> list[sqlite3.Row]:
+        with closing(self._connect()) as db:
+            return db.execute(
+                "SELECT source, reason FROM warnings WHERE order_id = ?"
+                " ORDER BY source DESC, rowid",
+                (order_id,),
+            ).fetchall()
+
+    @staticmethod
+    def seen(facts: list[Any], payments: list[dict[str, Any]]) -> str:
+        """Stands for everything a person saw. Another value means that something changed."""
+        return hashlib.sha256(json.dumps([facts, payments], sort_keys=True).encode()).hexdigest()
+
+    @staticmethod
+    def why_not(order: sqlite3.Row, payments: list[dict[str, Any]], outcome: str) -> str | None:
+        """Why this way to settle the order does not fit to what Razorpay shows. None: it fits."""
+        states = {item["status"] for item in payments}
+        if outcome not in OUTCOMES:
+            return "This is no way to settle an order."
+        if "authorized" in states or (outcome != BY_HAND and "created" in states):
+            return "A payment is still on its way."
+        if outcome == MONEY_RETURNED:
+            if not any(item["returned_minor"] >= item["amount_minor"] for item in payments):
+                return "Razorpay shows no payment that was given back in full."
+            if sum(item["kept"] for item in payments) > (order["because"] is not None):
+                return "Razorpay shows money that is still with us."
+        if outcome == NO_PAYMENT:
+            if order["because"] is not None:
+                return "This order is delivered."
+            if states & {"captured", "refunded"}:
+                return "Razorpay shows a payment."
+        return None
+
+    def settle(self, order_id: int, *, outcome: str, note: str, decided_by: str, seen: str) -> None:
+        """Keep what a person decided about exactly the facts that this person saw."""
+        order, note = self.order_number(order_id), " ".join(note.split())
+        if order is None or order["needs_person"] is None:
+            raise NotSettled("This order does not wait for a person any more.")
+        if not SHORTEST_NOTE <= len(note) <= LONGEST_NOTE:
+            raise NotSettled("Please write in a few words what you did.")
+        # First what is stored here. What comes in while Razorpay is asked then makes a difference.
+        facts = self.facts(order_id)
+        payments = self.payments_of(order)
+        if not hmac.compare_digest(self.seen(facts, payments).encode(), seen.encode()):
+            raise NotSettled("Something changed since you opened this page. Please look again.")
+        if (problem := self.why_not(order, payments, outcome)) is not None:
+            raise NotSettled(problem)
+        # Without a delivery the purchase is over, and ReclaimRail has to hear it.
+        ends = outcome != BY_HAND and order["because"] is None and order["ended"] is None
+        with self._write() as db:
+            if self._facts(db, order_id) != facts:
+                raise NotSettled("Something changed in this moment. Please look again.")
+            settlement = db.execute(
+                "INSERT INTO settlements (order_id, problem, outcome, note, decided_by, payments,"
+                " settled_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    order_id,
+                    ", ".join(dict.fromkeys(reason for _, reason in facts[1])),
+                    outcome,
+                    note,
+                    decided_by,
+                    json.dumps(payments),
+                    int(time.time()),
+                ),
+            ).lastrowid
+            db.execute("DELETE FROM warnings WHERE order_id = ?", (order_id,))
+            db.execute(
+                "UPDATE orders SET confirming = NULL, must_ask = 0, pay_url = NULL,"
+                " pay_until = NULL, closed = ?, ended = ? WHERE id = ?",
+                (settlement, CANCELLED if ends else order["ended"], order_id),
+            )
+            if ends:
+                self._write_status(db, order_id, CANCELLED)
+        if ends:
+            self.send_reports()
+
+    def send_again(self, report_id: int) -> None:
+        """Send one waiting report now. Confirmed ones stay as they are."""
+        with closing(self._connect()) as db:
+            report = db.execute(
+                "SELECT * FROM reports WHERE id = ? AND confirmed_with IS NULL", (report_id,)
+            ).fetchone()
+        if report is not None:
+            self._send(report, int(time.time()))
+
+    def report_again(self, order_id: int) -> None:
+        """Report the orders of one purchase now that ReclaimRail did not confirm yet."""
+        with closing(self._connect()) as db:
+            waiting = db.execute(
+                "SELECT orders.id, orders.currency, razorpay_order_id, amount_minor FROM orders"
+                " WHERE id = ? AND reported = 0 AND razorpay_order_id IS NOT NULL"
+                " UNION ALL SELECT orders.id, orders.currency, old.razorpay_order_id,"
+                " old.amount_minor FROM replaced_orders AS old JOIN orders"
+                " ON orders.id = old.order_id WHERE orders.id = ? AND old.reported = 0",
+                (order_id, order_id),
+            ).fetchall()
+        for order in waiting:
+            self.report_order(order)
 
     # --- Messages of ReclaimRail (section 36, "What the shop does"). ---
 
@@ -785,11 +1210,22 @@ class Shop:
                 self._use(db, order, message)
         return {"event_id": event}
 
+    @staticmethod
+    def _payment_is_known(db: sqlite3.Connection, order: sqlite3.Row) -> bool:
+        """The shop delivered for a payment, or a person closed the order and saw one we keep.
+        Then "paid without us" is no news. A second payment has its own reason."""
+        if db.execute("SELECT 1 FROM fulfilments WHERE order_id = ?", (order["id"],)).fetchone():
+            return True
+        found = db.execute(
+            "SELECT payments FROM settlements WHERE id = ?", (order["closed"],)
+        ).fetchone()
+        return found is not None and any(item["kept"] for item in json.loads(found["payments"]))
+
     def _use(self, db: sqlite3.Connection, order: sqlite3.Row, message: dict[str, Any]) -> None:
         order_id = order["id"]
         if message["type"] == "recovery.intent":
             # An address for an order that is over or was replaced is never shown to anybody.
-            if order["ended"] is None and not order["replaced"]:
+            if order["ended"] is None and order["closed"] is None and not order["replaced"]:
                 # A real shop now writes to its customer. This one shows it on its own page.
                 db.execute(
                     "UPDATE orders SET pay_url = ?, pay_until = ? WHERE id = ?",
@@ -798,30 +1234,27 @@ class Shop:
             return
         if message["type"] != "purchase.result":
             return
-        if order["needs_person"] in OWN_FINDINGS:
-            return  # Only a person here can settle what this shop found itself.
         if message["result"] == "recovered":
-            if order["told_amount"] != order["amount_minor"]:
+            self._told(db, order_id, None)
+            paid = message["payment_id"]
+            if self._found_here(db, order_id):
+                pass  # Only a person here can settle what this shop found itself.
+            elif order["told_amount"] == order["amount_minor"]:
+                self._fulfil(db, order_id, because=message["credit"], payment_id=paid)
+            elif not self._known_as_kept(db, order["closed"], paid):
                 # Paid on the old order, but the purchase costs something else now.
-                db.execute(
-                    "UPDATE orders SET pay_url = NULL, needs_person = 'paid_another_amount'"
-                    " WHERE id = ?",
-                    (order_id,),
-                )
-            elif self._fulfil(
-                db, order_id, because=message["credit"], payment_id=message["payment_id"]
-            ):
-                db.execute("UPDATE orders SET needs_person = NULL WHERE id = ?", (order_id,))
+                db.execute("UPDATE orders SET pay_url = NULL WHERE id = ?", (order_id,))
+                self._warn(db, order_id, "paid_another_amount")
             return
         # "stopped" never means paid, and it takes nothing back.
         # Two cases need a look before anybody pays again.
-        unclear = message["result"] == "needs_attention" or message["reason"] == PAID_ELSEWHERE
-        if order["replaced"] and not unclear:
-            return  # Our own newer order goes on.
-        db.execute(
-            "UPDATE orders SET pay_url = NULL, pay_until = NULL, needs_person = ? WHERE id = ?",
-            (message["reason"] if unclear else None, order_id),
-        )
+        elsewhere = message["reason"] == PAID_ELSEWHERE and not self._payment_is_known(db, order)
+        unclear = message["result"] == "needs_attention" or elsewhere
+        self._told(db, order_id, message["reason"] if unclear else None)
+        if unclear or not order["replaced"]:  # Otherwise our own newer order goes on.
+            db.execute(
+                "UPDATE orders SET pay_url = NULL, pay_until = NULL WHERE id = ?", (order_id,)
+            )
 
 
 # --- Pages. ---------------------------------------------------------------------------------------
@@ -870,6 +1303,9 @@ def _write_to_us(order: sqlite3.Row) -> str:
 <p><button class="quiet">Send</button></p></form>"""
 
 
+PAID_TWICE = {"paid_twice", "possible_double_payment"}
+
+
 def order_page(order: sqlite3.Row, key_id: str) -> bytes:
     product = html.escape(PRODUCTS[order["product"]][0])
     facts = f"<p>Order {number_of(order)}: {product}, {html.escape(money(order))}</p>"
@@ -878,7 +1314,9 @@ def order_page(order: sqlite3.Row, key_id: str) -> bytes:
         twice = "<p>We may have received a second payment. We are checking it.</p>"
         return page(
             "Thank you, your order is paid",
-            facts + "<p>We are packing it now.</p>" + (twice if order["needs_person"] else ""),
+            facts
+            + "<p>We are packing it now.</p>"
+            + (twice if order["needs_person"] in PAID_TWICE else ""),
         )
     if order["razorpay_order_id"] is None:
         return page("This order was not started", facts + '<p><a href="/">Start again</a></p>')
@@ -886,6 +1324,13 @@ def order_page(order: sqlite3.Row, key_id: str) -> bytes:
         return page(
             "We are checking this order",
             facts + "<p>There may already be a payment. Please do not pay again.</p>" + write,
+        )
+    if order["closed"] is not None:
+        return page(
+            "This order is closed",
+            facts
+            + "<p>We have looked after it. Please do not pay for it any more. If something is not"
+            " right, please write to us.</p>" + write + '<p><a href="/">Start a new order</a></p>',
         )
     if order["ended"] is not None:
         return page(
@@ -953,6 +1398,245 @@ pay.onclick = () => new Razorpay({{...start, handler: async (paid) => {{
     )
 
 
+# What happened, and what a person may want to do about it. Money moves only at Razorpay.
+PROBLEMS = {
+    "paid_and_cancelled": (
+        "Paid, but the order was cancelled",
+        "Nothing was delivered. Give the money back in the Razorpay Dashboard.",
+    ),
+    "paid_and_expired": (
+        "Paid, but the order had expired",
+        "Nothing was delivered. Give the money back, or agree with the customer on a new order.",
+    ),
+    "paid_another_amount": (
+        "Paid, but not the present price",
+        "Nothing was delivered. Ask the customer, then give the money back or hand over yourself.",
+    ),
+    "paid_twice": (
+        "Two payments for one order",
+        "Give one of them back in the Razorpay Dashboard. Check first which one we keep.",
+    ),
+    "payment_returned": (
+        "A payment was given back, at least in part",
+        "Check whether all of it went back, and whether the order still counts.",
+    ),
+    "refund_failed": (
+        "A refund failed. The money is with us again",
+        "Give it back once more, or ask Razorpay why it failed.",
+    ),
+    "paid_after_closing": (
+        "Paid after a person had closed the order",
+        "Nothing was delivered by itself. Give the money back, or hand over yourself.",
+    ),
+    "possible_double_payment": (
+        "ReclaimRail sees two payments",
+        "Compare both. One may stand on a separate payment link that this page does not know.",
+    ),
+    "conflicting_evidence": (
+        "The records of Razorpay do not agree",
+        "Look at the payment in the Razorpay Dashboard before you do anything.",
+    ),
+    "dispute": ("The customer disputed a payment", "Answer the dispute in the Razorpay Dashboard."),
+    "purchase_ended": (
+        "ReclaimRail saw money for an order that is over",
+        "Look for the payment and give it back. It may stand on a separate payment link.",
+    ),
+    "amount_changed": (
+        "ReclaimRail saw money for the old price",
+        "Ask the customer, then give the money back or hand over yourself.",
+    ),
+    PAID_ELSEWHERE: (
+        "ReclaimRail saw a payment that this shop has not seen",
+        "Open the page of the customer once: then the shop asks Razorpay by itself.",
+    ),
+    "other": ("ReclaimRail asks for a person", "Look at the case in ReclaimRail."),
+}
+OUTCOMES = {
+    MONEY_RETURNED: "The money went back. Razorpay is asked whether that is true.",
+    NO_PAYMENT: "Nobody paid. The order is over. The customer can start a new one.",
+    BY_HAND: "I settled it in another way, for example I handed it over. The shop does nothing.",
+}
+SAID = {
+    "/merchant/orders": "a new order",
+    "/merchant/purchase-status": "the order is over or costs something else",
+    "/merchant/customer-messages": "a message of the customer",
+}
+
+
+def _when(moment: int) -> str:
+    return datetime.fromtimestamp(moment, UTC).strftime("%d %B %Y, %H:%M UTC")
+
+
+def _answered(status: int | None) -> str:
+    return "no answer" if status is None else f"answer {status}"
+
+
+def _staff_form(address: str, token: str, label: str, inside: str = "") -> str:
+    return (
+        f'<form method="post" action="/staff/{address}">'
+        f'<input type="hidden" name="token" value="{token}">{inside}'
+        f'<p><button class="quiet">{label}</button></p></form>'
+    )
+
+
+def _staff_list(title: str, rows: list[sqlite3.Row], show: Callable[[sqlite3.Row], str]) -> str:
+    if not rows:
+        return f"<h2>{title}</h2><p>None.</p>"
+    more = f"<p>Only the first {STAFF_LIST} are shown.</p>" if len(rows) > STAFF_LIST else ""
+    items = "".join(f"<li>{show(row)}</li>" for row in rows[:STAFF_LIST])
+    return f"<h2>{title}</h2><ul>{items}</ul>{more}"
+
+
+def staff_page(shop: Shop, token: str) -> bytes:
+    lists = shop.staff_lists()
+
+    def attention(row: sqlite3.Row) -> str:
+        reasons = dict.fromkeys(item["reason"] for item in shop.warnings(row["id"]))
+        words = ". ".join(PROBLEMS.get(reason, PROBLEMS["other"])[0] for reason in reasons)
+        state = "delivered" if row["because"] else row["ended"] or "not delivered"
+        return (
+            f'<a href="/staff/orders/{row["id"]}">{number_of(row)}</a>, '
+            f"{html.escape(money(row))}, {state}: <strong>{html.escape(words)}</strong>"
+        )
+
+    def waiting(row: sqlite3.Row) -> str:
+        why = "it was cancelled while Razorpay was silent" if row["must_ask"] else "somebody paid"
+        return f"{number_of(row)}: {why}. The shop asks Razorpay by itself."
+
+    def report(row: sqlite3.Row) -> str:
+        what = SAID.get(row["path"], "something")
+        if row["path"] == "/merchant/purchase-status":
+            what = {
+                CANCELLED: "it was cancelled",
+                EXPIRED: "it expired",
+                "amount_changed": "it costs something else",
+            }.get(json.loads(row["body"])["status"], what)
+        return (
+            f"{number_of(row['order_id'])}: {what}. Tries: {row['tries']},"
+            f" {_answered(row['last_answer'])}. Again at {_when(row['next_try_at'])}."
+            + _staff_form(f"reports/{row['id']}/send", token, "Send the same report now")
+        )
+
+    def order(row: sqlite3.Row) -> str:
+        return (
+            f"{number_of(row)}: a new order, {html.escape(money(row))},"
+            f" {_answered(row['last_answer'])}."
+            + _staff_form(f"orders/{row['id']}/report", token, "Report it now")
+        )
+
+    def settled(row: sqlite3.Row) -> str:
+        return (
+            f'<a href="/staff/orders/{row["order_id"]}">{number_of(row["order_id"])}</a>,'
+            f" {_when(row['settled_at'])}, {html.escape(row['decided_by'])}:"
+            f" {html.escape(row['note'])}"
+        )
+
+    unsure = "<p>Until ReclaimRail confirms these, it may still act on what it knew before.</p>"
+    return page(
+        "For the staff",
+        "<p>Nothing on this page delivers, gives money back or writes to a customer.</p>"
+        + _staff_list("Needs a person", lists["attention"], attention)
+        + _staff_list("Waits for Razorpay", lists["waiting"], waiting)
+        + _staff_list("Not confirmed by ReclaimRail", lists["reports"], report)
+        + _staff_list("Orders it does not know", lists["orders"], order)
+        + (unsure if lists["reports"] or lists["orders"] else "")
+        + _staff_list(
+            "Reports that contradict what ReclaimRail knew",
+            lists["conflicts"],
+            lambda row: f"{number_of(row['order_id'])}: {SAID.get(row['path'], 'something')}",
+        )
+        + _staff_list("Settled", lists["settled"], settled),
+    )
+
+
+def staff_order_page(
+    shop: Shop, order: sqlite3.Row, token: str, problem: str | None = None
+) -> tuple[int, bytes]:
+    """One order with what Razorpay shows now. The form names exactly these facts."""
+    # In this order: what comes in meanwhile makes the form outdated, and is not overlooked.
+    facts, warnings = shop.facts(order["id"]), shop.warnings(order["id"])
+    try:
+        payments: list[dict[str, Any]] | None = shop.payments_of(order)
+    except NotPossible:
+        payments = None
+    said, settled = shop.history(order)
+    state = "delivered" if order["because"] else order["ended"] or "not delivered"
+    content = f'<p><a href="/staff">All orders</a></p><p>{html.escape(money(order))}, {state}.</p>'
+    if problem is not None:
+        content += f'<p role="alert"><strong>{html.escape(problem)}</strong></p>'
+    for reason in dict.fromkeys(item["reason"] for item in warnings):
+        words, advice = PROBLEMS.get(reason, PROBLEMS["other"])
+        content += f"<h2>{html.escape(words)}</h2><p>{html.escape(advice)}</p>"
+    content += "<h2>Payments at Razorpay now</h2>"
+    if payments is None:
+        content += "<p>Razorpay does not answer. Please try again later.</p>"
+    elif not payments:
+        content += "<p>None that we know.</p>"
+    else:
+        content += "<ul>"
+        for item in payments:
+            parts = [html.escape(item["status"]), f"{item['amount_minor'] / 100:,.2f}"]
+            for name, word in (
+                ("returned_minor", "given back"),
+                ("started_minor", "refund started, still with us"),
+                ("failed_minor", "refund failed, still with us"),
+            ):
+                if item[name]:
+                    parts.append(f"{word}: {item[name] / 100:,.2f}")
+            content += f"<li>{html.escape(item['id'])}: {', '.join(parts)}</li>"
+        content += "</ul>"
+    if any(item["source"] == "reclaimrail" for item in warnings):
+        content += (
+            "<p>ReclaimRail asks for a person here. It may know a payment that is not in this list,"
+            " for example on a link of its own. Look at the case there first.</p>"
+        )
+    if warnings and payments is not None:
+        choices = ""
+        for name, words in OUTCOMES.items():
+            against = shop.why_not(order, payments, name)
+            choices += (
+                f'<p><label><input type="radio" name="outcome" value="{name}" required'
+                f"{' disabled' if against else ''}> {html.escape(words)}"
+                f"{f' <small>Not now: {html.escape(against)}</small>' if against else ''}"
+                "</label></p>"
+            )
+        choices += (
+            f'<input type="hidden" name="seen" value="{shop.seen(facts, payments)}">'
+            f'<p><label>What did you do?<br><textarea name="note" rows="3" required'
+            f' minlength="{SHORTEST_NOTE}" maxlength="{LONGEST_NOTE}"></textarea></label></p>'
+        )
+        content += "<h2>Settle it</h2>" + _staff_form(
+            f"orders/{order['id']}/settle", token, "Keep this decision", choices
+        )
+    if settled:
+        content += "<h2>Decided before</h2><ul>"
+        for item in settled:
+            content += (
+                f"<li>{_when(item['settled_at'])}, {html.escape(item['decided_by'])}:"
+                f" {html.escape(item['note'])}</li>"
+            )
+        content += "</ul>"
+    if said:
+        content += "<h2>What ReclaimRail said</h2><ul>"
+        for message in said:
+            words = message.get("result") or "the customer may finish the order"
+            why = message.get("reason") or message.get("credit") or ""
+            old = "" if message["used"] else " (came late, not used)"
+            content += (
+                f"<li>{message['sequence']}: {html.escape(str(words))}"
+                f" {html.escape(str(why))}{old}</li>"
+            )
+        content += "</ul>"
+    return 200 if problem is None else 409, page(f"Order {number_of(order)}", content)
+
+
+# A staff page runs no script, stands in no frame and sends its forms only to this shop.
+STAFF_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self';"
+    " frame-ancestors 'none'; base-uri 'none'",
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     shop: Shop
     timeout = 20
@@ -960,7 +1644,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         """No access log: the addresses of orders are secrets of the customers."""
 
-    def _answer(self, status: int, body: bytes, kind: str = "text/html; charset=utf-8") -> None:
+    def _answer(
+        self,
+        status: int,
+        body: bytes,
+        kind: str = "text/html; charset=utf-8",
+        more: Mapping[str, str] | None = None,
+    ) -> None:
         self.send_response(status)
         for name, value in {
             "Content-Type": kind,
@@ -968,14 +1658,18 @@ class Handler(BaseHTTPRequestHandler):
             "Cache-Control": "no-store",
             "Referrer-Policy": "strict-origin",
             "X-Content-Type-Options": "nosniff",
+            **(more or {}),
         }.items():
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
     def _see(self, page_key: str) -> None:
+        self._go(f"/orders/{page_key}")
+
+    def _go(self, address: str) -> None:
         self.send_response(303)
-        self.send_header("Location", f"/orders/{page_key}")
+        self.send_header("Location", address)
         self.send_header("Content-Length", "0")
         self.end_headers()
 
@@ -988,8 +1682,85 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return self.rfile.read(int(length))
 
+    # --- The staff. ---
+
+    def _person(self) -> str | None:
+        """The name of the person who signed in. The answer is given already when it is None."""
+        password = self.shop.config.staff_password
+        if not password:
+            self._problem(404, "This page does not exist.")
+            return None
+        try:
+            kind, _, sent = (self.headers.get("Authorization") or "").partition(" ")
+            name, _, given = base64.b64decode(sent, validate=True).decode().partition(":")
+        except (binascii.Error, UnicodeDecodeError):
+            kind = name = given = ""
+        right = hmac.compare_digest(given.encode(), password.encode())
+        name = name.strip()
+        if kind.lower() == "basic" and right and name.isprintable() and 0 < len(name) <= 60:
+            return name
+        if given:
+            time.sleep(WRONG_PASSWORD_SECONDS)
+        self._answer(
+            401,
+            page("Sign in", "<p>Use your own name and the password of the staff.</p>"),
+            more=STAFF_HEADERS | {"WWW-Authenticate": 'Basic realm="Staff", charset="UTF-8"'},
+        )
+        return None
+
+    def _token(self, name: str) -> str:
+        """Another website can make the browser send the password, but it cannot know this."""
+        return hmac.new(
+            self.shop.config.staff_password.encode(), f"staff-form.v1.{name}".encode(), "sha256"
+        ).hexdigest()
+
+    def _staff_get(self, path: str) -> None:
+        name = self._person()
+        if name is None:
+            return
+        if path == "/staff":
+            return self._answer(200, staff_page(self.shop, self._token(name)), more=STAFF_HEADERS)
+        match = re.fullmatch(r"/staff/orders/([0-9]{1,15})", path)
+        order = self.shop.order_number(int(match[1])) if match else None
+        if order is None:
+            return self._problem(404, "This page does not exist.")
+        status, body = staff_order_page(self.shop, order, self._token(name))
+        return self._answer(status, body, more=STAFF_HEADERS)
+
+    def _staff_post(self, path: str, form: dict[str, str]) -> None:
+        name = self._person()
+        if name is None:
+            return
+        if not hmac.compare_digest(self._token(name).encode(), form.get("token", "").encode()):
+            return self._problem(403, "Please open the page again and repeat this.")
+        if match := re.fullmatch(r"/staff/reports/([0-9]{1,15})/send", path):
+            self.shop.send_again(int(match[1]))
+            return self._go("/staff")
+        match = re.fullmatch(r"/staff/orders/([0-9]{1,15})/(report|settle)", path)
+        order = self.shop.order_number(int(match[1])) if match else None
+        if match is None or order is None:
+            return self._problem(404, "This page does not exist.")
+        if match[2] == "report":
+            self.shop.report_again(order["id"])
+            return self._go("/staff")
+        try:
+            self.shop.settle(
+                order["id"],
+                outcome=form.get("outcome", ""),
+                note=form.get("note", ""),
+                decided_by=name,
+                seen=form.get("seen", ""),
+            )
+        except NotSettled as problem:
+            current = self.shop.order_number(order["id"]) or order
+            status, body = staff_order_page(self.shop, current, self._token(name), str(problem))
+            return self._answer(status, body, more=STAFF_HEADERS)
+        return self._go("/staff")
+
     def do_GET(self) -> None:
         path = urlsplit(self.path).path
+        if path == "/staff" or path.startswith("/staff/"):
+            return self._staff_get(path)
         if path == "/":
             return self._answer(200, product_page())
         if path == "/health":
@@ -1018,6 +1789,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.shop.razorpay_event(self.headers, body)  # type: ignore[arg-type]
                 return self._answer(200, b"{}", "application/json")
             form = {name: values[0] for name, values in parse_qs(body.decode()).items()}
+            if path.startswith("/staff/"):
+                return self._staff_post(path, form)
             if path == "/orders":
                 order = self.shop.buy(
                     may_be_contacted=form.get("contact") == "yes",
@@ -1059,6 +1832,7 @@ def serve(config: Config) -> None:
             for step in (
                 shop.expire_old_orders,
                 shop.ask_about_ended_orders,
+                shop.ask_about_waiting_payments,
                 shop.report_waiting_orders,
                 shop.send_reports,
             ):

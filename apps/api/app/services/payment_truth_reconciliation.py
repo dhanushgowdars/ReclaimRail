@@ -577,18 +577,38 @@ def _told_total(payment: RazorpayOrderPayment) -> int | None:
     return payment.amount_refunded
 
 
-async def _contradicted_total(session: AsyncSession, payment: RazorpayOrderPayment) -> str | None:
-    """Total and time of the newest word that names another total than this answer."""
-    told = _told_total(payment)
-    said, said_at = (
+async def _what_is_said(
+    session: AsyncSession, payment_id: str
+) -> tuple[str, int, int, datetime] | None:
+    """State, the newest total that was told, what we count as returned, and since when. A payment
+    from before refunds were read has only the amount."""
+    row = (
         await session.execute(
-            select(PaymentAttempt.refund_said_minor, PaymentAttempt.refund_said_at).where(
+            select(
+                PaymentAttempt.current_state,
+                func.coalesce(
+                    PaymentAttempt.refund_said_minor, PaymentAttempt.amount_refunded_minor
+                ),
+                PaymentAttempt.amount_refunded_minor,
+                func.coalesce(PaymentAttempt.refund_said_at, PaymentAttempt.state_event_created_at),
+            ).where(
                 PaymentAttempt.provider == "razorpay",
-                PaymentAttempt.provider_payment_id == payment.payment_id,
+                PaymentAttempt.provider_payment_id == payment_id,
             )
         )
-    ).one_or_none() or (None, None)
-    if told is None or said is None or said_at is None or told == said:
+    ).one_or_none()
+    return None if row is None else row._tuple()
+
+
+async def _contradicted_total(session: AsyncSession, payment: RazorpayOrderPayment) -> str | None:
+    """Total and time of the newest word that this answer contradicts. It names another total, or
+    less than what we count as returned."""
+    told = _told_total(payment)
+    known = await _what_is_said(session, payment.payment_id)
+    if told is None or known is None:
+        return None
+    _, said, returned, said_at = known
+    if told == said and told >= returned:
         return None
     return f"{said}-{int(said_at.timestamp())}"
 
@@ -636,25 +656,13 @@ async def project_provider_payment(
 
 async def payment_is_stored(session: AsyncSession, payment: RazorpayOrderPayment) -> bool:
     """Whether we already know everything that Razorpay says about this payment."""
-    known = (
-        await session.execute(
-            select(
-                PaymentAttempt.current_state,
-                # What Razorpay said last, not what we made of it: a refund that is only started
-                # may already be part of its total.
-                func.coalesce(
-                    PaymentAttempt.refund_said_minor, PaymentAttempt.amount_refunded_minor
-                ).label("said_minor"),
-            ).where(
-                PaymentAttempt.provider == "razorpay",
-                PaymentAttempt.provider_payment_id == payment.payment_id,
-            ),
-        )
-    ).first()
-    if known is None or known.current_state != payment.status.value:
+    # What Razorpay said last counts here, not only what we made of it: a refund that is only
+    # started may already be part of its total.
+    known = await _what_is_said(session, payment.payment_id)
+    if known is None or known[0] != payment.status.value:
         return False
     told = _told_total(payment)
-    return told is None or bool(known.said_minor == told)
+    return told is None or (told == known[1] and told >= known[2])
 
 
 async def _project_sibling_payments(

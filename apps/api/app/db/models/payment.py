@@ -12,6 +12,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -60,6 +61,11 @@ class PaymentAttempt(Base):
             "ix_payment_attempts_state_updated",
             "current_state",
             "updated_at",
+        ),
+        Index(
+            "ix_payment_attempts_refund_changed",
+            "refund_changed_at",
+            postgresql_where=text("refund_changed_at IS NOT NULL"),
         ),
         Index(
             "ix_payment_attempts_recovery_queue",

@@ -203,6 +203,19 @@ def _refunded_recoveries() -> Select[tuple[UUID]]:
 
     What nobody can say is not claimed as recovered either.
     """
+    last_turn = (
+        select(RecoveryAuditEvent.event_type)
+        .where(
+            RecoveryAuditEvent.recovery_case_id == RecoveryCase.id,
+            RecoveryAuditEvent.event_type.in_(
+                (RECOVERY_REFUNDED, RECOVERY_REFUND_FAILED, RECOVERY_REFUND_UNCLEAR)
+            ),
+        )
+        .order_by(RecoveryAuditEvent.sequence_number.desc())
+        .limit(1)
+        .correlate(RecoveryCase)
+        .scalar_subquery()
+    )
     return (
         select(RecoveryOutcome.id)
         .join(RecoveryCase, RecoveryCase.id == RecoveryOutcome.recovery_case_id)
@@ -222,11 +235,16 @@ def _refunded_recoveries() -> Select[tuple[UUID]]:
                 ),
             ),
             Purchase.paid_recovery_case_id == RecoveryCase.id,
-            func.least(
-                PaymentAttempt.amount_refunded_minor + PaymentAttempt.refund_unclear_minor,
-                RecoveryOutcome.gross_recovered_minor,
-            )
-            != RecoveryOutcome.reversed_minor,
+            or_(
+                func.least(
+                    PaymentAttempt.amount_refunded_minor + PaymentAttempt.refund_unclear_minor,
+                    RecoveryOutcome.gross_recovered_minor,
+                )
+                != RecoveryOutcome.reversed_minor,
+                # The same amount, but it became unclear, or clear.
+                (PaymentAttempt.refund_unclear_minor > 0)
+                != (func.coalesce(last_turn, "") == RECOVERY_REFUND_UNCLEAR),
+            ),
         )
     )
 
@@ -301,7 +319,7 @@ async def settle_recovery_refunds(
                 )
                 if unclear:
                     event_type = RECOVERY_REFUND_UNCLEAR
-                elif reversed_minor > outcome.reversed_minor:
+                elif reversed_minor and reversed_minor >= outcome.reversed_minor:
                     event_type = RECOVERY_REFUNDED
                 else:
                     event_type = RECOVERY_REFUND_FAILED

@@ -430,7 +430,12 @@ async def lock_purchase_for_attempt(
             provider_payment_ids=(payment_attempt.provider_payment_id,),
             paid_at=(
                 payment_attempt.late_authorization_detected_at
-                or payment_attempt.state_event_created_at
+                or (
+                    # The newest event is about a refund, perhaps days later.
+                    payment_attempt.payment_created_at
+                    if payment_attempt.refund_changed_at is not None
+                    else payment_attempt.state_event_created_at
+                )
             ),
             refunded=payment_attempt.current_state == PaymentState.REFUNDED.value,
         )

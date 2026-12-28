@@ -132,6 +132,15 @@ def upgrade() -> None:
         "+ refund_started_minor + refund_unclear_minor <= amount_minor)",
     )
 
+    # The shop hears about a refund also long after the case ended.
+    op.create_index(
+        "ix_payment_attempts_refund_changed",
+        "payment_attempts",
+        ["refund_changed_at"],
+        unique=False,
+        postgresql_where=sa.text("refund_changed_at IS NOT NULL"),
+    )
+
     op.drop_constraint(op.f("uq_late_payments_payment"), "late_payments", type_="unique")
     op.create_index(
         "uq_late_payments_open",
@@ -167,6 +176,7 @@ def downgrade() -> None:
     op.create_unique_constraint(
         op.f("uq_late_payments_payment"), "late_payments", ["account_id", "payment_id"]
     )
+    op.drop_index("ix_payment_attempts_refund_changed", table_name="payment_attempts")
     op.drop_constraint(op.f("ck_payment_attempts_refunds"), "payment_attempts", type_="check")
     for name in reversed(COLUMNS):
         op.drop_column("payment_attempts", name)

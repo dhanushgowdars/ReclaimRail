@@ -643,6 +643,14 @@ async def test_refunds_from_before_keep_their_amount_and_new_ones_are_never_lost
     assert await copy.read(amounts) == {old: 500}
 
     # From here on something stands there that the older form cannot keep.
+    unclear = "UPDATE payment_attempts SET amount_refunded_minor = {}, refund_unclear_minor = {}, "
+    for values, reason in ((("0", "500"), "'total_too_low'"), (("500", "0"), "NULL")):
+        async with copy.engine.begin() as connection:
+            await connection.execute(
+                text(unclear.format(*values) + f"refund_unclear_reason = {reason}")
+            )
+        if reason != "NULL":
+            copy.alembic("downgrade", before, refused_with="payments with a refund that is unclear")
     refund = {
         "payment_attempt_id": old,
         "webhook_event_id": event,

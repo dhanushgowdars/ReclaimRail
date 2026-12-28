@@ -42,6 +42,11 @@ def total(minute: float, amount: int) -> ToldTotal:
     return ToldTotal(at(minute), amount, amount == PRICE)
 
 
+def answer(minute: float, amount: int) -> ToldTotal:
+    """From the API. The minute at which the round of questions began."""
+    return replace(total(minute, amount), is_an_answer=True)
+
+
 def read(*words: RefundNotice | ToldTotal) -> RefundPicture:
     return read_refunds(
         amount_minor=PRICE,
@@ -129,9 +134,9 @@ def test_only_what_was_processed_and_did_not_fail_is_returned(words, expected, i
             PRICE,
             UnclearReason.MORE_THAN_PAID,
         ),
-        ((total(2, PRICE), total(3, 0)), PRICE, UnclearReason.TOTAL_LOWERED),
-        ((said(PROCESSED, 2), total(2, PRICE), total(3, 0)), PRICE, UnclearReason.TOTAL_LOWERED),
-        ((total(2, 2 * PART), total(3, PART)), PART, UnclearReason.TOTAL_LOWERED),
+        ((total(2, PRICE), total(3, 0)), PRICE, UnclearReason.TOTAL_TOO_LOW),
+        ((said(PROCESSED, 2), total(2, PRICE), total(3, 0)), PRICE, UnclearReason.TOTAL_TOO_LOW),
+        ((total(2, 2 * PART), total(3, PART)), PART, UnclearReason.TOTAL_TOO_LOW),
     ],
 )
 def test_words_that_contradict_each_other_are_neither_returned_nor_kept(
@@ -209,3 +214,123 @@ def test_the_state_follows_the_refunds_and_recovery_stays_stopped(before, told, 
     decision = decide_settled_transition(before, told, is_refunded=is_refunded)
     assert decision.next_state is (PaymentState.REFUNDED if is_refunded else PaymentState.CAPTURED)
     assert decision.stop_recovery
+
+
+HALF = PRICE // 2
+B = {"refund": "rfnd_b", "refund_created_at": at(20)}
+
+
+@pytest.mark.parametrize(
+    ("words", "expected"),
+    [
+        # The answer already contains the refund that was made while we were asking.
+        (
+            (answer(0.9, HALF), said(PROCESSED, 1.1, HALF), total(1.1, HALF)),
+            (HALF, 0, 0),
+        ),
+        ((answer(0.9, HALF), said(FAILED, 3, HALF), total(3, 0)), (0, 0, 0)),
+        # Two refunds, and the first one really was another one.
+        ((answer(0.9, HALF), said(PROCESSED, 1.1, HALF), total(1.1, 2 * HALF)), (2 * HALF, 0, 0)),
+        # The first refund failed. That does not explain why the second one is gone.
+        (
+            (
+                *(said(PROCESSED, 6), total(6, PRICE), said(FAILED, 7), total(7, 0)),
+                *(said(PROCESSED, 20, **B), total(20, PRICE), answer(60, 0)),
+            ),
+            (0, 0, PRICE),
+        ),
+        # The same, and the total never showed that the first one had failed.
+        (
+            (
+                *(said(PROCESSED, 6), total(6, PRICE), said(FAILED, 7), total(7, PRICE)),
+                *(said(PROCESSED, 20, **B), total(20, PRICE), answer(60, 0)),
+            ),
+            (0, 0, PRICE),
+        ),
+        # Processed, and a later total does not contain it.
+        ((said(PROCESSED, 2), total(2, 0), answer(60, 0)), (0, 0, PRICE)),
+        ((said(PROCESSED, 2), total(2, 0), answer(60, 0), answer(90, PRICE)), (PRICE, 0, 0)),
+        # The first one failed, and the money went back by one that nobody told us about.
+        (
+            (
+                *(said(PROCESSED, 6), total(6, PRICE), said(FAILED, 7), total(7, 0)),
+                total(50, PRICE),
+            ),
+            (PRICE, 0, 0),
+        ),
+        # Two halves from before refunds were read, and one of them fails now.
+        (
+            (total(6, HALF), total(7, 2 * HALF), said(FAILED, 90, HALF), total(90, HALF)),
+            (HALF, 0, 0),
+        ),
+    ],
+)
+def test_the_total_is_followed_through_time(words, expected) -> None:
+    assert money(read(*words)) == expected
+
+
+def test_when_everything_was_told_the_truth_comes_out_however_razorpay_counts() -> None:
+    """Invented refunds. Razorpay raises the total when a refund is made or when it is processed,
+    and lowers it after a failure or never. Which one is not documented."""
+    draw = random.Random(45)  # noqa: S311 - only invented words
+    for _ in range(4_000):
+        raised_when_made, lowered = draw.random() < 0.5, draw.random() < 0.5
+        steps: list[tuple[float, str, RefundKind, int]] = []
+        left, clock = PRICE, 0.0
+        returned = started = 0
+        for number in range(draw.randint(1, 4)):
+            amount = draw.choice([HALF, PART, PRICE])
+            if amount > left:
+                continue
+            clock += draw.randint(1, 90)
+            ends = draw.choice([(), (PROCESSED,), (FAILED,), (PROCESSED, FAILED)])
+            minute = clock
+            for kind in (CREATED, *ends):
+                steps.append((minute, f"rfnd_{number}", kind, amount))
+                minute += draw.randint(1, 60)
+            if not ends:
+                started += amount
+            if ends[-1:] == (PROCESSED,):
+                returned += amount
+            # A total that is never lowered takes the place of what could be returned again.
+            left -= amount if not ends or ends[-1] is PROCESSED or not lowered else 0
+            clock = minute if ends[-1:] == (FAILED,) else clock
+        steps.sort(key=lambda step: step[0])
+        made = {name: minute for minute, name, kind, _ in steps if kind is CREATED}
+        inside: dict[str, int] = {}
+        words: list[RefundNotice | ToldTotal] = []
+        for minute, name, kind, amount in steps:
+            if draw.random() < 0.3:
+                words.append(answer(minute - 0.5, sum(inside.values())))
+            if kind is PROCESSED or (kind is CREATED and raised_when_made):
+                inside[name] = amount
+            elif kind is FAILED and lowered:
+                inside.pop(name, None)
+            words.append(said(kind, minute, amount, name, refund_created_at=at(made[name])))
+            words.append(total(minute, sum(inside.values())))
+            if draw.random() < 0.3:
+                # The round began a moment earlier than Razorpay's answer.
+                words.append(answer(minute - 0.1, sum(inside.values())))
+        draw.shuffle(words)
+        assert money(read(*words)) == (returned, started, 0), (raised_when_made, lowered, words)
+
+
+def test_whatever_is_missing_never_more_is_returned_than_the_newest_total_says() -> None:
+    draw = random.Random(46)  # noqa: S311 - only invented words
+    for _ in range(5_000):
+        words = [
+            said(
+                draw.choice(list(RefundKind)),
+                draw.randint(1, 60),
+                draw.choice([PART, HALF, PRICE]),
+                draw.choice(["rfnd_a", "rfnd_b", "rfnd_c"]),
+            )
+            for _ in range(draw.randint(0, 6))
+        ]
+        totals = [
+            draw.choice([total, answer])(draw.randint(0, 60), draw.choice([0, PART, HALF, PRICE]))
+            for _ in range(draw.randint(0, 5))
+        ]
+        newest = answer(61, draw.choice([0, PART, HALF, PRICE]))
+        picture = read(*words, *totals, newest)
+        assert picture.returned_minor <= newest.total_minor, (words, totals, newest)

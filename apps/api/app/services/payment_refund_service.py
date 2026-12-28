@@ -29,10 +29,18 @@ from app.integrations.razorpay.payment_events import RazorpayPaymentEntity, told
 _SETTLED = frozenset({PaymentState.CAPTURED, PaymentState.REFUNDED})
 
 
-def _known_since(source: str, *, event_created_at: datetime, heard_at: datetime) -> datetime:
+def _told(
+    source: str, total_minor: int, state: str, *, event_created_at: datetime, heard_at: datetime
+) -> ToldTotal:
     """A signed event has the time of what happened. An answer of the API carries the time at which
     the payment began, so only our own clock says when it was so."""
-    return heard_at if source == PaymentEvidenceSource.PROVIDER_PAYMENT_API else event_created_at
+    asked = source == PaymentEvidenceSource.PROVIDER_PAYMENT_API
+    return ToldTotal(
+        at=heard_at if asked else event_created_at,
+        total_minor=total_minor,
+        called_refunded=state == PaymentState.REFUNDED.value,
+        is_an_answer=asked,
+    )
 
 
 async def _earlier_totals(session: AsyncSession, attempt: PaymentAttempt) -> list[ToldTotal]:
@@ -56,10 +64,12 @@ async def _earlier_totals(session: AsyncSession, attempt: PaymentAttempt) -> lis
         total = told_total(payment)
         if total is not None:
             found.append(
-                ToldTotal(
-                    _known_since(source, event_created_at=event_created_at, heard_at=heard_at),
+                _told(
+                    source,
                     total,
-                    payment.status == PaymentState.REFUNDED.value,
+                    payment.status,
+                    event_created_at=event_created_at,
+                    heard_at=heard_at,
                 )
             )
     return found
@@ -108,12 +118,12 @@ async def hear_refunds(
     totals = await _earlier_totals(session, attempt)
     if event.amount_refunded_minor is not None:
         totals.append(
-            ToldTotal(
-                _known_since(
-                    evidence_source, event_created_at=event.event_created_at, heard_at=heard_at
-                ),
+            _told(
+                evidence_source,
                 event.amount_refunded_minor,
-                event.state is PaymentState.REFUNDED,
+                event.state.value,
+                event_created_at=event.event_created_at,
+                heard_at=heard_at,
             )
         )
     notices = await _earlier_notices(session, attempt)

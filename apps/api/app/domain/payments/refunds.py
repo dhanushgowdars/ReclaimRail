@@ -8,8 +8,14 @@ arrival. So the answer is always the same, however often and in whatever order e
 from collections import defaultdict
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import Final
+
+# A refund may be made between the start of a round of questions and the answer, and the clocks of
+# two companies differ. Longer than any round. If it is too long, less counts as returned until the
+# next total is told.
+ANSWER_MAY_BE_LATER: Final = timedelta(hours=1)
 
 
 class RefundKind(StrEnum):
@@ -40,6 +46,8 @@ class ToldTotal:
     total_minor: int
     # The payment itself was called "refunded".
     called_refunded: bool = False
+    # From Razorpay's API. We only know when the round of questions began, not when it answered.
+    is_an_answer: bool = False
 
 
 class UnclearReason(StrEnum):
@@ -48,7 +56,8 @@ class UnclearReason(StrEnum):
     PROCESSED_AND_FAILED = "processed_and_failed"
     REFUND_DOES_NOT_FIT = "refund_does_not_fit"
     MORE_THAN_PAID = "more_than_paid"
-    TOTAL_LOWERED = "total_lowered"
+    # The total went down without a failed refund, or a processed one is not in it.
+    TOTAL_TOO_LOW = "total_too_low"
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +81,10 @@ class _Refund:
     kind: RefundKind | None
     unclear: UnclearReason | None
     known_since: datetime
+    # When it was processed or failed.
+    settled_at: datetime | None = None
+    # When it was processed, also if it failed afterwards.
+    processed_at: datetime | None = None
 
 
 def _refund(notices: Collection[RefundNotice], *, amount_minor: int, currency: str) -> _Refund:
@@ -99,7 +112,85 @@ def _refund(notices: Collection[RefundNotice], *, amount_minor: int, currency: s
         if processed is not None
         else RefundKind.CREATED
     )
-    return _Refund(largest, kind, None, since)
+    return _Refund(largest, kind, None, since, failed or processed, processed)
+
+
+@dataclass(slots=True)
+class _Walk:
+    """Follows the total on the payment through time and says which refund each step belongs to.
+
+    When Razorpay raises the total, and whether it lowers it after a failure, is not documented. So
+    both are accepted: a refund that we know explains one rise and, if it failed, one drop.
+    """
+
+    refunds: list[_Refund]
+    inside: list[int]
+    # Returned by refunds that nobody told us about.
+    unnamed: int = 0
+    # Was in the total and left it, and no refund failed.
+    lost: int = 0
+
+    def follow(self, told: list[ToldTotal], amount_minor: int) -> None:
+        now = 0
+        for place, item in enumerate(told):
+            total = min(item.total_minor, amount_minor)
+            before = [earlier.at for earlier in told[:place] if earlier.at < item.at]
+            if total > now:
+                self._rise(total - now, item, before[-1] if before else None)
+            elif total < now:
+                self._drop(now - total, item)
+            now = total
+
+    def _rise(self, step: int, item: ToldTotal, before: datetime | None) -> None:
+        found_again = min(step, self.lost)
+        self.lost -= found_again
+        step -= found_again
+        until = item.at + (ANSWER_MAY_BE_LATER if item.is_an_answer else timedelta())
+        for place in sorted(
+            range(len(self.refunds)), key=lambda each: self._likely(each, item.at, until)
+        ):
+            refund = self.refunds[place]
+            if refund.known_since > until or (
+                # A total from after its failure was already told. It cannot raise it any more.
+                refund.kind is RefundKind.FAILED
+                and before is not None
+                and refund.settled_at is not None
+                and refund.settled_at <= before
+            ):
+                continue
+            part = min(step, refund.amount_minor - self.inside[place])
+            self.inside[place] += part
+            step -= part
+        self.unnamed += step
+
+    def _drop(self, step: int, item: ToldTotal) -> None:
+        failed = [
+            place
+            for place, refund in enumerate(self.refunds)
+            if refund.kind is RefundKind.FAILED or refund.unclear is not None
+        ]
+        # First those that had failed by then.
+        failed.sort(key=lambda place: (self.refunds[place].settled_at or item.at) > item.at)
+        for place in failed:
+            part = min(step, self.inside[place])
+            self.inside[place] -= part
+            step -= part
+        self.lost += step
+
+    def _likely(self, place: int, at: datetime, until: datetime) -> tuple[bool, datetime, int]:
+        """Which refund raised the total: first one that was processed by then, and after those the
+        one to which something happened soonest after the round began."""
+        refund = self.refunds[place]
+        times = (refund.known_since, refund.processed_at)
+        soon = min((time for time in times if time is not None and at < time), default=until)
+        return (
+            refund.processed_at is None or refund.processed_at > at,
+            soon,
+            _BY_KIND.index(refund.kind),
+        )
+
+
+_BY_KIND: Final = (RefundKind.PROCESSED, RefundKind.CREATED, RefundKind.FAILED, None)
 
 
 def read_refunds(
@@ -110,8 +201,10 @@ def read_refunds(
     notices: Iterable[RefundNotice],
 ) -> RefundPicture:
     """What was returned, what is only started, and what cannot be said."""
-    # In one second the larger total counts: Razorpay's times are whole seconds.
-    told = sorted(totals, key=lambda item: (item.at, item.total_minor))
+    # Of one second only the largest total counts: Razorpay's times are whole seconds.
+    totals = sorted(totals, key=lambda item: (item.at, item.total_minor))
+    told = list({(item.at, item.is_an_answer): item for item in totals}.values())
+    told.sort(key=lambda item: (item.at, item.total_minor))
     by_refund: dict[str, list[RefundNotice]] = defaultdict(list)
     for notice in notices:
         by_refund[notice.refund_id].append(notice)
@@ -123,35 +216,33 @@ def read_refunds(
     def together(kind: RefundKind) -> int:
         return sum(item.amount_minor for item in refunds if item.kind is kind)
 
-    said = min(told[-1].total_minor, amount_minor) if told else 0
+    walk = _Walk(refunds, [0] * len(refunds))
+    walk.follow(told, amount_minor)
+    said = min(told[-1].total_minor, amount_minor) if told else None
+    said_at = told[-1].at if told else None
+
     processed, started = together(RefundKind.PROCESSED), together(RefundKind.CREATED)
     unclear = sum(item.amount_minor for item in refunds if item.unclear is not None)
     reason = next((item.unclear for item in refunds if item.unclear is not None), None)
-
-    # What was returned before the first refund that we know. Never so much that this refund
-    # would not fit any more: then the total was already told with it.
-    earlier = 0
-    if refunds:
-        first = min(item.known_since for item in refunds)
-        before = [item.total_minor for item in told if item.at < first]
-        room = amount_minor - max(item.amount_minor for item in refunds)
-        earlier = min(before[-1], room) if before else 0
-    # The rest of the total belongs to refunds that nobody told us about. A refund that we know
-    # explains its part, also when it is only started or failed: when Razorpay raises and lowers
-    # the total is not documented.
-    unexplained = max(0, said - earlier - sum(item.amount_minor for item in refunds))
-    returned = earlier + processed + unexplained
-
     if processed > amount_minor:
         # Which of them is wrong is not known.
         unclear, reason = amount_minor, UnclearReason.MORE_THAN_PAID
-    highest = max((min(item.total_minor, amount_minor) for item in told), default=0)
-    lowered = highest - said - together(RefundKind.FAILED)
-    if lowered > 0:
-        # No refund that we know explains why the total went down.
-        returned = min(returned, said)
-        if lowered > unclear:
-            unclear, reason = lowered, reason or UnclearReason.TOTAL_LOWERED
+
+    returned = min(processed + walk.unnamed, amount_minor)
+    # A total from after a refund was processed has to contain it.
+    must_contain = walk.unnamed + sum(
+        item.amount_minor
+        for item in refunds
+        if item.kind is RefundKind.PROCESSED
+        and item.settled_at is not None
+        and said_at is not None
+        and item.settled_at < said_at
+    )
+    missing = max(walk.lost, min(must_contain, amount_minor) - (said or 0) if told else 0)
+    if missing > 0:
+        returned = max(0, returned - missing)
+        if missing > unclear:
+            unclear, reason = missing, reason or UnclearReason.TOTAL_TOO_LOW
 
     # Doubt wins over "returned", and both over "started": no amount is named twice.
     unclear = min(unclear, amount_minor)
@@ -162,7 +253,7 @@ def read_refunds(
         started_minor=started,
         unclear_minor=unclear,
         unclear_reason=reason,
-        said_minor=said if told else None,
-        said_at=told[-1].at if told else None,
-        is_refunded=returned == amount_minor > 0 and any(item.called_refunded for item in told),
+        said_minor=said,
+        said_at=said_at,
+        is_refunded=returned == amount_minor > 0 and any(item.called_refunded for item in totals),
     )

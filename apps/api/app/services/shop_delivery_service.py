@@ -521,12 +521,8 @@ async def _cases_with_news(
     )
     # A refund can be processed or fail long after the case ended.
     refunded = aliased(PaymentAttempt)
-    refund_news = exists().where(
-        refunded.provider == Purchase.provider,
-        refunded.provider_payment_id.in_(
-            (Purchase.paid_provider_payment_id, Purchase.possible_double_payment_id)
-        ),
-        refunded.refund_changed_at >= now - RESULT_LOOK_BACK,
+    refund_news = RecoveryCase.purchase_id.in_(
+        select(refunded.purchase_id).where(refunded.refund_changed_at >= now - RESULT_LOOK_BACK)
     )
     last_word = select(func.max(MerchantDelivery.created_at)).where(told).scalar_subquery()
     found = await session.execute(

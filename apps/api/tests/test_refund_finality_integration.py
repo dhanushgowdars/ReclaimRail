@@ -168,9 +168,8 @@ async def money(shop: Shop, name: str = "b") -> tuple[str, int, int, int]:
     )
 
 
-async def told_by_api(shop: Shop, name: str, total: int, minute: float) -> bool:
-    """Razorpay's answer when we ask about the payment. True: it was new to us."""
-    payment = RazorpayOrderPayment.model_validate(
+def answer_of(shop: Shop, name: str, total: int) -> RazorpayOrderPayment:
+    return RazorpayOrderPayment.model_validate(
         {
             "id": shop.payment_id(name),
             "order_id": shop.order_id,
@@ -182,6 +181,11 @@ async def told_by_api(shop: Shop, name: str, total: int, minute: float) -> bool:
             "created_at": int(at(5).timestamp()),
         }
     )
+
+
+async def told_by_api(shop: Shop, name: str, total: int, minute: float) -> bool:
+    """Razorpay's answer when we ask about the payment. True: it was new to us."""
+    payment = answer_of(shop, name, total)
     async with shop.sessions.begin() as session:
         if await payment_is_stored(session, payment):
             return False
@@ -705,3 +709,109 @@ async def test_a_payment_without_any_refund_keeps_an_empty_record(shop: Shop) ->
             )
         )
     assert set(states) == {"captured"}
+
+
+# --- Found by the independent read. ------------------------------------------------------------
+
+HALF = AMOUNT // 2
+
+
+@pytest.mark.asyncio
+async def test_a_refund_made_while_we_were_asking_is_counted_once(shop: Shop) -> None:
+    await paid_twice(shop)
+    # The round began at 5.9, and its answer already contains the refund of 6.
+    assert await told_by_api(shop, "b", HALF, 5.9)
+    await refund(shop, "b", "processed", 6.1, amount=HALF, told=HALF)
+    await one_round(shop, 7)
+    assert await money(shop) == ("captured", HALF, 0, 0)
+    assert await ledger(shop) == TWICE
+
+
+@pytest.mark.asyncio
+async def test_a_first_failure_does_not_explain_the_second_one(shop: Shop) -> None:
+    await paid_twice(shop)
+    await refund(shop, "b", "processed", 6)
+    await refund(shop, "b", "failed", 7)
+    await refund(shop, "b", "processed", 20, refund_id="r2", made=19)
+    await one_round(shop, 21)
+    assert await ledger(shop) == RECOVERED
+    # Its failure never reached us. Only the total says that the money is not back.
+    assert await told_by_api(shop, "b", 0, 60)
+    await one_round(shop, 61)
+    assert await money(shop) == ("captured", 0, 0, AMOUNT)
+    assert await ledger(shop) == TWICE
+
+
+@pytest.mark.asyncio
+async def test_a_total_that_never_shows_the_refund_is_no_return(shop: Shop) -> None:
+    await paid_twice(shop)
+    await refund(shop, "b", "processed", 6, told=0)
+    assert await money(shop) == ("captured", AMOUNT, 0, 0)
+    asked = [await told_by_api(shop, "b", 0, minute) for minute in (60, 61, 62, 90)]
+    assert asked == [True, False, False, False], "asking again adds nothing"
+    assert await money(shop) == ("captured", 0, 0, AMOUNT)
+
+
+@pytest.mark.asyncio
+async def test_a_payment_refunded_before_refunds_were_read_is_corrected_too(shop: Shop) -> None:
+    await paid_twice(shop)
+    # As polls leave it: the answer "captured" is known, then the refund came.
+    async with shop.sessions.begin() as session:
+        await project_provider_payment(session, payment=answer_of(shop, "b", 0), observed_at=at(5))
+    await shop.webhook("b", "refunded", 6)
+    async with shop.sessions.begin() as session:
+        await session.execute(
+            update(PaymentAttempt)
+            .where(PaymentAttempt.provider_payment_id == shop.payment_id("b"))
+            .values(refund_said_minor=None, refund_said_at=None, refund_changed_at=None)
+        )
+    await one_round(shop, 7)
+    assert await ledger(shop) == RECOVERED
+    asked = [await told_by_api(shop, "b", 0, minute) for minute in (60, 61, 62)]
+    assert asked == [True, False, False]
+    await one_round(shop, 63)
+    assert await money(shop) == ("captured", 0, 0, AMOUNT)
+    assert await ledger(shop) == TWICE
+
+
+@pytest.mark.asyncio
+async def test_a_return_after_a_failed_one_leaves_the_ledger(shop: Shop) -> None:
+    await paid_twice(shop, second=False)
+    await refund(shop, "link", "processed", 6, order_id=link_order(shop))
+    await refund(shop, "link", "failed", 7, order_id=link_order(shop))
+    await one_round(shop, 8)
+    assert await ledger(shop) == RECOVERED
+    # Nobody told us about the second refund, only about its total.
+    await shop.webhook("link", "refunded", 50, order_id=link_order(shop))
+    await one_round(shop, 51)
+    assert await money(shop, "link") == ("refunded", AMOUNT, 0, 0)
+    assert await ledger(shop) == {}
+
+
+@pytest.mark.asyncio
+async def test_the_history_says_when_a_return_becomes_unclear(shop: Shop) -> None:
+    case_id = await paid_twice(shop, second=False)
+    order = link_order(shop)
+    await refund(shop, "link", "processed", 6, order_id=order)
+    await one_round(shop, 7)
+    # The same amount is not recovered either way, but what we know is another thing.
+    await shop.webhook("link", "captured", 20, order_id=order, extra={"amount_refunded": 0})
+    for minute in (21, 22):
+        await one_round(shop, minute)
+    await shop.webhook("link", "refunded", 30, order_id=order)
+    for minute in (31, 32):
+        await one_round(shop, minute)
+    found = [name for name in await events_of(shop, case_id) if "recovery_refund" in name]
+    assert found == [
+        "outcome.recovery_refunded",
+        "outcome.recovery_refund_unclear",
+        "outcome.recovery_refunded",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_second_payment_keeps_its_own_time(shop: Shop) -> None:
+    await paid_twice(shop, second=False)
+    await refund(shop, "b", "processed", 6)
+    await refund(shop, "b", "failed", 4 * 24 * 60)
+    assert (await shop.purchase()).possible_double_payment_at == at(5)

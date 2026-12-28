@@ -20,6 +20,7 @@ from app.core.database import get_guard_session_factory
 from app.domain.guard.verdict import GuardAnswer, GuardReason, IntendedAction, Verdict
 from app.domain.recovery.models import RecoveryChannel
 from app.services.collect_guard_service import (
+    SIGNATURE_ID,
     CollectGuard,
     PurchaseName,
     Question,
@@ -135,12 +136,12 @@ def get_question_counter(settings: SettingsDependency, sessions: Sessions) -> Co
 def _id_of(asked: CollectQuestion, signature: str) -> str | None:
     """Without an ID the signature names the question.
 
-    Whoever sends a request again that somebody else signed then gets the same answer. It is no
-    new "allow", and it uses up nothing of the shop's questions for the day.
+    Whoever sends a request again that somebody else signed gets no "allow" for it, and uses up
+    nothing of the shop's questions for the day.
     """
     if asked.question_id is not None or not signature:
         return asked.question_id
-    return f"signed:{hashlib.sha256(signature.encode()).hexdigest()}"
+    return f"{SIGNATURE_ID}{hashlib.sha256(signature.encode()).hexdigest()}"
 
 
 @router.post(

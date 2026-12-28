@@ -2467,7 +2467,7 @@ Asked for by the owner: one focused read of `ec2a821` by a reader (an AI helper)
 
 ## 28 December 2026: A4, tables, entries and workers for B3 and C3
 
-`DEC-237` to `DEC-243`; AR-06, AR-08, AR-10, AR-12, AR-13, AR-14, AR-16, AR-17, EFF-09; T-18, T-23, T-39, T-84 to T-103. Base `b0d3f63`. Not run: Razorpay, outside AI, drand, protected data, live payment, a real notice, and no old experiment again.
+`DEC-237` to `DEC-243`; AR-06, AR-08, AR-10, AR-12, AR-13, AR-14, AR-16, AR-17, EFF-09; T-18, T-23, T-39, T-84 to T-104. Base `b0d3f63`. Not run: Razorpay, outside AI, drand, protected data, live payment, a real notice, and no old experiment again.
 
 **Brought in first: the merge of A3 and the notes of C3 and B3.** Results and raw files: `ENGINEERING-EVIDENCE.md`, "History".
 
@@ -2490,10 +2490,11 @@ Asked for by the owner: one focused read of `ec2a821` by a reader (an AI helper)
 
 - **Measured again with the readers' own programs, on this computer:** 600 questions at once: payment events wait at most 0.2 seconds, before 12 to 20. Late payments, 5,000 reports and nothing new: 0.6 seconds, before 20.5. 3,000 left checkouts: 1.8 seconds, before 6.5.
 - **A first correction was not enough:** the late-payment look skipped what was known but still read all reports, 1.8 seconds for 5,000. Now each round reads a page of 500.
+- **Another first correction was wrong, and the last local run showed it** (T-104): 39 of 40 tests with real processes passed; one got an outdated "wait" from the guard. The cause was the correction against repeated questions. A trial test then showed the worse side: four workers in the same second got four times "allow". Now one. On the first version this test fails.
 - **One old test had to change:** each reason of a result belonged to exactly one kind of result. `purchase_ended` now stands for "stopped" and for "money came all the same".
 
 **Checked here:** 1,720 neighbouring tests after the first corrections (one failed, the old test above); after all corrections @@LOCAL@@; ruff, format, mypy (377 files) and `alembic check` clean; migration up, down and up again, also with stored rows. The full run is left to GitHub Actions: @@RUN@@.
 
 **Left open:** nothing is sent by a real notice; no real shop, agent or model was asked; a second's gap between storing a message and noticing its day; a wrong clock at a shop; T-84 to T-87.
 
-**Setup** (`DEC-160`): eleven settings with the same default in `config.py` and `apps/api/.env.example`, all off or safe; package `mcp` 2.4.1 in manifest and lockfile; `docs/operations/local-control-plane.md`. No new worker, process, image, CI job or change of the web app.
+**Setup** (`DEC-160`): twelve settings with the same default in `config.py` and `apps/api/.env.example`, all off or safe; package `mcp` 2.4.1 in manifest and lockfile; `docs/operations/local-control-plane.md`. No new worker, process, image or CI job. In the web app only the words for four new reasons.

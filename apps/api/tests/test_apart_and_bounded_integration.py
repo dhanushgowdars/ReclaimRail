@@ -3,6 +3,7 @@ jobs that would hold up others. PostgreSQL and the product's own code; everythin
 
 import asyncio
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
@@ -19,9 +20,14 @@ from app.db.models.guard_query import GuardQuery
 from app.db.models.purchase_ending import LatePaymentRecord
 from app.db.models.recovery import RecoveryAction
 from app.domain.customer_messages.ai_modes import AIPart
-from app.domain.guard.verdict import IntendedAction, Verdict
+from app.domain.guard.verdict import GuardReason, IntendedAction, Verdict
 from app.services import shop_side_jobs
-from app.services.collect_guard_service import FactsSource, PurchaseName, Question
+from app.services.collect_guard_service import (
+    CollectGuard,
+    FactsSource,
+    PurchaseName,
+    Question,
+)
 from app.services.guard_runtime import GuardBusyError, GuardDoor, GuardRuntime, guard_door
 from app.services.purchase_ending_effects import _reported_cases, withdraw_reported_recoveries
 from app.services.purchase_ending_service import (
@@ -180,9 +186,50 @@ async def test_a_question_sent_again_by_somebody_else_is_no_new_question(
     }
     answers = [await runtime.web.post(GUARD, content=body, headers=headers) for _ in range(4)]
     assert {answer.status_code for answer in answers} == {200}
-    assert len({answer.json()["answered_at"] for answer in answers}) == 1
+    async with shop.sessions() as session:
+        stored = select(func.count()).where(GuardQuery.account_id == shop.account_id)
+        assert await session.scalar(stored) == 1
     # Only one was counted, so the next real one is the first too many.
     assert (await runtime.signed(GUARD, asks(shop, question_id="new"))).status_code == 429
+
+
+@pytest.mark.asyncio
+async def test_two_workers_of_one_agent_in_the_same_second_get_one_allow(runtime: Runtime) -> None:
+    """Without an ID both send the same bytes, so both have the same signature (T-104)."""
+    shop = runtime.shop
+    await ready(shop)
+    asked = replace(question(shop), question_id="signed:" + "0" * 64)
+
+    def guard(minutes: float) -> CollectGuard:
+        return GuardRuntime.of(
+            runtime.settings, session_factory=shop.sessions, clock=lambda: at(minutes)
+        ).guard
+
+    answers = [*await asyncio.gather(*(guard(3).ask(asked) for _ in range(3)))]
+    answers.append(await guard(3).ask(asked))
+    assert [answer.verdict for answer in answers].count(Verdict.ALLOW) == 1, answers
+    # After its two minutes the allow is over, and the old request brings no new one.
+    assert (await guard(6).ask(asked)).verdict is not Verdict.ALLOW
+
+
+@pytest.mark.asyncio
+async def test_the_same_second_brings_no_old_answer_about_something_that_changed(
+    runtime: Runtime, orders: Orders
+) -> None:
+    """First nobody knew the purchase. A moment later it is there, and the shop has ended it."""
+    shop = runtime.shop
+    asked = replace(question(shop), question_id="signed:" + "1" * 64)
+    guard = GuardRuntime.of(
+        runtime.settings, session_factory=shop.sessions, clock=lambda: at(3)
+    ).guard
+    assert (await guard.ask(asked)).reason is GuardReason.NOT_KNOWN
+    assert (await guard.ask(asked)).reason is GuardReason.NOT_KNOWN
+    await register(shop, orders.create(shop.order_id), 0)
+    await orders.check(0.5)
+    await ready(shop)
+    assert (await guard.ask(asked)).verdict is Verdict.WAIT, "an old question brings no allow"
+    assert (await runtime.told(1, "cancelled")).status_code == 202
+    assert (await guard.ask(asked)).reason is GuardReason.PURCHASE_ENDED
 
 
 @pytest.mark.asyncio

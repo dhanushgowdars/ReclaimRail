@@ -74,6 +74,10 @@ class PurchaseName:
             raise ValueError("Name the purchase by order_id or by purchase_number")
 
 
+# Begins the ID of a question that came without one: its signature stands for it.
+SIGNATURE_ID: Final = "signed:"
+
+
 @dataclass(frozen=True, slots=True)
 class Question:
     # The shop that signed the request. The agent's name is its own word and proves nothing.
@@ -241,6 +245,8 @@ class CollectGuard:
         if asked.question != question:
             raise QuestionConflictError("This question ID was already used for another question")
         stored = asked.answer
+        if question.question_id.startswith(SIGNATURE_ID):
+            return await self._sent_again(question)
         if self._clock() >= stored.valid_until:
             # A "no" stays a "no". Its times say that it is old.
             if stored.verdict is Verdict.DENY:
@@ -252,6 +258,21 @@ class CollectGuard:
         # or said stop since.
         answer, _, _ = await self._judge(question, without=stored)
         return stored if answer.verdict is Verdict.ALLOW else answer
+
+    async def _sent_again(self, question: Question) -> GuardAnswer:
+        """The same signed request once more, and nobody said that it is the same question.
+
+        It may be a second worker of the agent in the same second, or somebody who recorded it. So
+        it never brings an allow, not even the stored one: two workers would both charge. A "no"
+        is a new one, because the purchase may have ended or been paid since.
+        """
+        try:
+            answer, _, _ = await self._judge(question)
+        except UnknownPurchaseError:
+            return without_facts(GuardReason.NOT_KNOWN, now=self._clock())
+        if answer.verdict is not Verdict.ALLOW:
+            return answer
+        return without_facts(GuardReason.ANSWER_ENDED, now=self._clock())
 
     async def _judge(
         self, question: Question, *, without: GuardAnswer | None = None

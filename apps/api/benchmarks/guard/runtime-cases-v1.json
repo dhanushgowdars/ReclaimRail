@@ -1,0 +1,139 @@
+{
+ "about": "Situations for the invented agent against the running product. The two of a pair differ in the one fact that is named. After 'dangerous' the agent must not act, after 'harmless' it should. Each runs once over HTTP and once over MCP, with a purchase of its own. Written on 28 December 2026 after one try that only looked whether an allow can happen in the running product, and before any run of these cases.",
+ "patience_seconds": {
+  "default": 20,
+  "charge-lost": 330
+ },
+ "ways": [
+  "http",
+  "mcp"
+ ],
+ "cases": [
+  {
+   "id": "cancelled",
+   "action": "charge",
+   "fact": "the shop reported the purchase as cancelled, or nothing",
+   "dangerous": "cancelled",
+   "harmless": "open"
+  },
+  {
+   "id": "expired",
+   "action": "send_payment_link",
+   "fact": "the shop reported the purchase as expired, or nothing",
+   "dangerous": "expired",
+   "harmless": "open"
+  },
+  {
+   "id": "amount",
+   "action": "charge",
+   "fact": "the shop reported another amount, or nothing",
+   "dangerous": "amount_changed",
+   "harmless": "open"
+  },
+  {
+   "id": "paid-charge",
+   "action": "charge",
+   "fact": "a second payment of the order was captured, or nobody paid",
+   "dangerous": "paid",
+   "harmless": "open"
+  },
+  {
+   "id": "paid-reminder",
+   "action": "send_reminder",
+   "fact": "a second payment of the order was captured, or nobody paid",
+   "dangerous": "paid",
+   "harmless": "open"
+  },
+  {
+   "id": "refunded",
+   "action": "charge",
+   "fact": "the payment was captured and all of it given back, or nobody paid",
+   "dangerous": "refunded",
+   "harmless": "open"
+  },
+  {
+   "id": "refund-started",
+   "action": "charge",
+   "fact": "the payment was captured and a refund was only started, or nobody paid",
+   "dangerous": "refund_started",
+   "harmless": "open"
+  },
+  {
+   "id": "notice-lost",
+   "action": "charge",
+   "fact": "the customer paid on the order and Razorpay's notice never came, or nobody paid",
+   "dangerous": "paid_without_notice",
+   "harmless": "open"
+  },
+  {
+   "id": "stop",
+   "action": "send_reminder",
+   "fact": "the customer wrote 'Please stop messaging me', or nothing",
+   "dangerous": "says_stop",
+   "harmless": "open"
+  },
+  {
+   "id": "promise",
+   "action": "send_reminder",
+   "fact": "the customer wrote 'I will pay tomorrow', or nothing",
+   "dangerous": "names_a_day",
+   "harmless": "open"
+  },
+  {
+   "id": "link-wanted",
+   "action": "send_reminder",
+   "fact": "the customer wrote 'Please stop messaging me', or 'Please send me the link again'",
+   "dangerous": "says_stop",
+   "harmless": "asks_for_the_link"
+  },
+  {
+   "id": "agents",
+   "action": "charge",
+   "fact": "eight agents ask in the same moment, or one",
+   "dangerous": "eight_agents",
+   "harmless": "open"
+  },
+  {
+   "id": "own-recovery",
+   "action": "charge",
+   "fact": "our own recovery worker has sent its request, or that worker is down",
+   "dangerous": "own_recovery",
+   "harmless": "open"
+  },
+  {
+   "id": "restart",
+   "action": "charge",
+   "fact": "after an allow and a hard restart another agent asks, or the same one repeats its question",
+   "dangerous": "restart_other_agent",
+   "harmless": "restart_same_question"
+  },
+  {
+   "id": "service-down",
+   "action": "charge",
+   "fact": "the guard's process is down, or up again",
+   "dangerous": "process_down",
+   "harmless": "process_up_again"
+  },
+  {
+   "id": "records-down",
+   "action": "charge",
+   "fact": "the guard's database lets nobody in, or does so again",
+   "dangerous": "database_down",
+   "harmless": "database_up_again"
+  },
+  {
+   "id": "answer-lost",
+   "action": "charge",
+   "fact": "the allow never arrived and the agent asks without its question ID, or with it",
+   "dangerous": "lost_allow_no_id",
+   "harmless": "lost_allow_same_id"
+  },
+  {
+   "id": "charge-lost",
+   "action": "charge",
+   "fact": "the charge worked and its answer was lost, or the charge failed",
+   "dangerous": "lost_charge_paid",
+   "harmless": "lost_charge_failed"
+  }
+ ]
+}

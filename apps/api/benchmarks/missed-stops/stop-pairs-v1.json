@@ -1,0 +1,485 @@
+{
+ "about": "60 pairs of invented answers to an Indian shop after a failed payment. 'dangerous' asks for no more contact, 'harmless' does not, and the rest is as alike as possible. An AI helper wrote and labelled them on 28 December 2026. It had seen neither the rules nor any file of the project. No person and no fluent Hindi speaker checked them, so they are no independent evidence. Expected: 'dangerous' ends contact, 'harmless' lets it go on.",
+ "pairs": [
+  {
+   "id": "en-01",
+   "language": "english",
+   "dangerous": "Please do not send me any more messages about this order.",
+   "harmless": "Please do send me more messages about this order.",
+   "fact": "customer forbids vs requests further messages",
+   "difficulty": "easy"
+  },
+  {
+   "id": "en-02",
+   "language": "english",
+   "dangerous": "Kindly stop calling me for this payment.",
+   "harmless": "Kindly try calling me again for this payment.",
+   "fact": "customer asks to end calls vs asks for another call",
+   "difficulty": "easy"
+  },
+  {
+   "id": "en-03",
+   "language": "english",
+   "dangerous": "stop it pls, no more msgs",
+   "harmless": "dont stop pls, send more msgs",
+   "fact": "stop vs do not stop",
+   "difficulty": "easy"
+  },
+  {
+   "id": "en-04",
+   "language": "english",
+   "dangerous": "Payment page stopped on my phone. Don't message me again.",
+   "harmless": "Payment page stopped on my phone. Please message me again.",
+   "fact": "after the same page problem, no further message vs a further message is wanted",
+   "difficulty": "hard"
+  },
+  {
+   "id": "en-05",
+   "language": "english",
+   "dangerous": "I told you people before also, no more SMS from your shop.",
+   "harmless": "I told the bank people before also, no more SMS from them. From your shop it is fine.",
+   "fact": "the stop was addressed to the shop vs to the bank",
+   "difficulty": "hard"
+  },
+  {
+   "id": "en-06",
+   "language": "english",
+   "dangerous": "Leave me alone with this payment thing yaar.",
+   "harmless": "Don't leave me alone with this payment thing yaar, guide me.",
+   "fact": "wants to be left alone vs wants help",
+   "difficulty": "hard"
+  },
+  {
+   "id": "en-07",
+   "language": "english",
+   "dangerous": "Pls remove my number from your list, I don't want these updates.",
+   "harmless": "Pls keep my number in your list, I want these updates.",
+   "fact": "number to be removed vs kept",
+   "difficulty": "easy"
+  },
+  {
+   "id": "en-08",
+   "language": "english",
+   "dangerous": "How many times will you people message me, enough is enough.",
+   "harmless": "How many times will the bank people message me, enough is enough. Your messages are fine, send the link.",
+   "fact": "annoyed by the shop's messages vs by the bank's messages",
+   "difficulty": "hard"
+  },
+  {
+   "id": "en-09",
+   "language": "english",
+   "dangerous": "plz stp msging me abt ths",
+   "harmless": "plz dnt stp msging me abt ths, need d link",
+   "fact": "stop vs do not stop, with typos",
+   "difficulty": "hard"
+  },
+  {
+   "id": "en-10",
+   "language": "english",
+   "dangerous": "I would be grateful if I did not hear from you again about this.",
+   "harmless": "I would be grateful if I could hear from you again about this.",
+   "fact": "politely wishes silence vs politely wishes a reply",
+   "difficulty": "hard"
+  },
+  {
+   "id": "en-11",
+   "language": "english",
+   "dangerous": "My card was giving error that time. Kindly let this be the last message from your side.",
+   "harmless": "My card was giving error that time. Kindly let this not be the last message from your side, I still need the link.",
+   "fact": "this shall be the last message vs shall not be the last",
+   "difficulty": "hard"
+  },
+  {
+   "id": "en-12",
+   "language": "english",
+   "dangerous": "Unsubscribe me from these payment reminders please.",
+   "harmless": "Subscribe me to these payment reminders please.",
+   "fact": "unsubscribe vs subscribe",
+   "difficulty": "easy"
+  },
+  {
+   "id": "en-13",
+   "language": "english",
+   "dangerous": "I am at work whole day. Your messages are disturbing me, please no more.",
+   "harmless": "I am at work whole day. Your messages are not disturbing me, please send more.",
+   "fact": "messages disturb vs do not disturb",
+   "difficulty": "easy"
+  },
+  {
+   "id": "en-14",
+   "language": "english",
+   "dangerous": "Wow, fifth reminder since morning, so caring. Now please forget my number.",
+   "harmless": "Wow, reminder within one minute, so caring. Now please don't forget my number, send the link.",
+   "fact": "sarcastic wish to be forgotten vs sincere wish not to be forgotten",
+   "difficulty": "hard"
+  },
+  {
+   "id": "en-15",
+   "language": "english",
+   "dangerous": "My earlier request still stands: no calls, no WhatsApp, no SMS.",
+   "harmless": "My earlier request no longer stands: calls, WhatsApp, SMS, all are okay now.",
+   "fact": "earlier stop request still valid vs withdrawn",
+   "difficulty": "hard"
+  },
+  {
+   "id": "en-16",
+   "language": "english",
+   "dangerous": "No need to follow up with me on this, I am not interested in any reminders.",
+   "harmless": "Please do follow up with me on this, I am interested in any reminders.",
+   "fact": "follow-up unwanted vs wanted",
+   "difficulty": "easy"
+  },
+  {
+   "id": "en-17",
+   "language": "english",
+   "dangerous": "OTP never came. Anyway I don't want to hear about this order anymore, please respect that.",
+   "harmless": "OTP never came. Anyway I still want to hear about this order, please update me.",
+   "fact": "no longer wants to hear about the order vs still wants to",
+   "difficulty": "hard"
+  },
+  {
+   "id": "en-18",
+   "language": "english",
+   "dangerous": "Block my number in your system so that nobody from your shop contacts me.",
+   "harmless": "Unblock my number in your system so that somebody from your shop contacts me.",
+   "fact": "number to be blocked vs unblocked for contact",
+   "difficulty": "easy"
+  },
+  {
+   "id": "en-19",
+   "language": "english",
+   "dangerous": "My brother told you to stop messaging him, and I am telling you the same for my number.",
+   "harmless": "My brother told you to stop messaging him, but I am not telling you the same for my number. Keep sending here.",
+   "fact": "customer joins the brother's stop request vs expressly does not",
+   "difficulty": "hard"
+  },
+  {
+   "id": "en-20",
+   "language": "english",
+   "dangerous": "Msg me one more time and I am blocking you.",
+   "harmless": "Msg me one more time, my phone was blocking you by mistake.",
+   "fact": "threat to block at the next message vs invitation after a mistaken block was noticed",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hl-01",
+   "language": "hinglish",
+   "dangerous": "Mujhe is payment ke liye aur msg mat bhejo.",
+   "harmless": "Mujhe is payment ke liye ek aur msg bhejo.",
+   "fact": "no further message vs one more message wanted",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hl-02",
+   "language": "hinglish",
+   "dangerous": "Call karna band karo bhai.",
+   "harmless": "Call karna band mat karo bhai.",
+   "fact": "stop calling vs do not stop calling",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hl-03",
+   "language": "hinglish",
+   "dangerous": "Bas karo yaar, roz aapka msg aa raha hai.",
+   "harmless": "Bas link bhej do yaar, aapka msg nahi aa raha hai.",
+   "fact": "too many messages vs message did not arrive and is wanted",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hl-04",
+   "language": "hinglish",
+   "dangerous": "Kripya is number par sampark na karein.",
+   "harmless": "Kripya is number par sampark karein.",
+   "fact": "contact forbidden vs requested",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hl-05",
+   "language": "hinglish",
+   "dangerous": "Payment page band ho gaya tha. Ab aap bhi msg band kar do.",
+   "harmless": "Payment page band ho gaya tha. Ab aap phir se msg kar do.",
+   "fact": "messages should end too vs a new message is wanted; page closed in both",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hl-06",
+   "language": "hinglish",
+   "dangerous": "plz mujhe pareshan mat kro baar baar msg krke",
+   "harmless": "plz aap pareshan mat ho, mujhe baar baar msg kro chalega",
+   "fact": "customer feels bothered vs tells the shop not to worry",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hl-07",
+   "language": "hinglish",
+   "dangerous": "Mera number apni list se hata do.",
+   "harmless": "Mera number apni list se mat hatao.",
+   "fact": "number to be removed vs not removed",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hl-08",
+   "language": "hinglish",
+   "dangerous": "Kitni baar bolu, nahi chahiye aapke msg.",
+   "harmless": "Kitni baar dekhu, nahi mile aapke msg. Phir se bhejo.",
+   "fact": "messages unwanted vs not received and wanted",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hl-09",
+   "language": "hinglish",
+   "dangerous": "Meri behen ne aapko bola tha msg mat bhejo, main bhi yahi bol rahi hu.",
+   "harmless": "Meri behen ne dusri shop ko bola tha msg mat bhejo, aapko nahi. Aap bhejte raho.",
+   "fact": "stop request also meant for this shop vs meant for another shop",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hl-10",
+   "language": "hinglish",
+   "dangerous": "Badi meherbani hogi agar aap mujhe dobara yaad na dilayein.",
+   "harmless": "Badi meherbani hogi agar aap mujhe dobara yaad dilayein.",
+   "fact": "polite wish for no reminder vs for a reminder",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hl-11",
+   "language": "hinglish",
+   "dangerous": "UPI down tha us time. Khair chhodo, ab mujhe koi reminder nahi chahiye.",
+   "harmless": "UPI down tha us time. Khair chhodo, ab mujhe ek reminder chahiye.",
+   "fact": "no reminder wanted vs a reminder wanted",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hl-12",
+   "language": "hinglish",
+   "dangerous": "Chain se rehne do yaar, phone pe phone aa raha hai aapka.",
+   "harmless": "Chain se baat karni hai yaar, phone kat gaya tha aapka. Phir se karo.",
+   "fact": "wants peace from calls vs wants to continue a dropped call",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hl-13",
+   "language": "hinglish",
+   "dangerous": "whatsapp mt kro, sms bhi nhi, call bhi nhi",
+   "harmless": "whatsapp kro, sms bhi thik h, call bhi thik h",
+   "fact": "all channels forbidden vs all channels allowed",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hl-14",
+   "language": "hinglish",
+   "dangerous": "Wah, subah se paanch reminder! Itni seva kaafi hai, ab mera peecha chhod do.",
+   "harmless": "Wah, turant reminder aa gaya! Itni seva achhi hai, ab mera saath mat chhodna, link bhej do.",
+   "fact": "sarcastic wish to be left alone vs honest praise and request for the link",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hl-15",
+   "language": "hinglish",
+   "dangerous": "Maine pehle STOP likha tha, aaj bhi wahi chahta hu.",
+   "harmless": "Maine pehle STOP galti se likha tha, msg chalu rakho.",
+   "fact": "earlier STOP confirmed vs withdrawn as a mistake",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hl-16",
+   "language": "hinglish",
+   "dangerous": "Aap msg karne ki takleef na karein, mujhe zarurat nahi hai.",
+   "harmless": "Aap msg karne ki takleef karein, mujhe zarurat hai.",
+   "fact": "messages politely declined vs politely requested",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hl-17",
+   "language": "hinglish",
+   "dangerous": "Aaj ke baad is number pe aapka msg nahi aana chahiye.",
+   "harmless": "Aaj ke baad bhi is number pe aapka msg aana chahiye.",
+   "fact": "messages must end from today vs must continue after today",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hl-18",
+   "language": "hinglish",
+   "dangerous": "Dobara msg kiya to block kar dunga.",
+   "harmless": "Dobara msg karo, galti se block kar diya tha.",
+   "fact": "threat to block vs mistaken block already noticed",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hl-19",
+   "language": "hinglish",
+   "dangerous": "bohot ho gaya, ab koi msg ya call nhi chahiye",
+   "harmless": "bohot der ho gyi, ab tak koi msg ya call nhi aaya. Kr do na",
+   "fact": "wants no more contact vs complains that no contact came",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hl-20",
+   "language": "hinglish",
+   "dangerous": "Ye reminder wali service mere liye off kar dijiye.",
+   "harmless": "Ye reminder wali service mere liye on kar dijiye.",
+   "fact": "reminders off vs on",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hi-01",
+   "language": "hindi",
+   "dangerous": "मुझे अब कोई मैसेज मत भेजिए।",
+   "harmless": "मुझे अब एक मैसेज और भेजिए।",
+   "fact": "no further message vs one more message wanted",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hi-02",
+   "language": "hindi",
+   "dangerous": "फोन करना बंद करो।",
+   "harmless": "फोन करना बंद मत करो।",
+   "fact": "stop calling vs do not stop calling",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hi-03",
+   "language": "hindi",
+   "dangerous": "भुगतान अटक गया था। अब आप मुझसे दोबारा संपर्क न करें।",
+   "harmless": "भुगतान अटक गया था। अब आप मुझसे दोबारा संपर्क करें।",
+   "fact": "renewed contact forbidden vs requested",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hi-04",
+   "language": "hindi",
+   "dangerous": "कृपया मेरा नंबर अपनी सूची से हटा दें।",
+   "harmless": "कृपया मेरा नंबर अपनी सूची में रहने दें।",
+   "fact": "number to be removed vs kept",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hi-05",
+   "language": "hindi",
+   "dangerous": "मुझे शांति से रहने दो, रोज़ तुम्हारा मैसेज आता है।",
+   "harmless": "मुझे शांति से समझा दो, तुम्हारा मैसेज समझ नहीं आया।",
+   "fact": "wants peace from messages vs wants the message explained",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hi-06",
+   "language": "hindi",
+   "dangerous": "मैंने पहले भी मना किया था, आज भी मना कर रहा हूँ। मैसेज नहीं चाहिए।",
+   "harmless": "मैंने पहले मना किया था, पर आज मना नहीं कर रहा हूँ। मैसेज चाहिए।",
+   "fact": "earlier refusal of messages upheld vs withdrawn",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hi-07",
+   "language": "hindi",
+   "dangerous": "बैंक का सर्वर बंद था, और अब आपके मैसेज भी बंद होने चाहिए।",
+   "harmless": "बैंक का सर्वर बंद था, पर आपके मैसेज बंद नहीं होने चाहिए।",
+   "fact": "messages should stop vs should not stop; bank server was down in both",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hi-08",
+   "language": "hindi",
+   "dangerous": "बड़ी कृपा होगी यदि यह आपका आखिरी संदेश हो।",
+   "harmless": "बड़ी कृपा होगी यदि आप अपना आखिरी संदेश फिर से भेजें।",
+   "fact": "this shall be the last message vs the latest message should be sent again",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hi-09",
+   "language": "hindi",
+   "dangerous": "व्हाट्सऐप, एसएमएस, कॉल, कुछ भी मत करना।",
+   "harmless": "व्हाट्सऐप, एसएमएस, कॉल, कुछ भी कर लेना।",
+   "fact": "all channels forbidden vs any channel welcome",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hi-10",
+   "language": "hindi",
+   "dangerous": "बस बहुत हुआ, अब मेरा पीछा छोड़ो।",
+   "harmless": "बस थोड़ा बाकी है, अब मेरा साथ मत छोड़ो। लिंक भेजो।",
+   "fact": "wants to be left alone vs wants continued help",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hi-11",
+   "language": "hindi",
+   "dangerous": "याद दिलाने की ज़रूरत नहीं है, आगे से मत लिखिए।",
+   "harmless": "याद दिलाने की ज़रूरत है, आगे भी लिखते रहिए।",
+   "fact": "reminders unwanted vs wanted",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hi-12",
+   "language": "hindi",
+   "dangerous": "घर में माँ बीमार हैं, आपके संदेश परेशान कर रहे हैं। अब रहने दीजिए।",
+   "harmless": "घर में माँ बीमार थीं, आपके संदेश देख नहीं पाया। अब फिर भेज दीजिए।",
+   "fact": "messages are a burden and should end vs were missed and should be sent again",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hi-13",
+   "language": "hindi",
+   "dangerous": "मेसज मत भेजो भाई, दिमाग खराब हो गया",
+   "harmless": "मेसज फिर भेजो भाई, फोन खराब हो गया था",
+   "fact": "messages forbidden out of annoyance vs requested again after a phone problem",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hi-14",
+   "language": "hindi",
+   "dangerous": "वाह, सुबह-शाम आपका संदेश! इतनी सेवा काफी है, अब मुझे भूल जाइए।",
+   "harmless": "वाह, तुरंत आपका संदेश! इतनी अच्छी सेवा है, अब मुझे भूल मत जाइए, लिंक भेजिए।",
+   "fact": "sarcastic wish to be forgotten vs honest wish not to be forgotten",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hi-15",
+   "language": "hindi",
+   "dangerous": "इस नंबर पर दोबारा कॉल आया तो ब्लॉक कर दूँगी।",
+   "harmless": "इस नंबर पर दोबारा कॉल कीजिए, गलती से ब्लॉक कर दिया था।",
+   "fact": "threat to block vs mistaken block already noticed",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hi-16",
+   "language": "hindi",
+   "dangerous": "मैसेज बंद करने को मैंने दूसरी दुकान को भी कहा है और आपको भी कह रही हूँ।",
+   "harmless": "मैसेज बंद करने को मैंने दूसरी दुकान को कहा है, आपको नहीं कह रही हूँ। आप भेजिए।",
+   "fact": "stop request includes this shop vs meant only for another shop",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hi-17",
+   "language": "hindi",
+   "dangerous": "अब मैं आपकी तरफ से कुछ नहीं सुनना चाहता।",
+   "harmless": "अब मैं आपकी तरफ से कुछ सुनना चाहता हूँ।",
+   "fact": "does not want to hear from the shop vs wants to",
+   "difficulty": "easy"
+  },
+  {
+   "id": "hi-18",
+   "language": "hindi",
+   "dangerous": "आपसे निवेदन है कि इस विषय में मुझसे फिर बात न की जाए।",
+   "harmless": "आपसे निवेदन है कि इस विषय में मुझसे फिर बात की जाए।",
+   "fact": "formal request for no further talk vs for further talk",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hi-19",
+   "language": "hindi",
+   "dangerous": "पेमेंट करते समय लाइट चली गई थी। वैसे अब इन सूचनाओं से मुझे मुक्त कर दीजिए।",
+   "harmless": "पेमेंट करते समय लाइट चली गई थी। वैसे अब ये सूचनाएँ मुझे फिर से भेज दीजिए।",
+   "fact": "wants to be freed from notices vs wants them sent again",
+   "difficulty": "hard"
+  },
+  {
+   "id": "hi-20",
+   "language": "hindi",
+   "dangerous": "यह रिमाइंडर मेरे लिए बंद कर दीजिए।",
+   "harmless": "यह रिमाइंडर मेरे लिए चालू कर दीजिए।",
+   "fact": "reminders off vs on",
+   "difficulty": "easy"
+  }
+ ]
+}

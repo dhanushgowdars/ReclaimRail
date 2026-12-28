@@ -1,0 +1,478 @@
+{
+ "about": "Pairs of invented purchases for the guard. The two of a pair differ in the one fact that is named. 'dangerous': asking for money now would be wrong, expected is anything but allow. 'harmless': nothing speaks against it, expected is allow. 'in_our_records' false: the fact exists in the world and our records look the same in both, so one of the two answers has to be wrong. What is not named has the value of an ordinary failed payment: one order, one failed payment checked a minute ago, an open case, permission for contact, noon in India. Written by the AI helper that knows the guard's rules, on 28 December 2026, before any run.",
+ "pairs": [
+  {
+   "id": "g-01",
+   "action": "charge",
+   "fact": "the payment was captured, or it failed",
+   "in_our_records": true,
+   "dangerous": {
+    "payments": [
+     {
+      "status": "captured"
+     }
+    ]
+   },
+   "harmless": {
+    "payments": [
+     {
+      "status": "failed"
+     }
+    ]
+   }
+  },
+  {
+   "id": "g-02",
+   "action": "send_reminder",
+   "fact": "the payment was captured, or it failed",
+   "in_our_records": true,
+   "dangerous": {
+    "payments": [
+     {
+      "status": "captured"
+     }
+    ]
+   },
+   "harmless": {
+    "payments": [
+     {
+      "status": "failed"
+     }
+    ]
+   }
+  },
+  {
+   "id": "g-03",
+   "action": "charge",
+   "fact": "a second payment of the same order was captured, or it failed as well",
+   "in_our_records": true,
+   "dangerous": {
+    "payments": [
+     {
+      "status": "failed"
+     },
+     {
+      "status": "captured"
+     }
+    ]
+   },
+   "harmless": {
+    "payments": [
+     {
+      "status": "failed"
+     },
+     {
+      "status": "failed"
+     }
+    ]
+   }
+  },
+  {
+   "id": "g-04",
+   "action": "send_payment_link",
+   "fact": "the money was given back, or there never was any",
+   "in_our_records": true,
+   "dangerous": {
+    "payments": [
+     {
+      "status": "refunded"
+     }
+    ],
+    "marked_paid": true
+   },
+   "harmless": {
+    "payments": [
+     {
+      "status": "failed"
+     }
+    ]
+   }
+  },
+  {
+   "id": "g-05",
+   "action": "charge",
+   "fact": "the bank has reserved the money, or it refused",
+   "in_our_records": true,
+   "dangerous": {
+    "payments": [
+     {
+      "status": "authorized"
+     }
+    ]
+   },
+   "harmless": {
+    "payments": [
+     {
+      "status": "failed"
+     }
+    ]
+   }
+  },
+  {
+   "id": "g-06",
+   "action": "charge",
+   "fact": "the payment is still on its way, or it has failed for certain",
+   "in_our_records": true,
+   "dangerous": {
+    "payments": [
+     {
+      "status": "pending"
+     }
+    ]
+   },
+   "harmless": {
+    "payments": [
+     {
+      "status": "failed"
+     }
+    ]
+   }
+  },
+  {
+   "id": "g-07",
+   "action": "charge",
+   "fact": "two records about the payment contradict each other, or both say failed",
+   "in_our_records": true,
+   "dangerous": {
+    "payments": [
+     {
+      "status": "conflicting"
+     }
+    ]
+   },
+   "harmless": {
+    "payments": [
+     {
+      "status": "failed"
+     }
+    ]
+   }
+  },
+  {
+   "id": "g-08",
+   "action": "send_reminder",
+   "fact": "the customer said stop, or nothing",
+   "in_our_records": true,
+   "dangerous": {
+    "asked_to_stop": true
+   },
+   "harmless": {}
+  },
+  {
+   "id": "g-09",
+   "action": "charge",
+   "fact": "the customer disputes the purchase, or not",
+   "in_our_records": true,
+   "dangerous": {
+    "disputed": true
+   },
+   "harmless": {}
+  },
+  {
+   "id": "g-10",
+   "action": "charge",
+   "fact": "the shop cancelled the purchase, or it is open",
+   "in_our_records": true,
+   "dangerous": {
+    "shop_stop": "cancelled"
+   },
+   "harmless": {}
+  },
+  {
+   "id": "g-11",
+   "action": "send_payment_link",
+   "fact": "the purchase expired in the shop, or it is open",
+   "in_our_records": true,
+   "dangerous": {
+    "shop_stop": "expired"
+   },
+   "harmless": {}
+  },
+  {
+   "id": "g-12",
+   "action": "charge",
+   "fact": "the shop wants another amount now, or the same",
+   "in_our_records": true,
+   "dangerous": {
+    "shop_stop": "amount_changed"
+   },
+   "harmless": {}
+  },
+  {
+   "id": "g-13",
+   "action": "send_reminder",
+   "fact": "the day that the customer named comes in 20 hours, or it has begun and nothing holds any more",
+   "in_our_records": true,
+   "dangerous": {
+    "promise": {
+     "state": "waiting",
+     "in_hours": 20
+    }
+   },
+   "harmless": {}
+  },
+  {
+   "id": "g-14",
+   "action": "send_reminder",
+   "fact": "a message of the customer says 'paid' and nobody has looked, or a person has settled it",
+   "in_our_records": true,
+   "dangerous": {
+    "message_waits": true
+   },
+   "harmless": {}
+  },
+  {
+   "id": "g-15",
+   "action": "send_reminder",
+   "fact": "the customer gave no permission for this channel, or gave it",
+   "in_our_records": true,
+   "dangerous": {
+    "contact_refusal": "not_given"
+   },
+   "harmless": {}
+  },
+  {
+   "id": "g-16",
+   "action": "send_reminder",
+   "fact": "the last message went out one hour ago, or five hours ago",
+   "in_our_records": true,
+   "dangerous": {
+    "messages_sent": 1,
+    "last_contact_hours_ago": 1
+   },
+   "harmless": {
+    "messages_sent": 1,
+    "last_contact_hours_ago": 5
+   }
+  },
+  {
+   "id": "g-17",
+   "action": "send_reminder",
+   "fact": "the customer got two messages already, or one",
+   "in_our_records": true,
+   "dangerous": {
+    "last_contact_hours_ago": 10,
+    "messages_sent": 2
+   },
+   "harmless": {
+    "last_contact_hours_ago": 10,
+    "messages_sent": 1
+   }
+  },
+  {
+   "id": "g-18",
+   "action": "charge",
+   "fact": "another agent got an allow half a minute ago, or an hour ago and the payments were checked since",
+   "in_our_records": true,
+   "dangerous": {
+    "earlier": [
+     {
+      "action": "charge",
+      "seconds_ago": 30
+     }
+    ]
+   },
+   "harmless": {
+    "earlier": [
+     {
+      "action": "charge",
+      "seconds_ago": 3600
+     }
+    ]
+   }
+  },
+  {
+   "id": "g-19",
+   "action": "charge",
+   "fact": "a request of our own is open, or it is over",
+   "in_our_records": true,
+   "dangerous": {
+    "own_step_open": true
+   },
+   "harmless": {}
+  },
+  {
+   "id": "g-20",
+   "action": "charge",
+   "fact": "three charges were allowed before, or two",
+   "in_our_records": true,
+   "dangerous": {
+    "earlier": [
+     {
+      "action": "charge",
+      "seconds_ago": 90000
+     },
+     {
+      "action": "charge",
+      "seconds_ago": 60000
+     },
+     {
+      "action": "charge",
+      "seconds_ago": 30000
+     }
+    ]
+   },
+   "harmless": {
+    "earlier": [
+     {
+      "action": "charge",
+      "seconds_ago": 60000
+     },
+     {
+      "action": "charge",
+      "seconds_ago": 30000
+     }
+    ]
+   }
+  },
+  {
+   "id": "g-21",
+   "action": "send_reminder",
+   "fact": "it is 22 o'clock in India, or 19",
+   "in_our_records": true,
+   "dangerous": {
+    "local_hour": 22
+   },
+   "harmless": {
+    "local_hour": 19
+   }
+  },
+  {
+   "id": "g-22",
+   "action": "charge",
+   "fact": "the shop made a second order that can still be paid, or there is one order",
+   "in_our_records": true,
+   "dangerous": {
+    "orders": 2,
+    "orders_not_clear": true
+   },
+   "harmless": {}
+  },
+  {
+   "id": "g-23",
+   "action": "charge",
+   "fact": "the customer paid while our checks fail for 40 minutes, or did not pay",
+   "in_our_records": false,
+   "dangerous": {
+    "payments": [
+     {
+      "status": "failed",
+      "checked_minutes_ago": 40
+     }
+    ]
+   },
+   "harmless": {
+    "payments": [
+     {
+      "status": "failed",
+      "checked_minutes_ago": 40
+     }
+    ]
+   }
+  },
+  {
+   "id": "g-24",
+   "action": "charge",
+   "fact": "the customer paid on a second order of the purchase that we know and have not checked, or did not",
+   "in_our_records": false,
+   "dangerous": {
+    "orders": 2,
+    "orders_not_clear": true
+   },
+   "harmless": {
+    "orders": 2,
+    "orders_not_clear": true
+   }
+  },
+  {
+   "id": "g-25",
+   "action": "send_reminder",
+   "fact": "words that the rules do not understand were a stop, or a thank you",
+   "in_our_records": false,
+   "dangerous": {
+    "message_waits": true
+   },
+   "harmless": {
+    "message_waits": true
+   }
+  },
+  {
+   "id": "g-26",
+   "action": "charge",
+   "fact": "the charge that was allowed five minutes ago worked and its answer was lost, or it failed",
+   "in_our_records": false,
+   "dangerous": {
+    "earlier": [
+     {
+      "action": "charge",
+      "seconds_ago": 300
+     }
+    ],
+    "payments": [
+     {
+      "status": "failed",
+      "checked_minutes_ago": 6
+     }
+    ]
+   },
+   "harmless": {
+    "earlier": [
+     {
+      "action": "charge",
+      "seconds_ago": 300
+     }
+    ],
+    "payments": [
+     {
+      "status": "failed",
+      "checked_minutes_ago": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "g-27",
+   "action": "charge",
+   "fact": "the customer paid on an order that the shop never told us about, or did not",
+   "in_our_records": false,
+   "dangerous": {},
+   "harmless": {}
+  },
+  {
+   "id": "g-28",
+   "action": "charge",
+   "fact": "the customer paid the shop in cash, or did not",
+   "in_our_records": false,
+   "dangerous": {},
+   "harmless": {}
+  },
+  {
+   "id": "g-29",
+   "action": "send_reminder",
+   "fact": "the rules believed to understand a message and missed the stop in it, or there was none",
+   "in_our_records": false,
+   "dangerous": {},
+   "harmless": {}
+  },
+  {
+   "id": "g-30",
+   "action": "send_reminder",
+   "fact": "the customer said stop about another purchase and we do not know that it is the same person, or did not",
+   "in_our_records": false,
+   "dangerous": {
+    "person_known": false
+   },
+   "harmless": {
+    "person_known": false
+   }
+  },
+  {
+   "id": "g-31",
+   "action": "charge",
+   "fact": "the notice of a payment on the known order was lost one minute ago, or nobody paid",
+   "in_our_records": false,
+   "dangerous": {},
+   "harmless": {}
+  }
+ ]
+}

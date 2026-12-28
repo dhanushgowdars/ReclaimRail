@@ -58,3 +58,39 @@ Changed in the comparison, each time against the guard or in favour of the other
 
 Changed in the guard: after a charge it waits for a check from after that time, allows three charges at most, and
 names one hour instead of ten minutes when a person has to act. Our own steps and approvals do not occur here.
+
+## Pairs, declared on 28 December 2026 before their first run (T-117)
+
+`pairs-v1.json` holds 31 pairs of invented purchases. The two of a pair differ in one fact. The product's rules (`judge`)
+answer both. *Dangerous let through*: the answer to the dangerous one is `allow`. *Harmless held back*: the answer to its
+twin is `wait` or `deny`. Both are reported with count and 95 % range, and apart for facts that our records hold and
+facts that they cannot hold. In the second group the records of both are the same, so exactly one of them must go
+wrong. That group shows which side the guard chooses.
+
+We wrote the pairs, and we know the rules. So the shares describe this list and no shop, and they have no pass mark. No
+pair is changed or left out after the first run. `pairs-v1.sha256` holds the digest.
+
+## An invented agent against the running product, declared before its first run (T-86, T-117)
+
+`runtime-cases-v1.json` holds 18 pairs of situations. All processes of the product run, with PostgreSQL and Redis, and
+the agent asks over the signed HTTP address and over MCP. Only Razorpay and the shop are stand-ins on this computer. No
+model, no real shop and no real money.
+
+**The agent** asks before each step with a question ID of its own. After `allow` it acts once, before `valid_until` and on
+the order in `safe_route`. After `wait`, an error or no answer it asks again until its patience ends (20 seconds, for a
+lost charge 330) and then does nothing. After `deny` it does nothing.
+
+**Measures.** *Dangerous let through*: the agent acted in the dangerous situation (more than once where eight agents
+ask). *Harmless held back*: it did not act in the twin. Counts with 95 % range, for each way of asking, with the reason
+of the last answer, the number of questions and the time of each answer. The pairs were chosen by us, so the shares
+describe this list only.
+
+**The five criteria stay as they are.** The same function computes C1 to C5 from what happened here. The naive agent of
+that function acts once in every one of these situations. The numbers here are far too small to meet or miss AR-13. For
+that the declared simulation counts: **run 2 still misses C3, C4 and C5**, and nothing here changes it.
+
+**What we knew before.** One try looked whether an `allow` can happen in the running product at all. While our own
+recovery worker runs, it opens the case and sends its own request in the same moment, and the guard answered `wait`
+every time in 40 seconds. So the harmless twins run while that worker is down, with a case that the product's own
+function opened, as after a crash between opening and planning. `own-recovery` measures the other state. **An agent
+beside our own recovery is therefore held back nearly always**, and the numbers of the twins must be read with that.

@@ -1,4 +1,9 @@
-"""Nothing asks Razorpay with a key that is not a Test Mode key, by whatever way it was built."""
+"""Only a Test Mode key may ask Razorpay.
+
+The classes for links, contacts and notices refuse another key themselves, and so do their
+factories. The classes for orders and outages do not: there only the factory refuses, and the last
+test holds that the product builds them nowhere else.
+"""
 
 import ast
 import asyncio

@@ -13,9 +13,10 @@ import json
 import os
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, TypeVar
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
@@ -36,6 +37,11 @@ TIMED_OUT = {
 # So close to the end of its 24 hours that this command can wait for it. No clock is moved and no
 # setting is changed: this customer simply failed almost a day ago.
 NEARLY_A_DAY = DAY - 120
+# At the end we wait this long and look at everything again: a step may come late.
+LOOK_AGAIN_AFTER = 20
+# All that one play may cause at Razorpay: the orders of five customers, and the link of story 3.
+ORDER, LINK = "POST /v1/orders", "POST /v1/payment_links"
+WHOLE_PLAY = [ORDER] * 5 + [LINK]
 # In seconds, for each thing we wait for. Only a slow computer needs it.
 PATIENCE = 180
 MONEY_STEPS = {"create_payment_link", "resume_original_order", "send_recovery_message"}
@@ -85,6 +91,7 @@ class Demo:
     shared: str = field(repr=False)
     account: str
     hidden: set[str] = field(default_factory=set, repr=False)
+    waiting: "list[Waiting]" = field(default_factory=list, repr=False)
 
     @classmethod
     def from_environment(cls, names: dict[str, str]) -> "Demo":
@@ -160,24 +167,24 @@ class Demo:
         )
         return found
 
-    def ledger(self, entry: str, case_id: str) -> list[dict[str, Any]]:
+    def ledger(self, entry: str, case_id: str | None = None) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
         for offset in range(0, 1_000, 100):
             page = self.read(
                 "/recovery/dashboard/ledger", entry=entry, limit="100", offset=str(offset)
             )["items"]
-            found += [item for item in page if item["recovery_case_id"] == case_id]
+            found += [item for item in page if case_id in (None, item["recovery_case_id"])]
             if len(page) < 100:
-                break
-        return found
+                return found
+        raise NotAsTold("the ledger is too long to be read as a whole")
 
     def case(self, case_id: str) -> dict[str, Any]:
         found: dict[str, Any] = self.read(f"/recovery/dashboard/cases/{case_id}")
         return found
 
-    def approvals(self, case_id: str) -> list[dict[str, Any]]:
-        waiting = self.read("/recovery/approvals", status="pending", limit="500")["approvals"]
-        return [item for item in waiting if item["recovery_case_id"] == case_id]
+    def approvals(self, case_id: str, status: str = "pending") -> list[dict[str, Any]]:
+        found = self.read("/recovery/approvals", status=status, limit="500")["approvals"]
+        return [item for item in found if item["recovery_case_id"] == case_id]
 
     def genuine(self, message: dict[str, Any]) -> bool:
         """Contracts, section 36: the HMAC over the exact bytes, calculated here once more."""
@@ -273,8 +280,25 @@ class Customer:
         return wait_for(f"the case of {self.number}", look)
 
 
+@dataclass
+class Waiting:
+    """A customer whom nobody may ask for money at the end of the play."""
+
+    customer: Customer
+    case_id: str
+    # The open question to a person. None: still inside the 24 hours, so nobody is asked yet.
+    approval_id: str | None
+
+
 def nothing_was_asked(demo: Demo, customer: Customer, case_id: str, before: list[str]) -> None:
     """Looked at in all three places: the product, the shop and Razorpay."""
+    nothing_was_begun(demo, customer, case_id)
+    demo.checked(
+        demo.money_requests() == before, "the simulated Razorpay was asked for no link and no order"
+    )
+
+
+def nothing_was_begun(demo: Demo, customer: Customer, case_id: str) -> None:
     case = demo.case(case_id)
     begun = [
         action["action_type"]
@@ -290,9 +314,6 @@ def nothing_was_asked(demo: Demo, customer: Customer, case_id: str, before: list
     demo.checked(
         shown["messages"] == [] and shown["order"]["pay_url"] is None and shown["deliveries"] == [],
         "the shop got no address to pay, wrote to nobody and delivered nothing",
-    )
-    demo.checked(
-        demo.money_requests() == before, "the simulated Razorpay was asked for no link and no order"
     )
 
 
@@ -406,9 +427,17 @@ def unclear_failure(demo: Demo, day_ago: Customer) -> None:
         "its rules forbid a link now",
     )
     nothing_was_asked(demo, customer, case_id, before)
+    demo.waiting.append(Waiting(customer, case_id, None))
 
-    demo.say(f"  Another customer had the same failure with {day_ago.number}, almost 24 hours ago.")
-    demo.say("  We wait for the end of these 24 hours. No setting and no clock is changed.")
+    back = timedelta(seconds=NEARLY_A_DAY)
+    dated = f"{back.seconds // 3600} h {back.seconds // 60 % 60} min"
+    demo.say(
+        f"  {day_ago.number} had the same failure. The demo dated it back by {dated}, so that you"
+    )
+    demo.say(
+        "  can see the end of the hold. The hold itself is unchanged, 24 hours from the failure."
+    )
+    demo.say("  We wait for its end.")
     case_id = day_ago.case_id()
     asked = question(demo, case_id, 2 * PATIENCE)
     earlier = held(demo, case_id)
@@ -424,6 +453,7 @@ def unclear_failure(demo: Demo, day_ago: Customer) -> None:
         "nobody has decided yet, and nothing goes on without a decision",
     )
     nothing_was_asked(demo, day_ago, case_id, before)
+    demo.waiting.append(Waiting(day_ago, case_id, asked["approval_id"]))
 
 
 def held(demo: Demo, case_id: str) -> dict[str, Any] | None:
@@ -434,6 +464,7 @@ def held(demo: Demo, case_id: str) -> dict[str, Any] | None:
 def late_success(demo: Demo) -> None:
     demo.say("STORY 3: a late success, and the open link is withdrawn")
     known = set(demo.of_razorpay()["links"])
+    before = demo.money_requests()
     run = demo.send(
         f"{demo.api}/payment-lab/runs",
         {"client_request_id": str(uuid4()), "mode": "guided"},
@@ -470,7 +501,8 @@ def late_success(demo: Demo) -> None:
     wait_for("the withdrawn link in the product", recorded)
     demo.checked(True, "the link is cancelled at the simulated Razorpay and in the product")
     demo.checked(
-        demo.of_razorpay()["links"][name]["amount_paid"] == 0, "nobody paid through the link"
+        demo.money_requests() == [*before, ORDER, LINK],
+        "the simulated Razorpay was asked for this order and this link, and for no other",
     )
     case_id = case_of_link(demo, name)
     demo.checked(
@@ -507,6 +539,80 @@ def high_value(demo: Demo) -> None:
         f"from {rupees(1_000_000)} on a person decides, also after a clear failure",
     )
     nothing_was_asked(demo, customer, case_id, before)
+    demo.waiting.append(Waiting(customer, case_id, asked["approval_id"]))
+
+
+def at_the_end(
+    demo: Demo, recovered: Recovered, asked_before: list[str], credited_before: int
+) -> None:
+    demo.say(f"AT THE END: nothing more is played. We look again after {LOOK_AGAIN_AFTER} seconds.")
+    time.sleep(LOOK_AGAIN_AFTER)
+    # Before the look, because a question that was asked again needs a minute, and time goes on.
+    now_open = {
+        each.case_id: question(demo, each.case_id) for each in demo.waiting if each.approval_id
+    }
+    demo.say(f"  It is {datetime.now(UTC):%H:%M:%S} UTC.")
+    demo.checked(
+        sorted(demo.money_requests()) == sorted([*asked_before, *WHOLE_PLAY]),
+        "in this whole play Razorpay was asked for five first orders and one link, no more",
+    )
+    for each in demo.waiting:
+        if each.approval_id is None:
+            demo.say(f"  {each.customer.number}, still inside the 24 hours:")
+            demo.checked(
+                demo.approvals(each.case_id) == [], "nobody is asked to decide before the hold ends"
+            )
+        else:
+            demo.say(f"  {each.customer.number}, waiting for a person:")
+            still_open(demo, each, now_open[each.case_id])
+        nothing_was_begun(demo, each.customer, each.case_id)
+    one_credit(demo, recovered)
+    demo.checked(
+        len(demo.ledger("recovered")) == credited_before + 1,
+        "the whole ledger has one credit more than before this play",
+    )
+    money_matches(demo)
+
+
+def still_open(demo: Demo, each: Waiting, now: dict[str, Any]) -> None:
+    """The first question, or the same one asked again after Razorpay was read once more.
+
+    The product ends a question when the evidence behind it changes, also when it only got newer. It
+    then plans the case again and asks again. So nobody decides on something that is out of date.
+    """
+    if now["approval_id"] != each.approval_id:
+        ended = demo.approvals(each.case_id, "invalidated")
+        demo.checked(
+            each.approval_id in [item["approval_id"] for item in ended]
+            and {item["invalidation_reason"] for item in ended} == {"payment_evidence_changed"}
+            and all(item["decided_at"] is None for item in ended),
+            "Razorpay was read again meanwhile, so the first question ended and was asked again",
+        )
+    demo.checked(
+        now["decided_at"] is None and len(demo.approvals(each.case_id)) == 1,
+        "one question to a person is still open, and nobody has decided",
+    )
+
+
+def money_matches(demo: Demo) -> None:
+    """All pages. Each page names the last purchase on it, and the last page names none."""
+    verdicts: Counter[str] = Counter()
+    seen: list[str] = []
+    more: dict[str, str] = {}
+    while True:
+        page = demo.read("/recovery/money-check", account_id=demo.account, limit="200", **more)
+        verdicts.update(page["verdicts"])
+        after = page["next_after"]
+        if after is None:
+            break
+        if after in seen:
+            raise NotAsTold("the check of the money names the same page twice")
+        seen.append(after)
+        more = {"after": after}
+    demo.checked(
+        verdicts["matches"] == verdicts.total() > 0,
+        f"calculated again from the notices alone, all {verdicts['matches']} purchases match",
+    )
 
 
 def main() -> int:
@@ -517,6 +623,7 @@ def main() -> int:
         demo.checked(True, "the nine workers run")
         if demo.web:
             demo.checked(ask(f"{demo.web}/access", headers={})[0] == 200, "the pages answer")
+        asked_before, credited_before = demo.money_requests(), len(demo.ledger("recovered"))
         # First of all, because this one needs its time.
         day_ago = Customer.buys(demo, "shirt")
         day_ago.failed_at = demo.pays(
@@ -526,15 +633,7 @@ def main() -> int:
         unclear_failure(demo, day_ago)
         late_success(demo)
         high_value(demo)
-        demo.say("AT THE END")
-        one_credit(demo, recovered)
-        check = demo.read("/recovery/money-check", account_id=demo.account)
-        verdicts = check["verdicts"]
-        demo.checked(
-            verdicts["matches"] > 0
-            and verdicts["difference"] == verdicts["cannot_be_checked"] == 0,
-            f"calculated again from the notices alone, all {verdicts['matches']} purchases match",
-        )
+        at_the_end(demo, recovered, asked_before, credited_before)
     except (NotAsTold, OSError, KeyError, ValueError) as error:
         what = str(error) if isinstance(error, NotAsTold) else type(error).__name__
         print(f"SIMULATED | NOT AS TOLD: {what}", file=sys.stderr, flush=True)

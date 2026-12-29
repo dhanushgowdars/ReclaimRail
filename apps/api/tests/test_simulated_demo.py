@@ -206,38 +206,322 @@ def test_the_demo_without_containers_takes_nothing_from_this_computer(
     assert all(str(place).startswith("127.0.0.1:") for place in hosts.values())
 
 
-@pytest.mark.parametrize("ours", [True, False])
-def test_a_reset_touches_nothing_without_the_mark_of_the_demo(
-    ours: bool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    asked: list[str] = []
+class FakeRedis:
+    kept: dict[str, bytes] = {}
+    after_the_flush: str | None = None
 
-    class FakeRedis:
-        @classmethod
-        def from_url(cls, _: str) -> "FakeRedis":
-            return cls()
+    @classmethod
+    def from_url(cls, _: str) -> "FakeRedis":
+        return cls()
 
-        def exists(self, _: str) -> bool:
-            return ours
+    def exists(self, key: str) -> bool:
+        return key in self.kept
 
-        def flushdb(self) -> None:
-            asked.append("FLUSHDB")
+    def get(self, key: str) -> bytes | None:
+        return self.kept.get(key)
 
-        def close(self) -> None:
-            pass
+    def set(self, key: str, value: str) -> None:
+        self.kept[key] = value.encode()
 
-    async def database(_: str, *statements: str) -> list[Any]:
-        asked.extend(line for line in statements if not line.startswith("SELECT"))
-        return [local.MARK if ours else ""]
+    def dbsize(self) -> int:
+        return len(self.kept)
 
+    def flushdb(self) -> None:
+        self.kept.clear()
+        if self.after_the_flush:
+            self.set(self.after_the_flush, "still alive")
+
+    def close(self) -> None:
+        pass
+
+
+class FakeServer:
+    """The database of the demo, or a foreign one with its name. `mark` is its comment."""
+
+    def __init__(self) -> None:
+        self.mark: str | None = None
+
+    async def __call__(self, _: str, *statements: str) -> list[Any]:
+        for line in statements:
+            if line.startswith("SELECT"):
+                return [] if self.mark is None else [self.mark]
+            if line.startswith("DROP"):
+                self.mark = None
+            if line.startswith("COMMENT"):
+                self.mark = line.partition(" IS '")[2].rstrip("'")
+        return []
+
+
+@pytest.fixture
+def server(monkeypatch: pytest.MonkeyPatch) -> FakeServer:
+    made = FakeServer()
+    monkeypatch.setattr(FakeRedis, "kept", {})
     monkeypatch.setattr("redis.Redis", FakeRedis)
-    monkeypatch.setattr(local, "_database", database)
-    for name in ("razorpay.json", "of_somebody_else.txt"):
-        (tmp_path / name).write_text("x", encoding="utf-8")
-    local.reset("postgresql+asyncpg://me@127.0.0.1/mine", "redis://127.0.0.1/15", tmp_path)
-    drop = f'DROP DATABASE "{local.DATABASE}" WITH (FORCE)'
-    assert asked == ([drop, "FLUSHDB"] if ours else [])
-    assert [path.name for path in tmp_path.iterdir()] == ["of_somebody_else.txt"]
-    if not ours:
-        with pytest.raises(SystemExit):
-            local.prepare("postgresql+asyncpg://me@127.0.0.1/mine", "redis://127.0.0.1/15")
+    monkeypatch.setattr(local, "_database", made)
+    monkeypatch.setattr(local, "port_in_use", lambda: None)
+    return made
+
+
+DATABASE = "postgresql+asyncpg://me@127.0.0.1/mine"
+REDIS = "redis://127.0.0.1:6379/15"
+
+
+def test_a_reset_empties_the_demo_and_a_late_sign_of_life_does_not_stop_the_next_start(
+    server: FakeServer,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "demo"
+    for _ in range(2):
+        local.prepare(DATABASE, REDIS, folder)
+        run = (folder / local.MARK_FILE).read_text(encoding="utf-8")
+        assert server.mark == run == FakeRedis.kept[local.MARK_KEY].decode()
+        # The same run may start again, also when Redis forgot everything.
+        FakeRedis.kept.clear()
+        local.prepare(DATABASE, REDIS, folder)
+        for name in ("razorpay.json", "shop.sqlite3", "api.log", "mine.txt"):
+            (folder / name).write_text("x", encoding="utf-8")
+        monkeypatch.setattr(FakeRedis, "after_the_flush", "worker-heartbeat")
+        assert local.reset(DATABASE, REDIS, folder) == 0
+        assert "empty again" in capsys.readouterr().out
+        assert [path.name for path in folder.iterdir()] == ["mine.txt"] and server.mark is None
+        assert local.reset(DATABASE, REDIS, folder) == 1, "a file of somebody else is left"
+        folder = tmp_path / "next"
+    assert local.reset(DATABASE, "redis://127.0.0.1:6379/15", tmp_path / "none") == 0
+
+
+def test_a_reset_names_what_it_left_alone_and_does_not_say_empty(
+    server: FakeServer, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server.mark = ""
+    FakeRedis.kept["of-somebody-else"] = b"x"
+    for name in ("api.log", "razorpay.json"):
+        (tmp_path / name).write_text("mine", encoding="utf-8")
+    assert local.reset(DATABASE, REDIS, tmp_path) == 1
+    said = capsys.readouterr().out
+    assert said.count("Not touched") == 3 and "empty again" not in said
+    assert len(list(tmp_path.iterdir())) == 2
+    assert server.mark == "" and set(FakeRedis.kept) == {"of-somebody-else"}
+    with pytest.raises(SystemExit):
+        local.prepare(DATABASE, REDIS, tmp_path)
+    assert server.mark == "" and set(FakeRedis.kept) == {"of-somebody-else"}
+
+
+def test_a_reset_with_a_wrong_redis_number_or_folder_says_so(
+    server: FakeServer, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "demo"
+    local.prepare(DATABASE, REDIS, folder)
+    right = dict(FakeRedis.kept)
+    # Number 3 is empty. The one of the demo keeps everything.
+    FakeRedis.kept.clear()
+    assert local.reset(DATABASE, "redis://localhost:6379/3", folder) == 1
+    said = capsys.readouterr().out
+    assert "number 15" in said and "empty again" not in said
+    assert (folder / local.MARK_FILE).exists()
+    FakeRedis.kept.update(right)
+    # Another name for this computer is no other Redis.
+    assert local.reset(DATABASE, "redis://localhost:6379/15", folder) == 0
+
+    local.prepare(DATABASE, REDIS, folder)
+    assert local.reset(DATABASE, REDIS, tmp_path / "wrong") == 1
+    assert "another folder has them" in capsys.readouterr().out
+
+
+def test_a_start_never_mixes_two_runs(server: FakeServer, tmp_path: Path) -> None:
+    """An old database with a new folder gave numbers of orders twice, and story 1 hung."""
+    local.prepare(DATABASE, REDIS, tmp_path / "one")
+    before = server.mark, dict(FakeRedis.kept)
+    with pytest.raises(SystemExit, match="same run"):
+        local.prepare(DATABASE, REDIS, tmp_path / "two")
+    assert (server.mark, FakeRedis.kept) == before and not (tmp_path / "two").exists()
+    server.mark = None
+    with pytest.raises(SystemExit, match="same run"):
+        local.prepare(DATABASE, REDIS, tmp_path / "one")
+
+
+def test_a_reset_waits_until_the_demo_has_ended(
+    server: FakeServer, product: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    local.prepare(DATABASE, REDIS, tmp_path / "demo")
+    monkeypatch.undo()
+    monkeypatch.setattr("redis.Redis", FakeRedis)
+    monkeypatch.setattr(local, "_database", server)
+    # Only one port of the demo answers.
+    monkeypatch.setattr(local, "ports", lambda: {"a": 9, "b": int(product.partition(":")[2])})
+    before = server.mark, dict(FakeRedis.kept)
+    assert local.reset(DATABASE, REDIS, tmp_path / "demo") == 1
+    assert (server.mark, FakeRedis.kept) == before
+    assert (tmp_path / "demo" / local.MARK_FILE).exists()
+
+
+class Finished(play.Demo):
+    """The demo after the four stories. A test plants what must not happen."""
+
+    def __init__(self) -> None:
+        super().__init__(**vars(demo()))
+        self.asked = ["GET x", *play.WHOLE_PLAY, "POST /v1/payment_links/plink_1/cancel"][1:]
+        self.credits = [{"recovery_case_id": "one", "amount_minor": 49900}]
+        self.open = {"high": ["q1"], "day": ["q2"], "held": []}
+        self.ended: list[dict[str, Any]] = []
+        self.steps: dict[str, list[dict[str, str]]] = {}
+        self.orders = {
+            key: {
+                "number": key,
+                "order": {"pay_url": None, "amount_minor": 49900},
+                "messages": [],
+                "deliveries": [],
+            }
+            for key in ("one", "high", "day", "held")
+        }
+        self.pages: list[dict[str, Any]] = [
+            {"verdicts": {"matches": 200, "difference": 0, "cannot_be_checked": 0}},
+            {"verdicts": {"matches": 7, "difference": 0, "cannot_be_checked": 0}},
+        ]
+        for case_id, questions in self.open.items():
+            customer = play.Customer(self, case_id)
+            self.waiting.append(play.Waiting(customer, case_id, (questions or [None])[0]))
+
+    def of_razorpay(self) -> dict[str, Any]:
+        return {"links": {}, "asked": self.asked}
+
+    def approvals(self, case_id: str, status: str = "pending") -> list[dict[str, Any]]:
+        if status == "invalidated":
+            return self.ended
+        return [{"approval_id": each, "decided_at": None} for each in self.open[case_id]]
+
+    def case(self, case_id: str) -> dict[str, Any]:
+        return {
+            "actions": self.steps.get(case_id, []),
+            "recovery_case": {"active_payment_link_id": None},
+        }
+
+    def ledger(self, entry: str, case_id: str | None = None) -> list[dict[str, Any]]:
+        found = self.credits if entry == "recovered" else []
+        return [item for item in found if case_id in (None, item["recovery_case_id"])]
+
+    def read(self, path: str, **parameters: str) -> Any:
+        assert path == "/recovery/money-check"
+        number = int(parameters.get("after", "0"))
+        last = number + 1 == len(self.pages)
+        return self.pages[number] | {"next_after": None if last else str(number + 1)}
+
+
+def later_link(after: Finished) -> None:
+    after.asked.append(play.LINK)
+
+
+def later_order(after: Finished) -> None:
+    after.asked.append(play.ORDER)
+
+
+def second_credit(after: Finished) -> None:
+    after.credits.append(dict(after.credits[0]))
+
+
+def credit_of_another_case(after: Finished) -> None:
+    after.credits.append({"recovery_case_id": "high", "amount_minor": 49900})
+
+
+def step_without_an_answer(after: Finished) -> None:
+    after.steps["high"] = [{"action_type": "create_payment_link", "status": "scheduled"}]
+
+
+def address_for_the_held(after: Finished) -> None:
+    after.orders["held"]["order"]["pay_url"] = "http://localhost/r/x"
+
+
+def closed_question(after: Finished) -> None:
+    after.open["day"].clear()
+
+
+def asked_again(after: Finished, reason: str = "payment_evidence_changed") -> None:
+    after.open["day"][:] = ["q5"]
+    after.ended.append({"approval_id": "q2", "invalidation_reason": reason, "decided_at": None})
+
+
+def asked_again_for_another_reason(after: Finished) -> None:
+    asked_again(after, "policy_changed")
+
+
+def asked_again_without_a_trace(after: Finished) -> None:
+    after.open["day"][:] = ["q5"]
+
+
+def second_question(after: Finished) -> None:
+    after.open["high"].append("q3")
+
+
+def question_too_early(after: Finished) -> None:
+    after.open["held"].append("q4")
+
+
+def difference_on_the_second_page(after: Finished) -> None:
+    after.pages[1]["verdicts"]["difference"] = 1
+
+
+@pytest.mark.parametrize(
+    ("plant", "said"),
+    [
+        (None, ""),
+        (later_link, "no more"),
+        (later_order, "no more"),
+        (second_credit, "exactly one credit"),
+        (credit_of_another_case, "one credit more than before"),
+        (step_without_an_answer, "began no step"),
+        (address_for_the_held, "got no address"),
+        (asked_again, ""),
+        (asked_again_for_another_reason, "was asked again"),
+        (asked_again_without_a_trace, "was asked again"),
+        (closed_question, "the question to a person"),
+        (second_question, "more than once"),
+        (question_too_early, "before the hold ends"),
+        (difference_on_the_second_page, "purchases match"),
+    ],
+)
+def test_what_happens_after_the_last_story_ends_the_play_with_1(
+    plant: Any, said: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    after = Finished()
+    for name, value in local.play_environment().items():
+        monkeypatch.setenv(name, value)
+    played = list(after.asked)
+    after.asked.clear()
+    credits = list(after.credits)
+    after.credits.clear()
+
+    def high_value(_: play.Demo) -> None:
+        after.asked.extend(played)
+        after.credits.extend(credits)
+
+    # It comes while the command waits, so a look before the wait would miss it.
+    monkeypatch.setattr(play.time, "sleep", lambda _: plant(after) if plant else None)
+    monkeypatch.setattr(play.Demo, "from_environment", classmethod(lambda *_: after))
+
+    def looks_once(what: str, look: Any, _: float = 0) -> Any:
+        if what == "nine healthy workers" or (found := look()):
+            return True if what == "nine healthy workers" else found
+        raise play.NotAsTold(what)
+
+    monkeypatch.setattr(play, "wait_for", looks_once)
+    monkeypatch.setattr(play, "ask", lambda *_, **__: (200, {}, b""))
+    monkeypatch.setattr(play.Customer, "buys", classmethod(lambda cls, d, _: cls(d, "day")))
+    monkeypatch.setattr(play.Demo, "pays", lambda *_, **__: {"created_at": 1})
+    monkeypatch.setattr(
+        play.Customer, "shown", property(lambda customer: after.orders[customer.key])
+    )
+    monkeypatch.setattr(
+        play, "clear_failure", lambda _: play.Recovered(play.Customer(after, "one"), "one")
+    )
+    for story in ("unclear_failure", "late_success"):
+        monkeypatch.setattr(play, story, lambda *_: None)
+    monkeypatch.setattr(play, "high_value", high_value)
+    monkeypatch.setattr(play.Customer, "order_id", property(lambda _: "order"))
+
+    right = plant in (None, asked_again)
+    assert play.main() == (0 if right else 1)
+    heard = capsys.readouterr()
+    assert ("NOT AS TOLD" in heard.err) != right and said in heard.err
+    if right:
+        assert "all 207 purchases match" in heard.out

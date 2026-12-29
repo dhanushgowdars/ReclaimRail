@@ -12,7 +12,8 @@ You need Docker with Compose. Run these from the root of the repository.
 | Play and check | `docker compose --env-file demo/ports.env -f compose.demo.yaml run --rm play` |
 | Reset | `docker compose --env-file demo/ports.env -f compose.demo.yaml down --volumes` |
 
-Playing takes about two and a half minutes, can be repeated without a reset, and ends with 1 when a story did not end as told.
+Playing takes about three minutes, can be repeated without a reset, and ends with 1 when a story did not end as told.
+At the end `play` waits 20 seconds and looks at everything again, because a wrong step may come late.
 Leave `--volumes` away to stop the demo and keep its data. After a reset, start it again.
 
 Look at it on <http://localhost:3300> (the access code is in `web.env`), and at the shop on <http://localhost:8310>.
@@ -36,12 +37,16 @@ The ports stand in `ports.env`.
   network cannot open a port, so `door.py` stands in front and passes requests on to three fixed places. It writes
   SIMULATED on every page, because the product itself says "Test Mode". It also tells the browser to load nothing from
   elsewhere. So Razorpay's own payment window does not open: `play` plays the customer.
-- **24 hours are 24 hours.** No setting is shortened and no clock is moved. In story 2 a second customer had the same
-  failure two minutes less than a day ago, so that `play` can wait for the real end.
+- **24 hours are 24 hours.** The hold is not shortened. So that you can see its end, the demo dates one failure back: in
+  story 2 the simulated Razorpay reports for a second customer a failure of 23 hours and 58 minutes ago. `play` then
+  waits for the real end of the 24 hours. Most other failures are dated back by ten minutes, so that a story need not
+  wait until a failure has settled.
+- **A question may be asked twice.** When ReclaimRail reads the payment at Razorpay again, an open question ends and is
+  asked anew about a minute later, so that nobody decides on old evidence. `play` waits for that and says so.
 - **It also works at night.** The demo sets the two existing settings for contact hours to 0 and 24, as the main README
   describes for a demo. Nothing else about contact changes.
 - **What is switched on** stands in `api.env`: paying again on the order of the one sample shop, and the Payment Lab.
-  The intake for all shops stays off. The other lines only make the workers look more often.
+  The intake for all shops stays off. Two other lines only make workers look more often.
 - **It is apart from your data**: its own project name, images, volumes and ports. It reads no `.env`. Every key in this
   folder is made up and opens nothing.
 - The dashboard's total of withdrawn links follows up to some minutes later. The worker asks about one link every two
@@ -57,6 +62,8 @@ python -m demo.local play
 python -m demo.local reset --database-url ... --redis-url ...
 ```
 
-It makes its own database `reclaimrail_simulated_demo`, and takes the Redis database only when it is empty. It marks
-both, and deletes nothing without its mark. Here nothing but the client of the product and a closed proxy keep it from
+It makes its own database `reclaimrail_simulated_demo`, and takes a Redis database and a folder (`--folder`, else
+`.runtime/demo`) only when they are empty. It marks all three with the same run. It starts only when they belong
+together, and deletes nothing without its mark. A reset is refused while the demo runs. What it leaves alone it names, and
+then it ends with 1. One key stays in Redis after a reset: the mark, so that the next start may use it. Here nothing but the client of the product and a closed proxy keep it from
 the outside, so the containers are the better proof.

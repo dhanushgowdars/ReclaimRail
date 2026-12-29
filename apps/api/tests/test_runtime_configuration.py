@@ -224,11 +224,9 @@ def test_the_demo_uses_existing_switches_and_changes_no_rule(
         # So that it also works at night. The README names both for a demo.
         "contact_hours_start",
         "contact_hours_end",
-        # Only how soon and how often a worker looks.
+        # Only how often a worker looks.
         "outbox_poll_interval_seconds",
         "recovery_action_poll_interval_seconds",
-        "recovery_general_intake_settle_seconds",
-        "payment_lab_recovery_claim_timeout_seconds",
     }
     assert set(example("demo/shop.env")) <= set(example("apps/sample-shop/.env.example"))
     assert set(example("demo/web.env")) <= set(example("apps/web/.env.example"))

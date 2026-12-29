@@ -16,6 +16,7 @@ import asyncio
 import contextlib
 import os
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -24,13 +25,16 @@ from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError
 from urllib.request import ProxyHandler, build_opener
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 API, WEB = ROOT / "apps/api", ROOT / "apps/web"
 DATABASE = "reclaimrail_simulated_demo"
-# On the database and in Redis. Nothing without this mark is ever emptied or deleted.
+# On the database, in Redis and in the folder. Nothing without this mark is ever emptied or deleted.
+# Behind it stands which run it belongs to, so that no two runs are mixed.
 MARK = "Made by the simulated demo of ReclaimRail. The demo may delete it."
 MARK_KEY = "reclaimrail-simulated-demo"
+MARK_FILE = "made-by-the-simulated-demo.txt"
 LOGS = ("razorpay", "shop", "api", "webhook", "workers", "web", "door")
 KEPT = ("razorpay.json", "shop.sqlite3", *(f"{name}.log" for name in LOGS))
 CLOSED = "http://127.0.0.1:9"
@@ -120,40 +124,112 @@ def own_address(url: str) -> str:
     return make_url(url).set(database=DATABASE).render_as_string(hide_password=False)
 
 
-def prepare(database_url: str, redis_url: str) -> None:
+def place_of_redis(url: str) -> str:
+    from redis.connection import parse_url
+
+    found: dict[str, Any] = dict(parse_url(url))  # type: ignore[no-untyped-call]
+    host = str(found.get("host", "127.0.0.1")).replace("localhost", "127.0.0.1").replace("'", "")
+    return f"Redis {host}, port {found.get('port', 6379)}, number {found.get('db', 0)}"
+
+
+def mark_of_folder(folder: Path) -> str | None:
+    """None: nothing is in it. An empty text: it holds files that are not ours."""
+    if (folder / MARK_FILE).is_file():
+        return (folder / MARK_FILE).read_text(encoding="utf-8")
+    return "" if folder.exists() and any(folder.iterdir()) else None
+
+
+def mark_of_redis(redis: Any) -> str | None:
+    """None: it is empty. An empty text: it holds data that is not ours."""
+    if redis.exists(MARK_KEY):
+        return str(redis.get(MARK_KEY).decode())
+    return "" if redis.dbsize() else None
+
+
+def prepare(database_url: str, redis_url: str, folder: Path) -> None:
+    """Takes what is free or what belongs to the same run. First all is looked at, then marked."""
     from redis import Redis
 
-    mark = mark_of_database(database_url)
-    if mark not in (None, MARK):
-        raise SystemExit(f"There is a database {DATABASE} that this demo did not make. Stopped.")
+    of_database, of_folder = mark_of_database(database_url), mark_of_folder(folder)
     with contextlib.closing(Redis.from_url(redis_url)) as redis:
-        if redis.dbsize() and not redis.exists(MARK_KEY):
+        of_redis = mark_of_redis(redis)
+        for mark, what in (
+            (of_database, f"the database {DATABASE}"),
+            (of_folder, f"the folder {folder}"),
+            (of_redis, "this Redis database"),
+        ):
+            if mark is not None and not mark.startswith(MARK):
+                raise SystemExit(f"Not started: {what} holds data that this demo did not make.")
+        # An empty Redis is no other run: it may have been started again without its data.
+        run = of_folder or f"{MARK} Run {uuid4().hex}. {place_of_redis(redis_url)}"
+        if of_database != of_folder or of_redis not in (None, MARK, run):
             raise SystemExit(
-                "This Redis database holds data of somebody else. Choose an empty one."
+                "Not started: the database, the Redis database and the folder are not of the same "
+                "run of the demo. Use the ones that belong together, or reset first."
             )
-        redis.set(MARK_KEY, MARK)
-    if mark is None:
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / MARK_FILE).write_text(run, encoding="utf-8")
+        redis.set(MARK_KEY, run)
+    if of_database is None:
         asyncio.run(
             _database(
                 database_url,
                 f'CREATE DATABASE "{DATABASE}"',
-                f"COMMENT ON DATABASE \"{DATABASE}\" IS '{MARK}'",
+                f"COMMENT ON DATABASE \"{DATABASE}\" IS '{run}'",
             )
         )
 
 
-def reset(database_url: str, redis_url: str, folder: Path) -> None:
+def port_in_use() -> int | None:
+    for port in ports().values():
+        with contextlib.suppress(OSError), socket.create_connection(("127.0.0.1", port), 1):
+            return port
+    return None
+
+
+def reset(database_url: str, redis_url: str, folder: Path) -> int:
+    """Empties what carries the mark, names what it left alone, and then does not end with 0."""
     from redis import Redis
 
-    if mark_of_database(database_url) == MARK:
+    if port := port_in_use():
+        print(f"SIMULATED | Not reset: something still answers on port {port}. End the demo first.")
+        return 1
+    left: list[str] = []
+    of_database, of_folder = mark_of_database(database_url), mark_of_folder(folder)
+    place = place_of_redis(redis_url)
+    for mark in {of_database, of_folder} - {None, "", MARK}:
+        used = str(mark).partition(". Redis ")[2]
+        if used and f"Redis {used}" != place:
+            left.append(f"Redis {used}: the demo used this one, and you named another ({place})")
+    if of_database is not None and of_database.startswith(MARK):
         asyncio.run(_database(database_url, f'DROP DATABASE "{DATABASE}" WITH (FORCE)'))
+    elif of_database is not None:
+        left.append(f"the database {DATABASE}: the demo did not make it")
     with contextlib.closing(Redis.from_url(redis_url)) as redis:
-        if redis.exists(MARK_KEY):
+        of_redis = mark_of_redis(redis)
+        if of_redis is not None and of_redis.startswith(MARK):
             redis.flushdb()
-    # Only the files of the demo, whatever folder was named.
-    for name in KEPT:
-        (folder / name).unlink(missing_ok=True)
+            # A worker that is just ending may still write a sign of life. It must not look like the
+            # data of somebody else, so the mark stays. It names no run: the next start may take it.
+            redis.set(MARK_KEY, MARK)
+        elif of_redis is not None:
+            left.append(f"{place}: it holds data without the mark of the demo")
+    if of_folder is not None and not of_folder.startswith(MARK):
+        left.append(f"the folder {folder}: it holds files without the mark of the demo")
+    elif of_folder is None and of_database is not None and of_database.startswith(MARK):
+        left.append(f"the files of the demo: they are not in {folder}, so another folder has them")
+    elif of_folder is not None and left:
+        left.append(f"the folder {folder}: it stays until the rest is reset")
+    elif of_folder is not None:
+        for name in (*KEPT, MARK_FILE):
+            (folder / name).unlink(missing_ok=True)
+    if left:
+        for each in left:
+            print(f"SIMULATED | Not touched: {each}.")
+        print("SIMULATED | The demo is NOT empty.")
+        return 1
     print("SIMULATED | The demo is empty again.")
+    return 0
 
 
 def commands(database_url: str, redis_url: str, folder: Path) -> dict[str, tuple[Any, ...]]:
@@ -240,8 +316,7 @@ def answers(url: str) -> bool:
 
 @contextlib.contextmanager
 def running(database_url: str, redis_url: str, folder: Path) -> Iterator[dict[str, Any]]:
-    folder.mkdir(parents=True, exist_ok=True)
-    prepare(database_url, redis_url)
+    prepare(database_url, redis_url, folder)
     wanted = commands(database_url, redis_url, folder)
     # From a folder without a .env, so that the owner's file is never read.
     product = wanted["api"][1]
@@ -306,8 +381,7 @@ def main() -> int:
         asked.error("start and reset need --database-url and --redis-url")
     folder = given.folder.resolve()
     if given.what == "reset":
-        reset(given.database_url, given.redis_url, folder)
-        return 0
+        return reset(given.database_url, given.redis_url, folder)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     with (
         contextlib.suppress(KeyboardInterrupt),

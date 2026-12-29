@@ -221,7 +221,8 @@ Processing rules:
 
 ### The shop of a payment
 
-A signed event names the account of its payment and its purchase, also when it changes no state. An account is never overwritten and never guessed; an event of another account about the same payment is refused. **A refused event leaves only itself, as `failed`:** what it had begun to write is undone, and the event of the right shop is accepted afterwards. Limit: T-152.
+A signed event names the account of its payment and its purchase, also when it changes no state. An account is never overwritten and never guessed; an event of another account about the same payment is refused. **A refused event leaves only itself, as `failed`:** what it had begun to write is undone, and the event of the right shop is accepted afterwards.
+**An answer of Razorpay names no shop.** It comes through our own key, so it gets the account of that key (`RECLAIMRAIL_RAZORPAY_ACCOUNT_ID`), unless something stored about the same payment, order or purchase names another shop. Without a proven shop it stays in a purchase of its own and never joins one of a shop by the number. While both exist, both are held (`purchase_join_pending`); a signed event or a confirmed report of the shop joins them, and after 24 hours a person gets the waiting cases (`purchase.shop_not_proven`). A signed event corrects a name that only the setting gave, never one that an event or a confirmed report gave. If our key answers about a payment that an event gives to another shop, the setting names nothing more.
 
 ## 6. Canonical Payment Event
 
@@ -1084,9 +1085,9 @@ Each claim is compared with the stored evidence of the same purchase, again at e
 
 | Claim | Effect |
 | --- | --- |
-| Clear stop | contact ends at once for the purchase, and for the person if they already got a message. Payments are still checked |
+| Clear stop | contact ends at once for the purchase, and for the person if a message to them was sent **or prepared**. Payments are still checked |
 | Any claim about money, or a dispute | Razorpay is asked again soon |
-| Says paid without support, dispute, contradiction, unsure stop, not understood | no new link or message **for this purchase** until a person has read it, without a time limit. Another purchase of the same person is not held back (T-154) |
+| Says paid without support, dispute, contradiction, unsure stop, not understood | no new link or message **for this purchase** until a person has read it, without a time limit. An unsure stop and a message that is not understood also hold the other purchases of the same customer at this shop: same key and a matching stored fingerprint. An unknown customer holds only this purchase |
 | Promise to pay | recorded only |
 | "You may write to me" | grants nothing; a person reads it |
 
@@ -1889,7 +1890,7 @@ Today it holds two options at most: **today's step** (the original order where i
 
 ### Settings
 
-All off. The switches are above. The origin of a downtime comes from our own key, never from the event: `rzp_test_` is `provider_test_mode`. `RECLAIMRAIL_DOWNTIME_READS_ENABLED` cannot be switched on before the owner allows these reads at Razorpay; signed events need none. `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL` is `off` or `recorded`.
+All off. The switches are above. The origin of a downtime comes from our own key, never from the event: `rzp_test_` is `provider_test_mode`. `RECLAIMRAIL_DOWNTIME_READS_ENABLED` cannot be switched on before the owner allows these reads at Razorpay; signed events need none. `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL` is `off`, `recorded` or `shadow`. `RECLAIMRAIL_RECOVERY_STRATEGIST_MODE` is `off` or `shadow`. Shadow needs a Test Mode key, `RECLAIMRAIL_PAYMENT_AI_PROVIDER`, `RECLAIMRAIL_PAYMENT_AI_MODEL`, the key of the provider and the switch of the diagnosis or the learning; it is refused in production, and **no request leaves without a gate**. `settings_used` of a choice names the strategist when its answer was looked at. `problems` of a look may hold `strategist: …`.
 `RECLAIMRAIL_LEARNING_DRAW_KEY` makes the draws. If the reads are allowed one day, the worker `incident-detection` does them; no new process is needed.
 
 ## 38. A purchase that ended or costs something else
@@ -2029,15 +2030,16 @@ After a signed message was stored the entry looks at once; the worker `recovery-
 
 **"Stop" that only a reading saw:** it stops nothing by itself (`DEC-241`). `GET /recovery/noticed-stops` shows the words; `POST /recovery/noticed-stops/{message_id}/review` with `stop` or `no_stop` is stored once in `noticed_stop_reviews`. `stop` has the same effect as a stop that the rules found. The reviews are also the evidence that AR-14 lacks.
 
-**Modes:** tables `ai_part_modes` and `ai_part_answers`. Parts: `message_reader`, `promise_reader`, `failure_explanation`, `purchase_investigator`. Modes: `off`, `recorded`, `shadow`, `live`.
+**Modes:** tables `ai_part_modes` and `ai_part_answers`. Parts: `message_reader`, `promise_reader`, `failure_explanation`, `purchase_investigator`, `recovery_strategist`. Modes: `off`, `recorded`, `shadow`, `live`.
 A setting is the ceiling for each part; a shop can only be set lower:
 
 | Part | Ceiling | Without a choice for the shop | Where it asks for its mode |
 | --- | --- | --- | --- |
 | `message_reader` | `RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE`. **`shadow` is still refused:** its gate has not passed | follows `recorded`; under `shadow` it is off | the worker that reads messages |
 | `promise_reader` | the same setting | off | the worker that reads messages |
-| `failure_explanation` | `recorded` with `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL=recorded`, else `off` | off | every look: after a payment, in the frequent and hourly rounds, before a plan. If the mode cannot be read, the rules answer alone |
+| `failure_explanation` | `recorded` with `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL=recorded`; `shadow` with `=shadow`. **`shadow` is still refused:** its gate has not passed. Else `off` | off | every look: after a payment, in the frequent and hourly rounds, before a plan. If the mode cannot be read, the rules answer alone |
 | `purchase_investigator` | `shadow` with `RECLAIMRAIL_RECOVERY_INVESTIGATOR_ON_REQUEST_ENABLED`, a key and a reviewed model, else `off`. **`shadow` is still refused:** its gate has not passed. Saved answers exist in tests only | off | before it starts and before each turn |
+| `recovery_strategist` | `RECLAIMRAIL_RECOVERY_STRATEGIST_MODE`. **Every choice is refused** with 409 (`modes_of_this_part_are_not_stored_yet`) until the tables know the word | off | right before a plan |
 
 **Off means rules alone, never an error.** An investigation that "off" ended is final for its evidence; new evidence may begin a new one (`DEC-251`). The worker `incident-detection` notes what became of each explanation; one that arrived while the part was off is counted apart. A part without saved answers here is refused with 409.
 Without a choice for the shop, `message_reader` follows the setting `recorded` (it only compares and has no effect); every other part is off, and so is `message_reader` under `shadow`. A mode that cannot be read is off for each part, and no other job of the worker ends because of it. `in_force` shows what really runs. **`live` is refused by the gates and by the database.** Each answer is stored with its fate, `used`, `refused` or `no_answer`; too many refusals take a part one step back and leave a notice for a person.

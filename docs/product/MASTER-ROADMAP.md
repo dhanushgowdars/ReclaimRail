@@ -364,7 +364,8 @@ document in `docs/`. B and C write what they need from A, and their results for 
 | 8 | **A4.1**, alone ([45](https://github.com/dhanushgowdars/ReclaimRail/pull/45), `DEC-246`, `DEC-247`). **Merged**, `a44c7ac`. See "A4.1: financial safety" | done: every job passed on `main`, [52263816230](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52263816230); one migration, `e6a4c1d95b70` |
 | 9 | C4, then B4. **Merged**, `818a183` ([46](https://github.com/dhanushgowdars/ReclaimRail/pull/46)) and `c6176c4` ([47](https://github.com/dhanushgowdars/ReclaimRail/pull/47)). See "What B4 and C4 do" | done: no conflict, no file changed by both. `main` failed once at `818a183` by the port race (T-129) and passed at `c6176c4`, [52292836572](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52292836572) |
 | 10 | **A5** (`DEC-249` to `DEC-253`): the setting for the e-mail transport of C4, the entry that shows the measure of B4, the modes of all four AI parts, and five defects (T-128 to T-130, T-133, T-134). **Merged** as `7e94dc3` ([48](https://github.com/dhanushgowdars/ReclaimRail/pull/48)) | whole test run: see `PROGRESS.md`, "Latest checks"; no new table |
-| 11 | **Final backend acceptance**. See below | whole test run; then pages (M13) and the Test Mode run (M14) |
+| 11 | Step 1, Batch 1 and the tasks A, B and C. **Merged:** `9d64019` ([49](https://github.com/dhanushgowdars/ReclaimRail/pull/49)), `0695d26` ([50](https://github.com/dhanushgowdars/ReclaimRail/pull/50)), `240ee1c` ([53](https://github.com/dhanushgowdars/ReclaimRail/pull/53)), `13151f0` ([52](https://github.com/dhanushgowdars/ReclaimRail/pull/52)), `2648bbd` ([51](https://github.com/dhanushgowdars/ReclaimRail/pull/51)) | done: all twelve jobs passed on `main` at `2648bbd`, [52535425807](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52535425807) |
+| 12 | **Final backend acceptance**, and in front of it the end-to-end delivery. See below | whole test run; then pages (M13) and the Test Mode run (M14) |
 
 #### Permanent rules for working side by side
 
@@ -457,7 +458,7 @@ Another file is touched only for a reason that the pull request names.
 - Files beside the list: `db/models/purchase_ending.py` (one *open* row for each late payment), `tests/simulated_razorpay.py` (a notice about one refund). Not needed: `payment_webhook_processor.py`, `recovery_dashboard_service.py`, `test_payment_state_machine.py` and `test_payment_projector.py`; the last two pass unchanged.
 
 **Needs:** the merge of A4 (done), the owner's start (given). Nothing of B or C, no key, no model. **Not proved by it:** when Razorpay really raises or lowers the total. That needs one refund in Test Mode, with the owner's approval, at the run of M3. If Razorpay's "failed" never reaches us, a return stays "started" on the page; it does not go away by itself.
-**Unchanged:** T-81 to T-83 and T-104 to T-111 still need an independent read before those parts are switched on.
+**Unchanged:** T-81 to T-83 and T-104 to T-111 still need an independent read before those parts are switched on. (State of 28 December 2026. Today: step 3 below.)
 
 #### Final backend acceptance
 
@@ -476,13 +477,13 @@ After B4, C4 and A5; before the Test Mode run. Session A. Rows: F-27, F-34, AR-1
 | --- | --- | --- | --- | --- | --- |
 | **1** | The second calculation of the money: the table above, first row | F-27, F-34, AR-15, EFF-10; T-115 | **built (`DEC-254`), read once by somebody else, corrected (`DEC-257`) and merged as `9d64019`** ([49](https://github.com/dhanushgowdars/ReclaimRail/pull/49)) | session A | yes, with 3, 4 and 5 |
 | **2** | The wider random stories, with step 1 as judge: second row | the same; T-116 | step 1 | session A | after 1 |
-| **3** | The missing independent read of T-81 to T-83, T-104 to T-106 and T-109 to T-111, one by one. T-107, T-108, T-122, T-133 and T-134 were read and corrected in Batch 1 | AR-09, AR-11, AR-13, F-27 | start approval | a reader who wrote none of it | **yes, at once.** Corrections come through session A |
+| **3** | The independent read of T-81 to T-83, T-104 to T-106 and T-109 to T-111, one by one. **The owner reports it as done at `7e94dc3`, all nine confirmed. The report is not in the repository yet.** Left: bring it in, then look only at what changed since (`ENGINEERING-EVIDENCE.md`, "The nine corrections"). It is not repeated. T-107, T-108, T-122, T-133 and T-134 were read and corrected in Batch 1 | AR-09, AR-11, AR-13, F-27 | the owner hands over the archive | session A | **yes, at once** |
 | **4** | Messages and labels of other people: at least 60 clear stops, 20 for each language, and 60 others; two who label, agreement of at least 0.7, a third who settles. Sealed before they are scored | AR-14, AR-17, EFF-07; T-84, T-87 | **people outside the project**; the final text of the rule for "good enough" (point 11) | owner finds them; session B scores | **yes, at once.** It takes the longest |
 | **5** | EFF-05 as declared: 150 runs on the ten known development sets | AR-06, EFF-05; T-02 | the owner's yes, and the answer to point 45 (unclear failures) **before** the run, because the rule under test does not name them | session C | yes. No model, no provider |
 | **6** | Second look at the AI: the frozen second pilot (6 cases, at most 36 requests, 144,000 tokens), then only if it passes the plan of 24. A model for vague failures: measured, or dropped for good | EFF-01, EFF-02, AR-02 | the owner's yes to that plan and its budget | session B | yes |
 | **7** | The reader of messages and the reader of dates on the messages of step 4, then what AI adds in daily work | EFF-07, AR-14, AR-17 | steps 4 and 6; for "good enough" the protected set of at least 300 messages; a budget | session B | after 4 |
 | **8** | Choice of the step against today's product, declared first | EFF-03, then EFF-04 as a yes or no | a rule for "better" and the size (point 26); for a strategist also a budget | session C | yes, for the value table; after 6 for a strategist |
-| **9** | Test Mode, payments: M1 to its end, then the run of M3 with the sample shop: at least one recovery, one blocked case, one withdrawn link; then the 20 purchases | AR-01, AR-10, AR-12, EFF-06 step 1, EFF-09 | steps 1 to 3; rules 1 and 2 of the checklist; keys, HTTPS address, two webhooks, limits for orders and calls | owner's computer, session A | the set-up can be prepared now |
+| **9** | Test Mode, payments. Runbook and tools are ready ([`TEST-MODE-RUN.md`](TEST-MODE-RUN.md)), **not run**. M1 to its end, then the run of M3 with the sample shop: at least one recovery, one blocked case, one withdrawn link; then the 20 purchases | AR-01, AR-10, AR-12, EFF-06 step 1, EFF-09 | steps 1 to 3; rules 1 and 2 of the checklist; keys, HTTPS address, two webhooks, limits for orders and calls | owner's computer, session A | the set-up can be prepared now |
 | **10** | Test Mode, one refund: read the payment before, during and after (point 42). It shows when Razorpay changes the returned total. A failed refund cannot be produced for certain, so that rule stays tested with a stand-in only | F-27; section 45 of the contracts | step 9, the owner's yes to one refund | the same | in the same run as 9 |
 | **11** | Set-up from the README alone by somebody who did not build it: `apps/sample-shop/ONBOARDING-CHECK.md` | AR-12, AR-19, EFF-09 | a person, and what counts as passed (point 44) | owner | **yes**, without keys up to the first payment |
 
@@ -490,6 +491,66 @@ After B4, C4 and A5; before the Test Mode run. Session A. Rows: F-27, F-34, AR-1
 **AR-13 has no step of its own:** its missed criteria come from orders and payments that our records do not hold (T-85, T-86, T-126). More tests cannot close that. The owner decides whether it stays as a stop sign (point 46).
 **One group of people for step 4** can also write the protected messages of `MESSAGE-EVALUATION.md`; that set is larger and stays closed until its rule is approved.
 **Not a step here:** 2.6 on its locked branch, pages (M13), hosting, everything under "production only" in the checklist of M3.
+
+#### End-to-end delivery
+
+Added on 29 December 2026, `main` at `2648bbd`. It belongs to the step table above and to pass 1, "it works for one shop", and adds no stage, milestone, ID or gate. **Decided by the owner** (`DEC-274`): one recovery journey that really works comes first.
+**Recommended, not approved:** the order, the split of Task D and the scopes below. Source: the owner's delivery guide of 29 December and a review of the code (work log of that day). Each scope needs its own start.
+
+**1. The journey today.** Every switch is off by default. "Works" means tests with a simulated Razorpay.
+
+| Point | Works | Missing |
+| --- | --- | --- |
+| Buy | the sample shop makes the order, asks for permission and reports the order before anybody can pay | the checkbox grants `sms` only; an e-mail needs `email` in the note of the order (contracts, section 26) |
+| Failure | signed event, stored once, checked at Razorpay | an order without a receipt is refused (T-163); which word Razorpay sends for "not enough money" (T-164) |
+| Case | two ways in that exclude each other: all shops with links, or one shop with its original orders | with the defaults an ordinary failure opens no case. That is intended; the demonstration must say which switch it uses |
+| Decision | fixed rules, looked at again just before each step | no plan uses the diagnosis (AR-02); hints and other methods cannot be carried out (T-24) |
+| **Customer hears of it** | links: one message through Razorpay. Payment Lab: an e-mail to one configured inbox. Original order: a signed `recovery.intent` to the shop | **original order: nobody writes to the customer** (T-162) |
+| Customer answers | the page of the order in the sample shop takes a message and passes it on, signed; rules read it | no message to the customer names that page. Mail or SMS that comes back is read by nobody |
+| Goes on after a harmless message | a message or reminder waits and goes on | the first word about an address goes to a person and does not go on by itself (T-154) |
+| End | one credit, open ways closed, signed result, one delivery, receipt, second calculation of the money | one real run with this version (T-17) |
+
+**2. Checklist of the demonstration.** One row is done when it has a redacted trace of **one build and one purchase**. First with a simulated Razorpay and a test inbox, then the same in Test Mode, kept apart. What cannot be shown stays open. It is a way to show the rows named here and changes no acceptance.
+
+| | Scenario | Passes when | Keep | Rows | Today |
+| --- | --- | --- | --- | --- | --- |
+| E1 | Clear failure and a new try | an ordinary order of the sample shop opens a case, **one** message reaches the test inbox, the customer pays, one credit, one delivery | times, delivery ID or inbox, order and payment, result, receipt | AR-01, AR-10, AR-12, EFF-09 | all but the message: TEST |
+| E2 | Unclear failure | nothing is asked for 24 hours, then a person decides; a new unclear failure ends an older yes | reasons, and that nothing was sent, also after a repeat of the worker | F-22, F-29, invariant 30 | TEST, simulated demo |
+| E3 | "Money was taken" | payment checked again, contact held, a person where needed; the text alone never means paid | redacted message, answer of the rules, answer of an AI only if approved, decision | AR-14, F-15 | TEST, rules only |
+| E4 | Stop, and a harmless message | the same customer at the same shop is left alone, others are not touched; after a harmless message it goes on at most once, and only if still allowed | decisions and number of messages | AR-14 | stop: TEST. Going on for an address: open |
+| E5 | Paid another way | the open way ends, no further contact, no credit for us. A second payment on the first order stands in for a late success and is called that | withdrawal, comparison of the money | F-06, F-24 | TEST, simulated demo |
+| E6 | Paid link, then refund | the link belongs to one purchase; started, done, failed and unclear refunds stay apart; a refund asks nobody for money | fields for T-137, totals for T-135 before and after | F-27, EFF-10 | TEST; Razorpay's part unknown |
+| E7 | Comparison of a group | same purchases and same time for each approach: paid, difference, refunds, costs, work for people, unwanted messages, double payments | raw results, numbers, range, what was left out | AR-05, AR-11, EFF-03, EFF-08 | SIMULATION of an older version (`MEASUREMENT-PLAN.md`) |
+
+**Stop the path at once** if somebody could pay twice, another shop's evidence is taken, a stop is passed over, an old yes is used, amounts differ without a word, or a model decides what it may not.
+
+**3. What the message to the customer must hold.** Name of the shop, the shop's own order number, amount, **one** address with its end, "already paid? tell us", and a clear way to stop. Never an ID of ours or Razorpay's, a reason of the bank, a guess, or a link for staff. One message for each intent and one channel, never beside a notice of Razorpay for the same purchase. If nobody knows whether it was sent, it is not sent again blindly. Stop, permission, hours, limits and approval are ReclaimRail's and stay as they are.
+The e-mail adapter of the Payment Lab (`integrations/resend/recovery_email.py`) is kept with its one inbox. It is not this proof (`DEC-207`).
+
+**4. Task D, split.** Nothing is dropped. No new reading of customers' wishes and no message to people who never tried to pay comes in with it.
+
+| Part | Now | Comes when | Rows |
+| --- | --- | --- | --- |
+| Documents | this batch | - | - |
+| Delivery and going on | **next**, scopes 1 and 2 | the owner's start | T-162, T-154 |
+| Fixed hint for a cause | after it, off by default | only for a cause that evidence proves, and only for a step that exists; an unknown cause gets no guess | AR-02, T-24 |
+| Other hours, other route | later | Razorpay's behaviour was seen (step 9) | AR-03, AR-07 |
+| More options for the strategist | later | hints, hours or route can be carried out | T-159, AR-03 |
+| Table for the strategist's mode | after the options | then one migration | `DEC-270`, AR-17 |
+| Declaration for EFF-03 | last | options that work, and a rule for "better" (point 26). Its run needs its own yes | EFF-03 |
+
+**5. Scopes for work side by side.** One writer for each file. Own branch, PostgreSQL and Redis. What a lane needs in a shared file goes into its pull request under "For session A".
+
+| Scope | Files, and nobody else's | Needs first | Accepted when | Owner decides |
+| --- | --- | --- | --- | --- |
+| **1. Delivery by the shop** (session C) | `apps/sample-shop/` and `apps/api/tests/test_sample_shop.py` | nothing from A: `recovery.intent` holds all fields already, and **section 36 of the contracts stays as it is** | off by default, one fixed test inbox on the same computer. One intent gives one message, also after repeats, a restart and two requests at once. None for an order that is paid, ended, replaced or without permission for that channel, or after the end of the address. An unclear send goes to the page of the staff and is not repeated. The text holds what point 3 asks, checked by a test. "Already paid" and "stop" lead to the existing form of the order page | start; that the inbox is a local one; any real e-mail is a separate yes |
+| **2. Intake and going on** (session A) | `integrations/razorpay/orders.py`, `payment_truth_reconciliation.py`, `order_registration_service.py`, `shop_delivery_service.py`, `contact_permission_service.py`, `failed_payment_recovery_batch.py`, their tests, `docs/` | nothing | T-163: an order without a receipt is read, its number comes from the notes, two different numbers are never joined, a missing number stays "unknown"; each fails before. T-154: after a harmless message the first word about an address goes on at most once and only after a fresh check; an unread one and a stop still hold | start; whether an address may go on by itself (today a person has the case) |
+| **3. Joined journey** (session A) | `test_whole_way_integration.py`, `demo/`, CI, `docs/operations/` | 1 and 2 merged, one at a time | E1 to E4 through the real processes with a simulated Razorpay and the test inbox; the message is counted there. Then E5 and E6 | - |
+| **4. Acceptance of the money** (session A) | `test_random_event_sequences_integration.py`; a correction in `app/` only for an error it finds | step 2 of the table above | as written there (T-116) | start of step 2; the rule of T-135 (point 48) |
+| **5. Preparation for the reader** (session B) | `apps/api/benchmarks/missed-stops/`, `apps/api/app/evaluation/missed_stops/`, their tests | nothing; runs beside 1 to 4 | a sheet for writers and labellers of other people in English, Hindi and Hinglish; the rules scored first; a list of what each AI part reads and what is missing. **No model, no change of the frozen sets** | people for the messages (point 39) |
+| **6. Test Mode, prepared** (owner's computer) | nothing in the repository until there is redacted evidence | step 2 and step 3 of the table, **or a narrow exception by the owner**; the approval of the run | `TEST-MODE-RUN.md`, as written | the run, its two refunds, keys, address, limits |
+
+Files of 1, 2 and 5 do not overlap, so these three can start together. 3 waits for 1 and 2. 4 can run beside 1 and 5, after 2 in the same session. The hint of Task D has no scope yet, because it depends on what 3 shows.
 
 #### What B4 and C4 do
 

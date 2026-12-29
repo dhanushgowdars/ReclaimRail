@@ -1,33 +1,44 @@
-"""A dispute reaches a person at the next round of the planner, whatever else holds the case.
+"""A dispute reaches a person at the next round of the planner, also when the case waits.
 
-T-108. The real batches against PostgreSQL. Razorpay is a stand-in in memory.
+T-108. Nothing new is sent and no new link or address is made. A Payment Link that the customer has
+already stays payable, and a payment on it still counts.
+The real batches against PostgreSQL. Razorpay is a stand-in in memory.
 """
 
+import asyncio
 from typing import Any
 from uuid import UUID
 
 import pytest
 from sqlalchemy import func, select, update
 
-from app.db.models.original_order import RecoveryCredit
+from app.db.models.original_order import RecoveryCredit, ResumeSession
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryAction, RecoveryAgentRun, RecoveryCase
-from app.domain.recovery import RecoveryChannel
+from app.domain.recovery import ContactHoursPolicy, RecoveryChannel
 from app.domain.recovery.original_order import PageAnswer
 from app.services.contact_permission_service import record_shop_permission
 from app.services.failed_payment_recovery_batch import discover_plannable_case_ids
 from app.services.payment_lab_recovery_batch import run_payment_lab_recovery_batch
 from app.services.recovery_action_batch import run_recovery_action_batch
 from app.services.recovery_stop_service import activate_recovery_stop, release_recovery_stop
+from tests.test_contact_hours_integration import night, waiting_for_morning
 from tests.test_ended_and_held_recoveries_integration import send_messages
 from tests.test_exceptions_and_endings_integration import dispute
 from tests.test_original_order_recovery_integration import World, ready, world
 from tests.test_outage_resumption_integration import BAD, Outages, rail
+from tests.test_pre_contact_check_integration import message_of
 from tests.test_purchase_recovery_integration import AMOUNT, Shop, at, run_intake, shop
+from tests.test_recovery_reminder_integration import (
+    MORNING,
+    Razorpay,
+    disputes_the_payment,
+    razorpay,
+)
 from tests.test_safe_core_integration import ledger
 
-__all__ = ["rail", "ready", "shop", "world"]
+__all__ = ["night", "rail", "razorpay", "ready", "shop", "world"]
 UNSURE = {
     "error_code": "GATEWAY_ERROR",
     "error_reason": "payment_timed_out",
@@ -236,7 +247,7 @@ async def allow(shop: Shop, name: str) -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("reported", [False, True])
 @pytest.mark.parametrize("first", ["planner", "look"])
-async def test_a_dispute_ends_the_address_and_reaches_a_person_at_once(
+async def test_a_dispute_ends_the_address_and_reaches_a_person_at_the_next_round(
     ready: World,
     reported: bool,
     first: str,
@@ -340,7 +351,33 @@ async def test_a_dispute_of_a_customer_without_permission_reaches_a_person(
 
 
 @pytest.mark.asyncio
-async def test_a_dispute_while_a_sent_link_is_open_reaches_a_person_and_hides_no_payment(
+async def test_a_wait_for_permission_that_is_over_does_not_hide_a_dispute(shop: Shop) -> None:
+    """No round ran in between: the wait for a permission ended and the dispute came before that."""
+    await shop.webhook("a", "failed", 0)
+    await round_at(shop, 2)
+    case_id = await case_id_of(shop)
+    await dispute(shop)
+    await round_at(shop, DAY + 5)
+    case = await shop.case(case_id)
+    assert (case.status, case.close_reason) == ("escalated", None)
+    assert case.customer_contact_allowed is False
+    await stays_with_a_person(shop, case_id, DAY + 60)
+
+
+@pytest.mark.asyncio
+async def test_a_dispute_about_another_purchase_does_not_keep_the_case_open(shop: Shop) -> None:
+    await shop.webhook("a", "failed", 0)
+    await shop.webhook("x", "failed", 0, order_id=f"order_x{shop.order_id[-20:]}")
+    await round_at(shop, 2)
+    case_id = await case_id_of(shop)
+    await dispute(shop, "x")
+    await round_at(shop, DAY + 5)
+    case = await shop.case(case_id)
+    assert (case.status, case.close_reason) == ("exhausted", "no_contact_permission")
+
+
+@pytest.mark.asyncio
+async def test_a_dispute_while_a_sent_link_is_open_reaches_a_person_and_the_link_stays_payable(
     shop: Shop,
 ) -> None:
     case_id, action_id = await shop.case_with_link()
@@ -415,3 +452,91 @@ async def test_a_case_without_a_dispute_sleeps_on(shop: Shop) -> None:
     after = await shop.case(case_id)
     assert (after.next_action_at, after.version) == (before.next_action_at, before.version)
     assert await plans_of(shop, case_id) == 1
+
+
+# --- A message that waits for the morning. ------------------------------------------------------
+
+
+async def planned(night: Razorpay, minute: float) -> None:
+    """A round of the planner, a minute or more after the last change of the case."""
+    await round_at(night.shop, minute)
+
+
+@pytest.mark.asyncio
+async def test_a_dispute_at_night_does_not_wait_for_the_morning(night: Razorpay) -> None:
+    case_id = await waiting_for_morning(night)
+    await planned(night, 90)
+    assert (await message_of(night.shop, case_id)).execute_after == at(MORNING)
+    await disputes_the_payment(night, case_id)
+    await planned(night, 101)
+    await night.messages(102)
+    message = await message_of(night.shop, case_id)
+    assert (await night.shop.case(case_id)).status == "escalated"
+    assert (message.status, message.delivery_started_at) == ("escalated", None)
+    for minute in (MORNING, MORNING + 60):
+        await planned(night, minute)
+        await night.messages(minute)
+    assert night.sent == []
+
+
+@pytest.mark.asyncio
+async def test_a_dispute_at_night_does_not_let_an_address_wait_for_the_morning(
+    world: World,
+) -> None:
+    async def execute(minute: float) -> None:
+        await run_recovery_action_batch(
+            world.shop.sessions,
+            provider=world.shop.links.provider,
+            reference_time=at(minute),
+            original_order=world.rules,
+            contact_hours=ContactHoursPolicy(),
+        )
+
+    await world.intake(2)
+    await execute(31)
+    case_id = await case_id_of(world.shop)
+    assert (await world.shop.case(case_id)).next_action_at == at(MORNING)
+    await dispute(world.shop)
+    await world.intake(40)
+    await execute(41)
+    assert (await world.shop.case(case_id)).status == "escalated"
+    for minute in (MORNING, MORNING + 60):
+        await world.intake(minute)
+        await execute(minute)
+        await world.deliver(minute + 1)
+    assert await world.rows(ResumeSession) == [] and world.server.messages == []
+
+
+@pytest.mark.asyncio
+async def test_a_worker_that_holds_the_message_is_not_waited_for(night: Razorpay) -> None:
+    case_id = await waiting_for_morning(night)
+    await disputes_the_payment(night, case_id)
+    action_id = (await message_of(night.shop, case_id)).id
+    async with night.shop.sessions.begin() as worker:
+        await worker.get_one(RecoveryAction, action_id, with_for_update=True)
+        await asyncio.wait_for(planned(night, 101), 20)
+    assert (await message_of(night.shop, case_id)).execute_after == at(MORNING)
+    await planned(night, 103)
+    assert (await message_of(night.shop, case_id)).execute_after == at(103)
+
+
+@pytest.mark.asyncio
+async def test_a_message_that_is_leaving_is_not_disturbed_by_a_dispute(night: Razorpay) -> None:
+    """The dispute comes after the last check. The message has left then, once, and is recorded."""
+    case_id = await waiting_for_morning(night)
+    send = night.send_notification
+
+    async def while_it_leaves(**sent: Any) -> Any:
+        await disputes_the_payment(night, case_id)
+        await asyncio.wait_for(planned(night, MORNING + 1), 20)
+        assert (await message_of(night.shop, case_id)).status == "executing"
+        return await send(**sent)
+
+    night.send_notification = while_it_leaves  # type: ignore[method-assign]
+    assert (await night.messages(MORNING)).succeeded == 1
+    assert len(night.sent) == 1
+    assert (await message_of(night.shop, case_id)).status == "succeeded"
+    await planned(night, MORNING + 5)
+    assert (await night.shop.case(case_id)).status == "escalated"
+    await night.messages(MORNING + 6)
+    assert len(night.sent) == 1

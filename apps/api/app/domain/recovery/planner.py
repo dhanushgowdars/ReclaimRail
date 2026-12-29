@@ -301,7 +301,8 @@ def build_deterministic_recovery_plan(
         return _escalation(context, policy)
 
     if case.dispute_reported:
-        # Before every wait. Nothing that we wait for settles a dispute, and nobody is asked to pay.
+        # Before every wait: none of them settles a dispute. Nothing new is sent. A Payment Link
+        # that the customer has already stays payable.
         return _escalation(
             context,
             policy,

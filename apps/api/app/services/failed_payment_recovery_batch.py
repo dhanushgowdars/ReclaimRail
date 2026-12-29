@@ -23,7 +23,12 @@ from app.db.models.payment import PaymentAttempt, PaymentStateTransition
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.purchase import Purchase, PurchaseStatus
 from app.db.models.purchase_ending import PurchaseStatusReport
-from app.db.models.recovery import RecoveryAction, RecoveryAuditActor, RecoveryCase
+from app.db.models.recovery import (
+    RecoveryAction,
+    RecoveryActionStatus,
+    RecoveryAuditActor,
+    RecoveryCase,
+)
 from app.db.models.webhook import WebhookEvent
 from app.domain.incidents.lifecycle import DEFAULT_LIFECYCLE_POLICY, LifecyclePolicy
 from app.domain.investigation import InvestigationBudgets
@@ -33,6 +38,7 @@ from app.domain.purchase_endings.reports import PurchaseStatus as ShopSaid
 from app.domain.recovery import (
     DEFAULT_RECOVERY_PLANNER_POLICY,
     ContactHoursPolicy,
+    RecoveryActionType,
     RecoveryCaseStatus,
     RecoveryPlannerPolicy,
 )
@@ -71,6 +77,7 @@ from app.services.recovery_incident_context import load_active_recovery_incident
 from app.services.recovery_limits import (
     dispute_is_reported,
     link_needs_new_message_plan,
+    purchase_is_disputed,
     waits_with_a_dispute,
 )
 
@@ -295,7 +302,8 @@ def _is_plannable(reference_time: datetime, claim_timeout: timedelta) -> ColumnE
         RecoveryCase.link_withdrawal_reason.is_(None),
         RecoveryCase.updated_at <= reference_time - claim_timeout,
         or_(
-            # Also while a link is open: it asks nobody again, and a person gets the case.
+            # Also while a link is open. Nobody is asked again and a person gets the case, but the
+            # link itself stays payable.
             waits_with_a_dispute(),
             and_(
                 or_(
@@ -375,6 +383,8 @@ async def _end_without_permission(
                 ~_belongs_to_payment_lab(),
                 _in_scope(only_orders_of),
                 RecoveryCase.opened_at <= reference_time - PERMISSION_WAIT,
+                # The planner gives it to a person instead.
+                ~waits_with_a_dispute(),
             )
             .order_by(RecoveryCase.opened_at)
             .limit(batch_size)
@@ -396,6 +406,41 @@ async def _end_without_permission(
             )
             ended.append(recovery_case.id)
     return tuple(ended)
+
+
+async def _look_now_at_disputed_messages(
+    session_factory: SessionFactory, *, reference_time: datetime, only_orders_of: str | None
+) -> None:
+    """A message or an address that waits for the morning is judged now when a dispute was stored.
+
+    Only its time moves. The worker that would send it asks every rule first, as in the morning,
+    and gives the case to a person. What is being sent right now has another status and is left
+    alone, and so is a row that somebody holds.
+    """
+    async with session_factory.begin() as session:
+        for action in await session.scalars(
+            select(RecoveryAction)
+            .join(RecoveryCase, RecoveryCase.id == RecoveryAction.recovery_case_id)
+            .join(PaymentAttempt, PaymentAttempt.id == RecoveryCase.payment_attempt_id)
+            .join(Purchase, Purchase.id == RecoveryCase.purchase_id)
+            .where(
+                RecoveryAction.action_type.in_(
+                    (
+                        RecoveryActionType.SEND_RECOVERY_MESSAGE.value,
+                        RecoveryActionType.RESUME_ORIGINAL_ORDER.value,
+                    )
+                ),
+                RecoveryAction.status == RecoveryActionStatus.SCHEDULED.value,
+                RecoveryAction.execute_after > reference_time,
+                RecoveryCase.status == RecoveryCaseStatus.READY.value,
+                Purchase.status == PurchaseStatus.UNPAID.value,
+                purchase_is_disputed(),
+                _in_scope(only_orders_of),
+            )
+            .order_by(RecoveryAction.id)
+            .with_for_update(of=RecoveryAction, skip_locked=True)
+        ):
+            action.execute_after = reference_time
 
 
 async def _claim_case(
@@ -526,6 +571,9 @@ async def run_failed_payment_recovery_batch(
             only_orders_of=only_orders_of,
         )
 
+    await _look_now_at_disputed_messages(
+        session_factory, reference_time=reference_time, only_orders_of=only_orders_of
+    )
     ended = await _end_without_permission(
         session_factory,
         reference_time=reference_time,

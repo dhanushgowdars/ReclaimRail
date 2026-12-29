@@ -8,9 +8,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import InstrumentedAttribute, aliased
+from sqlalchemy.orm import aliased
 
 from app.db.models.contact_permission import ContactPermission, ContactPermissionSource
 from app.db.models.customer_message import CustomerMessage
@@ -313,25 +313,50 @@ async def customer_message_is_open(session: AsyncSession, purchase_id: UUID) -> 
     )
 
 
-def _dispute_about(purchase_id: UUID | InstrumentedAttribute[UUID | None]) -> ColumnElement[bool]:
-    # Both under a name of their own: the query around this one may use the same tables.
-    event, payment = aliased(WebhookEvent), aliased(PaymentAttempt)
-    entities = event.payload["payload"]
-    return exists().where(
-        event.event_type.in_(DISPUTE_EVENTS),
-        payment.purchase_id == purchase_id,
-        payment.provider_payment_id.in_(
-            (
-                entities["dispute"]["entity"]["payment_id"].astext,
-                entities["payment"]["entity"]["id"].astext,
-            )
+async def dispute_is_reported(session: AsyncSession, purchase_id: UUID | None) -> bool:
+    if purchase_id is None:
+        return False
+    entities = WebhookEvent.payload["payload"]
+    payments = select(PaymentAttempt.provider_payment_id).where(
+        PaymentAttempt.purchase_id == purchase_id,
+    )
+    return bool(
+        await session.scalar(
+            select(
+                exists().where(
+                    WebhookEvent.event_type.in_(DISPUTE_EVENTS),
+                    or_(
+                        entities["dispute"]["entity"]["payment_id"].astext.in_(payments),
+                        entities["payment"]["entity"]["id"].astext.in_(payments),
+                    ),
+                ),
+            ),
         ),
     )
 
 
-async def dispute_is_reported(session: AsyncSession, purchase_id: UUID | None) -> bool:
-    return purchase_id is not None and bool(
-        await session.scalar(select(_dispute_about(purchase_id)))
+def purchase_is_disputed() -> ColumnElement[bool]:
+    """For a question about many cases: the disputed purchases are found once, from the events."""
+    event, payment = aliased(WebhookEvent), aliased(PaymentAttempt)
+    entities = event.payload["payload"]
+    return RecoveryCase.purchase_id.in_(
+        union(
+            *(
+                select(payment.purchase_id)
+                .join(
+                    event,
+                    and_(
+                        event.provider == payment.provider,
+                        named.astext == payment.provider_payment_id,
+                    ),
+                )
+                .where(event.event_type.in_(DISPUTE_EVENTS), payment.purchase_id.is_not(None))
+                for named in (
+                    entities["dispute"]["entity"]["payment_id"],
+                    entities["payment"]["entity"]["id"],
+                )
+            )
+        )
     )
 
 
@@ -347,7 +372,7 @@ def waits_with_a_dispute() -> ColumnElement[bool]:
             Purchase.id == RecoveryCase.purchase_id,
             Purchase.status == PurchaseStatus.UNPAID.value,
         ),
-        _dispute_about(RecoveryCase.purchase_id),
+        purchase_is_disputed(),
     )
 
 

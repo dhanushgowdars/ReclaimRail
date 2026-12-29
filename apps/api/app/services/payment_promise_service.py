@@ -12,7 +12,7 @@ benchmarks/promises/README.md, "Acceptance blocker".
 import logging
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Final, Protocol
 from uuid import UUID, uuid4
@@ -334,7 +334,7 @@ class PaymentPromises:
                 mode=mode,
                 now=now,
             )
-            if not changes:
+            if not changes or (stored is not None and _says_the_same(stored, changes)):
                 return stored
             if await self._store.save(
                 *changes, purchase_id=message.purchase_id, seen=_versions(everything)
@@ -585,6 +585,14 @@ def _still_open(stored: Promise, answers: Sequence[ReadingAnswer], mode: AIMode)
         and stored.state is PromiseState.REPLACED
         and stored.decided_by is None
         and (_seen_by_model(answers) is not None)
+    )
+
+
+def _says_the_same(stored: Promise, changes: Sequence[Promise]) -> bool:
+    """Judged again with the same result. A new version would only look like a change."""
+    judged, *others = changes
+    return not others and stored == replace(
+        judged, updated_at=stored.updated_at, version=stored.version
     )
 
 

@@ -37,6 +37,7 @@ from app.services.customer_message_ai_service import (
 )
 from app.services.customer_message_service import add_reading
 from app.services.noticed_stop_service import list_noticed_stops
+from app.services.promise_runtime import look_after_promises
 from app.workers.customer_message_worker import run_customer_message_pass
 from tests.test_customer_message_ai_integration import (
     ANSWER,
@@ -455,9 +456,12 @@ async def rows_of_every_table(shop: Shop) -> dict[str, list[str]]:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("promises", [False, True], ids=["promises_off", "promises_on"])
 @pytest.mark.parametrize(
     ("words", "claims"),
     [
+        # With promises on, the rules have put this day before a person already.
+        ("I will pay tomorrow", [("stop_contact", "I will pay tomorrow")]),
         ("enough of this now", [("stop_contact", "enough of this now")]),
         ("I already paid yesterday", [("payment_made", "I already paid")]),
         (UNCLEAR, [("dispute", "Size chart bhej do")]),
@@ -465,16 +469,21 @@ async def rows_of_every_table(shop: Shop) -> dict[str, list[str]]:
     ],
 )
 async def test_a_whole_round_changes_only_its_own_tables(
-    shop: Shop, words: str, claims: list[tuple[str, str]]
+    shop: Shop, words: str, claims: list[tuple[str, str]], promises: bool
 ) -> None:
-    settings, http = everything_set(), answers(*claims)
+    settings = everything_set(payment_promises_enabled=promises)
+    http = answers(*claims)
     case_id = await shop.failed_case()
     await shop.allow_contact(1)
     await shop.plan(case_id)
     outside = stand_in(settings, http)
     await choose(shop, outside)
     message_id = (await say(shop, words, ai=True)).message_id
+    # What the rules do about a named day comes first and belongs to them.
+    await look_after_promises(shop.sessions, settings=settings, clock=clock(4))
     before, message = await rows_of_every_table(shop), await stored(shop, message_id)
+    if promises and words == "I will pay tomorrow":
+        assert before["payment_promises"]
     metrics = await one_round(shop, outside, settings)
     after = await rows_of_every_table(shop)
     assert metrics["ai_compared"] == 1
@@ -486,8 +495,13 @@ async def test_a_whole_round_changes_only_its_own_tables(
         "ai_part_answers",
         # One new line of the history that says "changed: nothing".
         "recovery_audit_events",
+        # Only the time at which the message was last looked at for a day, compared below.
+        *(["customer_messages"] if promises else []),
     }
-    assert vars_of(await stored(shop, message_id)) == vars_of(message)
+    now = vars_of(await stored(shop, message_id))
+    assert {name for name, value in vars_of(message).items() if now[name] != value} == (
+        {"promise_looked_at"} if promises else set()
+    )
     assert len(http.requests) == 1  # type: ignore[attr-defined]
 
 

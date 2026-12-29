@@ -27,12 +27,13 @@ from app.integrations.razorpay.payment_links import (
 from app.services.link_withdrawal import (
     LINK_SEARCH_DELAYS,
     SAID_BY_THE_SHOP,
+    action_of_unrecorded_link,
     lost_link_is_searched,
-    may_have_unrecorded_link,
 )
 from app.services.purchase_service import (
     attach_recovery_link_order,
     lock_purchase_for_attempt,
+    name_double_payment,
     purchase_blocks_recovery,
     purchase_paid_by_other_payment,
     record_purchase_success,
@@ -384,10 +385,7 @@ async def prepare_late_authorization_compensation(
                 f"Active Payment Link {payment_link_id} has no successful recovery action",
             )
     else:
-        payment_link_action = next(
-            (action for action in actions if may_have_unrecorded_link(action)),
-            None,
-        )
+        payment_link_action = action_of_unrecorded_link(actions)
 
     cancelled_action_ids = await cancel_pending_actions(
         session,
@@ -728,13 +726,20 @@ async def complete_late_authorization_compensation(
                 payment_link_id=payment_link.payment_link_id,
                 provider_status=payment_link.status,
             )
-        record_purchase_success(
+        if not record_purchase_success(
             purchase,
             source=PurchasePaidSource.RECOVERY_LINK,
             provider_payment_ids=payment_link.payment_ids,
             paid_at=completed_at,
             recovery_case_id=recovery_case.id,
-        )
+        ):
+            # Perhaps a third payment, after one of the first two went back.
+            await name_double_payment(
+                session,
+                purchase,
+                told_payment_ids=payment_link.payment_ids,
+                told_at=completed_at,
+            )
 
     if payment_link.status in {
         RazorpayPaymentLinkStatus.PAID,

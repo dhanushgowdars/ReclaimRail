@@ -2693,3 +2693,141 @@ The five new test cases fail on the first form `2001ab8`. The reader tried and c
 **7. The failed test.** `test_3_a_payment_on_another_order_of_the_purchase_ends_the_request` found two rows of `purchases` with the payment instead of one. Run again here with both orders of arrival: if the payment of the second order is worked on before that order is joined, the joined row keeps the number of the payment as history, so there are two rows; if the order is joined first, there is one. Both times the payment belongs to the one purchase, the money is counted once and the new check says `matches`. No file of the join was changed by this branch. The test was not changed either, because it is outside this task (T-141).
 
 **Setup** (`DEC-160`): no setting, table, migration, dependency, image, worker or CI job changed. `README.md` and `docs/operations/local-control-plane.md` say that a difference pauses nobody. The time of the new test file stands in `seconds_of_test_files.json`.
+
+## 29 December 2026: Batch 1, corrections inside the roadmap
+
+`DEC-259` to `DEC-262`. Base `main` at `9d64019` (pull request 49 merged; GitHub Actions run 377, [52463501870](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52463501870), all ten jobs passed). Branch `claude/cool-mendel-8zy7xd`. Five lanes, each with its own worktree, PostgreSQL and Redis, without any way outside. One reader for each lane who wrote none of it. Simulated Razorpay and stand-ins only. Not run: Razorpay, outside AI, real e-mail, drand, EFF-05, the second pilot, Stage 2.6, any benchmark.
+
+### CI
+
+"Backend quality" is the check that the rules of `main` ask for, and it needed only the code checks and the backend tests, although its comment said every job. It now needs every other job. `test_the_required_backend_check_fails_unless_every_other_job_passed` compares the list with the jobs of the file.
+
+### Lane A: a person by the facts of the moment
+
+F-22, F-29, AR-06, AR-15; T-142 to T-146; `DEC-260`, `DEC-261`.
+
+**1. Reproduced first.** The owner's file of 39 stories on `9d64019`: 27 failed, 12 passed.
+
+**2. Results,** each file on the code before and after:
+
+| File | Before | After |
+| --- | --- | --- |
+| `test_unclear_failure_after_planning_integration.py`, the owner's 39 | 27 failed, 12 passed | 39 passed |
+| `test_approval_enforcement_integration.py`: threshold, joined orders, failure during the request, repeats after an error, two workers | 23 failed, 3 passed | 26 passed |
+| `test_unclear_failure_after_the_link_integration.py`: message, reminder, shop message, address | 34 failed, 4 passed | 38 passed |
+| `test_monitor_missing_approval_integration.py` | 35 failed, 18 passed; the ten later tests about messages: 4 failed | 63 passed |
+| `test_ended_plans_integration.py`: against the first form of this lane | 25 failed, 11 passed | 36 passed, later 37 |
+
+Four of the 23 fail before only because an argument did not exist, and two of the 25 because a field did not.
+
+**3. The independent read** of the first form found two errors that stopped it: two workers could send two first messages after a returned step (T-145), and a yes about a message was not bound to its facts. It also found: the page did not say what the person decides about; no notice for a question about a message; a returned message could be left without a question; a false alarm of the monitor after an upgrade; the cost of the monitor; T-146. All corrected. **The same reader looked at these corrections again:** all hold, with 14 random runs of up to four message workers and a file of the owner's 39 stories that is byte for byte the original. One new small error, a message left by an older version that kept a held case silent, was corrected with a test (1 failed → passes); nobody else read this last one.
+
+**4. Changed old tests.** `test_recovery_action_worker.py` expects the new argument. No assertion about money, contact or approval was changed.
+
+**5. Neighbours here:** 519, 1,114 and 69 passed, among them the simulation, the Payment Lab, the whole ways and all workers. Failed once and not explained for certain: `test_no_allow_after_the_shop_ended_or_changed_the_purchase[amount_changed-…]`, when reading the payment took too long under load; three later runs passed. Four failures of `test_ended_plans_integration.py` came from a case that an earlier run had left in the database.
+
+### Lane C: disputes, the first amount again, the shop of a payment, two races
+
+F-29, AR-10, AR-15, REG-02; T-107, T-108, T-140, T-141, T-151, T-152.
+
+| File | Before | After |
+| --- | --- | --- |
+| `test_disputes_reach_a_person_integration.py` | 11 of the first 14 failed | all pass |
+| `test_recovery_planner.py`, new cases | 4 failed | 35 passed |
+| `test_the_first_amount_again_integration.py` | 17 of 21 failed | 21 passed |
+| `test_a_payment_learns_its_shop_integration.py` | 15 of 17 failed; first event of a stranger: 4 failed | all pass |
+| `test_a_shorter_look_at_a_hold_integration.py` | 4 of 9 failed | 9 passed |
+| `test_shop_acceptance_integration.py`, stories 3 and 5 | depended on which worker is faster | both orders forced, pass |
+
+**The independent read** found a dispute that still ended without a person, a refused event that left its account, two shops with one number, a dispute that waited for the morning, and a slow question. Corrected and looked at again. **One correction was wrong:** an order without a shop stayed alone, and the reader then showed two links for one purchase and a message after the money had come. It was taken back; what is left is T-152. Moving a waiting message to "now" sends nothing at night: tried with one and three workers and with a dispute that disappears again.
+
+**A mistake of this lane:** its first commit broke two tests of `test_payment_lab_recovery_service.py`, a file that it had not run. A stand-in answered every question with yes. A fixture now says that nobody disputes; no assertion changed.
+
+**Changed old tests:** `test_b2_a_purchase_without_an_account_stops_no_shop` relied on the defect of T-140 and now removes the event that would name the shop. What it expects is unchanged.
+
+**Neighbours here:** 1,488 passed in 64 files, and 13 with real processes. **After joining with lane A:** both had given the choice of the next step an argument of its own; both stay. The new files of both lanes together: see "Together" below.
+
+### Lane B: refunds, more than two payments, joined purchases
+
+F-27, F-34, EFF-10; T-122, T-134 to T-137, T-147 to T-150; `DEC-263`.
+
+| File | Before | After |
+| --- | --- | --- |
+| `test_refund_old_answers.py`, the rule alone | 17 of 24 failed | pass; one test says what stays wrong (signed old totals) |
+| `test_refund_old_answers_integration.py`, the recorded story | 6 of 10 failed | pass |
+| `test_third_payment_integration.py` | 20 of 29 failed | 33 passed |
+| `test_third_payment_reconciliation_integration.py` | 6 of 7 failed; the second calculation said `matches` | 7 passed; with the old product it says `double_payment_not_marked` |
+| `test_random_payments_of_a_purchase_integration.py`, up to four payments | 20 of 60 wrong | 0 of 600 |
+| `test_double_payment_history_and_joins_integration.py`, after the independent read | 33 of 42 failed on this lane's first form | 42 passed |
+| `test_reconciliation_money.py` | seed 5,955 was a known exception | the exception is gone, nothing else changed |
+
+**Generators:** the tables, each generator with its own number of stories, stand in `apps/api/benchmarks/refund-rule/README.md`. They are simulations and are not added up.
+
+**The independent read** of the first form found one blocker, older than this batch: with two purchases paid twice the history wrote in every round (T-149). It also found that a join could hide a double payment, which was worse than before this lane; old rows that still named a returned payment; a paid link without a payment's name; news later than seven days; answers up to 15 minutes old; and a refund that stayed in "recovered" after a join (T-148). All corrected.
+
+**Three earlier forms of the refund rule were thrown away,** because a row of a generator became worse or stayed wrong: `attempts-that-were-not-kept.txt`.
+
+**T-135 was only tried beside the product.** The text and its effect stand in the tracker; the owner decides.
+
+**Changed old test helper:** `named()` in `test_third_payment_integration.py`, two more names of payments.
+
+**The second look** of the same reader, on `b3e7d05`: seven of the eight points hold in its trials, the paid link without a name only in part (T-147). It found one new error, worse than before this lane: a worker whose clock is behind wrote the same entry in every round. Corrected with a test (1 failed → pass); **nobody else read this last line.** It tried 270 and 515 random stories with joins, races of eight workers, and ten rows of its own generator.
+
+**The page of the totals became slow:** 0.03 → 0.52 seconds beside 20,000 purchases, because PostgreSQL compiled the new query each time. Switched off for these queries alone: 0.04 seconds. `test_recovery_dashboard_service.py` counted five statements and now expects six, the first by its exact words.
+
+**Neighbours here:** 2,637 without a database; with one 103, 62, 23, 164, 104, 54, 85, 28, 5 and 5 passed. After joining with A and C: 61, 77 and 101.
+
+### Lane D: the reader of messages, ready for a shadow that asks nobody
+
+AR-14, AR-17, F-15, F-36; T-84, T-123, T-124, T-133, T-154 to T-156; `DEC-264`.
+
+| What | File | Before | After |
+| --- | --- | --- | --- |
+| Modes that cannot be read; failed parts; health | `test_message_worker_goes_on_integration.py` | 4 of 4 failed; later 8 of 13 | 13 passed |
+| Shadow: with Test Mode key, provider key, provider, model and a stored `shadow`, no gate | `test_message_shadow_integration.py`, also as a real process | the way did not exist | **0 attempts to leave** |
+| The same with a gate handed in by the test and a stand-in | the same | - | asks once, stores the use, changes no other table |
+| Both readings of one message, our verdict, what a person decides | `test_message_reading_entry_integration.py` | fields did not exist | 14 passed |
+| Is every way closed while nobody has read a message? | `test_unread_message_waits_integration.py`, 112 stories | - | yes for this purchase, no for another one of the same person |
+
+**The measure of T-123 was wrong.** The probe of the coordinator showed it; it is now a test for the first message, the reminder, the address and the guard. The old result files are unchanged; `correction-2026-12-29.json` stands beside them.
+
+**The independent read** found no way for a request to leave and no leak. It found the open way of T-154, which this lane had first denied, a broken reader that looked healthy (T-155), a promise whose version went up without a change, a table that was locked for long, and that the new sum is not only a new name. All corrected but T-154, and looked at again: all hold.
+
+**A failed attempt:** the limit for a locked table first stood inside `StoredModes.get` and broke nine tests of `test_ai_parts_in_use_integration.py`, because parts in the shadow may change no setting. It moved to the callers; those tests are unchanged.
+
+**Changed old tests:** `test_customer_message_ai_integration.py`, the setup only; `test_missed_stop_measure.py` and `test_missed_stop_product_integration.py`, the new names, and `missed_if_nobody_comes == 3` became `waits_until_somebody_reads_it == 1`, because two of the three wait for another reason.
+
+**Neighbours here:** 234, 587, 136 and 160 passed, all workers 5. **No model was called.**
+
+### Lane E: a simulated demo, and only Test Mode keys
+
+AR-12, AR-19, DEMO-01 to DEMO-07, F-24, F-25; T-153, T-157, T-158; `DEC-265`, `DEC-266`.
+
+**1. Keys.** `test_razorpay_test_mode_only.py`: 57 of 82 failed before; all pass now.
+
+**2. The demo.** Commands: README, "The whole product with one command, simulated". Without Docker, in the closed environment of the lane, on `b69a806`: reset, start and play from empty ended with 0, a second play with 0, "all 10 purchases match". A reset while it runs is refused, and an old database with a new folder too.
+
+**With Docker here,** only with changed images, because this computer reaches the network through a proxy: on `b2060b5` start, play, restart of the simulated Razorpay, play, reset and play; on `b69a806` start on old volumes, the check that nothing has a way outside, and one play. **A plain `up --build` first ran in the CI job "Simulated demo".**
+
+**3. The independent read** found that `play` still said "as told" when a link for the high amount was made a few seconds later; a reset that could block the next start, or delete files that the demo had not made; two shortened waits, although the text said none; two lines "checked" that had not been checked; and a check in CI that could pass without checking. All corrected and looked at again. One new small error, a mark in Redis that never ended, was corrected with a test; nobody else read this last one.
+
+**4. Found by the demo.** With the two shortened waits gone, the first play ended with 1: a question had ended and was asked anew (T-158). Two jobs blocked each other once (T-153).
+
+**5. Texts.** Evidence Lab, scenario 02 and the start of the Payment Lab: a small payment needs no person only after a clear failure. No page was redesigned.
+
+**Neighbours here:** 323, 234, 77 and 52 passed. `test_guard_runtime_agent_integration.py` failed once under a load of 29 and passed alone; the cause is not known.
+
+### Together
+
+All five lanes joined, `971e97c`. The approval, refund, whole-way and whole-runtime tests ran at the same time on three databases: 203 passed (approvals, messages, monitor, ended plans), 331 (refunds, third payment, joins, second calculation, disputes, unread messages), 57 (whole ways and shop with real processes, start, migrations, random stories), and the whole runtime with the shadow reader afterwards. `alembic check`: no difference. ruff, format, mypy, `tsc` and eslint clean. The full suite ran on GitHub, see the pull request.
+
+**On GitHub, `971e97c`, both runs failed** ([52502129701](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52502129701), [52502134037](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52502134037)): no test failed, but part 2 of the backend tests was stopped at its limit of 15 minutes, at 98%. Every other job passed, also the simulated demo, there for the first time from a plain `up --build`. Two causes:
+
+- **Lane C had made each round of the intake slower,** about 10 ms, because large conditions were put together anew each time. In a simulation with thousands of rounds that was half a minute: 62 s on the base, 94 s here, 68 s now. The conditions never change and are put together once.
+- **The batch brings 700 to 1,000 seconds of new tests.** Five parts instead of four, with the times measured on GitHub. The limit stays 15 minutes, and a test now says when a part comes near it.
+
+**`d42ff43`, with both corrections:** push [52508653829](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52508653829) and pull request [52508662603](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52508662603), all twelve jobs passed. 5,315 backend tests, 94 in `studies`, 27 browser tests. The longest part took 10 of 15 minutes.
+
+**The setup was checked** (`DEC-160`): three new settings and the value `shadow` stand in `apps/api/.env.example` with the defaults of the code; no new worker; no change of the database; no new package; the demo uses the same images as `compose.yaml`; the new job "Simulated demo" runs in GitHub Actions and is needed by "Backend quality".
+
+**Not run:** Razorpay, a model, e-mail, drand, EFF-05, the second pilot, Stage 2.6, a benchmark. Nothing was switched on.

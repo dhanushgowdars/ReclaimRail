@@ -1,0 +1,76 @@
+$ sim.py 5 5 0 0 1 1 24000   # 2s
+['5', '5', '0', '0', '1', '1', '24000'] {'right': 24000}
+$ sim.py 5 5 0 0 1 3 24000   # 2s
+['5', '5', '0', '0', '1', '3', '24000'] {'right': 24000}
+$ sim.py 5 5 3 0.4 1 5 24000   # 2s
+['5', '5', '3', '0.4', '1', '5', '24000'] {'right': 22751, 'TOO_MUCH_RETURNED': 1242, 'unclear_only': 7}
+  TOO_MUCH_RETURNED raised_when_made,lowered= (False, False) truth (0, 0) got (100000, 0, 0, None)
+  unclear_only raised_when_made,lowered= (True, True) truth (0, 100000) got (0, 100000, 249900, <UnclearReason.TOTAL_TOO_LOW: 'total_too_low'>)
+$ sim2.py --evlate 3 --seed 11   # 1s
+{'gap': 5, 'tail': 5, 'ans': 0, 'evlate': 3.0, 'evold': 0, 'apiold': 0, 'final': 1, 'seed': 11, 'n': 12000} {'right': 11999, 'TOO_MUCH_RETURNED': 1}
+$ sim2.py --evlate 3 --seed 13   # 1s
+{'gap': 5, 'tail': 5, 'ans': 0, 'evlate': 3.0, 'evold': 0, 'apiold': 0, 'final': 1, 'seed': 13, 'n': 12000} {'right': 11996, 'unclear_only': 3, 'TOO_MUCH_RETURNED': 1}
+$ sim2.py --evold 1 --seed 22   # 1s
+{'gap': 5, 'tail': 5, 'ans': 0, 'evlate': 0, 'evold': 1.0, 'apiold': 0, 'final': 1, 'seed': 22, 'n': 12000} {'right': 11513, 'TOO_MUCH_RETURNED': 487}
+$ sim2.py --ans 0.5 --apiold 3 --seed 31   # 1s
+{'gap': 5, 'tail': 5, 'ans': 0.5, 'evlate': 0, 'evold': 0, 'apiold': 3.0, 'final': 1, 'seed': 31, 'n': 12000} {'right': 11998, 'TOO_MUCH_RETURNED': 2}
+$ sim2.py --gap 5400 --tail 3600 --ans 0.5 --apiold 240 --seed 33   # 1s
+{'gap': 5400, 'tail': 3600, 'ans': 0.5, 'evlate': 0, 'evold': 0, 'apiold': 240.0, 'final': 1, 'seed': 33, 'n': 12000} {'right': 11999, 'TOO_MUCH_RETURNED': 1}
+$ sim3.py --evlate 3 --seed 202 --n 24000   # 2s
+{'gap': 5, 'tail': 5, 'ans': 0, 'evlate': 3.0, 'evold': 0, 'apiold': 0, 'final': 1, 'seed': 202, 'n': 24000} {'right': 23997, 'less_returned+unclear': 1, 'unclear_only': 2}
+$ sim3.py --evlate 3 --seed 204 --n 24000   # 2s
+{'gap': 5, 'tail': 5, 'ans': 0, 'evlate': 3.0, 'evold': 0, 'apiold': 0, 'final': 1, 'seed': 204, 'n': 24000} {'right': 23996, 'unclear_only': 3, 'TOO_MUCH_RETURNED': 1}
+$ sim3.py --ans 0.5 --apiold 240 --seed 121 --n 24000   # 2s
+{'gap': 5, 'tail': 5, 'ans': 0.5, 'evlate': 0, 'evold': 0, 'apiold': 240.0, 'final': 1, 'seed': 121, 'n': 24000} {'right': 23992, 'TOO_MUCH_RETURNED': 8}
+$ sim3.py --gap 300 --tail 120 --ans 0.5 --apiold 240 --seed 112 --n 24000   # 2s
+{'gap': 300, 'tail': 120, 'ans': 0.5, 'evlate': 0, 'evold': 0, 'apiold': 240.0, 'final': 1, 'seed': 112, 'n': 24000} {'right': 23994, 'TOO_MUCH_RETURNED': 6}
+$ sim3.py --gap 5400 --tail 3600 --ans 0.5 --apiold 240 --seed 102 --n 24000   # 2s
+{'gap': 5400, 'tail': 3600, 'ans': 0.5, 'evlate': 0, 'evold': 0, 'apiold': 240.0, 'final': 1, 'seed': 102, 'n': 24000} {'right': 24000}
+$ sim3.py --gap 5400 --tail 3600 --ans 0.5 --apiold 240 --seed 104 --n 24000   # 2s
+{'gap': 5400, 'tail': 3600, 'ans': 0.5, 'evlate': 0, 'evold': 0, 'apiold': 240.0, 'final': 1, 'seed': 104, 'n': 24000} {'right': 24000}
+$ repo_gen.py <checkout> late 45 24000   # 3s
+CODE before late seed 45 24000 {'right': 23996, 'careful(unclear/less)': 4}
+$ repo_gen.py <checkout> late 2 24000   # 3s
+CODE before late seed 2 24000 {'right': 23996, 'careful(unclear/less)': 3, 'TOO_MUCH': 1}
+$ repo_gen.py <checkout> late 4 24000   # 3s
+CODE before late seed 4 24000 {'right': 23995, 'careful(unclear/less)': 3, 'TOO_MUCH': 2}
+$ repo_gen.py <checkout> late 1 12000   # 1s
+CODE before late seed 1 12000 {'right': 11996, 'careful(unclear/less)': 4}
+$ sim.py 5 5 0 0 1 2 24000   # 2s
+['5', '5', '0', '0', '1', '2', '24000'] {'right': 24000}
+$ sim.py 5 5 3 0 1 4 24000   # 2s
+['5', '5', '3', '0', '1', '4', '24000'] {'right': 22419, 'TOO_MUCH_RETURNED': 1572, 'unclear_only': 9}
+  TOO_MUCH_RETURNED raised_when_made,lowered= (True, False) truth (0, 50000) got (50000, 50000, 0, None)
+  unclear_only raised_when_made,lowered= (True, True) truth (100000, 0) got (100000, 0, 249900, <UnclearReason.TOTAL_TOO_LOW: 'total_too_low'>)
+$ sim.py 5400 3600 0 0.4 1 6 24000   # 2s
+['5400', '3600', '0', '0.4', '1', '6', '24000'] {'right': 24000}
+$ sim2.py --evlate 3 --seed 12   # 1s
+{'gap': 5, 'tail': 5, 'ans': 0, 'evlate': 3.0, 'evold': 0, 'apiold': 0, 'final': 1, 'seed': 12, 'n': 12000} {'right': 11998, 'unclear_only': 2}
+$ sim2.py --evold 3 --seed 21   # 1s
+{'gap': 5, 'tail': 5, 'ans': 0, 'evlate': 0, 'evold': 3.0, 'apiold': 0, 'final': 1, 'seed': 21, 'n': 12000} {'right': 11244, 'TOO_MUCH_RETURNED': 752, 'unclear_only': 3, 'less_returned+unclear': 1}
+$ sim2.py --gap 5400 --tail 3600 --evold 3 --seed 23   # 1s
+{'gap': 5400, 'tail': 3600, 'ans': 0, 'evlate': 0, 'evold': 3.0, 'apiold': 0, 'final': 1, 'seed': 23, 'n': 12000} {'right': 12000}
+$ sim2.py --ans 0.5 --apiold 240 --seed 32   # 1s
+{'gap': 5, 'tail': 5, 'ans': 0.5, 'evlate': 0, 'evold': 0, 'apiold': 240.0, 'final': 1, 'seed': 32, 'n': 12000} {'right': 11863, 'TOO_MUCH_RETURNED': 137}
+$ sim3.py --evlate 3 --seed 201 --n 24000   # 2s
+{'gap': 5, 'tail': 5, 'ans': 0, 'evlate': 3.0, 'evold': 0, 'apiold': 0, 'final': 1, 'seed': 201, 'n': 24000} {'right': 23992, 'less_returned+unclear': 3, 'unclear_only': 4, 'TOO_MUCH_RETURNED': 1}
+$ sim3.py --evlate 3 --seed 203 --n 24000   # 2s
+{'gap': 5, 'tail': 5, 'ans': 0, 'evlate': 3.0, 'evold': 0, 'apiold': 0, 'final': 1, 'seed': 203, 'n': 24000} {'right': 23996, 'less_returned+unclear': 1, 'unclear_only': 3}
+$ sim3.py --ans 0.5 --apiold 3 --seed 122 --n 24000   # 2s
+{'gap': 5, 'tail': 5, 'ans': 0.5, 'evlate': 0, 'evold': 0, 'apiold': 3.0, 'final': 1, 'seed': 122, 'n': 24000} {'right': 24000}
+$ sim3.py --gap 300 --tail 120 --ans 0.5 --apiold 240 --seed 111 --n 24000   # 2s
+{'gap': 300, 'tail': 120, 'ans': 0.5, 'evlate': 0, 'evold': 0, 'apiold': 240.0, 'final': 1, 'seed': 111, 'n': 24000} {'right': 23995, 'TOO_MUCH_RETURNED': 5}
+$ sim3.py --gap 5400 --tail 3600 --ans 0.5 --apiold 240 --seed 101 --n 24000   # 2s
+{'gap': 5400, 'tail': 3600, 'ans': 0.5, 'evlate': 0, 'evold': 0, 'apiold': 240.0, 'final': 1, 'seed': 101, 'n': 24000} {'right': 24000}
+$ sim3.py --gap 5400 --tail 3600 --ans 0.5 --apiold 240 --seed 103 --n 24000   # 2s
+{'gap': 5400, 'tail': 3600, 'ans': 0.5, 'evlate': 0, 'evold': 0, 'apiold': 240.0, 'final': 1, 'seed': 103, 'n': 24000} {'right': 24000}
+$ repo_gen.py <checkout> none 45 24000   # 3s
+CODE before none seed 45 24000 {'right': 24000}
+$ repo_gen.py <checkout> late 1 24000   # 3s
+CODE before late seed 1 24000 {'right': 23992, 'careful(unclear/less)': 7, 'TOO_MUCH': 1}
+$ repo_gen.py <checkout> late 3 24000   # 3s
+CODE before late seed 3 24000 {'right': 23995, 'careful(unclear/less)': 4, 'TOO_MUCH': 1}
+$ repo_gen.py <checkout> old 45 24000   # 3s
+CODE before old seed 45 24000 {'right': 22725, 'TOO_MUCH': 1266, 'careful(unclear/less)': 9}
+$ repo_gen.py <checkout> late 45 12000   # 1s
+CODE before late seed 45 12000 {'right': 12000}

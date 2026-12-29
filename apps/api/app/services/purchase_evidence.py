@@ -60,7 +60,7 @@ from app.domain.recovery import (
 from app.domain.recovery.contracts import PaymentTruthState
 from app.services.order_registration_facts import load_registered_orders
 from app.services.payment_outage_notices import load_payment_notices
-from app.services.purchase_service import purchase_join_pending
+from app.services.purchase_service import purchase_is_paid_twice, purchase_join_pending
 from app.services.recovery_approval_service import approval_refusal, load_approval_facts
 from app.services.recovery_incident_context import (
     ACTIVE_INCIDENT_STATUSES,
@@ -573,7 +573,7 @@ async def load_facts_without_case(
         amount_minor=purchase.amount_minor,
         currency=purchase.currency,
         marked_paid=purchase.status == PurchaseStatus.PAID.value,
-        double_payment_open=_double_payment_open(purchase, payments),
+        double_payment_open=await purchase_is_paid_twice(session, purchase),
         join_pending=any(purchase_join_pending(item) for item in purchases),
         payments=payments,
         orders=await _orders(
@@ -586,19 +586,6 @@ async def load_facts_without_case(
         statements=await _statements(
             session, purchase_ids=purchase_ids, account_id=purchase.account_id, as_of=as_of
         ),
-    )
-
-
-def _double_payment_open(purchase: Purchase | None, payments: Sequence[PaymentRecord]) -> bool:
-    return (
-        purchase is not None
-        and purchase.possible_double_payment_at is not None
-        and not any(
-            payment.refunded_minor >= payment.amount_minor
-            for payment in payments
-            if payment.payment_id
-            in {purchase.paid_provider_payment_id, purchase.possible_double_payment_id}
-        )
     )
 
 
@@ -697,7 +684,8 @@ async def load_purchase_state(
         amount_minor=recovery_case.amount_minor,
         currency=recovery_case.currency,
         marked_paid=snapshot.purchase_paid,
-        double_payment_open=_double_payment_open(purchase, payments),
+        double_payment_open=purchase is not None
+        and await purchase_is_paid_twice(session, purchase),
         join_pending=any(purchase_join_pending(item) for item in purchases),
         opened_by_incident=recovery_case.source_incident_id is not None,
         payments=payments,

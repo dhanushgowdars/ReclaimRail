@@ -169,6 +169,11 @@ Added on 27 December 2026 with the final specification. Still nothing was sent.
 11. Are downtime events sent in Test Mode, and can one be started from the Dashboard? [Answered by the public pages, found by B1: five events, and a simulator under Developers, Webhooks. Not tried; it needs the owner's account.]
 12. Which of the error pages is right where they disagree (T-34)?
 
+**Documented by Razorpay, NOT VERIFIED by us.** Handed over by the owner on 29 December 2026; nothing was tried.
+
+- The test card `4100 2800 0008 0001` gives the reason `insufficient_funds`. It stands on the page about server-to-server payments; **whether Standard Checkout accepts it is not confirmed.** It would give a clear failure on purpose.
+- A refund of Rs 24.68 at normal speed fails in Test Mode. That would show `refund.failed`. **It does not show how the returned total on the payment behaves** (`docs/contracts.md`, section 45), as long as nobody has read the payment before, during and after it.
+
 | Questions | Needed before |
 | --- | --- |
 | 1, 2, 3, 9, 10 | production, and any change of the 24 hours outside Test Mode |

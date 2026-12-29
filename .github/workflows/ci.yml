@@ -20,14 +20,19 @@ jobs:
     name: Backend quality
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [backend-code, backend-tests]
+    needs: [backend-code, backend-tests, studies, browser, containers, demo, frontend]
     if: always()
 
     steps:
-      - name: Check that the code checks and every part of the tests passed
+      - name: Check that every other job passed
         run: |
           test "${{ needs.backend-code.result }}" = success
           test "${{ needs.backend-tests.result }}" = success
+          test "${{ needs.studies.result }}" = success
+          test "${{ needs.browser.result }}" = success
+          test "${{ needs.containers.result }}" = success
+          test "${{ needs.demo.result }}" = success
+          test "${{ needs.frontend.result }}" = success
 
   backend-code:
     name: Backend code
@@ -59,23 +64,23 @@ jobs:
       - name: Run linting
         run: uv run --frozen ruff check .
 
-      - name: Check the sample shop
+      - name: Check the sample shop and the demo
         run: |
-          uv run --frozen ruff format --check ../sample-shop
-          uv run --frozen ruff check ../sample-shop
+          uv run --frozen ruff format --check ../sample-shop ../../demo
+          uv run --frozen ruff check ../sample-shop ../../demo
 
       - name: Run type checking
         run: uv run --frozen mypy app
 
   # Every test file runs in exactly one part, each part with its own databases (T-44).
   backend-tests:
-    name: Backend tests (${{ matrix.part }} of 4)
+    name: Backend tests (${{ matrix.part }} of 5)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5]
 
     env:
       RECLAIMRAIL_APP_ENV: test
@@ -144,7 +149,7 @@ jobs:
         run: uv run --frozen alembic upgrade head
 
       - name: Run tests
-        run: uv run --frozen pytest -v --part ${{ matrix.part }}/4
+        run: uv run --frozen pytest -v --part ${{ matrix.part }}/5
 
       - name: Check migration state
         run: uv run --frozen alembic check
@@ -309,6 +314,75 @@ jobs:
       - name: Show the logs
         if: failure()
         run: docker compose -f compose.yaml -f compose.app.yaml logs --tail 80
+
+  demo:
+    name: Simulated demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    env:
+      DEMO: docker compose --env-file demo/ports.env -f compose.demo.yaml
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Build and start
+        run: $DEMO up --build --wait --wait-timeout 300
+
+      # Only the door has a way outside. It shows each time that these checks would notice one.
+      - name: Nothing of the product has a way outside
+        run: |
+          set -euo pipefail
+          services=$($DEMO ps --services | sort | xargs)
+          test "$services" = "api door postgres razorpay redis sample-shop web webhook workers"
+          for service in $services; do
+            ways=$($DEMO exec -T "$service" cat /proc/net/route | awk '$2 == "00000000" { n++ } END { print n + 0 }')
+            echo "$service: $ways ways outside"
+            if [ "$service" = door ]; then test "$ways" -gt 0; else test "$ways" -eq 0; fi
+          done
+          cat > try.py <<'PY'
+          import errno, socket
+          try:
+              socket.create_connection(("1.1.1.1", 443), 10).close()
+              print("reached")
+          except OSError as error:
+              print("no network" if error.errno == errno.ENETUNREACH else f"another error: {error}")
+          PY
+          for service in door api webhook workers razorpay sample-shop; do
+            found=$($DEMO exec -T "$service" python - < try.py)
+            echo "$service: $found"
+            if [ "$service" = door ]; then test "$found" = reached; else test "$found" = "no network"; fi
+          done
+
+      - name: Play the stories
+        run: $DEMO run --rm play
+
+      - name: The simulated Razorpay forgets nothing, and the stories play again
+        run: |
+          set -euo pipefail
+          $DEMO restart razorpay
+          $DEMO up --wait --wait-timeout 120
+          $DEMO run --rm play
+
+      - name: Reset, start and play again
+        run: |
+          set -euo pipefail
+          $DEMO down --volumes
+          left=$(docker volume ls --quiet --filter label=com.docker.compose.project=reclaimrail-demo)
+          test -z "$left"
+          $DEMO up --wait --wait-timeout 180
+          $DEMO run --rm play
+
+      - name: The pages answer on this computer and say what they are
+        run: |
+          set -euo pipefail
+          curl -sf http://127.0.0.1:3300/access > page.html
+          grep -q 'SIMULATED. No real Razorpay' page.html
+
+      - name: Show the logs
+        if: failure()
+        run: $DEMO logs --tail 80
 
   frontend:
     name: Frontend quality

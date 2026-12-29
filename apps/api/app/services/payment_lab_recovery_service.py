@@ -41,6 +41,7 @@ from app.services.recovery_incident_context import (
     ActiveRecoveryIncidentContext,
     load_active_recovery_incident_context,
 )
+from app.services.recovery_limits import dispute_is_reported
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -251,10 +252,15 @@ async def _claim_payment_lab_recovery(
                 "Payment Lab recovery case contains an invalid status",
             ) from error
 
+        # A dispute ends every wait: a person has to see it now.
+        disputed = recovery_case_status is RecoveryCaseStatus.WAITING and await dispute_is_reported(
+            session, recovery_case.purchase_id
+        )
         if (
             recovery_case_status is RecoveryCaseStatus.WAITING
             and recovery_case.next_action_at is not None
             and recovery_case.next_action_at > started_at
+            and not disputed
         ):
             return _PaymentLabRecoveryClaim(
                 payment_lab_run_id=payment_lab_run.id,
@@ -268,12 +274,12 @@ async def _claim_payment_lab_recovery(
         # A due waiting case is a deliberate recheck, not a stale-worker
         # recovery.  Claim it immediately so an expired incident window can
         # safely permit a new bounded decision.
-        wait_recheck_due = (
+        wait_recheck_due = disputed or (
             recovery_case_status is RecoveryCaseStatus.WAITING
             and recovery_case.next_action_at is not None
             and recovery_case.next_action_at <= started_at
         )
-        if wait_recheck_due:
+        if wait_recheck_due and not disputed:
             active_incident = await _load_active_incident_for_recovery_case(
                 session,
                 recovery_case=recovery_case,

@@ -219,6 +219,10 @@ Processing rules:
 4. Do not enqueue another logical processing job.
 5. Worker retries remain safe because state transitions and actions are separately idempotent.
 
+### The shop of a payment
+
+A signed event names the account of its payment and its purchase, also when it changes no state. An account is never overwritten and never guessed; an event of another account about the same payment is refused. **A refused event leaves only itself, as `failed`:** what it had begun to write is undone, and the event of the right shop is accepted afterwards. Limit: T-152.
+
 ## 6. Canonical Payment Event
 
 The normaliser converts supported Razorpay events into this internal contract:
@@ -777,6 +781,24 @@ Approval requirements:
 - Treat an identical replay as idempotent and a conflicting replay as `409 Conflict`.
 - Never treat human approval as permission to bypass safety invariants.
 
+### When a person is needed (`DEC-260`)
+
+Worked out when the case is planned **and again at the moment of the request**, from the facts of that moment: the amount against the threshold, and an unclear failure of any payment of the purchase, also one that joined later. The wait of 24 hours and the need for a person are two things: the wait ends, the need stays (invariant 30). `recovery_approval_service.py`, `reasons_for_a_person`.
+
+| Moment | Without a yes |
+| --- | --- |
+| separate link, or address on the original order, also each repeat | the step ends as `cancelled`, `last_error` begins with `returned_for_approval`, event `action.returned_for_approval`; the case is planned again at once and one person is asked. At the third return in a case without a question a person takes the case |
+| first message about a link that exists, by us or by the shop | the same; the question is about the message. No answer or a no withdraws the open link |
+| reminder | not sent, reason `unclear_payment_failure`; nobody is asked |
+| an address that is opened | `closed`, and a person gets the case |
+
+- A yes counts for the failures that the person saw. A new unclear failure needs a new one.
+- **All waiting steps of a plan end together.** Events name them in `cancelled_with_it`. The next plan brings its own message.
+- A yes about a message is bound to its facts, like one about a link, and is looked at before the message is prepared and again just before it leaves.
+- That a link may exist stays known when its step ends; it is looked for after a late payment. "No link seen" is no permission.
+- `GET /recovery/approvals` and the answer to a notice say what is decided: `action_type` (`create_payment_link`, `resume_original_order`, `send_recovery_message`) and `without_a_yes` (`open_link_is_withdrawn`, `nothing_is_asked`). Both are empty for an approval from before its facts were stored.
+- The start of each request stores `person_needed_for`, `approval_threshold_minor` and `approval_id`.
+
 ## 22. Dashboard API Surface
 
 | Method | Path | Purpose |
@@ -790,7 +812,7 @@ Approval requirements:
 | `GET` | `/recovery/approvals` | List the protected operator approval queue |
 | `POST` | `/recovery/approvals/{id}/decision` | Approve or reject one gated action |
 | `POST` | `/merchant/customer-messages` | Signed by the shop: what a customer wrote about one purchase (section 28) |
-| `GET` | `/recovery/customer-messages` | Messages waiting for a person, with claims and evidence |
+| `GET` | `/recovery/customer-messages` | Messages waiting for a person, or one (`message_id`, `account_id`): the reading of the rules and of an AI with the quoted words from our text, our verdict on each claim, what came of asking an AI (`ai_outcome`), and what a person still decides (`person_decides`, `contact`) |
 | `POST` | `/recovery/customer-messages/{id}/resolve` | A person has read the message; the pause ends |
 | `GET` | `/recovery/dashboard/cases/{id}/investigations` | Investigations of a case with every checked and refused part (section 29) |
 | `GET` | `/recovery/dashboard/cases/{id}/decisions` | Decisions of a case with alternatives, sources and next look (section 30) |
@@ -1064,7 +1086,7 @@ Each claim is compared with the stored evidence of the same purchase, again at e
 | --- | --- |
 | Clear stop | contact ends at once for the purchase, and for the person if they already got a message. Payments are still checked |
 | Any claim about money, or a dispute | Razorpay is asked again soon |
-| Says paid without support, dispute, contradiction, unsure stop, not understood | no new link or message until a person has read it |
+| Says paid without support, dispute, contradiction, unsure stop, not understood | no new link or message **for this purchase** until a person has read it, without a time limit. Another purchase of the same person is not held back (T-154) |
 | Promise to pay | recorded only |
 | "You may write to me" | grants nothing; a person reads it |
 
@@ -1114,7 +1136,12 @@ a person described without a name; a health or family detail in the story. Lette
 ### Comparison with an AI, in shadow
 
 Off by default (`RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE=off`). `recorded` uses the saved answers of the second run, for exactly those invented messages, without a
-network; every other text gets "no recorded answer". It is refused in production. **No setting calls a provider.**
+network; every other text gets "no recorded answer". It is refused in production.
+
+`shadow` lets one model read beside the rules (`..._AI_PROVIDER`, `..._AI_MODEL` and the key of that provider), with a Razorpay Test Mode key only, never in production. **No setting makes a
+request leave.** Before each one, in this order: the settings fit together; the job is leased; the shop has a stored mode `shadow` for `message_reader` and this reader; **the budget gate has passed for exactly this part, privacy step,
+instructions, provider and model**; the time, the number of tries and the text are in order; the provider does not rest; the text could be prepared; the daily limits for calls and tokens hold; the
+attempt is written; **the gate is asked a second time**. The code has no passed gate. One is handed over as a parameter in tests only: no setting, variable, table or endpoint can pass it.
 
 1. The message, the effect of the rules and one row in `customer_message_ai_jobs` are stored together.
 2. The worker leases the job, prepares the text, counts the call and writes the attempt. Only then it asks.
@@ -1602,7 +1629,7 @@ Every opening gives exactly one answer. The words are fixed.
 1. What is stored and certain comes first: paid, reported, closed, over.
 2. One address asks Razorpay at most 30 times and not twice within 3 seconds (both are settings). Beyond that the answer is `cannot_check`.
 3. Razorpay is asked for the order and every payment on every known order of the purchase, without holding a lock. Checkout needs: the order unpaid, with the same amount, and **every** payment on it failed and known to us.
-4. Under lock everything stored is read again and compared with that answer, which may be 10 seconds old at most. Then all rules of recovery run again. Four are left out because they are about making or announcing a way to pay, and that is done: number of tries, number of messages, pause between messages, and the amount above which a person must agree first.
+4. Under lock everything stored is read again and compared with that answer, which may be 10 seconds old at most. Then all rules of recovery run again. Four are left out because they are about making or announcing a way to pay, and that is done: number of tries, number of messages, pause between messages, and the amount above which a person must agree first. An unclear failure that nobody decided about closes the address and brings a person in, also after its 24 hours (section 21).
 
 | Found | Answer |
 | --- | --- |
@@ -1906,7 +1933,7 @@ The body of 200, 202 and 409 is `{"status", "ended", "purchase_known"}`. `purcha
 | Guard (section 42), promise (section 43) | `deny`; the promise ends | `wait` |
 
 An order with a new amount is accepted for a purchase only if it has exactly the newest reported amount. If the order was registered first and refused, it is judged once more when the report comes, in the same transaction.
-The case about the old amount ends as soon as that order is confirmed, or 3 days after the report. A payment that fails after that about the new amount may open **one more** case, so each new amount of the shop allows one, also the first amount again. Never two at once. A case that ended for any other reason opens none.
+The case about the old amount ends as soon as that order is confirmed, or 3 days after the report. A payment that fails after that about the new amount may open **one more** case, so each new amount of the shop allows one. The first amount again (A, B, A) allows one only if the newest signed report names it, came after the last case was opened and before the payment failed; two reports with one number, an end or more than 50 reports open nothing. Permission, tries and messages count for the whole purchase. Never two at once. A case that ended for any other reason opens none.
 **A link that may exist is never left behind.** Whatever ends the case, it stays open for the service that cancels links until Razorpay has confirmed the cancellation. That also holds for a link whose creation got no answer. If the original order was paid meanwhile, the case waits for the first searches only, about 13 minutes.
 **One shop only.** A report reaches a purchase only if the account of the report is the account of the purchase. A payment of another account never joins a purchase, also not with one of our IDs in its notes.
 
@@ -1996,7 +2023,7 @@ Tools, all read-only: `may_i_collect`, `get_purchase_truth`, `explain_failure`, 
 | `proposed` | only a reading without effect saw it | goes on |
 | `paid`, `not_paid`, `overruled`, `replaced`, `refused` | over | the other rules decide |
 
-A stop, a dispute, "I have paid", a payment and an end of the purchase win over every promise. A dispute goes to a person at once, also while a promise holds. A message to the shop that asks it to write to the customer waits for the day as well; an address that the customer has open does not. Without an answer on the day (5, 10, 20, 40, 60 and 120 minutes) it goes back to a person. An error while the promise is read means wait.
+A stop, a dispute, "I have paid", a payment and an end of the purchase win over every promise. A dispute goes to a person at the next round, whatever makes the case wait: a promise, an unclear failure, an outage and the turns after it, a payment that was only reported, the wait for permission, the night. Contact and new requests for money stay blocked; a Payment Link that is open already stays payable until a person withdraws it. A message to the shop that asks it to write to the customer waits for the day as well; an address that the customer has open does not. Without an answer on the day (5, 10, 20, 40, 60 and 120 minutes) it goes back to a person. An error while the promise is read means wait.
 After a signed message was stored the entry looks at once; the worker `recovery-message` catches up with what it did not finish. Between the two lies a moment in which the promise does not hold contact yet; the open message itself does, if it needs a person.
 `GET /recovery/promises` lists them; `POST /recovery/promises/{id}/decision` with `account_id`, `expected_version`, `operator_id` and a `day` or none decides once.
 
@@ -2007,13 +2034,13 @@ A setting is the ceiling for each part; a shop can only be set lower:
 
 | Part | Ceiling | Without a choice for the shop | Where it asks for its mode |
 | --- | --- | --- | --- |
-| `message_reader` | `RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE` | follows the setting | the worker that reads messages |
+| `message_reader` | `RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE`. **`shadow` is still refused:** its gate has not passed | follows `recorded`; under `shadow` it is off | the worker that reads messages |
 | `promise_reader` | the same setting | off | the worker that reads messages |
 | `failure_explanation` | `recorded` with `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL=recorded`, else `off` | off | every look: after a payment, in the frequent and hourly rounds, before a plan. If the mode cannot be read, the rules answer alone |
 | `purchase_investigator` | `shadow` with `RECLAIMRAIL_RECOVERY_INVESTIGATOR_ON_REQUEST_ENABLED`, a key and a reviewed model, else `off`. **`shadow` is still refused:** its gate has not passed. Saved answers exist in tests only | off | before it starts and before each turn |
 
 **Off means rules alone, never an error.** An investigation that "off" ended is final for its evidence; new evidence may begin a new one (`DEC-251`). The worker `incident-detection` notes what became of each explanation; one that arrived while the part was off is counted apart. A part without saved answers here is refused with 409.
-Without a choice for the shop, `message_reader` follows the setting (it only compares and has no effect); every other part is off. `in_force` shows what really runs. **`live` is refused by the gates and by the database.** Each answer is stored with its fate, `used`, `refused` or `no_answer`; too many refusals take a part one step back and leave a notice for a person.
+Without a choice for the shop, `message_reader` follows the setting `recorded` (it only compares and has no effect); every other part is off, and so is `message_reader` under `shadow`. A mode that cannot be read is off for each part, and no other job of the worker ends because of it. `in_force` shows what really runs. **`live` is refused by the gates and by the database.** Each answer is stored with its fate, `used`, `refused` or `no_answer`; too many refusals take a part one step back and leave a notice for a person.
 `GET /recovery/ai-modes`, `POST /recovery/ai-modes/{part}`, `POST /recovery/ai-modes/{part}/close-notice`.
 
 **How often a stop is missed:** `GET /recovery/missed-stops?account_id=…&days=30` (reviewer; 1 to 92 days). `in_this_shop` counts what a person confirmed; it is "at least so many". `saved_results` are the runs in `apps/api/benchmarks/missed-stops/results/`, each with its source. `status` stays `not_enough_yet` until messages and labels of people outside the project were measured. It switches nothing. No page yet (Stage 4).
@@ -2047,12 +2074,13 @@ Beside that the payment itself names a total. Razorpay does not document when it
 | no refund is known | returned as told. Also for payments from before; those are worked out again only when something new is told |
 | goes up | a refund that we know explains it, up to its amount. What none explains was returned by a refund that nobody told us about |
 | goes up after a refund had failed and a total was told since | this refund cannot explain it any more |
-| goes down | a failed refund explains it once. What none explains is unclear |
+| goes down | first a refund that failed in just this moment explains it, then one that failed before. It may also belong to a refund that did **not** fail: if the rise before it was given to a refund whose own moment came only after this total, the two change places. What nothing explains is unclear |
 | was told at least one second after a refund was processed, and does not contain it | the missing part is unclear, until a total contains it |
 
-- **Time, not arrival.** A signed event counts with its own time. An answer of the API counts with the time at which our round of questions began; it may already contain a refund made up to an hour later. It may also be up to five minutes old: such an answer cannot make a failed refund count again, and a short dip that the next total takes back is left out. Everything that was ever said is read again each time, so order and repeats change nothing. Of one second the largest total counts.
+- **Time, not arrival.** A signed event counts with its own time. An answer of the API counts with the time at which our round of questions began; it may already contain a refund made up to an hour later. It may also be up to five minutes old: such an answer cannot make a failed refund count again. Everything that was ever said is read again each time, so order and repeats change nothing. Of one second the largest total counts.
+- **Old answers in a row.** Answers of the API that are lower than the total told up to five minutes before are left out, however many follow each other, if the first total that cannot be one of them is not lower: a signed event, an answer after the five minutes, or an answer that is back up (T-122). When the total is back, the five minutes begin again. As long as nothing decides, the newest answer counts, and what it does not contain is unclear.
 - **One second is not "after".** Razorpay's events name whole seconds, our looks have fractions. A look at 11:05:36.41 without a refund whose event says 11:05:36 may be older than that refund, so it denies nothing. An answer that names less than the event told in the same second is left out; the next look decides (`DEC-250`). If no look ever follows, the event stands.
-- **A rise belongs to the refund of its own moment** before one that was made up to ten seconds later. So a quick second refund does not take the place of a first one that failed (T-134).
+- **A rise and a fall belong to the refund of their own moment** before one of up to ten seconds later. A signed total may have been read a moment after its time. So it may already contain the next refund, or no longer contain one that fails a moment later (T-134).
 - **Unclear wins.** It is neither returned nor kept: the warning about two payments stays, the ledger does not count it as recovered, the shop gets `needs_attention` with `conflicting_evidence` if we had called the purchase recovered, a late payment opens again, and the outcome for learning is unknown.
 - **Back to `captured`.** A payment that was `refunded` becomes `captured` again only by this rule, with the reason `refund_not_returned`. The purchase stays paid and contact stays stopped.
 - **Nothing is overwritten.** `payment_refund_notices` holds one row for each signed event; the database refuses every change and every deletion except together with the payment. History, ledger observations, receipts and messages to the shop get new entries.
@@ -2060,21 +2088,39 @@ Beside that the payment itself names a total. Razorpay does not document when it
 | Place | After a refund failed |
 | --- | --- |
 | `payment_attempts` | `amount_refunded_minor` (returned), `refund_started_minor`, `refund_unclear_minor` and `…_reason`; `refund_said_minor` and `…_at`: the newest total on the payment; `refund_changed_at` |
-| history of the case | `purchase.double_payment_open_again`; `outcome.recovery_refund_failed` or `…_refund_unclear` |
+| history of the case | `purchase.double_payment_open_again`, also when another payment came; `outcome.recovery_refund_failed` or `…_refund_unclear` |
 | ledger | the recovered money is back once, or "possible double payment" |
-| result to the shop | a new message with a higher `sequence`, also if the case ended long ago (seven days count from the news about the refund). `recovered` waits while a full return is started |
+| result to the shop | a new message with a higher `sequence`, also if the case ended long ago. Seven days count from the moment we learned the news, about a refund or about another payment, not from the time of the payment. `recovered` waits while a full return is started |
 | late payments | a **new** row, if a person had closed the old one before the failure. The old decision stays |
 | page of the purchase | "Refund of … started, not returned yet", or "Razorpay's records disagree about …" |
+| names of the purchase | `possible_double_payment_id` names another payment, see below |
+
+**More than two payments.** The purchase names two payments and there may be more. The warning about two payments is open while more than one payment is still with the shop: every stored payment of the purchase that succeeded and was not returned in full, and a named one that is not among them and was not returned. Unclear counts as kept. An order that was joined keeps its mark, but its payments count only for the purchase that it joined.
+
+- After a double payment was settled, another payment opens the warning again. A payment that only an answer of Razorpay or a joined order names is counted only through its name. So it gets the name before a stored one, and keeps it until it was returned.
+- An answer about a paid link may name no payment. That is one payment without a name. The event of a payment on that link gives it the name, and does not count as a second one.
+- The history says `found`, then `returned` and `open_again` in turn. The **last** entry decides what comes next, for each purchase alone. The entry holds `kept_payment_ids`, `returned_payment_ids` and, if there are any, `unclear_payment_ids`.
+- A row from before still names a payment that went back. The worker `recovery-outcome` corrects at most 50 a round, without an entry in the history.
+- After a join the refund of a recovered payment leaves the recovered total also when the payment of another order stands first in the purchase.
+- None of this starts a collection, a link, a message to a customer or an approval.
 
 An event with a refund that cannot be read, or that names another payment, is stored as `failed` and changes nothing. One of another account changes nothing either.
 
-**Not known:** when Razorpay really changes the total on the payment. The rule gave the right answer for both ways in 160,000 invented stories with old and late answers; with 30% of the signed events lost it never counted more as returned than the newest total. **Limits:**
+**Not known:** when Razorpay really changes the total on the payment. The numbers of the invented stories stand in `apps/api/benchmarks/refund-rule/`, each kind for itself. **Limits:**
 
 - If "failed" never reaches us and no lower total either, a return stays "started" or "returned".
 - A refund that failed without the total ever changing afterwards still explains its part. A return of the same amount that nobody told us about is hidden behind it.
 - If "processed" never reaches us but "created" did, the refund stays "started", also when the total contains it. The ledger then still counts the money, and an unsent result waits.
 - A refund that nobody named, of the same amount and less than an hour before one that we know, is taken for that one until its end is told.
 - If Razorpay's API answers with an old total just after "processed", the refund is unclear until the next answer.
+- An answer that is **more than five minutes old** and told after a refund is still taken for new. With answers up to 15 minutes old, 74 of 30,000 invented stories counted too much as returned (1,867 before the correction). None of them was right before.
+- If a **signed** event itself carries an old total (up to three seconds), too much can count as returned: 752 of 12,000 stories, as before; in another generator 47 of 30,000 (1,200 before).
+- With lost events or refunds that nobody named, single stories became worse, although more stories than before are right in each of these rows. Of 30,000 each: 15% of the events lost, 71 worse, 7 of them now count too much; 30% of the refunds unnamed, 83 worse, all too little; signed totals up to three seconds old, 2 worse, both too much.
+- The purchase has two places for names. If two payments are known only from answers and the first place is taken by a payment that went back, one of the two is not counted.
+- An answer about a paid link that names no payment: if the event of that payment came first, one payment is shown as two; if the order already has two named payments and one went back, the warning is missing. As before this correction.
+- An order joined before this correction may have taken such a name with it. That is not found again.
+- Two orders with a recovered link each were joined, and the payment that stands first went back: the other one is kept, but the ledger does not show it as recovered. Too little, never too much.
+- In a joined purchase the result to the shop still speaks about the payment that stands first. If that one went back, it says `needs_attention` with `payment_returned`, although our payment is kept.
 
 ## 46. The second calculation of the money
 
@@ -2093,15 +2139,17 @@ One difference makes the purchase a `difference`; else one open point makes it `
 | Compared | Found, for example |
 | --- | --- |
 | payment | not counted, counted without success, wrong amount, wrong purchase, wrong amount returned, started or unclear |
-| purchase | paid without a payment, unpaid with one, second payment not marked or invented |
+| purchase | paid without a payment, unpaid with one, second payment not marked or invented, a mark that names a returned payment while two others are kept |
 | ledger and credits | wrong amount or currency, no payment, a payment that did not come through us, one payment twice, a return overlooked or invented, credit or entry missing, wrong basis, a prevented payment that never was |
-| last result to the shop | recovered, stopped or returned although the events say otherwise |
+| last result to the shop | recovered, stopped or returned although the events say otherwise, or a result that hides that more than one payment is kept |
+
+Each check has `kept_payments`: how many payments of the purchase succeeded and were not returned in full, counted from the events alone. An unclear one counts as kept. More than one means that the warning has to be open.
 
 **Not enough evidence:** no event of a claimed payment; an event that cannot be read, was refused or contradicts another; refunds that contradict each other; a payment said to be made on our link while no event names the link or its order; work that is not finished. During the first 15 minutes after an event, while an event waits, or while two orders are being joined, a difference is shown as `cannot_be_checked`, because the workers may still be on their way.
 
 **A difference is told to a person and pauses nobody** (`DEC-257`). `app/services/money_difference_monitor.py` runs in the worker `recovery-compensation`, every 30 seconds, for the next 200 purchases. For each difference it writes one error line to the log, `Money difference for a person to look at`, with code, purchase, shop, calculated and stored value and events. Nothing is paused and nothing is corrected. The heartbeat (`GET /health/workers`) has `money_matches`, `money_differences` and `money_cannot_be_checked` of the last whole round, apart from `impossible_states`. All this goes on while a stop is active.
 
-**The impossible states keep their stop.** `recovery_invariant_monitor.py` is the file as it was before this section: the same five checks, and each pauses its shop, or every shop when nobody knows whose purchase it is. It knows nothing of the money check, and the money check cannot reach the stop; `test_reconciliation_independence.py` enforces both. One fault can be both: then the old check pauses for its own reason.
+**The impossible states keep their stop.** `recovery_invariant_monitor.py` has the same five checks as before this section, and each pauses its shop, or every shop when nobody knows whose purchase it is. It knows nothing of the money check, and the money check cannot reach the stop; `test_reconciliation_independence.py` enforces both. One fault can be both: then the old check pauses for its own reason. Since Batch 1 the check `action_ran_without_approval` also finds a request, a message, a reminder or a notice to the shop that needed a person and never had an approval (T-144). It reads the payment events again and judges by what was known then; in doubt it is silent: a failure stored less than 5 minutes before, anything older than 8 days, a threshold that nobody stored.
 
 **Evidence to read:** `GET /recovery/money-check?account_id=…` (`purchase_id`, `after`, `limit`), only with the reviewer's token; the purchase of another shop is "not found". Or `python -m app.reconciliation [--account …] [--purchase …] [--all]`, which ends with 1 if there is a difference. The same events give the same `evidence_sha256`. No name, number or address of a customer is in it. The page is Stage 4.
 
@@ -2111,6 +2159,7 @@ One difference makes the purchase a `difference`; else one open point makes it `
 - A stored refund whose event is missing is a `difference`, not `cannot_be_checked`, as long as other events of that payment exist: that is what an invented refund looks like too.
 - Which orders are one purchase is taken from `purchases`. A wrong join is not found.
 - An answer of Razorpay about a link is not kept as a raw event. So a credit that rests only on such an answer cannot be checked.
+- A payment that no stored event names is not in `kept_payments`. The finding `payment_not_in_events` stands beside it.
 - 200 purchases took 0.25 seconds beside 100,000 stored events (simulation, one computer). The time grows with the events; an index was not needed.
 
 **Limits of the watching:**

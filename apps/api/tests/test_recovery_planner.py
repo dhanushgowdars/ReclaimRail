@@ -210,3 +210,69 @@ def test_failure_evidence_requires_ordered_aware_timestamps() -> None:
             create_context().failure,
             first_failed_at=datetime(2026, 8, 25, 10, 0),
         )
+
+
+LATER = NOW + timedelta(hours=2)
+WAITS: tuple[dict[str, object], ...] = (
+    {"active_incident_severity": IncidentSeverity.HIGH},
+    {"uncertain_failure_until": LATER},
+    {"outage_resume_at": LATER},
+    {"pay_address_live": True},
+    {"emergency_stops": ("global",)},
+    {"purchase_join_pending": True},
+    {"order_registration_open": True},
+    {"new_order_until": LATER},
+)
+
+
+@pytest.mark.parametrize("wait", WAITS, ids=lambda wait: next(iter(wait)))
+def test_a_dispute_reaches_a_person_before_every_wait(wait: dict[str, object]) -> None:
+    held = replace(create_case(), **wait)  # type: ignore[arg-type]
+    assert (
+        build_deterministic_recovery_plan(create_context(case=held)).decision
+        is RecoveryPlanDecision.WAIT
+    )
+
+    plan = build_deterministic_recovery_plan(
+        create_context(case=replace(held, dispute_reported=True))
+    )
+
+    assert plan.decision is RecoveryPlanDecision.ESCALATE
+    assert [item.action_type for item in plan.proposals] == [RecoveryActionType.ESCALATE_HUMAN]
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"payment_state": PaymentState.CAPTURED},
+        {"purchase_ended": True},
+        {"late_authorization_detected_at": NOW},
+        {"status": RecoveryCaseStatus.CANCELLED},
+    ],
+    ids=lambda over: next(iter(over)),
+)
+def test_a_dispute_does_not_reopen_what_is_over(over: dict[str, object]) -> None:
+    case = replace(create_case(), dispute_reported=True, **over)  # type: ignore[arg-type]
+    plan = build_deterministic_recovery_plan(create_context(case=case))
+    assert plan.decision is RecoveryPlanDecision.STOP
+
+
+@pytest.mark.parametrize("wait", WAITS, ids=lambda wait: next(iter(wait)))
+def test_a_charge_without_an_answer_keeps_its_place_behind_the_first_four_waits(
+    wait: dict[str, object],
+) -> None:
+    case = replace(
+        create_case(),
+        another_agent_charge_open=True,
+        another_agent_until=NOW - timedelta(hours=24),
+        **wait,  # type: ignore[arg-type]
+    )
+    waits = next(iter(wait)) in {
+        "active_incident_severity",
+        "uncertain_failure_until",
+        "outage_resume_at",
+        "pay_address_live",
+    }
+    assert build_deterministic_recovery_plan(create_context(case=case)).decision is (
+        RecoveryPlanDecision.WAIT if waits else RecoveryPlanDecision.ESCALATE
+    )

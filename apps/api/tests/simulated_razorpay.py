@@ -14,7 +14,7 @@ import time
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 from uuid import uuid4
 
 KEY_ID, KEY_SECRET = "rzp_test_Simulated", "simulated-key-secret"  # noqa: S105
@@ -214,7 +214,7 @@ class Razorpay:
                     return 200, {"entity": "collection", "count": len(items), "items": items}
             return 404, {"error": {"code": "BAD_REQUEST_ERROR", "description": "unknown"}}
 
-    def serve(self, port: int = 0) -> ThreadingHTTPServer:
+    def serve(self, port: int = 0, host: str = "127.0.0.1") -> ThreadingHTTPServer:
         razorpay = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -223,8 +223,11 @@ class Razorpay:
 
             def reply(self) -> None:
                 length = int(self.headers.get("Content-Length") or 0)
-                sent = json.loads(self.rfile.read(length)) if length else {}
-                status, found = razorpay.answer(self.command, urlsplit(self.path).path, sent)
+                asked = urlsplit(self.path)
+                sent = (
+                    json.loads(self.rfile.read(length)) if length else dict(parse_qsl(asked.query))
+                )
+                status, found = razorpay.answer(self.command, asked.path, sent)
                 body = json.dumps(found).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
@@ -234,7 +237,7 @@ class Razorpay:
 
             do_GET = do_POST = reply
 
-        return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        return ThreadingHTTPServer((host, port), Handler)
 
 
 if __name__ == "__main__":

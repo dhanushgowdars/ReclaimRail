@@ -15,6 +15,7 @@ from app.integrations.razorpay.payment_customers import (
 from app.integrations.razorpay.payment_links import (
     create_razorpay_payment_link_provider,
 )
+from app.integrations.razorpay.test_mode import why_razorpay_cannot_be_asked
 from app.services.original_order_service import original_order_rules
 from app.services.recovery_action_batch import (
     RecoveryActionBatchResult,
@@ -83,7 +84,7 @@ async def run_recovery_action_worker(
 
     if payment_link_provider is None or customer_provider is None:
         raise RuntimeError(
-            ("Razorpay Key ID and Key Secret are required for the recovery action worker"),
+            why_razorpay_cannot_be_asked(settings, "the recovery action worker"),
         )
 
     session_factory = get_session_factory()
@@ -129,6 +130,7 @@ async def run_recovery_action_worker(
                     payment_link_lifetime=payment_link_lifetime,
                     original_order=original_order,
                     contact_hours=settings.contact_hours,
+                    approval_threshold_minor=settings.recovery_approval_threshold_minor,
                 )
             except asyncio.CancelledError:
                 raise

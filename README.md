@@ -28,7 +28,7 @@ ReclaimRail provides one auditable workflow for deciding **whether**, **when**, 
 - Messages to customers only during the hours of the shop, checked again before they leave.
 - Deterministic policy checks for payment state, incident state, retry limits, amount,
   currency, active links, and permitted channels.
-- A 24-hour human-review window for protected payment-link actions of ₹10,000 or more.
+- A person decides about every request for money of ₹10,000 or more, and about every one after an unclear failure. The question ends after 24 hours.
 - Idempotent Razorpay Payment Link execution with bounded retry and 429 backoff.
 - Late-authorisation and duplicate-collection protection.
 - Provider-confirmed Outcome Ledger: pending links are not counted as revenue.
@@ -45,7 +45,7 @@ allowed, and refuses to count revenue until Razorpay confirms the payment.
 |---|---|
 | AI can be uncertain | AI output is schema-constrained and advisory; rules keep the workflow available without it |
 | A retry may duplicate collection | Current provider state, active links and prior attempts are checked before execution |
-| High-value actions need accountability | Payment-link actions at or above ₹10,000 enter a time-limited human approval gate |
+| High-value and unclear cases need accountability | A request for money at or above ₹10,000, or after an unclear failure, enters a time-limited human approval gate |
 | Provider incidents make retries unsafe | Incident checks and circuit breakers can defer automated intervention |
 | A link is not revenue | The Outcome Ledger remains pending until signed Razorpay evidence confirms payment |
 | Decisions must be explainable | Evidence references, policy checks, approvals, provider actions and outcomes form one audit chain |
@@ -214,15 +214,49 @@ Razorpay Test Mode dashboard; API keys and source code do not need to change.
 6. Complete the test payment and verify that the signed provider result updates the
    **Command center** and **Outcome ledger**.
 
+These steps use the Payment Lab. **An ordinary failed payment of a shop opens a case only when intake is
+switched on** (`RECLAIMRAIL_RECOVERY_GENERAL_INTAKE_ENABLED`, off by default, or the one shop of recovery on the
+original order, also off). Otherwise it is stored and shown, and nothing is asked of the customer.
+
+### The whole product with one command, simulated
+
+Everything in it is **SIMULATED**: no money, no real Razorpay, no model, no customer, and no way to the outside. It needs Docker
+and no key. It reads no `.env` and has its own volumes and ports.
+
+```powershell
+docker compose --env-file demo/ports.env -f compose.demo.yaml up --build --wait
+docker compose --env-file demo/ports.env -f compose.demo.yaml run --rm play
+```
+
+The first command starts the databases, the API, the entry for events, all workers, the pages, the sample shop and a simulated Razorpay
+that remembers. The second plays and checks four stories in about three minutes, and ends with 1 when one does not end as told:
+
+1. a clear failure comes back: one credit, a signed result for the shop and a receipt;
+2. an unclear failure is held for 24 hours, then a person is asked. The demo dates one failure back so that you can see the end; the hold is not shorter;
+3. a late success, and the open link is withdrawn;
+4. a high amount waits for a person.
+
+Pages: <http://localhost:3300> (access code in `demo/web.env`), shop: <http://localhost:8310>. Empty it and begin again:
+
+```powershell
+docker compose --env-file demo/ports.env -f compose.demo.yaml down --volumes
+```
+
+It shows that the parts work together. It proves nothing about the real Razorpay and measures no effect. How it is made, and how it
+runs without Docker: [demo/README.md](demo/README.md).
+
 ### Two paths worth showing
 
-- **₹3,499 low-value path:** policy permits the bounded recovery action without human
-  approval; the case closes only after the recovery link is paid and reconciled.
+- **₹3,499 low-value path:** after a **clear** failure, such as a wrong PIN, policy permits the bounded
+  recovery action without a person. After an **unclear** one, such as a timeout or a missing reason,
+  ReclaimRail waits 24 hours and then a person decides, whatever the amount. The case closes only after the
+  recovery link is paid and reconciled.
 - **₹12,312 protected path:** policy pauses execution, an authorised operator records
   approval, and only then may the exact payment link be created.
 
-Both paths were exercised end to end in Razorpay Test Mode during final verification.
-This is functional test evidence, not a claim that real money moved.
+What Razorpay Test Mode has shown: one recovery with approval, of ₹10,001, on 2 September 2026 with an older
+version. **The low-value path has no saved Test Mode record, and neither path was run there with today's version.**
+Both are covered by automated tests with a simulated Razorpay. No real money moved.
 
 For a deterministic recorded walkthrough, use one case at a time. Razorpay may return
 HTTP 429 when a Test Mode account exceeds its provider request quota; ReclaimRail
@@ -255,7 +289,7 @@ Every number, its raw file and how to rebuild it: [`ENGINEERING-EVIDENCE.md`](do
 | Our estimate of extra money held a known truth in 94 to 98% of the runs. **No learned choice has been shown to beat today's product,** and in one of two invented worlds a simple rule beat the learner | simulation |
 | An agent that asks our guard first wrote 519 instead of 14,926 messages after a payment, and 299 instead of 4,250 customers paid twice. **It missed three of its five goals, and fewer purchases were paid in the end:** 7,379 instead of 8,752 of 10,000 | simulation; the same with the last rules |
 | **The guard is right about what our records hold and blind to the rest:** with the fact in our records 0 of 22 dangerous questions got through and 0 of 22 harmless ones were held back; without it 5 of 9 and 4 of 9 | automated tests, invented pairs |
-| The written rules let no "stop" of 60 through at once. **But 40 of 60 only wait: after a day without a person contact goes on.** And they hold back all 60 harmless twins | invented messages, written and labelled by an AI helper |
+| The written rules let no "stop" of 60 through. **But they understand only 20 of them: 40 wait until a person has read them,** and meanwhile another purchase of the same person is not held back. They also hold back all 60 harmless twins | invented messages, written and labelled by an AI helper |
 | **Our rules for promised days are not good enough to act alone:** in three new sets of messages they accepted 7 of 80, 2 of 100 and 8 of 100 wrong days. So a person confirms each one | invented messages, labels by an AI helper |
 | When a refund of a double payment fails at Razorpay, the warning about it comes back and nothing counts as recovered. Refunds that contradict each other go to a person. Nobody is charged, written to or asked because of a refund | automated tests, simulated Razorpay. How Razorpay really changes the returned total is not known yet |
 | A second calculation, which shares no code with the first, works out paid, returned and credited money from the stored events alone. It found all 28 faults that were planted, and no difference in the stories, replays and the run with all processes. A difference is shown to a person; it pauses nobody and corrects nothing. **It cannot see an event that never reached us** | automated tests, simulated Razorpay |
@@ -312,10 +346,14 @@ ReclaimRail/
 │   ├── migrations/           Alembic schema history
 │   └── tests/                Unit and integration coverage
 ├── apps/web/                 Next.js operations console
+├── apps/sample-shop/         A small shop that uses the product
+├── demo/                     The simulated demo, outside the product
 ├── docs/                     Architecture, contracts, decisions and operations
 ├── ops/                      Local process manifest
 ├── scripts/                  Windows control-plane launcher
-└── compose.yaml              PostgreSQL and Redis dependencies
+├── compose.yaml              PostgreSQL and Redis dependencies
+├── compose.app.yaml          The product in containers
+└── compose.demo.yaml         The simulated demo in containers
 ```
 
 ## Demo video

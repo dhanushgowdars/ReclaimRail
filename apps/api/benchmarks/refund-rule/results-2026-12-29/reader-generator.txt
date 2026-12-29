@@ -1,0 +1,48 @@
+== against 9d64019, row g1
+{'base TOO_MUCH': 1583, 'base careful': 476, 'base right': 37941, 'lane careful': 467, 'lane right': 39533, 'n': 40000, ('better', 'TOO_MUCH', 'careful'): 14, ('better', 'TOO_MUCH', 'right'): 1569, ('better', 'careful', 'right'): 23}
+== against 9d64019, row g2
+{'base TOO_MUCH': 9666, 'base careful': 53576, 'base right': 85806, 'base too_little': 12120, 'lane TOO_MUCH': 8192, 'lane careful': 53437, 'lane right': 87308, 'lane too_little': 12231, 'n': 161168, ('WORSE', 'careful', 'TOO_MUCH'): 2, ('WORSE', 'careful', 'too_little'): 86, ('WORSE', 'right', 'too_little'): 10, ('WORSE', 'too_little', 'too_little'): 43, ('better', 'TOO_MUCH', 'TOO_MUCH'): 111, ('better', 'TOO_MUCH', 'careful'): 65, ('better', 'TOO_MUCH', 'right'): 1396, ('better', 'TOO_MUCH', 'too_little'): 15, ('better', 'careful', 'careful'): 329, ('better', 'careful', 'right'): 116, ('equal', 'TOO_MUCH', 'TOO_MUCH'): 12}
+== against 9d64019, row h1
+{'base TOO_MUCH': 3901, 'base careful': 3300, 'base right': 22102, 'base too_little': 697, 'lane TOO_MUCH': 3179, 'lane careful': 3304, 'lane right': 22746, 'lane too_little': 771, 'n': 30000, ('WORSE', 'careful', 'too_little'): 1, ('WORSE', 'right', 'too_little'): 73, ('WORSE', 'too_little', 'too_little'): 9, ('better', 'TOO_MUCH', 'TOO_MUCH'): 149, ('better', 'TOO_MUCH', 'careful'): 29, ('better', 'TOO_MUCH', 'right'): 693, ('better', 'careful', 'careful'): 18, ('better', 'careful', 'right'): 24, ('equal', 'TOO_MUCH', 'TOO_MUCH'): 1}
+== against 9d64019, row h2
+{'base TOO_MUCH': 2372, 'base careful': 3442, 'base right': 22127, 'base too_little': 2059, 'lane TOO_MUCH': 1446, 'lane careful': 3429, 'lane right': 23008, 'lane too_little': 2117, 'n': 30000, ('WORSE', 'careful', 'TOO_MUCH'): 6, ('WORSE', 'careful', 'too_little'): 36, ('WORSE', 'right', 'TOO_MUCH'): 1, ('WORSE', 'right', 'too_little'): 10, ('WORSE', 'too_little', 'too_little'): 18, ('better', 'TOO_MUCH', 'TOO_MUCH'): 80, ('better', 'TOO_MUCH', 'careful'): 42, ('better', 'TOO_MUCH', 'right'): 879, ('better', 'TOO_MUCH', 'too_little'): 12, ('better', 'careful', 'careful'): 18, ('better', 'careful', 'right'): 13, ('equal', 'TOO_MUCH', 'TOO_MUCH'): 1}
+== against 9d64019, row h3
+{'base TOO_MUCH': 1200, 'base careful': 398, 'base right': 28402, 'lane TOO_MUCH': 47, 'lane careful': 399, 'lane right': 29554, 'n': 30000, ('WORSE', 'TOO_MUCH', 'TOO_MUCH'): 1, ('WORSE', 'right', 'TOO_MUCH'): 1, ('better', 'TOO_MUCH', 'TOO_MUCH'): 9, ('better', 'TOO_MUCH', 'careful'): 10, ('better', 'TOO_MUCH', 'right'): 1144, ('better', 'careful', 'careful'): 1, ('better', 'careful', 'right'): 9}
+== against 9d64019, row h4
+{'base TOO_MUCH': 1179, 'base careful': 402, 'base right': 28419, 'lane TOO_MUCH': 1, 'lane careful': 404, 'lane right': 29595, 'n': 30000, ('better', 'TOO_MUCH', 'careful'): 14, ('better', 'TOO_MUCH', 'right'): 1164, ('better', 'careful', 'careful'): 1, ('better', 'careful', 'right'): 12}
+== against 9d64019, row h5
+{'base TOO_MUCH': 2797, 'base careful': 3141, 'base right': 22538, 'base too_little': 1524, 'lane TOO_MUCH': 1980, 'lane careful': 3140, 'lane right': 23298, 'lane too_little': 1582, 'n': 30000, ('WORSE', 'TOO_MUCH', 'TOO_MUCH'): 2, ('WORSE', 'careful', 'TOO_MUCH'): 1, ('WORSE', 'careful', 'too_little'): 15, ('WORSE', 'right', 'too_little'): 40, ('WORSE', 'too_little', 'too_little'): 12, ('better', 'TOO_MUCH', 'TOO_MUCH'): 89, ('better', 'TOO_MUCH', 'careful'): 30, ('better', 'TOO_MUCH', 'right'): 785, ('better', 'TOO_MUCH', 'too_little'): 3, ('better', 'careful', 'careful'): 18, ('better', 'careful', 'right'): 15, ('equal', 'TOO_MUCH', 'TOO_MUCH'): 1}
+== against 9d64019, row h6
+{'base TOO_MUCH': 1475, 'base careful': 581, 'base right': 27944, 'lane TOO_MUCH': 9, 'lane careful': 570, 'lane right': 29421, 'n': 30000, ('better', 'TOO_MUCH', 'TOO_MUCH'): 2, ('better', 'TOO_MUCH', 'careful'): 18, ('better', 'TOO_MUCH', 'right'): 1448, ('better', 'careful', 'right'): 29}
+== against 9d64019, row h7
+{'base TOO_MUCH': 1867, 'base careful': 579, 'base right': 27554, 'lane TOO_MUCH': 74, 'lane careful': 576, 'lane right': 29350, 'n': 30000, ('WORSE', 'careful', 'careful'): 1, ('WORSE', 'right', 'careful'): 2, ('better', 'TOO_MUCH', 'TOO_MUCH'): 11, ('better', 'TOO_MUCH', 'careful'): 32, ('better', 'TOO_MUCH', 'right'): 1761, ('better', 'careful', 'careful'): 9, ('better', 'careful', 'right'): 37}
+== against 9d64019, row h8
+{'base TOO_MUCH': 1520, 'base careful': 39, 'base right': 28441, 'lane careful': 8, 'lane right': 29992, 'n': 30000, ('better', 'TOO_MUCH', 'right'): 1520, ('better', 'careful', 'careful'): 1, ('better', 'careful', 'right'): 31}
+== against 9d64019, row h9
+{'base TOO_MUCH': 600, 'base careful': 5255, 'base right': 24145, 'lane TOO_MUCH': 1, 'lane careful': 5203, 'lane right': 24796, 'n': 30000, ('better', 'TOO_MUCH', 'careful'): 3, ('better', 'TOO_MUCH', 'right'): 596, ('better', 'careful', 'careful'): 66, ('better', 'careful', 'right'): 55}
+== against 9d64019, row h10
+{'base TOO_MUCH': 1235, 'base careful': 518, 'base right': 28247, 'lane careful': 414, 'lane right': 29586, 'n': 30000, ('better', 'TOO_MUCH', 'careful'): 10, ('better', 'TOO_MUCH', 'right'): 1225, ('better', 'careful', 'careful'): 5, ('better', 'careful', 'right'): 114}
+== against cc83dc3, row g1
+{'base careful': 468, 'base right': 39532, 'lane careful': 467, 'lane right': 39533, 'n': 40000, ('better', 'careful', 'right'): 1}
+== against cc83dc3, row g2
+{'base TOO_MUCH': 8192, 'base careful': 53445, 'base right': 87307, 'base too_little': 12224, 'lane TOO_MUCH': 8192, 'lane careful': 53437, 'lane right': 87308, 'lane too_little': 12231, 'n': 161168, ('WORSE', 'careful', 'TOO_MUCH'): 1, ('WORSE', 'careful', 'too_little'): 4, ('WORSE', 'right', 'too_little'): 3, ('better', 'TOO_MUCH', 'TOO_MUCH'): 1, ('better', 'TOO_MUCH', 'careful'): 1, ('better', 'careful', 'careful'): 26, ('better', 'careful', 'right'): 4}
+== against cc83dc3, row h1
+{'base TOO_MUCH': 3181, 'base careful': 3307, 'base right': 22747, 'base too_little': 765, 'lane TOO_MUCH': 3179, 'lane careful': 3304, 'lane right': 22746, 'lane too_little': 771, 'n': 30000, ('WORSE', 'right', 'too_little'): 6, ('better', 'TOO_MUCH', 'careful'): 2, ('better', 'careful', 'careful'): 4, ('better', 'careful', 'right'): 5}
+== against cc83dc3, row h2
+{'base TOO_MUCH': 1446, 'base careful': 3432, 'base right': 23006, 'base too_little': 2116, 'lane TOO_MUCH': 1446, 'lane careful': 3429, 'lane right': 23008, 'lane too_little': 2117, 'n': 30000, ('WORSE', 'careful', 'TOO_MUCH'): 2, ('WORSE', 'careful', 'too_little'): 1, ('better', 'TOO_MUCH', 'careful'): 2, ('better', 'careful', 'careful'): 1, ('better', 'careful', 'right'): 2}
+== against cc83dc3, row h3
+{'base TOO_MUCH': 47, 'base careful': 399, 'base right': 29554, 'lane TOO_MUCH': 47, 'lane careful': 399, 'lane right': 29554, 'n': 30000}
+== against cc83dc3, row h4
+{'base TOO_MUCH': 1, 'base careful': 404, 'base right': 29595, 'lane TOO_MUCH': 1, 'lane careful': 404, 'lane right': 29595, 'n': 30000}
+== against cc83dc3, row h5
+{'base TOO_MUCH': 1980, 'base careful': 3140, 'base right': 23299, 'base too_little': 1581, 'lane TOO_MUCH': 1980, 'lane careful': 3140, 'lane right': 23298, 'lane too_little': 1582, 'n': 30000, ('WORSE', 'right', 'too_little'): 1, ('WORSE', 'too_little', 'too_little'): 1, ('better', 'careful', 'careful'): 2}
+== against cc83dc3, row h6
+{'base TOO_MUCH': 9, 'base careful': 570, 'base right': 29421, 'lane TOO_MUCH': 9, 'lane careful': 570, 'lane right': 29421, 'n': 30000}
+== against cc83dc3, row h7
+{'base TOO_MUCH': 317, 'base careful': 576, 'base right': 29107, 'lane TOO_MUCH': 74, 'lane careful': 576, 'lane right': 29350, 'n': 30000, ('better', 'TOO_MUCH', 'TOO_MUCH'): 2, ('better', 'TOO_MUCH', 'careful'): 5, ('better', 'TOO_MUCH', 'right'): 238, ('better', 'careful', 'right'): 5}
+== against cc83dc3, row h8
+{'base careful': 8, 'base right': 29992, 'lane careful': 8, 'lane right': 29992, 'n': 30000}
+== against cc83dc3, row h9
+{'base TOO_MUCH': 1, 'base careful': 5203, 'base right': 24796, 'lane TOO_MUCH': 1, 'lane careful': 5203, 'lane right': 24796, 'n': 30000, ('better', 'careful', 'careful'): 3}
+== against cc83dc3, row h10
+{'base careful': 414, 'base right': 29586, 'lane careful': 414, 'lane right': 29586, 'n': 30000, ('better', 'careful', 'careful'): 1}

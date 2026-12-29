@@ -3,6 +3,9 @@
 A stop that the rules did not end is counted here only when a reading without effect noticed it and
 a person confirmed it. One that nobody noticed leaves no trace. ``visible`` says how many messages
 had such a reading at all. As in the plan, "missed" is only where the rules let contact go on.
+"Waited" is about the purchase of the message. Whether the same person was written to about another
+purchase meanwhile is not counted here (T-123), and neither is a message over the daily limit, which
+was refused and never stored.
 """
 
 from collections import Counter
@@ -30,7 +33,9 @@ def _held(reasons: set[str]) -> Heard:
     kind = pause_kind(contact_stopped=False, review=frozenset(map(ReviewReason, reasons)))
     if kind is None:
         return Heard.GOES_ON
-    return Heard.WAITS_A_DAY if kind is PauseKind.LANGUAGE_ONLY else Heard.WAITS_FOR_A_PERSON
+    return (
+        Heard.WAITS_NOT_UNDERSTOOD if kind is PauseKind.LANGUAGE_ONLY else Heard.WAITS_FOR_A_PERSON
+    )
 
 
 async def count_in_product(
@@ -95,8 +100,8 @@ async def count_in_product(
             "not_ended_and_confirmed_by_a_person": len(confirmed),
             # What the rules did with these until the person decided.
             "of_those_contact_went_on": meanwhile[Heard.GOES_ON],
-            "of_those_waited_a_day_at_most": meanwhile[Heard.WAITS_A_DAY],
-            "of_those_waited_for_a_person": meanwhile[Heard.WAITS_FOR_A_PERSON],
+            "of_those_waited_because_not_understood": meanwhile[Heard.WAITS_NOT_UNDERSTOOD],
+            "of_those_waited_for_another_reason": meanwhile[Heard.WAITS_FOR_A_PERSON],
             "noticed_wrongly": said["no_stop"],
             "noticed_and_not_decided": sum(i in open_set for i in ids),
             "purchases_with_such_a_stop": len({messages[i][0] for i in confirmed}),

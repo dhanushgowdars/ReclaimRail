@@ -77,8 +77,8 @@ async def test_the_product_counts_a_lower_bound_and_says_what_it_cannot_see(shop
         "not_ended_and_confirmed_by_a_person": 1,
         # The rules did not understand it and held contact back. So it is not "missed".
         "of_those_contact_went_on": 0,
-        "of_those_waited_a_day_at_most": 1,
-        "of_those_waited_for_a_person": 0,
+        "of_those_waited_because_not_understood": 1,
+        "of_those_waited_for_another_reason": 0,
         "noticed_wrongly": 1,
         "noticed_and_not_decided": 1,
         "purchases_with_such_a_stop": 1,

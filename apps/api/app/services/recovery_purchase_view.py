@@ -35,7 +35,12 @@ from app.services.contact_permission_service import (
 )
 from app.services.order_registration_facts import RegisteredOrder, load_registered_orders
 from app.services.pre_contact_check import VISIBILITY
-from app.services.purchase_service import purchase_join_pending
+from app.services.purchase_service import (
+    load_kept_payments,
+    purchase_is_paid_twice,
+    purchase_join_pending,
+    two_payments_to_show,
+)
 from app.services.recovery_approval_service import approval_refusal, load_approval_facts
 from app.services.recovery_incident_context import load_active_recovery_incident_context
 from app.services.recovery_limits import (
@@ -401,6 +406,11 @@ async def load_recovery_purchase_view(
         ),
         None,
     )
+    paid_id, extra_id = purchase.paid_provider_payment_id, purchase.possible_double_payment_id
+    paid_twice = await purchase_is_paid_twice(session, purchase)
+    if paid_twice:
+        kept = await load_kept_payments(session, [purchase.id])
+        paid_id, extra_id = two_payments_to_show(purchase, kept[purchase.id])
     return RecoveryPurchaseView(
         purchase_id=purchase.id,
         purchase_reference=purchase.provider_reference.partition(":")[2]
@@ -416,16 +426,10 @@ async def load_recovery_purchase_view(
         registered_orders=registered,
         new_order_until=limits.new_order_until,
         join_pending=limits.join_pending or purchase_join_pending(purchase),
-        paid_payment_id=purchase.paid_provider_payment_id,
+        paid_payment_id=paid_id,
         paid_source=purchase.paid_source,
-        extra_payment_id=purchase.possible_double_payment_id,
-        possible_double_payment=purchase.possible_double_payment_at is not None
-        and not any(
-            attempt.amount_refunded_minor >= attempt.amount_minor
-            for attempt in attempts
-            if attempt.provider_payment_id
-            in {purchase.paid_provider_payment_id, purchase.possible_double_payment_id}
-        ),
+        extra_payment_id=extra_id,
+        possible_double_payment=paid_twice,
         recovery_attempts_used=snapshot.recovery_attempt_count,
         recovery_attempts_allowed=DEFAULT_RECOVERY_POLICY.maximum_recovery_attempts,
         stop_reasons=tuple(guardrail.value for guardrail in decision.guardrails),

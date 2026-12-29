@@ -1,7 +1,11 @@
 """Let an AI read a stored message next to the rules, and write down how the two differ.
 
-Shadow mode, always: this module can change its own queue, its receipts and its counters, and
+Without effect, always: this module can change its own queue, its receipts and its counters, and
 nothing else. No pause ends or begins here, and no contact, payment or approval is touched.
+
+**A reader that asks a provider needs a passed gate for exactly this reader**, and none has passed.
+``gates`` is a parameter of the code. No setting, variable, table or request reaches it. It is asked
+twice: with the mode of the shop when a job is claimed, and again directly before each request.
 
 One request goes like this:
 
@@ -15,6 +19,7 @@ stays counted in full, and the job is tried again. That is safe because reading 
 
 import hashlib
 import json
+import logging
 import random
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -23,8 +28,10 @@ from enum import StrEnum
 from typing import Final
 from uuid import UUID, uuid4
 
+import httpx2
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
@@ -36,7 +43,7 @@ from app.db.models.customer_message import (
 )
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryAuditActor
-from app.domain.customer_messages.ai_modes import AIMode, AIPart, fate_of
+from app.domain.customer_messages.ai_modes import AIMode, AIPart, Gate, fate_of, missing_gates
 from app.domain.customer_messages.baseline import RuleReader, read_by_rules
 from app.domain.customer_messages.claims import (
     Caution,
@@ -60,9 +67,18 @@ from app.domain.customer_messages.privacy import (
     prepare_for_model,
 )
 from app.domain.customer_messages.shadow import ShadowAnswer, shadow_answer
-from app.integrations.recorded_answers import RECORDED_PROVIDER, RecordedTransport
-from app.integrations.structured_output import StructuredTransport
-from app.services.customer_message_ai_modes import AIModes, AnswerRecord
+from app.integrations.recorded_answers import RecordedTransport
+from app.integrations.structured_output import (
+    GeminiTransport,
+    StructuredTransport,
+    groq_transport,
+)
+from app.services.customer_message_ai_modes import (
+    AIModes,
+    AnswerRecord,
+    Gates,
+    no_gate_has_passed,
+)
 from app.services.customer_message_limits import (
     MessageLimits,
     ai_uses,
@@ -71,6 +87,7 @@ from app.services.customer_message_limits import (
     take,
 )
 from app.services.customer_message_readers import (
+    NotAskedError,
     ReadingAttempt,
     SingleCallReader,
     attempt_reading,
@@ -82,8 +99,9 @@ from app.services.customer_message_service import (
     lock_subject,
     save_reading,
 )
-from app.services.payment_promise_store import StoredModes
+from app.services.payment_promise_store import StoredModes, without_long_waits
 
+LOGGER = logging.getLogger("reclaimrail.customer-message-ai")
 SessionFactory = async_sessionmaker[AsyncSession]
 Clock = Callable[[], datetime]
 
@@ -111,6 +129,7 @@ def policy_from(settings: Settings) -> AIReadingPolicy:
         limits=limits_from(settings),
         max_attempts=settings.customer_message_ai_max_attempts,
         timeout=timedelta(seconds=settings.customer_message_ai_timeout_seconds),
+        max_output_tokens=settings.customer_message_ai_max_output_tokens,
     )
 
 
@@ -121,27 +140,115 @@ class OutsideReader:
     reader: MessageReader
     provider: str
     model: str
+    # What really runs: saved answers, or a provider. Neither has an effect.
+    mode: AIMode = AIMode.SHADOW
+    gates: Gates = no_gate_has_passed
+
+    @property
+    def version(self) -> str:
+        """Names provider, model, prompt and privacy step. A gate is passed for one of these."""
+        return f"{self.reader.name}/{self.reader.version}"
+
+    def missing(self) -> tuple[Gate, ...]:
+        return missing_gates(
+            self.mode,
+            part=AIPart.MESSAGE_READER,
+            reader_version=self.version,
+            passed=self.gates(AIPart.MESSAGE_READER),
+        )
 
 
-def _mode_of(outside: OutsideReader) -> AIMode:
-    """What really runs. Neither has an effect."""
-    return AIMode.RECORDED if outside.provider == RECORDED_PROVIDER else AIMode.SHADOW
+class GatedReader:
+    """The last look before a request, whoever calls the reader and however old the job is."""
+
+    def __init__(self, inner: MessageReader, gates: Gates) -> None:
+        self.name, self.version = inner.name, inner.version
+        self._inner, self._gates = inner, gates
+
+    async def read(self, request: ReadingRequest) -> MessageReading:
+        missing = missing_gates(
+            AIMode.SHADOW,
+            part=AIPart.MESSAGE_READER,
+            reader_version=f"{self.name}/{self.version}",
+            passed=self._gates(AIPart.MESSAGE_READER),
+        )
+        if missing:
+            raise NotAskedError(missing[0].value)
+        return await self._inner.read(request)
 
 
-def outside_reader(transport: StructuredTransport) -> OutsideReader:
-    """The only way to build one, so no reader can skip the privacy step or repeat by itself."""
+# As wide as ``customer_message_readings.reader_version``.
+MOST_OF_A_VERSION: Final = 64
+
+
+def outside_reader(
+    transport: StructuredTransport, *, gates: Gates = no_gate_has_passed
+) -> OutsideReader:
+    """The only way to build one, so no reader can skip the privacy step or repeat by itself.
+
+    Only saved answers go without a gate. Every other transport counts as a provider, also one
+    that nobody here knows.
+    """
+    reader = PrivateReader(SingleCallReader(transport, retries=0))
+    if len(reader.version) > MOST_OF_A_VERSION:
+        # It is found out here and not after a paid request whose answer cannot be stored.
+        raise ValueError("The name of the model is too long to be stored with a reading")
+    saved = isinstance(transport, RecordedTransport)
     return OutsideReader(
-        PrivateReader(SingleCallReader(transport, retries=0)),
+        reader if saved else GatedReader(reader, gates),
         transport.provider_name,
         transport.model_name,
+        AIMode.RECORDED if saved else AIMode.SHADOW,
+        gates,
     )
 
 
-def reader_from(settings: Settings) -> OutsideReader | None:
-    """None: switched off. There is no setting that leads to a provider on the network."""
+# As it was measured (docs/product/MESSAGE-EVALUATION.md). Other models may not know the field.
+MEASURED_EFFORT: Final = {"openai/gpt-oss-120b": "medium"}
+
+
+def shadow_transport(
+    settings: Settings, *, http: httpx2.AsyncBaseTransport | None = None
+) -> StructuredTransport:
+    """The connection to the chosen provider. Building it asks nobody. ``http`` is for tests."""
+    if problems := settings.message_shadow_problems():
+        raise ValueError("; ".join(problems))
+    provider, model = settings.customer_message_ai_provider, settings.customer_message_ai_model
+    secret = settings.groq_api_key if provider == "groq" else settings.gemini_api_key
+    if provider is None or model is None or secret is None:
+        raise ValueError("A provider, its model and its key are needed")
+    if provider == "gemini":
+        return GeminiTransport(
+            api_key=secret.get_secret_value(),
+            model_name=model,
+            max_output_tokens=settings.customer_message_ai_max_output_tokens,
+            timeout_seconds=settings.customer_message_ai_timeout_seconds,
+        )
+    return groq_transport(
+        api_key=secret.get_secret_value(),
+        model_name=model,
+        max_output_tokens=settings.customer_message_ai_max_output_tokens,
+        timeout_seconds=settings.customer_message_ai_timeout_seconds,
+        reasoning_effort=MEASURED_EFFORT.get(model),
+        transport=http,
+    )
+
+
+def reader_from(settings: Settings, *, gates: Gates = no_gate_has_passed) -> OutsideReader | None:
+    """None: switched off, or the settings do not fit together. Then the rules work alone.
+
+    A reader is no permission: with the gates of today every request of the shadow reader is
+    refused before it leaves.
+    """
     if settings.customer_message_ai_mode == "off":
         return None
-    return outside_reader(RecordedTransport())
+    if settings.customer_message_ai_mode == "recorded":
+        return outside_reader(RecordedTransport())
+    try:
+        return outside_reader(shadow_transport(settings), gates=gates)
+    except ValueError as error:
+        LOGGER.error("The shadow reader of messages stays off: %s", error)
+        return None
 
 
 class JobResult(StrEnum):
@@ -257,13 +364,13 @@ async def _claim(
             _end(job, state="fell_back", reason=reason[:200], at=now)
             return JobResult.FELL_BACK
 
-        modes = AIModes(StoredModes(session), ceiling=_mode_of(outside))
-        in_force = await modes.of_the_message_reader(
-            message.account_id, reader_version=f"{outside.reader.name}/{outside.reader.version}"
-        )
-        if in_force is AIMode.OFF:
-            # A person switched it off for this shop, or allowed another version than this one.
-            return fall_back("switched_off_for_this_shop")
+        modes = AIModes(StoredModes(session), ceiling=outside.mode, gates=outside.gates)
+        async with without_long_waits(session):
+            in_force = await modes.message_reader(
+                message.account_id, reader_version=outside.version
+            )
+        if in_force.mode is AIMode.OFF:
+            return fall_back(in_force.why_off or "switched_off")
         if now >= job.give_up_at:
             return fall_back(f"gave_up_after:{job.reason or 'waiting'}")
         if job.attempt_count >= policy.max_attempts:
@@ -456,21 +563,29 @@ async def _note_the_answer(
     attempt: ReadingAttempt,
     now: datetime,
 ) -> None:
-    """Keep whether the answer could be used. Many refused ones in live send the part back."""
+    """Keep whether the answer could be used. Many refused ones in live send the part back.
+
+    When that cannot be kept, the comparison is stored without it: the answer has no effect, and
+    asking a second time would only cost another request.
+    """
     store = StoredModes(session)
-    stored = await store.get(claim.account_id, AIPart.MESSAGE_READER)
-    await AIModes(store).answered(
-        AnswerRecord(
-            call_id=f"customer-message-attempt:{claim.attempt_id}",
-            account_id=claim.account_id,
-            part=AIPart.MESSAGE_READER,
-            mode=_mode_of(outside),
-            mode_version=stored.version if stored is not None else 0,
-            fate=fate_of(attempt.failure),
-            reason=attempt.failure[:200] if attempt.failure is not None else None,
-            answered_at=now,
-        )
-    )
+    try:
+        async with without_long_waits(session):
+            stored = await store.get(claim.account_id, AIPart.MESSAGE_READER)
+            await AIModes(store).answered(
+                AnswerRecord(
+                    call_id=f"customer-message-attempt:{claim.attempt_id}",
+                    account_id=claim.account_id,
+                    part=AIPart.MESSAGE_READER,
+                    mode=outside.mode,
+                    mode_version=stored.version if stored is not None else 0,
+                    fate=fate_of(attempt.failure),
+                    reason=attempt.failure[:200] if attempt.failure is not None else None,
+                    answered_at=now,
+                )
+            )
+    except SQLAlchemyError as error:
+        LOGGER.error("What became of an answer was not kept: %s", type(error).__name__)
 
 
 async def _finish(
@@ -502,7 +617,9 @@ async def _finish(
                 taken_at=claim.started_at,
             )
         kind = classify_failure(attempt.failure) if attempt.failure is not None else None
-        if kind in {None, FailureClass.ANSWER}:
+        if not meter.calls:
+            pass  # Nothing left, so nobody knows more about the provider than before.
+        elif kind in {None, FailureClass.ANSWER}:
             await _provider_answered(session, outside.provider, at=now)
         else:
             assert attempt.failure is not None
@@ -567,11 +684,11 @@ async def _finish(
             "version": RECEIPT_VERSION,
             "mode": "shadow",
             "changed": "nothing",
-            "recorded_answer": outside.provider == RECORDED_PROVIDER,
+            "recorded_answer": outside.mode is AIMode.RECORDED,
             "compared_at": now.isoformat(),
             "readers": {
                 "rules": f"{RuleReader.name}/{RuleReader.version}",
-                "ai": f"{outside.reader.name}/{outside.reader.version}",
+                "ai": outside.version,
             },
             "provider": outside.provider,
             "requested_model": outside.model,

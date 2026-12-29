@@ -43,12 +43,19 @@ from app.services.purchase_service import (
     lock_purchase_for_attempt,
 )
 from app.services.recovery_approval_service import (
+    APPROVAL_BOUNDARY_CHECK,
+    DEFAULT_APPROVAL_THRESHOLD_MINOR,
     RecoveryApprovalInvalidation,
+    RecoveryApprovalReason,
+    approval_boundary_check,
     approval_refusal,
+    cancel_rest_of_plan,
     invalidate_recovery_approval,
     load_approval_facts,
     lock_action_approval,
     mark_approval_invalidated,
+    reasons_for_a_person,
+    return_action_for_approval,
 )
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
@@ -93,6 +100,8 @@ class RecoveryActionExecutionDisposition(StrEnum):
     POLICY_ESCALATED = "policy_escalated"
     POLICY_STOPPED = "policy_stopped"
     APPROVAL_INVALIDATED = "approval_invalidated"
+    # It needs a person by now. The step ended, and planning asks the person.
+    RETURNED_FOR_APPROVAL = "returned_for_approval"
     # Whether the link exists is unknown. It is searched for, not created again.
     NEEDS_CHECK = "needs_check"
     NEEDS_PERSON = "needs_person"
@@ -308,14 +317,40 @@ def rate_limit_delay(refusals: int, retry_after: timedelta | None) -> timedelta:
     return max(min(doubled, RATE_LIMIT_MAXIMUM_DELAY), retry_after or timedelta(0))
 
 
-def _review_was_required(action: RecoveryAction) -> bool:
-    return any(
-        check.get("code") == "human_approval_boundary" and check.get("result") == "requires_review"
+def _why_a_person_is_needed(
+    action: RecoveryAction, *, snapshot: RecoveryCaseSnapshot, threshold_minor: int
+) -> tuple[RecoveryApprovalReason, ...]:
+    """From the facts of this moment. What planning found can only add a reason, never remove one.
+
+    The hold and the need for a person are two things: the hold is over after a day, the unclear
+    failure stays, also when the payment came to this purchase by joining another order.
+    """
+    reasons = reasons_for_a_person(
+        amount_minor=action.amount_minor or 0,
+        threshold_minor=threshold_minor,
+        uncertain_failure=snapshot.uncertain_failure_until is not None,
+    )
+    planned_with_a_person = any(
+        check.get("code") == APPROVAL_BOUNDARY_CHECK and check.get("result") == "requires_review"
         for check in (action.policy_check_results or [])
     )
+    if reasons or not planned_with_a_person:
+        return reasons
+    return (RecoveryApprovalReason.POLICY_REQUIRES_REVIEW,)
 
 
-async def _approval_still_holds(
+async def lock_approval_and_action(
+    session: AsyncSession, action_id: UUID
+) -> tuple[RecoveryApproval | None, RecoveryAction | None]:
+    """In this order everywhere, so that nobody waits for each other."""
+    approval = await lock_action_approval(session, action_id=action_id)
+    action = await session.execute(
+        select(RecoveryAction).where(RecoveryAction.id == action_id).with_for_update(),
+    )
+    return approval, action.scalar_one_or_none()
+
+
+async def approval_still_holds(
     session: AsyncSession,
     *,
     approval: RecoveryApproval,
@@ -325,7 +360,10 @@ async def _approval_still_holds(
     snapshot: RecoveryCaseSnapshot,
     executed_at: datetime,
 ) -> bool:
-    """Compare the facts the person approved with the facts at the moment of sending."""
+    """Compare the facts the person approved with the facts at the moment of sending.
+
+    A link, an address and a message are bound to them alike (invariants 12 and 13).
+    """
     if approval.status != RecoveryApprovalStatus.APPROVED.value:
         raise RecoveryActionNotExecutableError(
             f"Recovery action {action.id} has an approval that is {approval.status}",
@@ -450,6 +488,8 @@ class LockedAction:
     recovery_case: RecoveryCase
     payment_attempt: PaymentAttempt
     purchase: Purchase
+    # Belongs into the event of the request: whether it needed a person, and which one said yes.
+    person: dict[str, object]
 
 
 async def recheck_locked_action(
@@ -459,6 +499,7 @@ async def recheck_locked_action(
     action: RecoveryAction,
     executed_at: datetime,
     maximum_attempts: int,
+    approval_threshold_minor: int,
     window_check: dict[str, str],
 ) -> LockedAction | RecoveryActionExecutionResult:
     """Every rule and the approval once more, with the facts of this moment.
@@ -538,11 +579,9 @@ async def recheck_locked_action(
 
     action.policy_outcome = decision.outcome.value
     action.policy_guardrails = [guardrail.value for guardrail in decision.guardrails]
-    approval_checks = [
-        check
-        for check in (action.policy_check_results or [])
-        if check.get("code") == "human_approval_boundary"
-    ]
+    person_needed_for = _why_a_person_is_needed(
+        action, snapshot=snapshot, threshold_minor=approval_threshold_minor
+    )
     action.policy_check_results = [
         check.as_dict()
         for check in build_recovery_policy_checks(
@@ -550,8 +589,12 @@ async def recheck_locked_action(
             proposal,
             evaluated_at=executed_at,
         )
-    ] + approval_checks
-    action.policy_check_results.append(window_check)
+    ] + [
+        approval_boundary_check(
+            action, reasons=person_needed_for, threshold_minor=approval_threshold_minor
+        ),
+        window_check,
+    ]
     action.policy_explanation = decision.explanation
     action.policy_evaluated_at = decision.evaluated_at
 
@@ -578,6 +621,11 @@ async def recheck_locked_action(
                     for guardrail in decision.guardrails
                 ],
                 invalidated_at=executed_at,
+            )
+        if decision.outcome is RecoveryPolicyOutcome.BLOCK:
+            # The case is planned again when the hold is over, with a message of its own.
+            await cancel_rest_of_plan(
+                session, action=action, recovery_case=recovery_case, at=executed_at
             )
 
         await append_recovery_audit_event(
@@ -630,7 +678,7 @@ async def recheck_locked_action(
             disposition=RecoveryActionExecutionDisposition.NEEDS_PERSON,
         )
 
-    if approval is not None and not await _approval_still_holds(
+    if approval is not None and not await approval_still_holds(
         session,
         approval=approval,
         action=action,
@@ -644,12 +692,32 @@ async def recheck_locked_action(
             recovery_case_id=recovery_case.id,
             disposition=RecoveryActionExecutionDisposition.APPROVAL_INVALIDATED,
         )
-    if approval is None and _review_was_required(action):
-        raise RecoveryActionNotExecutableError(
-            f"Recovery action {action.id} requires an approval and has none",
+    if approval is None and person_needed_for:
+        await return_action_for_approval(
+            session,
+            action=action,
+            recovery_case=recovery_case,
+            reasons=person_needed_for,
+            threshold_minor=approval_threshold_minor,
+            uncertain_failure_until=snapshot.uncertain_failure_until,
+            returned_at=executed_at,
+        )
+        return RecoveryActionExecutionResult(
+            action_id=action.id,
+            recovery_case_id=recovery_case.id,
+            disposition=RecoveryActionExecutionDisposition.RETURNED_FOR_APPROVAL,
         )
 
-    return LockedAction(recovery_case, payment_attempt, purchase)
+    return LockedAction(
+        recovery_case,
+        payment_attempt,
+        purchase,
+        person={
+            "person_needed_for": list(person_needed_for),
+            "approval_threshold_minor": approval_threshold_minor,
+            "approval_id": str(approval.id) if approval is not None else None,
+        },
+    )
 
 
 async def prepare_recovery_payment_link_action(
@@ -660,6 +728,7 @@ async def prepare_recovery_payment_link_action(
     claim_timeout: timedelta = DEFAULT_ACTION_CLAIM_TIMEOUT,
     maximum_attempts: int = DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS,
     payment_link_lifetime: timedelta = DEFAULT_PAYMENT_LINK_LIFETIME,
+    approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
 ) -> RecoveryActionPreparation:
     """Lock, re-evaluate and claim one payment-link action."""
     _require_timezone_aware(executed_at)
@@ -676,11 +745,7 @@ async def prepare_recovery_payment_link_action(
     if payment_link_lifetime <= timedelta(0):
         raise ValueError("Payment-link lifetime must be positive")
 
-    approval = await lock_action_approval(session, action_id=action_id)
-    action_result = await session.execute(
-        select(RecoveryAction).where(RecoveryAction.id == action_id).with_for_update(),
-    )
-    action = action_result.scalar_one_or_none()
+    approval, action = await lock_approval_and_action(session, action_id)
 
     if action is None:
         raise RecoveryActionNotFoundError(
@@ -745,6 +810,7 @@ async def prepare_recovery_payment_link_action(
         action=action,
         executed_at=executed_at,
         maximum_attempts=maximum_attempts,
+        approval_threshold_minor=approval_threshold_minor,
         window_check={
             "code": "payment_link_expiry_window",
             "label": "Recovery payment-link expiry",
@@ -809,6 +875,7 @@ async def prepare_recovery_payment_link_action(
                 "reference_id": reference_id,
                 "amount_minor": request.amount_minor,
                 "currency": request.currency,
+                **locked.person,
             },
             occurred_at=executed_at,
         ),
@@ -1456,6 +1523,7 @@ async def execute_recovery_payment_link_action(
     claim_timeout: timedelta = DEFAULT_ACTION_CLAIM_TIMEOUT,
     maximum_attempts: int = (DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS),
     payment_link_lifetime: timedelta = DEFAULT_PAYMENT_LINK_LIFETIME,
+    approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
 ) -> RecoveryActionExecutionResult:
     """Execute an approved action with provider idempotency."""
     _require_timezone_aware(executed_at)
@@ -1468,6 +1536,7 @@ async def execute_recovery_payment_link_action(
             claim_timeout=claim_timeout,
             maximum_attempts=maximum_attempts,
             payment_link_lifetime=payment_link_lifetime,
+            approval_threshold_minor=approval_threshold_minor,
         )
 
     if preparation.terminal_result is not None:

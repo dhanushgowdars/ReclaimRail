@@ -10,6 +10,7 @@ from app.domain.payments import (
     PaymentTransitionOutcome,
     PaymentTransitionReason,
 )
+from app.domain.recovery.contracts import PaymentEvidenceSource
 from app.services.payment_projector import (
     PaymentProjectionConflictError,
     apply_payment_event_to_projection,
@@ -263,3 +264,37 @@ def test_conflicting_payment_amount_is_rejected() -> None:
 
     assert attempt.current_state == PaymentState.FAILED.value
     assert attempt.state_version == 1
+
+
+@pytest.mark.parametrize(
+    ("source", "known", "expected"),
+    [
+        (PaymentEvidenceSource.VERIFIED_WEBHOOK, None, "acc_reclaimrail_test"),
+        (PaymentEvidenceSource.PROVIDER_PAYMENT_API, None, None),
+        (PaymentEvidenceSource.PAYMENT_LAB, None, None),
+        (
+            PaymentEvidenceSource.PROVIDER_PAYMENT_API,
+            "acc_reclaimrail_test",
+            "acc_reclaimrail_test",
+        ),
+    ],
+)
+@pytest.mark.parametrize("state", [PaymentState.FAILED, PaymentState.CAPTURED])
+def test_only_a_signed_event_names_the_shop_of_a_payment(
+    state: PaymentState, source: PaymentEvidenceSource, known: str | None, expected: str | None
+) -> None:
+    attempt = make_attempt(PaymentState.CAPTURED, state_version=1)
+    attempt.account_id = known
+    apply_payment_event_to_projection(
+        attempt,
+        make_event(
+            state,
+            webhook_event_id=FAILED_WEBHOOK_ID,
+            provider_event_id="evt_of_the_shop",
+            event_created_at=FAILED_EVENT_AT,
+        ),
+        processed_at=PROCESSED_AT,
+        evidence_source=source,
+    )
+    assert attempt.account_id == expected
+    assert (attempt.current_state, attempt.state_version) == ("captured", 1)

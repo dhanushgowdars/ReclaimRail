@@ -18,6 +18,7 @@ from app.integrations.razorpay.payment_link_notifications import (
     create_razorpay_payment_link_notification_provider,
 )
 from app.integrations.razorpay.payment_links import create_razorpay_payment_link_provider
+from app.integrations.razorpay.test_mode import why_razorpay_cannot_be_asked
 from app.integrations.resend.recovery_email import (
     create_resend_recovery_email_provider,
 )
@@ -129,7 +130,7 @@ async def run_recovery_message_worker(
         or order_provider is None
     ):
         raise RuntimeError(
-            ("Razorpay Key ID and Key Secret are required for the recovery message worker"),
+            why_razorpay_cannot_be_asked(settings, "the recovery message worker"),
         )
 
     session_factory = get_session_factory()

@@ -1,0 +1,10 @@
+CODE before invented lost 0.0 seeds 0 60000 {'played': 43213, 'product_right': 43211, 'truth_outside_range': 0, 'product_too_much': 1, 'product_above_range': 1, 'product_unclear_only': 1}
+    contradicts 1 [5955]
+    too_much 1 [5955]
+    unclear_only 1 [27482]
+CODE before invented lost 0.3 seeds 0 60000 {'played': 43213, 'product_right': 32647, 'truth_outside_range': 9312, 'product_too_little_silent': 5827, 'product_too_much': 3482, 'product_unclear_only': 1020, 'product_below_range': 138, 'product_too_little_unclear': 237, 'product_above_range': 27}
+    too_little_silent 5827 [8, 27, 28, 45, 48, 53, 64, 71, 83, 94, 103, 129]
+    too_much 3482 [11, 17, 35, 36, 49, 67, 70, 80, 100, 111, 114, 162]
+    unclear_only 1020 [38, 66, 307, 398, 414, 590, 597, 624, 681, 703, 757, 778]
+    contradicts 165 [48, 94, 867, 1166, 1408, 1421, 1505, 1624, 1634, 2710, 3223, 3574]
+    too_little_unclear 237 [304, 564, 595, 870, 947, 1044, 1078, 1204, 1423, 1586, 1652, 1918]

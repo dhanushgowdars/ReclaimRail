@@ -35,6 +35,7 @@ from app.services.recovery_approval_service import (
     DEFAULT_APPROVAL_THRESHOLD_MINOR,
     DEFAULT_APPROVAL_WINDOW,
 )
+from app.services.recovery_limits import waits_with_a_dispute
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -193,6 +194,10 @@ async def discover_payment_lab_recovery_candidates(
                     RecoveryCase.status == RecoveryCaseStatus.WAITING.value,
                     RecoveryCase.next_action_at.is_not(None),
                     RecoveryCase.next_action_at <= reference_time,
+                ),
+                and_(
+                    PaymentLabRun.status == PaymentLabRunStatus.RECOVERY_RUNNING.value,
+                    waits_with_a_dispute(),
                 ),
             ),
         )

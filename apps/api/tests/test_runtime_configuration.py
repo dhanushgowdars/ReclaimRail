@@ -4,6 +4,7 @@ import json
 import re
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -149,6 +150,104 @@ def test_the_containers_start_the_same_product() -> None:
     )
 
 
+def demo_compose() -> dict[str, Any]:
+    found: dict[str, Any] = yaml.safe_load((ROOT / "compose.demo.yaml").read_text(encoding="utf-8"))
+    return found
+
+
+def test_the_demo_starts_the_same_product_and_no_other_databases() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))
+    app = yaml.safe_load((ROOT / "compose.app.yaml").read_text(encoding="utf-8"))
+    demo = demo_compose()["services"]
+    for name in ("postgres", "redis"):
+        assert demo[name]["image"] == compose["services"][name]["image"]
+    for name in ("migrate", "web"):
+        assert demo[name]["build"] == app["services"][name]["build"]
+    assert demo["razorpay"]["build"] == app["services"]["sample-shop"]["build"]
+    # The same start, only behind the client that reaches nothing but the stand-ins.
+    guard = ["python", "-m", "tests.start_simulated"]
+    assert demo["workers"]["command"] == guard + app["services"]["workers"]["command"][2:]
+    assert demo["webhook"]["command"] == guard + app["services"]["webhook"]["command"]
+    assert demo["api"]["command"][:5] == [*guard, "uvicorn", "app.main:app"]
+
+
+def test_the_demo_has_no_way_outside_and_is_apart_from_the_owners_data() -> None:
+    demo = demo_compose()
+    assert demo["networks"]["inside"] == {"internal": True}
+    for name, service in demo["services"].items():
+        assert "network_mode" not in service and "extra_hosts" not in service, name
+        assert service["networks"] == (["inside", "outside"] if name == "door" else ["inside"]), (
+            name
+        )
+        assert ("ports" in service) == (name == "door"), name
+        # A folder of the repository is only read. Everything written goes to a volume of the demo.
+        for volume in service.get("volumes", []):
+            assert volume.endswith(":ro") or volume.split(":")[0] in demo["volumes"], name
+    for port in demo["services"]["door"]["ports"]:
+        assert port.startswith("127.0.0.1:${DEMO_")
+    others = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))
+    assert demo["name"] != others["name"]
+    text = (ROOT / "compose.demo.yaml").read_text(encoding="utf-8")
+    assert set(re.findall(r"\$\{(\w+)", text)) == set(example("demo/ports.env"))
+    images = {service["image"] for service in demo["services"].values() if "build" in service}
+    assert all(image.startswith("reclaimrail-demo-") for image in images)
+    lines = re.findall(r"^\s+env_file: (.*)$", text, re.MULTILINE)
+    files = {name for line in lines for name in line.strip("[]").split(", ")}
+    assert files == {"demo/api.env", "demo/web.env", "demo/shop.env"}
+
+
+def test_the_demo_uses_existing_switches_and_changes_no_rule(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in Settings.model_fields:
+        monkeypatch.delenv(f"{PREFIX}{name.upper()}", raising=False)
+    code = Settings(_env_file=None)
+    page = {f"{PREFIX}ORIGINAL_ORDER_PAGE_URL": "http://localhost:3300"}
+    given = example("demo/api.env") | page
+    assert {name.removeprefix(PREFIX).lower() for name in given} <= set(Settings.model_fields)
+    for name, value in given.items():
+        monkeypatch.setenv(name, value)
+    demo = Settings(_env_file=None)
+    changed = {name for name in Settings.model_fields if getattr(demo, name) != getattr(code, name)}
+    names_and_keys = {
+        name
+        for name in changed
+        if name.startswith("original_order_")
+        and name != "original_order_recovery_enabled"
+        or name.endswith(("_token", "_key", "_keys", "_key_id", "_key_secret", "_account_id"))
+        or name == "razorpay_webhook_secret"
+    }
+    # Anything else would be another rule than in the product. A new line here needs a reason.
+    assert changed - names_and_keys == {
+        "app_env",
+        "original_order_recovery_enabled",
+        # So that it also works at night. The README names both for a demo.
+        "contact_hours_start",
+        "contact_hours_end",
+        # Only how often a worker looks.
+        "outbox_poll_interval_seconds",
+        "recovery_action_poll_interval_seconds",
+    }
+    assert set(example("demo/shop.env")) <= set(example("apps/sample-shop/.env.example"))
+    assert set(example("demo/web.env")) <= set(example("apps/web/.env.example"))
+
+
+def test_the_demo_holds_only_values_that_open_nothing() -> None:
+    fake = re.compile("demo-|simulated-|rzp_test_Simulated$|acc_demo$")
+    for path in ("demo/api.env", "demo/web.env", "demo/shop.env"):
+        for name, value in example(path).items():
+            if re.search("TOKEN|SECRET|PASSWORD|CODE$|_KEY", name) and value:
+                found = json.loads(value).values() if value.startswith("{") else [value]
+                assert all(fake.match(each) for each in found), name
+    api, shop, web = (example(f"demo/{name}.env") for name in ("api", "shop", "web"))
+    # One value in two files must be the same value.
+    shared = json.loads(api[f"{PREFIX}MERCHANT_MESSAGE_KEYS"])
+    assert shared == {"acc_demo": shop["SAMPLE_SHOP_SHARED_SECRET"]}
+    for name in ("ACCOUNT_ID", "KEY_ID", "KEY_SECRET"):
+        assert shop[f"SAMPLE_SHOP_RAZORPAY_{name}"] == api[f"{PREFIX}RAZORPAY_{name}"]
+    assert all(api[name] == value for name, value in web.items() if name in api)
+
+
 def test_no_secret_gets_into_an_image() -> None:
     api = (ROOT / "apps/api/Dockerfile.dockerignore").read_text(encoding="utf-8").split()
     assert "*" in api and not any(".env" in line for line in api if line.startswith("!"))
@@ -217,15 +316,21 @@ def test_no_part_of_the_tests_takes_much_longer_than_the_others() -> None:
     """By the measured times. In alphabetical turns one part took 12 minutes and another 5."""
     files = {path.name for path in Path(__file__).parent.glob("test_*.py")}
     assert set(SECONDS_OF_FILES) <= files, "a file that is gone keeps no time"
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    tests = jobs["backend-tests"]
+    parts = len(tests["strategy"]["matrix"]["part"])
     seconds = [
         sum(SECONDS_OF_FILES.get(name, SECONDS_OF_A_NEW_FILE) for name in part)
-        for part in (files_of_part(files, f"{number}/4") for number in range(1, 5))
+        for part in (files_of_part(files, f"{number}/{parts}") for number in range(1, parts + 1))
     ]
-    assert max(seconds) <= 1.05 * sum(seconds) / 4, seconds
+    assert max(seconds) <= 1.05 * sum(seconds) / parts, seconds
+    # GitHub's computers differ by a third, and what stands around the tests takes a minute.
+    assert max(seconds) * 4 / 3 + 60 < tests["timeout-minutes"] * 60, seconds
 
 
-def test_the_required_backend_check_fails_unless_every_job_behind_it_passed() -> None:
-    """GitHub counts a skipped required check as passed, so this job always runs and looks."""
+def test_the_required_backend_check_fails_unless_every_other_job_passed() -> None:
+    """GitHub counts a skipped required check as passed, so this job always runs and looks. It asks
+    for every job of the file, also for one that is added later."""
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     assert {jobs[name]["name"] for name in ("backend", "browser", "frontend")} == {
         "Backend quality",
@@ -233,7 +338,16 @@ def test_the_required_backend_check_fails_unless_every_job_behind_it_passed() ->
         "Frontend quality",
     }
     backend = jobs["backend"]
-    assert set(backend["needs"]) == {"backend-code", "backend-tests"}
+    assert set(backend["needs"]) == set(jobs) - {"backend"}
+    assert {
+        "backend-code",
+        "backend-tests",
+        "studies",
+        "browser",
+        "containers",
+        "demo",
+        "frontend",
+    } <= set(backend["needs"])
     assert backend["if"] == "always()"
     assert "continue-on-error" not in str(jobs)
     (step,) = backend["steps"]

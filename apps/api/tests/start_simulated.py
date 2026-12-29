@@ -2,8 +2,9 @@
 
 Usage: SIMULATED_HOSTS='{"api.razorpay.com": 9001}' python -m tests.start_simulated MODULE ARGS
 
-Requests to a listed host go to that port on this computer. Every other host is refused. The product
-itself has no setting that sends Razorpay's requests somewhere else, and must not get one.
+Requests to a listed host go to that port on this computer, or to another container of the demo when
+the value is a text like "razorpay:9001". Every other host is refused. The product itself has no
+setting that sends Razorpay's requests somewhere else, and must not get one.
 """
 
 import json
@@ -14,16 +15,20 @@ from typing import Any
 
 import httpx2
 
-HOSTS: dict[str, int] = json.loads(os.environ["SIMULATED_HOSTS"])
+HOSTS: dict[str, int | str] = json.loads(os.environ["SIMULATED_HOSTS"])
 HERE = {"127.0.0.1", "localhost"}
+
+
+def stand_in(name: str) -> tuple[str, int]:
+    host, _, port = str(HOSTS[name]).rpartition(":")
+    return host or "127.0.0.1", int(port)
 
 
 class OnlyHere(httpx2.AsyncHTTPTransport):
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         if request.url.host in HOSTS:
-            request.url = request.url.copy_with(
-                scheme="http", host="127.0.0.1", port=HOSTS[request.url.host]
-            )
+            host, port = stand_in(request.url.host)
+            request.url = request.url.copy_with(scheme="http", host=host, port=port)
         elif request.url.host not in HERE:
             raise httpx2.ConnectError("A simulated run reaches nobody outside", request=request)
         return await super().handle_async_request(request)

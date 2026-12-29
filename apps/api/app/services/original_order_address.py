@@ -76,6 +76,7 @@ from app.services.purchase_service import (
     TERMINAL_CASE_STATUS_VALUES,
     lock_purchase_for_attempt,
 )
+from app.services.recovery_approval_service import unclear_failure_without_a_yes
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
@@ -211,13 +212,14 @@ def _next_step_of_case(
         or recovery_case.link_withdrawal_reason is not None
         or found.purchase.status == PurchaseStatus.PAID.value
         or reason in {CloseReason.NEEDS_PERSON, CloseReason.RECOVERY_ENDED}
-        # A payment may be on its way. Nobody is asked again before that is settled.
-        or found.address.payment_reported_at is not None
     ):
         return {}
     if reason is CloseReason.DISPUTE:
         give_to_person(found)
         return {"case": "needs_person"}
+    if found.address.payment_reported_at is not None:
+        # A payment may be on its way. Nobody is asked again before that is settled.
+        return {}
     # A look that every rule refuses for good would leave the case waiting without an end.
     ended: tuple[RecoveryCaseStatus, str] | None = None
     if reason in {CloseReason.CUSTOMER_STOPPED, CloseReason.PURCHASE_ENDED}:
@@ -584,7 +586,17 @@ async def refusal_now(
     )
     against = set(decision.guardrails) - {RecoveryGuardrail.AUTOMATIC_AMOUNT_LIMIT}
     if not against:
-        return None
+        # The wait is over, but nobody decided about the failure. The address goes to a person.
+        nobody_decided = (
+            found.limits.uncertain_failure_until is not None
+            and await unclear_failure_without_a_yes(
+                session,
+                recovery_case_id=found.recovery_case.id,
+                purchase_id=found.purchase.id,
+                at=now,
+            )
+        )
+        return PageAnswer.CLOSED if nobody_decided else None
     if against & {
         RecoveryGuardrail.UNCERTAIN_FAILURE_HOLD,
         RecoveryGuardrail.PAYMENT_EVIDENCE_CONFLICT,

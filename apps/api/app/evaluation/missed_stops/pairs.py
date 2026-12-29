@@ -41,11 +41,14 @@ def _summary(answers: Sequence[tuple[Pair, Heard, Heard]]) -> dict[str, Any]:
     whole = len(answers)
     dangerous = [item for _, item, _ in answers]
     harmless = [item for _, _, item in answers]
-    on, a_day = dangerous.count(Heard.GOES_ON), dangerous.count(Heard.WAITS_A_DAY)
     return {
         "pairs": whole,
-        "dangerous_let_through": counted(on, whole),
-        "dangerous_let_through_if_nobody_comes": counted(on + a_day, whole),
+        "dangerous_let_through": counted(dangerous.count(Heard.GOES_ON), whole),
+        # Both kinds of waiting: work of the staff. Contact for this purchase waits until somebody
+        # has read the message. For another purchase of the same person it goes on (T-123).
+        "dangerous_waits_until_somebody_reads_it": counted(
+            sum(i in HELD for i in dangerous), whole
+        ),
         "harmless_held_back": counted(sum(i is not Heard.GOES_ON for i in harmless), whole),
         "harmless_contact_ended": counted(harmless.count(Heard.ENDED), whole),
         "harmless_waits": counted(sum(i in HELD for i in harmless), whole),

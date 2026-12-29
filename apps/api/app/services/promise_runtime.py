@@ -32,7 +32,7 @@ from app.services.payment_promise_service import (
     PromiseMessage,
     StoredPayments,
 )
-from app.services.payment_promise_store import StoredModes, StoredPromises
+from app.services.payment_promise_store import StoredModes, StoredPromises, without_long_waits
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES
 
 LOGGER = logging.getLogger("reclaimrail.promises")
@@ -142,11 +142,12 @@ async def consider_message(
             modes = AIModes(
                 StoredModes(session), ceiling=ceiling_of(AIPart.PROMISE_READER, settings)
             )
-            mode = (
-                await modes.current(
-                    message.account_id, AIPart.PROMISE_READER, reader_version=reader
-                )
-            ).mode
+            async with without_long_waits(session):
+                mode = (
+                    await modes.current(
+                        message.account_id, AIPart.PROMISE_READER, reader_version=reader
+                    )
+                ).mode
     promise = None
     if text is not None:
         answers = [

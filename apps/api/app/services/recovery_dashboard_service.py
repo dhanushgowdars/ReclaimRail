@@ -4,18 +4,22 @@ from enum import StrEnum
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Subquery, and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, Subquery, and_, exists, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.incident import RevenueIncident
 from app.db.models.original_order import RecoveryCredit
-from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
 from app.db.models.recovery import RecoveryCase
 from app.db.models.recovery_outcome import RecoveryOutcome, RecoveryOutcomeStatus
 from app.domain.recovery import RecoveryCaseStatus
 from app.domain.recovery.shop_messages import Credit
 from app.services.outage_review_service import money_at_risk_once
+from app.services.purchase_service import (
+    double_payment_is_open,
+    load_kept_payments,
+    two_payments_to_show,
+)
 from app.services.recovery_incident_context import incident_counts_at
 
 ACTIVE_CASE_STATUSES: Final = (
@@ -89,18 +93,6 @@ def _purchase_key() -> ColumnElement[UUID]:
     return func.coalesce(RecoveryCase.purchase_id, RecoveryCase.id)
 
 
-def _double_payment_is_open() -> ColumnElement[bool]:
-    """Two payments succeeded and neither has been returned in full."""
-    returned = exists().where(
-        PaymentAttempt.provider == Purchase.provider,
-        PaymentAttempt.provider_payment_id.in_(
-            (Purchase.paid_provider_payment_id, Purchase.possible_double_payment_id),
-        ),
-        PaymentAttempt.amount_refunded_minor >= PaymentAttempt.amount_minor,
-    )
-    return and_(Purchase.possible_double_payment_at.is_not(None), ~returned)
-
-
 def _ledger(currency: str, entry: LedgerEntryType) -> Subquery:
     """One row per purchase for one total. A purchase is never counted twice."""
     if entry is LedgerEntryType.POSSIBLE_DOUBLE_PAYMENT:
@@ -118,7 +110,7 @@ def _ledger(currency: str, entry: LedgerEntryType) -> Subquery:
                 first_case.label("recovery_case_id"),
                 Purchase.possible_double_payment_at.label("occurred_at"),
             )
-            .where(Purchase.currency == currency, _double_payment_is_open())
+            .where(Purchase.currency == currency, double_payment_is_open())
             .subquery()
         )
 
@@ -182,7 +174,7 @@ def _ledger(currency: str, entry: LedgerEntryType) -> Subquery:
             amount > 0,
             belongs,
             # Nothing is claimed while two payments for one purchase are unresolved.
-            or_(Purchase.id.is_(None), ~_double_payment_is_open()),
+            or_(Purchase.id.is_(None), ~double_payment_is_open()),
         )
         .order_by(key, amount.desc(), RecoveryCase.id)
         .subquery()
@@ -200,29 +192,41 @@ async def list_ledger_purchases(
     """The purchases behind one dashboard total, built from the same rows."""
     ledger = _ledger(normalize_dashboard_currency(currency), entry)
     rows = await session.execute(
-        select(
-            ledger,
-            Purchase.provider_reference,
-            Purchase.paid_provider_payment_id,
-            Purchase.possible_double_payment_id,
-        )
+        select(ledger, Purchase)
         .outerjoin(Purchase, Purchase.id == ledger.c.purchase_id)
         .order_by(ledger.c.occurred_at.desc(), ledger.c.purchase_id)
         .limit(limit)
         .offset(offset),
     )
-    return tuple(
-        LedgerPurchase(
-            purchase_id=row.purchase_id,
-            purchase_reference=row.provider_reference,
-            recovery_case_id=row.recovery_case_id,
-            amount_minor=int(row.amount_minor),
-            occurred_at=row.occurred_at,
-            paid_payment_id=row.paid_provider_payment_id,
-            extra_payment_id=row.possible_double_payment_id,
-        )
-        for row in rows
+    found = rows.all()
+    kept = (
+        await load_kept_payments(session, [row.purchase_id for row in found])
+        if entry is LedgerEntryType.POSSIBLE_DOUBLE_PAYMENT
+        else {}
     )
+
+    def payments_of(purchase: Purchase | None) -> tuple[str | None, str | None]:
+        if purchase is None:
+            return None, None
+        if purchase.id in kept:
+            return two_payments_to_show(purchase, kept[purchase.id])
+        return purchase.paid_provider_payment_id, purchase.possible_double_payment_id
+
+    listed = []
+    for row in found:
+        paid_id, extra_id = payments_of(row.Purchase)
+        listed.append(
+            LedgerPurchase(
+                purchase_id=row.purchase_id,
+                purchase_reference=row.Purchase.provider_reference if row.Purchase else None,
+                recovery_case_id=row.recovery_case_id,
+                amount_minor=int(row.amount_minor),
+                occurred_at=row.occurred_at,
+                paid_payment_id=paid_id,
+                extra_payment_id=extra_id,
+            )
+        )
+    return tuple(listed)
 
 
 async def _total(session: AsyncSession, currency: str, entry: LedgerEntryType) -> tuple[int, int]:
@@ -243,6 +247,8 @@ async def load_recovery_dashboard_summary(
     currency: str,
 ) -> RecoveryDashboardSummary:
     normalized_currency = normalize_dashboard_currency(currency)
+    # PostgreSQL would compile these queries anew each time, which takes longer than running them.
+    await session.execute(text("SET LOCAL jit = off"))
     revenue_at_risk_minor, active_case_count = await _total(
         session,
         normalized_currency,

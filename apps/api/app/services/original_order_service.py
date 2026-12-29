@@ -38,7 +38,9 @@ from app.services.recovery_action_executor import (
     recheck_locked_action,
 )
 from app.services.recovery_approval_service import (
+    DEFAULT_APPROVAL_THRESHOLD_MINOR,
     RecoveryApprovalInvalidation,
+    cancel_rest_of_plan,
     invalidate_recovery_approval,
     lock_action_approval,
 )
@@ -243,6 +245,7 @@ async def make_pay_address(
     made_at: datetime,
     maximum_attempts: int,
     contact_hours: ContactHoursPolicy | None,
+    approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
 ) -> RecoveryActionExecutionResult:
     """Check everything again and store the address with its message. One transaction."""
     approval = await lock_action_approval(session, action_id=action_id)
@@ -274,6 +277,7 @@ async def make_pay_address(
         action=action,
         executed_at=made_at,
         maximum_attempts=maximum_attempts,
+        approval_threshold_minor=approval_threshold_minor,
         window_check={
             "code": "pay_address_expiry_window",
             "label": "End of the address",
@@ -313,6 +317,9 @@ async def make_pay_address(
             recovery_case.status = RecoveryCaseStatus.WAITING.value
             recovery_case.next_action_at = made_at
             recovery_case.version += 1
+            await cancel_rest_of_plan(
+                session, action=action, recovery_case=recovery_case, at=made_at
+            )
         return RecoveryActionExecutionResult(
             action_id=action.id,
             recovery_case_id=recovery_case.id,
@@ -393,6 +400,7 @@ async def make_pay_address(
                 "amount_minor": order.amount_minor,
                 "currency": order.currency,
                 "expires_at": address.expires_at.isoformat(),
+                **locked.person,
             },
             occurred_at=made_at,
         ),

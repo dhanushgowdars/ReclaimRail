@@ -109,6 +109,13 @@ def no_gate_has_passed(_: AIPart) -> Sequence[GatePass]:
     return ()
 
 
+@dataclass(frozen=True, slots=True)
+class ReaderMode:
+    mode: AIMode
+    # Why it is off, for the person who asks. None while it runs.
+    why_off: str | None = None
+
+
 class ModeRefusedError(RuntimeError):
     def __init__(self, refusal: ModeRefusal, missing: tuple[Gate, ...]) -> None:
         super().__init__(f"{refusal.value}: {', '.join(missing)}" if missing else refusal.value)
@@ -140,6 +147,9 @@ class AIModes:
             stored = None
         if stored is None:
             return PartMode(account_id, part)
+        return replace(stored, mode=self._in_force(stored, reader_version=reader_version))
+
+    def _in_force(self, stored: PartMode, *, reader_version: str) -> AIMode:
         mode = lower_of(self._ceiling, stored.mode)
         if mode is not AIMode.OFF and (
             stored.reader_version != reader_version
@@ -147,22 +157,53 @@ class AIModes:
             # What was sent back has no effect, in no mode, until a person has looked.
             or (mode.answers_count and stored.open_notice is not None)
             or missing_gates(
-                mode, part=part, reader_version=reader_version, passed=self._gates(part)
+                mode,
+                part=stored.part,
+                reader_version=reader_version,
+                passed=self._gates(stored.part),
             )
         ):
-            mode = AIMode.OFF
-        return replace(stored, mode=mode)
+            return AIMode.OFF
+        return mode
 
     async def of_the_message_reader(self, account_id: str, *, reader_version: str) -> AIMode:
-        """The mode of the comparison beside the rules, which has no effect on anything.
+        """The mode of the comparison beside the rules. The page that shows the modes asks here."""
+        return (await self.message_reader(account_id, reader_version=reader_version)).mode
 
-        While nobody chose a mode for this shop the setting alone switches it on. Every other part
-        is off without a choice. The reader and the page that shows the modes both ask here.
+    async def message_reader(self, account_id: str, *, reader_version: str) -> ReaderMode:
+        """The same, and why it is off. The reader itself asks here.
+
+        While nobody chose a mode for this shop the setting alone switches saved answers on. A
+        reader that asks a provider needs more: a person who chose it for this shop, and the gate.
+        Every other part is always off without a choice. "Nobody chose" and "nobody can say" are not
+        the same: a mode that cannot be read is off.
         """
-        if await self._store.get(account_id, AIPart.MESSAGE_READER) is None:
-            return self._ceiling
-        held = await self.current(account_id, AIPart.MESSAGE_READER, reader_version=reader_version)
-        return held.mode
+        try:
+            stored = await self._store.get(account_id, AIPart.MESSAGE_READER)
+        except Exception as error:
+            LOGGER.error(
+                "The mode of %s cannot be read: %s", AIPart.MESSAGE_READER, type(error).__name__
+            )
+            return ReaderMode(AIMode.OFF, "mode_cannot_be_read")
+        if stored is None:
+            if self._ceiling.asks_a_provider:
+                return ReaderMode(AIMode.OFF, "no_mode_chosen_for_this_shop")
+            return ReaderMode(self._ceiling)
+        held = self._in_force(stored, reader_version=reader_version)
+        # Saved answers were allowed, and this reader would ask a provider.
+        if held is not AIMode.OFF and held.asks_a_provider == self._ceiling.asks_a_provider:
+            return ReaderMode(held)
+        wanted = lower_of(self._ceiling, stored.mode)
+        missing = missing_gates(
+            wanted,
+            part=AIPart.MESSAGE_READER,
+            reader_version=reader_version,
+            passed=self._gates(AIPart.MESSAGE_READER),
+        )
+        if missing and stored.reader_version == reader_version:
+            return ReaderMode(AIMode.OFF, f"gate_missing:{missing[0].value}")
+        # Switched off by a person, or allowed for another version than this one.
+        return ReaderMode(AIMode.OFF, "switched_off_for_this_shop")
 
     async def set_mode(
         self,

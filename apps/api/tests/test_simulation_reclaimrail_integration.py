@@ -1,6 +1,7 @@
 """ReclaimRail inside the simulator: real services, throwaway database, no network."""
 
 import asyncio
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -12,6 +13,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 import app.simulation.world as world
 from app.core.config import get_settings
 from app.domain.payments import DEFAULT_FAILURE_POLICY, FailurePolicy, VagueFailures
+from app.simulation.commercial.link_ends import links_that_end
 from app.simulation.database import PREFIX, SimulationDatabases
 from app.simulation.purchases import PurchaseSet, build_purchases
 from app.simulation.reclaimrail import ReclaimRail
@@ -20,6 +22,12 @@ from app.simulation.runner import RunResult, Setup, run_setup
 from app.simulation.scoring import total
 
 SETUP = Setup("reclaimrail", {"hold_hours": 6.0, "settle_minutes": 1.0})
+
+
+@pytest.fixture(autouse=True)
+def simulated_links_name_their_end() -> Iterator[None]:
+    with links_that_end():
+        yield
 
 
 def database_url() -> str:

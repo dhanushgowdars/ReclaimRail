@@ -633,14 +633,7 @@ class CommercialWorld:
 
     def _view(self, link: _Link) -> LinkView:
         self._expire(link)
-        return LinkView(
-            link.link_id,
-            link.reference,
-            link.status,
-            link.amount_minor,
-            link.paid_by,
-            link.expires_at,
-        )
+        return LinkView(link.link_id, link.reference, link.status, link.amount_minor, link.paid_by)
 
     def create_link(
         self,

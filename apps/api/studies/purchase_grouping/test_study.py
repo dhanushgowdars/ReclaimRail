@@ -2,11 +2,13 @@
 
 import asyncio
 import os
+from collections.abc import Iterator
 from dataclasses import replace
 from typing import Any
 
 import pytest
 
+from app.simulation.commercial.link_ends import links_that_end
 from app.simulation.database import SimulationDatabases
 from app.simulation.experiments import CAUTION, CLASSIFICATION
 from app.simulation.purchases import SPLIT_SEEDS, PurchaseSet, Split, build_purchases
@@ -17,6 +19,12 @@ from app.simulation.scoring import score_cases
 from app.simulation.tools import Webhook
 from app.simulation.world import World
 from studies.purchase_grouping import study
+
+
+@pytest.fixture(autouse=True)
+def simulated_links_name_their_end() -> Iterator[None]:
+    with links_that_end():
+        yield
 
 
 def test_only_the_purchase_number_is_removed_from_a_webhook() -> None:

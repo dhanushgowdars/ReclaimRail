@@ -3,10 +3,12 @@
 import asyncio
 import json
 import os
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
 
+from app.simulation.commercial.link_ends import links_that_end
 from app.simulation.database import SimulationDatabases
 from app.simulation.experiments import CAUTION, CLASSIFICATION
 from app.simulation.purchases import SPLIT_SEEDS, Split, build_purchases
@@ -20,6 +22,12 @@ from studies.approval_options.afterwards import different_sales
 needs_database = pytest.mark.skipif(
     "RECLAIMRAIL_DATABASE_URL" not in os.environ, reason="needs PostgreSQL"
 )
+
+
+@pytest.fixture(autouse=True)
+def simulated_links_name_their_end() -> Iterator[None]:
+    with links_that_end():
+        yield
 
 
 @pytest.mark.parametrize(

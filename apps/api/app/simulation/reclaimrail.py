@@ -119,7 +119,6 @@ class _Links:
                 "amount": link.amount_minor,
                 "amount_paid": link.amount_minor if paid else 0,
                 "currency": "INR",
-                "expire_by": int(moment(link.expires_at).timestamp()),
                 "reference_id": link.reference,
                 "payments": (
                     [{"payment_id": link.paid_by, "status": "captured"}] if paid else None

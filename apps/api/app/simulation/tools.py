@@ -33,7 +33,6 @@ class LinkView:
     status: str
     amount_minor: int
     paid_by: str | None
-    expires_at: float
 
 
 @dataclass(frozen=True, slots=True)

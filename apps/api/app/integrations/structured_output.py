@@ -132,6 +132,7 @@ def groq_transport(
     api_key: str,
     model_name: str,
     max_output_tokens: int = 1024,
+    timeout_seconds: float = 20.0,
     reasoning_effort: str | None = None,
     transport: httpx2.AsyncBaseTransport | None = None,
 ) -> ChatCompletionsTransport:
@@ -141,6 +142,7 @@ def groq_transport(
         api_key=api_key,
         model_name=model_name,
         max_output_tokens=max_output_tokens,
+        timeout_seconds=timeout_seconds,
         reasoning_effort=reasoning_effort,
         transport=transport,
     )

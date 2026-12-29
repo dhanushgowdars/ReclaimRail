@@ -1,8 +1,9 @@
 """Move up customer messages that waited too long, and compare AI and rules when that is on.
 
 The first part always runs and needs no provider. The second is off unless
-``RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE`` says otherwise, and never changes a decision. Beside them
-it looks after promised days and what the guard for other agents leaves to do.
+``RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE`` says otherwise, and never changes a decision. Whatever the
+settings say, no provider is asked while its gate has not passed. Beside them it looks after
+promised days and what the guard for other agents leaves to do.
 """
 
 import argparse
@@ -21,6 +22,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import close_database, get_session_factory
 from app.db.models.customer_message import AIProviderCircuit, CustomerMessage
 from app.domain.customer_messages.claims import PauseState
+from app.services.customer_message_ai_modes import Gates, no_gate_has_passed
 from app.services.customer_message_ai_service import (
     OutsideReader,
     close_waiting_jobs,
@@ -95,6 +97,8 @@ async def run_customer_message_pass(
         "overdue_messages": states.get(PauseState.OVERDUE.value, 0),
         "could_not_move_up": failed,
         "ai_mode": settings.customer_message_ai_mode,
+        # Switched on, and still nobody may be asked.
+        "ai_gate_missing": outside is not None and bool(outside.missing()),
         "ai_provider_needs_operator": circuit is not None and circuit.needs_operator,
         **beside,
     }
@@ -169,10 +173,13 @@ async def _beside_the_messages(
     return metrics
 
 
-async def run_customer_message_worker(*, run_once: bool = False) -> None:
+async def run_customer_message_worker(
+    *, run_once: bool = False, gates: Gates = no_gate_has_passed
+) -> None:
+    """``gates`` is for tests. No process hands one over, so the ones of the code hold."""
     settings = get_settings()
     session_factory = get_session_factory()
-    outside = reader_from(settings)
+    outside = reader_from(settings, gates=gates)
     heartbeat = create_worker_heartbeat_reporter(settings, worker_name=WorkerName.CUSTOMER_MESSAGE)
     LOGGER.info("Customer message worker started: ai_mode=%s", settings.customer_message_ai_mode)
     await heartbeat.start()

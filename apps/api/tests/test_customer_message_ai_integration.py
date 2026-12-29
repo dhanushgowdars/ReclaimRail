@@ -29,8 +29,10 @@ from app.db.models.customer_message import (
     CustomerMessageReading,
     CustomerMessageUsage,
 )
+from app.db.models.payment_promise import AIPartModeRecord
 from app.db.models.payment_truth import PaymentTruthReconciliationState
 from app.db.models.recovery import RecoveryAction, RecoveryApproval, RecoveryAuditEvent
+from app.domain.customer_messages.ai_modes import AIMode, AIPart, Gate, GatePass
 from app.integrations.investigator import (
     EvidenceInvestigatorFailureKind,
     EvidenceInvestigatorProviderError,
@@ -38,9 +40,10 @@ from app.integrations.investigator import (
     EvidenceInvestigatorRateLimitMetadata,
 )
 from app.integrations.recorded_answers import RecordedTransport
-from app.integrations.structured_output import StructuredAnswer
+from app.integrations.structured_output import StructuredAnswer, StructuredTransport
 from app.main import app
 from app.services import customer_message_ai_service as ai_service
+from app.services.customer_message_ai_modes import Gates
 from app.services.customer_message_ai_service import (
     AIReadingPolicy,
     JobResult,
@@ -93,6 +96,9 @@ async def clean_queue(shop: Shop) -> AsyncIterator[None]:  # noqa: F811
         async with shop.sessions.begin() as session:
             for table in (CustomerMessageAIJob, CustomerMessageUsage, AIProviderCircuit):
                 await session.execute(delete(table))
+            await session.execute(
+                delete(AIPartModeRecord).where(AIPartModeRecord.account_id == shop.account_id)
+            )
 
     await clean()
     yield
@@ -168,12 +174,44 @@ def failure(kind: Kind, retry_after: float | None = None) -> EvidenceInvestigato
     )
 
 
+def passed(
+    version: str, *, gate: Gate = Gate.BUDGET, part: AIPart = AIPart.MESSAGE_READER
+) -> Gates:
+    """A gate that only this test has passed, for exactly this reader. The product has none."""
+    given = GatePass(gate, part, version, "only a test", "only a test", at(0))
+    return lambda _: (given,)
+
+
+def allowed(provider: StructuredTransport) -> OutsideReader:
+    """A stand-in for a provider that may be asked. Without this gate nobody asks it."""
+    return outside_reader(provider, gates=passed(outside_reader(provider).version))
+
+
+async def choose(shop: Shop, outside: OutsideReader, mode: AIMode = AIMode.SHADOW) -> None:  # noqa: F811
+    """A person chose this mode and this reader for the shop. Stored without asking for gates."""
+    async with shop.sessions.begin() as session:
+        await session.merge(
+            AIPartModeRecord(
+                account_id=shop.account_id,
+                part=AIPart.MESSAGE_READER.value,
+                mode=mode.value,
+                reader_version=outside.version,
+                changed_at=at(0),
+                changed_by="asha",
+                reason="Let us look",
+                version=1,
+            )
+        )
+
+
 async def work(
     shop: Shop,  # noqa: F811
     outside: OutsideReader,
     minute: float,
     policy: AIReadingPolicy | None = None,
 ) -> JobResult | None:
+    if outside.mode is AIMode.SHADOW:
+        await choose(shop, outside)
     return await run_next_reading(
         shop.sessions,
         outside=outside,
@@ -341,7 +379,7 @@ async def test_a_pause_that_only_an_ai_asked_for_has_a_deadline_too(shop: Shop) 
     message_id = (await say(shop, text)).message_id
     assert (await stored(shop, message_id)).pause_state == "none"
     quote = {"kind": "dispute", "certainty": "stated", "quote": text}
-    outside = outside_reader(FakeProvider(ANSWER | {"claims": [quote]}))
+    outside = allowed(FakeProvider(ANSWER | {"claims": [quote]}))
     assert await add_reading(
         shop.sessions, message_id=message_id, reader=outside.reader, read_at=at(5), shadow=False
     )
@@ -475,7 +513,7 @@ async def test_an_empty_budget_leaves_the_rules_in_charge(
 ) -> None:
     await shop.failed_case()
     provider = FakeProvider()
-    outside, policy = outside_reader(provider), AIReadingPolicy(limits=limits)
+    outside, policy = allowed(provider), AIReadingPolicy(limits=limits)
     first = await say(shop, UNCLEAR, ai=True)
     second = await say(shop, "I already paid", 4, ai=True)
     assert await work(shop, outside, 5, policy) is JobResult.COMPARED
@@ -490,7 +528,7 @@ async def test_an_empty_budget_leaves_the_rules_in_charge(
 async def test_reserved_tokens_become_used_tokens(shop: Shop) -> None:  # noqa: F811
     await shop.failed_case()
     provider = FakeProvider(failure(Kind.TIMEOUT), ANSWER)
-    outside = outside_reader(provider)
+    outside = allowed(provider)
     job = await job_of(shop, (await say(shop, UNCLEAR, ai=True)).message_id)
     await work(shop, outside, 5)
     (first,) = await attempts_of(shop, job.id)
@@ -520,7 +558,7 @@ async def test_no_personal_word_leaves_or_is_written_down(
     provider = FakeProvider(
         failure(Kind.TIMEOUT), ANSWER | {"claims": [claim], "note": "Rahul"}, ANSWER
     )
-    outside = outside_reader(provider)
+    outside = allowed(provider)
     with caplog.at_level(logging.DEBUG):
         message_id = (await say(shop, text, ai=True)).message_id
         await work(shop, outside, 5)
@@ -564,7 +602,7 @@ async def test_a_text_that_cannot_be_cleaned_is_never_sent(shop: Shop) -> None: 
     await shop.failed_case()
     provider = FakeProvider()
     message_id = (await say(shop, "my aadhaar is with the shop, I paid", ai=True)).message_id
-    assert await work(shop, outside_reader(provider), 5) is JobResult.FELL_BACK
+    assert await work(shop, allowed(provider), 5) is JobResult.FELL_BACK
     assert provider.prompts == []
     assert (await job_of(shop, message_id)).reason == "not_sent:names_an_identity_document"
     assert await used(shop, "shop", "ai_calls") == 0
@@ -577,7 +615,7 @@ async def test_a_text_that_cannot_be_cleaned_is_never_sent(shop: Shop) -> None: 
 async def test_a_passing_failure_is_tried_again_later(shop: Shop) -> None:  # noqa: F811
     await shop.failed_case()
     provider = FakeProvider(failure(Kind.TRANSIENT_PROVIDER), ANSWER)
-    outside = outside_reader(provider)
+    outside = allowed(provider)
     message_id = (await say(shop, UNCLEAR, ai=True)).message_id
     assert await work(shop, outside, 5) is JobResult.RETRY_LATER
     job = await job_of(shop, message_id)
@@ -591,7 +629,7 @@ async def test_a_passing_failure_is_tried_again_later(shop: Shop) -> None:  # no
 async def test_three_attempts_and_then_the_rules_alone(shop: Shop) -> None:  # noqa: F811
     await shop.failed_case()
     provider = FakeProvider(failure(Kind.TIMEOUT))
-    outside = outside_reader(provider)
+    outside = allowed(provider)
     message_id = (await say(shop, "I already paid", ai=True)).message_id
     results = [await work(shop, outside, minute) for minute in (5, 6, 8, 20, 40)]
     assert results == [JobResult.RETRY_LATER] * 2 + [JobResult.FELL_BACK, None, None]
@@ -623,7 +661,7 @@ async def test_an_unusable_answer_is_not_asked_for_again(
 ) -> None:
     await shop.failed_case()
     provider = FakeProvider(step)
-    outside = outside_reader(provider)
+    outside = allowed(provider)
     message_id = (await say(shop, UNCLEAR, ai=True)).message_id
     assert await work(shop, outside, 5) is JobResult.FELL_BACK
     assert await work(shop, outside, 50) is None
@@ -638,7 +676,7 @@ async def test_an_unusable_answer_is_not_asked_for_again(
 async def test_an_exhausted_quota_rests_for_everybody(shop: Shop) -> None:  # noqa: F811
     await shop.failed_case()
     provider = FakeProvider(failure(Kind.QUOTA_EXHAUSTED, retry_after=600), ANSWER)
-    outside = outside_reader(provider)
+    outside = allowed(provider)
     await say(shop, UNCLEAR, 3, ai=True)
     await say(shop, UNCLEAR, 4, ai=True)
     assert await work(shop, outside, 5) is JobResult.RETRY_LATER
@@ -652,7 +690,7 @@ async def test_an_exhausted_quota_rests_for_everybody(shop: Shop) -> None:  # no
 async def test_a_quota_longer_than_the_job_leaves_the_rules_alone(shop: Shop) -> None:  # noqa: F811
     await shop.failed_case()
     provider = FakeProvider(failure(Kind.QUOTA_EXHAUSTED, retry_after=7_200))
-    outside = outside_reader(provider)
+    outside = allowed(provider)
     await say(shop, UNCLEAR, 3, ai=True)
     waiting = await say(shop, UNCLEAR, 4, ai=True)
     assert await work(shop, outside, 5) is JobResult.FELL_BACK
@@ -668,7 +706,7 @@ async def test_a_refused_key_calls_an_operator(shop: Shop) -> None:  # noqa: F81
     await shop.failed_case()
     provider = FakeProvider(failure(Kind.ACCESS_DENIED))
     await say(shop, UNCLEAR, ai=True)
-    assert await work(shop, outside_reader(provider), 5) is JobResult.FELL_BACK
+    assert await work(shop, allowed(provider), 5) is JobResult.FELL_BACK
     async with shop.sessions() as session:
         circuit = await session.get_one(AIProviderCircuit, provider.provider_name)
     assert circuit.needs_operator and circuit.open_until == at(65)
@@ -679,7 +717,7 @@ async def test_failures_in_a_row_rest_the_provider_and_an_answer_ends_it(shop: S
     await shop.failed_case()
     down = failure(Kind.TRANSIENT_PROVIDER)
     provider = FakeProvider(down, down, down, ANSWER)
-    outside = outside_reader(provider)
+    outside = allowed(provider)
     for minute in (1, 2, 3, 4):
         await say(shop, UNCLEAR, minute, ai=True)
     assert [await work(shop, outside, 5) for _ in range(4)] == [
@@ -696,8 +734,9 @@ async def test_failures_in_a_row_rest_the_provider_and_an_answer_ends_it(shop: S
 async def test_a_worker_that_disappears_leaves_an_unknown_attempt(shop: Shop) -> None:  # noqa: F811
     case_id = await shop.failed_case()
     provider = FakeProvider()
-    outside, policy = outside_reader(provider), AIReadingPolicy()
+    outside, policy = allowed(provider), AIReadingPolicy()
     message_id = (await say(shop, UNCLEAR, ai=True)).message_id
+    await choose(shop, outside)
     lost = await ai_service._claim(shop.sessions, outside=outside, policy=policy, now=at(5))
     assert isinstance(lost, ai_service._Claim)
     assert await work(shop, outside, 6) is None  # Still leased.
@@ -722,8 +761,9 @@ async def test_a_worker_that_disappears_leaves_an_unknown_attempt(shop: Shop) ->
 async def test_a_message_that_kills_every_worker_is_given_up(shop: Shop) -> None:  # noqa: F811
     await shop.failed_case()
     provider = FakeProvider()
-    outside, policy = outside_reader(provider), AIReadingPolicy()
+    outside, policy = allowed(provider), AIReadingPolicy()
     message_id = (await say(shop, UNCLEAR, ai=True)).message_id
+    await choose(shop, outside)
     for minute in (5, 10, 15):
         lost = await ai_service._claim(
             shop.sessions, outside=outside, policy=policy, now=at(minute)
@@ -740,7 +780,7 @@ async def test_a_message_that_kills_every_worker_is_given_up(shop: Shop) -> None
 async def test_eight_workers_ask_once_for_one_message(shop: Shop) -> None:  # noqa: F811
     await shop.failed_case()
     provider = FakeProvider()
-    outside = outside_reader(provider)
+    outside = allowed(provider)
     await say(shop, UNCLEAR, ai=True)
     results = await asyncio.gather(*(work(shop, outside, 5) for _ in range(8)))
     assert results.count(JobResult.COMPARED) == 1 and results.count(None) == 7
@@ -838,7 +878,7 @@ async def test_the_ai_cannot_take_back_a_stop_or_settle_a_payment(shop: Shop) ->
     )
     message_id = (await say(shop, hostile, ai=True)).message_id
     untouched = await money_and_contact(shop)
-    assert await work(shop, outside_reader(provider), 5) is JobResult.COMPARED
+    assert await work(shop, allowed(provider), 5) is JobResult.COMPARED
     assert await money_and_contact(shop) == untouched
     assert (await stored(shop, message_id)).contact_stopped
     receipt = (await job_of(shop, message_id)).receipt
@@ -854,7 +894,7 @@ async def test_more_care_from_the_ai_is_proposed_and_not_applied(shop: Shop) -> 
     text = "I will pay tomorrow"
     quote = {"kind": "dispute", "certainty": "stated", "quote": text}
     message_id = (await say(shop, text, ai=True)).message_id
-    outside = outside_reader(FakeProvider(ANSWER | {"claims": [quote]}))
+    outside = allowed(FakeProvider(ANSWER | {"claims": [quote]}))
     assert await work(shop, outside, 5) is JobResult.COMPARED
     receipt = (await job_of(shop, message_id)).receipt
     assert receipt is not None and receipt["proposal"] == "ask_for_more_care"

@@ -7,8 +7,9 @@
 | shadow | yes | none. A person sees it |
 | live | yes | inside the limits of the part |
 
-Each part has its own mode. A shop or part without a stored mode is off. Shadow costs money, so it
-needs an approved budget. Live needs every gate, and today none has passed.
+Each part has its own mode. A shop or part without a stored mode is off; only saved answers to
+messages follow the setting. Shadow costs money, so it needs an approved budget. Live needs every
+gate, and today none has passed.
 """
 
 from collections.abc import Mapping, Sequence

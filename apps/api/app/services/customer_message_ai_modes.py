@@ -173,9 +173,10 @@ class AIModes:
     async def message_reader(self, account_id: str, *, reader_version: str) -> ReaderMode:
         """The same, and why it is off. The reader itself asks here.
 
-        While nobody chose a mode for this shop the setting alone switches it on. Every other part
-        is off without a choice. "Nobody chose" and "nobody can say" are not the same: a mode that
-        cannot be read is off.
+        While nobody chose a mode for this shop the setting alone switches saved answers on. A
+        reader that asks a provider needs more: a person who chose it for this shop, and the gate.
+        Every other part is always off without a choice. "Nobody chose" and "nobody can say" are not
+        the same: a mode that cannot be read is off.
         """
         try:
             stored = await self._store.get(account_id, AIPart.MESSAGE_READER)
@@ -185,10 +186,24 @@ class AIModes:
             )
             return ReaderMode(AIMode.OFF, "mode_cannot_be_read")
         if stored is None:
+            if self._ceiling.asks_a_provider:
+                return ReaderMode(AIMode.OFF, "no_mode_chosen_for_this_shop")
             return ReaderMode(self._ceiling)
         held = self._in_force(stored, reader_version=reader_version)
+        # Saved answers were allowed, and this reader would ask a provider.
+        if held is not AIMode.OFF and held.asks_a_provider == self._ceiling.asks_a_provider:
+            return ReaderMode(held)
+        wanted = lower_of(self._ceiling, stored.mode)
+        missing = missing_gates(
+            wanted,
+            part=AIPart.MESSAGE_READER,
+            reader_version=reader_version,
+            passed=self._gates(AIPart.MESSAGE_READER),
+        )
+        if missing and stored.reader_version == reader_version:
+            return ReaderMode(AIMode.OFF, f"gate_missing:{missing[0].value}")
         # Switched off by a person, or allowed for another version than this one.
-        return ReaderMode(held, None if held is not AIMode.OFF else "switched_off_for_this_shop")
+        return ReaderMode(AIMode.OFF, "switched_off_for_this_shop")
 
     async def set_mode(
         self,

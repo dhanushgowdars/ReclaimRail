@@ -178,17 +178,14 @@ async def known_people(
     return tuple((key_id, tuple(sorted(items))) for key_id, items in found.items() if items)
 
 
-async def possible_stop_waits(
-    session: AsyncSession,
-    *,
-    account_id: str | None,
-    people: Collection[tuple[str, Collection[str]]],
-) -> bool:
-    """A message of one of these customers may be a stop, and no person has read it (T-154).
+def written_by_one_of(
+    *, account_id: str | None, people: Collection[tuple[str, Collection[str]]]
+) -> ColumnElement[bool] | None:
+    """The message of the query around it was written by one of these customers.
 
     It may have been sent about any purchase at the same shop. Its customer is known only by the
     fingerprints that our own steps for that purchase stored. A shop that is not known, another key
-    or nothing stored proves nothing: then such a message holds only its own purchase.
+    or nothing stored proves nothing (None): then such a message holds only its own purchase.
     """
     same = [
         and_(
@@ -199,22 +196,41 @@ async def possible_stop_waits(
         if fingerprints
     ]
     if account_id is None or not same:
-        return False
+        return None
     about = aliased(Purchase)
+    return and_(
+        CustomerMessage.account_id == account_id,
+        exists()
+        .where(
+            about.id == CustomerMessage.purchase_id,
+            # A joined order keeps its messages. Its cases belong to the purchase, once the join
+            # is settled.
+            RecoveryCase.purchase_id.in_((about.id, about.joined_into_id)),
+            RecoveryAction.recovery_case_id == RecoveryCase.id,
+            or_(*same),
+        )
+        .correlate(CustomerMessage),
+    )
+
+
+async def possible_stop_waits(
+    session: AsyncSession,
+    *,
+    account_id: str | None,
+    people: Collection[tuple[str, Collection[str]]],
+) -> bool:
+    """A message of one of these customers may be a stop, and no person has read it (T-154)."""
+    theirs = written_by_one_of(account_id=account_id, people=people)
+    if theirs is None:
+        return False
     return bool(
         await session.scalar(
             select(
                 exists().where(
-                    CustomerMessage.account_id == account_id,
                     func.cardinality(CustomerMessage.review_reasons) > 0,
                     CustomerMessage.resolved_at.is_(None),
                     CustomerMessage.review_reasons.overlap(list(MAY_BE_A_STOP)),
-                    about.id == CustomerMessage.purchase_id,
-                    # A joined order keeps its messages. Its cases belong to the purchase, once
-                    # the join is settled.
-                    RecoveryCase.purchase_id.in_((about.id, about.joined_into_id)),
-                    RecoveryAction.recovery_case_id == RecoveryCase.id,
-                    or_(*same),
+                    theirs,
                 )
             )
         )

@@ -20,6 +20,7 @@ from app.services.customer_message_limits import limits_from
 from app.services.customer_message_service import (
     IncomingCustomerMessage,
     MessageConflictError,
+    MessageFinding,
     MessageLimitError,
     UnknownPurchaseError,
     ingest_customer_message,
@@ -297,12 +298,14 @@ async def get_customer_messages(
 class ResolveCustomerMessageRequest(BaseModel):
     operator_id: str = Field(min_length=1, max_length=128)
     reason: str = Field(min_length=3, max_length=1000)
+    # Only for a message that may be a stop. Without it the message counts as read, not as harmless.
+    finding: MessageFinding | None = None
 
 
 @operator_router.post(
     "/{message_id}/resolve",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Record that a person has read a message. A stop stays in force",
+    summary="Record that a person has read a message, or found it harmless. A stop stays in force",
 )
 async def resolve_message(
     message_id: UUID,
@@ -320,6 +323,7 @@ async def resolve_message(
                 operator_id=request.operator_id,
                 reason=request.reason,
                 resolved_at=datetime.now(UTC),
+                finding=request.finding,
             )
     except LookupError as error:
         raise HTTPException(

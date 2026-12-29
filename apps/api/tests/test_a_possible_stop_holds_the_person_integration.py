@@ -21,7 +21,7 @@ from app.db.models.recovery import RecoveryAction, RecoveryCase
 from app.domain.guard.verdict import GuardReason, IntendedAction, Verdict
 from app.domain.recovery.original_order import PageAnswer
 from app.services.contact_permission_service import ContactKey
-from app.services.customer_message_service import resolve_customer_message
+from app.services.customer_message_service import MessageFinding, resolve_customer_message
 from app.services.recovery_action_batch import run_recovery_action_batch
 from tests.test_a_payment_learns_its_shop_integration import allow_order, notes, second_order
 from tests.test_collect_guard_integration import ask
@@ -70,7 +70,9 @@ async def unread(shop: Shop, words: str, minute: float) -> UUID:
     return message_id
 
 
-async def read_by_a_person(shop: Shop, message_id: UUID, minute: float) -> None:
+async def read_by_a_person(
+    shop: Shop, message_id: UUID, minute: float, finding: MessageFinding | None = None
+) -> None:
     async with shop.sessions.begin() as session:
         await resolve_customer_message(
             session,
@@ -78,6 +80,7 @@ async def read_by_a_person(shop: Shop, message_id: UUID, minute: float) -> None:
             operator_id="asha",
             reason="They only asked when the shop opens",
             resolved_at=at(minute),
+            finding=finding,
         )
 
 
@@ -280,9 +283,10 @@ Told = Callable[[World], Awaitable[None]]
 
 
 @pytest.mark.parametrize(("words", "held"), [(NOT_UNDERSTOOD, True), (SAYS_PAID, False)])
-async def test_the_first_word_about_an_address_goes_to_a_person_instead(
+async def test_the_first_word_about_an_address_waits_for_a_person(
     razorpay: Razorpay, words: str, held: bool
 ) -> None:
+    """What ends the wait stands in ``test_a_harmless_message_ends_the_wait_integration.py``."""
     razorpay.phone = WORLD_PHONE
     await razorpay.first_message()
     await unread(razorpay.shop, words, 1.5)
@@ -293,8 +297,8 @@ async def test_the_first_word_about_an_address_goes_to_a_person_instead(
         assert kinds(world) == ([] if held else ["recovery.intent"])
         if held:
             address = await world.address()
-            assert address.state not in ("ready", "opened")
-            assert (await world.shop.case(address.recovery_case_id)).status == "escalated"
+            assert address.state == "ready"
+            assert (await world.shop.case(address.recovery_case_id)).status == "waiting"
 
 
 async def test_an_address_of_somebody_we_wrote_to_waits_and_goes_on(razorpay: Razorpay) -> None:

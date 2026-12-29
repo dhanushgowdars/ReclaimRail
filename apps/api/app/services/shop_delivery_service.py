@@ -70,6 +70,17 @@ from app.services.original_order_service import (
     next_message_number,
     waiting_message,
 )
+from app.services.possible_stop_hold import (
+    GIVEN_TO_PERSON_EVENT,
+    GOES_ON_EVENT,
+    WAITS_EVENT,
+    NoSecondWord,
+    StopHold,
+    already_waits,
+    approval_is_gone,
+    load_stop_hold,
+    record_hold,
+)
 from app.services.pre_contact_check import (
     Clock,
     FreshAnswer,
@@ -85,7 +96,11 @@ from app.services.recovery_audit_store import (
     append_recovery_audit_event,
 )
 from app.services.recovery_limits import load_purchase_recovery_limits
-from app.services.recovery_message_executor import note_recipient
+from app.services.recovery_message_executor import (
+    note_recipient,
+    person_to_write_to,
+    remember_person,
+)
 
 LOGGER = logging.getLogger("reclaimrail.shop-messages")
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -321,11 +336,15 @@ async def _claim_intent(
     clock: Clock,
 ) -> _Claim | str:
     """The shop writes to its customer when it gets this. So every rule for a message holds."""
-    async with session_factory() as session:
+    async with session_factory.begin() as session:
         address = await session.get_one(ResumeSession, address_id)
         recovery_case = await session.get_one(RecoveryCase, address.recovery_case_id)
         attempt = await session.get_one(PaymentAttempt, recovery_case.payment_attempt_id)
         assert recovery_case.purchase_id is not None
+        if await already_waits(session, recovery_case.purchase_id):
+            # Only a person can end this wait. The regular look ends what is over meanwhile.
+            await _put_off(session, delivery_id, again_at=clock() + LOOK_AGAIN)
+            return "held_back"
         question = _Question(
             await known_facts(session, address, recovery_case.purchase_id),
             attempt.provider_payment_id,
@@ -343,14 +362,17 @@ async def _claim_intent(
         now = clock()
         found = await lock_address(session, address_id, now=now)
         assert found is not None
-        again_at = await _in_the_way(
+        way = await _in_the_way(
             session, found, answer=answer, recipient=recipient, tools=tools, clock=clock
         )
-        if again_at is not None:
-            await _put_off(session, delivery_id, again_at=again_at)
+        if isinstance(way, datetime):
+            await _put_off(session, delivery_id, again_at=way)
             return "held_back"
         claim = await _claim(session, delivery_id, tools=tools, now=now)
         if isinstance(claim, _Claim) and recipient is not None:
+            if way.harmless:
+                # Stored with the claim: the wait ends once, whatever becomes of this try.
+                await record_hold(session, found, GOES_ON_EVENT, message_ids=way.harmless, at=now)
             await _count_contact(session, found, recipient=recipient, tools=tools, now=now)
         return claim
 
@@ -363,8 +385,9 @@ async def _in_the_way(
     recipient: Recipient | None,
     tools: ShopDeliveryTools,
     clock: Clock,
-) -> datetime | None:
-    """When to look again, or None when the message may leave. It ends what is over."""
+) -> datetime | StopHold:
+    """When to look again. Otherwise the message may leave, and says which wait ends with it. It
+    ends what is over."""
     now, address = clock(), found.address
     later = now + LOOK_AGAIN
     if await stored_answer(session, address, found.purchase, now=now) is not None:
@@ -375,6 +398,9 @@ async def _in_the_way(
     reason = await reason_to_close(session, found)
     if reason is not None:
         await end_address(session, found, reason=reason, now=now)
+        return later
+    hold = await _held_by_a_message(session, found, recipient=recipient, tools=tools, now=now)
+    if hold is None:
         return later
     if (
         judge_answer(answer, await known_facts(session, address, found.purchase.id), now=clock())
@@ -403,6 +429,48 @@ async def _in_the_way(
         hours = tools.contact_hours.of(tools.rules.account_id)
         if not hours.is_open(now):
             return hours.next_open(now)
+    return hold
+
+
+async def _held_by_a_message(
+    session: AsyncSession,
+    found: LockedAddress,
+    *,
+    recipient: Recipient | None,
+    tools: ShopDeliveryTools,
+    now: datetime,
+) -> StopHold | None:
+    """None: a message that may be a stop is in the way. It waits, or a person has the case."""
+    hold = await load_stop_hold(
+        session, found, writing_to=person_to_write_to(recipient, tools.contact_key)
+    )
+    refusal = hold.refusal
+    if refusal is None and hold.unread:
+        if not hold.unread <= hold.recorded:
+            await record_hold(session, found, WAITS_EVENT, message_ids=hold.unread, at=now)
+        # The next plan of this purchase must know whom the message holds.
+        action = await session.get_one(RecoveryAction, found.address.recovery_action_id)
+        if action.recipient_key_id is None:
+            remember_person(action, recipient=recipient, key=tools.contact_key)
+        return None
+    if (
+        refusal is None
+        and (hold.harmless or hold.went_on_here)
+        and await approval_is_gone(session, found, now=now)
+    ):
+        refusal = NoSecondWord.APPROVAL_NOT_VALID
+    if refusal is None:
+        return hold
+    await record_hold(
+        session,
+        found,
+        GIVEN_TO_PERSON_EVENT,
+        message_ids=hold.unread | hold.harmless | hold.not_harmless,
+        at=now,
+        reason=refusal,
+    )
+    await end_address(session, found, reason=CloseReason.NEEDS_PERSON, now=now)
+    give_to_person(found)
     return None
 
 

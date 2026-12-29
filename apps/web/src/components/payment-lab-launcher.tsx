@@ -318,7 +318,7 @@ export function PaymentLabLauncher() {
       {!run ? <div className="lab-config">
         <div className="lab-start-cue lab-start-cue--hero"><span><Play size={20} fill="currentColor" /></span><div><p>Razorpay Test Mode demo</p><strong>Choose the recovery story you want to prove.</strong><p>ReclaimRail advances only when Razorpay evidence is verified and stored by the server.</p></div></div>
         <div className="lab-mode-switch lab-mode-switch--three" aria-label="Choose a demo path">
-          <button className={demoTrack === "auto" ? "is-active" : ""} type="button" onClick={() => setDemoTrack("auto")}>Auto-recovery · ₹3,499<span>Netbanking · policy can execute</span></button>
+          <button className={demoTrack === "auto" ? "is-active" : ""} type="button" onClick={() => setDemoTrack("auto")}>Auto-recovery · ₹3,499<span>Netbanking · policy can execute after a clear failure</span></button>
           <button className={demoTrack === "review" ? "is-active" : ""} type="button" onClick={() => { setDemoTrack("review"); setAmountRupees((value) => Number(value) > 10_000 ? value : DEFAULT_HIGH_VALUE_RUPEES); }}>High-value review<span>Choose any amount above the review threshold</span></button>
           <button className={demoTrack === "custom" ? "is-active" : ""} type="button" onClick={() => setDemoTrack("custom")}>Custom amount<span>Choose amount and payment rail</span></button>
         </div>

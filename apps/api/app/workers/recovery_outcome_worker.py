@@ -15,6 +15,7 @@ from app.core.database import (
 from app.integrations.razorpay.payment_links import (
     create_razorpay_payment_link_provider,
 )
+from app.integrations.razorpay.test_mode import why_razorpay_cannot_be_asked
 from app.services.recovery_outcome_batch import (
     RecoveryOutcomeBatchResult,
     last_link_check,
@@ -103,7 +104,7 @@ async def run_recovery_outcome_worker(
 
     if provider is None:
         raise RuntimeError(
-            ("Razorpay Key ID and Key Secret are required for the recovery outcome worker"),
+            why_razorpay_cannot_be_asked(settings, "the recovery outcome worker"),
         )
 
     session_factory = get_session_factory()

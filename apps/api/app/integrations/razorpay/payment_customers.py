@@ -5,6 +5,11 @@ import httpx2
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.core.config import Settings
+from app.integrations.razorpay.test_mode import (
+    NOT_TEST_MODE,
+    is_test_mode_key,
+    test_mode_credentials,
+)
 
 RAZORPAY_API_BASE_URL = "https://api.razorpay.com"
 RAZORPAY_PAYMENT_PATH = "/v1/payments"
@@ -91,6 +96,8 @@ class RazorpayPaymentCustomerProvider:
 
         if not normalized_key_id:
             raise ValueError("Razorpay Key ID cannot be empty")
+        if not is_test_mode_key(normalized_key_id):
+            raise ValueError(NOT_TEST_MODE)
 
         if not normalized_key_secret:
             raise ValueError("Razorpay Key Secret cannot be empty")
@@ -193,14 +200,10 @@ def create_razorpay_payment_customer_provider(
     *,
     transport: httpx2.AsyncBaseTransport | None = None,
 ) -> RazorpayPaymentCustomerProvider | None:
-    if settings.razorpay_key_id is None or settings.razorpay_key_secret is None:
+    credentials = test_mode_credentials(settings)
+    if credentials is None:
         return None
-
-    key_id = settings.razorpay_key_id.get_secret_value().strip()
-    key_secret = settings.razorpay_key_secret.get_secret_value().strip()
-
-    if not key_id or not key_secret:
-        return None
+    key_id, key_secret = credentials
 
     return RazorpayPaymentCustomerProvider(
         key_id=key_id,

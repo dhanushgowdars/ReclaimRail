@@ -46,6 +46,15 @@ READINGS_PER_PASS: Final = 20
 Metrics = dict[str, int | float | str | bool | None]
 
 
+class PartsFailedError(RuntimeError):
+    """The round went on to its end, and these parts of it failed. The names of parts only."""
+
+
+def parts_that_failed(metrics: Metrics) -> list[str]:
+    ending = "_round_failed"
+    return [name.removesuffix(ending) for name in metrics if name.endswith(ending)]
+
+
 def utc_now() -> datetime:
     return datetime.now(UTC)
 
@@ -196,7 +205,14 @@ async def run_customer_message_worker(
                 if run_once:
                     raise
             else:
-                await heartbeat.record_success(metrics)
+                if parts := parts_that_failed(metrics):
+                    # Every other part has done its work. The worker is still not healthy.
+                    failure = PartsFailedError(", ".join(parts))
+                    await heartbeat.record_failure(failure, metrics)
+                    if run_once:
+                        raise failure
+                else:
+                    await heartbeat.record_success(metrics)
             if run_once:
                 return
             await asyncio.sleep(settings.customer_message_worker_poll_seconds)

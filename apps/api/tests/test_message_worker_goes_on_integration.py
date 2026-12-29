@@ -3,8 +3,9 @@
 PostgreSQL and the real worker pass. The table of the modes is really gone, not a stand-in for it.
 """
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+import asyncio
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import timedelta
 from typing import Any
 from uuid import uuid4
@@ -20,7 +21,11 @@ from app.integrations.recorded_answers import RecordedTransport
 from app.integrations.structured_output import StructuredAnswer
 from app.services.customer_message_ai_service import JobResult, outside_reader, reader_from
 from app.workers import customer_message_worker
-from app.workers.customer_message_worker import run_customer_message_pass
+from app.workers.customer_message_worker import (
+    PartsFailedError,
+    run_customer_message_pass,
+    run_customer_message_worker,
+)
 from tests.test_customer_message_ai_integration import (
     DAY,
     UNCLEAR,
@@ -54,6 +59,21 @@ async def gone(shop: Shop, table: str) -> AsyncIterator[None]:
         yield
     finally:
         await rename(f"{table}_away", table)
+
+
+@asynccontextmanager
+async def locked(shop: Shop, table: str) -> AsyncIterator[None]:
+    """Somebody holds the whole table, as a migration does. Nobody else can read it meanwhile."""
+    async with shop.sessions() as holder:
+        await holder.execute(text(f"LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"))
+        try:
+            yield
+        finally:
+            await holder.rollback()
+
+
+unreadable = pytest.mark.parametrize("without", [gone, locked])
+Without = Callable[[Shop, str], AbstractAsyncContextManager[None]]
 
 
 async def work_for_every_part(shop: Shop) -> None:
@@ -99,13 +119,14 @@ async def every_part_worked(shop: Shop, metrics: dict[str, Any]) -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_table_of_modes_that_is_gone_means_off_and_every_later_job_runs(
-    shop: Shop,
+@unreadable
+async def test_modes_that_cannot_be_read_mean_off_and_every_later_job_runs(
+    shop: Shop, without: Without
 ) -> None:
     await shop.failed_case()
     message_id = (await say(shop, UNCLEAR, ai=True)).message_id
     await work_for_every_part(shop)
-    async with gone(shop, "ai_part_modes"):
+    async with without(shop, "ai_part_modes"), asyncio.timeout(15):
         metrics = await run_customer_message_pass(
             shop.sessions, settings=SETTINGS, outside=reader_from(SETTINGS), clock=clock(5)
         )
@@ -139,9 +160,10 @@ async def test_an_error_while_messages_are_read_stops_no_other_part(
 
 
 @pytest.mark.asyncio
+@unreadable
 @pytest.mark.parametrize("table", ["ai_part_modes", "ai_part_answers"])
 async def test_an_answer_is_stored_once_when_the_modes_go_while_the_reader_works(
-    shop: Shop, table: str
+    shop: Shop, table: str, without: Without
 ) -> None:
     """Else the lease ends, the message counts as lost and is asked about again."""
     asked = 0
@@ -155,10 +177,78 @@ async def test_an_answer_is_stored_once_when_the_modes_go_while_the_reader_works
             await leaving.__aenter__()
             return await super().ask(**asks)
 
-    leaving = gone(shop, table)
+    leaving = without(shop, table)
     try:
-        results = [await work(shop, outside_reader(Slow()), minute) for minute in (5, 50)]
+        async with asyncio.timeout(15):
+            results = [await work(shop, outside_reader(Slow()), minute) for minute in (5, 50)]
     finally:
         await leaving.__aexit__(None, None, None)
     assert (results, asked) == ([JobResult.COMPARED, None], 1)
     assert (await job_of(shop, message_id)).receipt is not None
+
+
+# --- The health of the worker. ------------------------------------------------------------------
+
+
+class Beat:
+    """What the worker says about itself."""
+
+    def __init__(self) -> None:
+        self.said: list[tuple[str, dict[str, Any]]] = []
+
+    async def start(self) -> None: ...
+
+    async def stop(self) -> None: ...
+
+    async def record_success(self, metrics: dict[str, Any]) -> None:
+        self.said.append(("success", metrics))
+
+    async def record_failure(
+        self, error: BaseException, metrics: dict[str, Any] | None = None
+    ) -> None:
+        self.said.append((type(error).__name__, metrics or {}))
+
+
+@pytest.fixture
+def beat(monkeypatch: pytest.MonkeyPatch) -> Beat:
+    beat = Beat()
+    monkeypatch.setattr(
+        customer_message_worker, "create_worker_heartbeat_reporter", lambda *_, **__: beat
+    )
+    return beat
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("broken", "part"),
+    [
+        ("close_waiting_jobs", "readings"),
+        ("look_after_promises", "promises"),
+        ("check_payments_after_charges", "charges"),
+        ("forget_old_questions", "questions"),
+        ("forget_old_usage", "clean_up"),
+    ],
+)
+async def test_a_round_with_a_failed_part_is_no_healthy_round(
+    shop: Shop, beat: Beat, monkeypatch: pytest.MonkeyPatch, broken: str, part: str
+) -> None:
+    """Every part still runs. The health says that one failed, and a single run ends with an
+    error, as it did when the first error ended everything."""
+
+    async def fails(*_: Any, **__: Any) -> None:
+        raise RuntimeError("Size chart bhej do")
+
+    monkeypatch.setattr(customer_message_worker, broken, fails)
+    with pytest.raises(PartsFailedError, match=f"^{part}$"):
+        await run_customer_message_worker(run_once=True)
+    ((said, metrics),) = beat.said
+    assert said == "PartsFailedError"
+    # What the other parts did is not lost.
+    assert [name for name in metrics if name.endswith("_round_failed")] == [f"{part}_round_failed"]
+    assert {"escalated_messages", "ai_mode"} <= metrics.keys()
+
+
+@pytest.mark.asyncio
+async def test_a_round_without_a_failed_part_is_a_success(shop: Shop, beat: Beat) -> None:
+    await run_customer_message_worker(run_once=True)
+    assert [said for said, _ in beat.said] == ["success"]

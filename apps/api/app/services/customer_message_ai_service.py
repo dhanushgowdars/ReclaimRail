@@ -99,7 +99,7 @@ from app.services.customer_message_service import (
     lock_subject,
     save_reading,
 )
-from app.services.payment_promise_store import StoredModes
+from app.services.payment_promise_store import StoredModes, without_long_waits
 
 LOGGER = logging.getLogger("reclaimrail.customer-message-ai")
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -365,7 +365,10 @@ async def _claim(
             return JobResult.FELL_BACK
 
         modes = AIModes(StoredModes(session), ceiling=outside.mode, gates=outside.gates)
-        in_force = await modes.message_reader(message.account_id, reader_version=outside.version)
+        async with without_long_waits(session):
+            in_force = await modes.message_reader(
+                message.account_id, reader_version=outside.version
+            )
         if in_force.mode is AIMode.OFF:
             return fall_back(in_force.why_off or "switched_off")
         if now >= job.give_up_at:
@@ -567,7 +570,7 @@ async def _note_the_answer(
     """
     store = StoredModes(session)
     try:
-        async with session.begin_nested():
+        async with without_long_waits(session):
             stored = await store.get(claim.account_id, AIPart.MESSAGE_READER)
             await AIModes(store).answered(
                 AnswerRecord(

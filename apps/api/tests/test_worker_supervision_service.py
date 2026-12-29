@@ -123,6 +123,34 @@ async def test_reporter_resets_failures_after_success() -> None:
     assert redis_client.set.await_args_list[-2].kwargs == {"ex": 30}
 
 
+@pytest.mark.asyncio
+async def test_a_failure_may_bring_the_numbers_of_its_round() -> None:
+    redis_client = AsyncMock()
+    reporter = WorkerHeartbeatReporter(
+        redis_client,
+        worker_name=WorkerName.CUSTOMER_MESSAGE,
+        heartbeat_interval_seconds=5,
+        heartbeat_ttl_seconds=20,
+        degraded_failure_threshold=2,
+        now=lambda: NOW,
+    )
+
+    def shown() -> dict[str, object]:
+        found = json.loads(redis_client.set.await_args.args[1])
+        return {name: found[name] for name in ("state", "consecutive_failures", "metrics")}
+
+    await reporter.record_success({"done": 1})
+    # Without numbers the last ones stay, as before.
+    await reporter.record_failure(RuntimeError("x"))
+    assert shown() == {"state": "healthy", "consecutive_failures": 1, "metrics": {"done": 1}}
+    await reporter.record_failure(RuntimeError("x"), {"done": 2, "one_round_failed": True})
+    assert shown() == {
+        "state": "degraded",
+        "consecutive_failures": 2,
+        "metrics": {"done": 2, "one_round_failed": True},
+    }
+
+
 def test_reporter_rejects_unsafe_ttl() -> None:
     with pytest.raises(ValueError, match="TTL"):
         WorkerHeartbeatReporter(

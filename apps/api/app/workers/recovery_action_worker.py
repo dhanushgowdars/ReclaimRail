@@ -129,6 +129,7 @@ async def run_recovery_action_worker(
                     payment_link_lifetime=payment_link_lifetime,
                     original_order=original_order,
                     contact_hours=settings.contact_hours,
+                    approval_threshold_minor=settings.recovery_approval_threshold_minor,
                 )
             except asyncio.CancelledError:
                 raise

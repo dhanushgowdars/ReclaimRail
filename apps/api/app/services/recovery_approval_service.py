@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -31,6 +32,7 @@ from app.domain.recovery import (
     RecoveryPolicyOutcome,
     evaluate_recovery_proposal,
 )
+from app.services.link_withdrawal import may_have_unrecorded_link, stop_case
 from app.services.order_registration_facts import load_registered_orders
 from app.services.payment_truth_service import canonical_sha256
 from app.services.purchase_report_store import load_shop_standing
@@ -48,6 +50,12 @@ from app.services.recovery_limits import (
 DEFAULT_APPROVAL_THRESHOLD_MINOR = 1_000_000
 # The approved rule (OPEN-007), the same as the setting. The workers always pass the setting.
 DEFAULT_APPROVAL_WINDOW = timedelta(hours=24)
+APPROVAL_BOUNDARY_CHECK = "human_approval_boundary"
+# A step that was sent back starts its ``last_error`` with this. It is the lasting count too.
+RETURNED_FOR_APPROVAL = "returned_for_approval"
+# Planning asks for a person by the same rule, so a step comes back once. When it comes back this
+# often in one case, both sides disagree, and a person takes the case instead of a new plan.
+MAXIMUM_RETURNS_FOR_APPROVAL = 3
 
 
 class RecoveryApprovalReason(StrEnum):
@@ -136,6 +144,53 @@ def _normalize_required_text(
     return normalized
 
 
+def reasons_for_a_person(
+    *, amount_minor: int, threshold_minor: int, uncertain_failure: bool
+) -> tuple[RecoveryApprovalReason, ...]:
+    """Why a person must decide before the customer is asked for this money, from current facts.
+
+    Planning and the moment before the request both use it. It knows nothing about the state of
+    the action, so a repeated or a scheduled one is judged like a new one (invariant 30).
+    """
+    if threshold_minor < 1:
+        raise ValueError("Approval threshold must be positive")
+    reasons: list[RecoveryApprovalReason] = []
+    if amount_minor >= threshold_minor:
+        reasons.append(RecoveryApprovalReason.AMOUNT_THRESHOLD)
+    if uncertain_failure:
+        reasons.append(RecoveryApprovalReason.UNCERTAIN_FAILURE)
+    return tuple(reasons)
+
+
+def approval_boundary_check(
+    action: RecoveryAction,
+    *,
+    reasons: Sequence[RecoveryApprovalReason],
+    threshold_minor: int,
+) -> dict[str, str]:
+    """The human-review boundary as it is stored beside the policy checks."""
+    actual_value, result = "No recorded approval trigger", "passed"
+    rule = (
+        f"Review is required at {threshold_minor} minor units or when "
+        "a recorded risk trigger applies"
+    )
+    if action.action_type not in MONEY_REQUEST_ACTIONS:
+        actual_value, result = "Not applicable to this action", "not_applicable"
+        rule = "Actions that ask for money are assessed against approval triggers"
+    elif action.policy_outcome == RecoveryPolicyOutcome.ESCALATE.value:
+        actual_value, result = "Policy escalation required", "requires_review"
+        rule = "An escalated action cannot execute automatically"
+    elif reasons:
+        actual_value, result = "Required: " + ", ".join(reasons), "requires_review"
+    return {
+        "code": APPROVAL_BOUNDARY_CHECK,
+        "label": "Human approval boundary",
+        "actual_value": actual_value,
+        "rule": rule,
+        "result": result,
+    }
+
+
 def build_recovery_approval_requirement(
     action: RecoveryAction,
     *,
@@ -155,8 +210,6 @@ def build_recovery_approval_requirement(
     boundary. Only deterministic, persisted business conditions may pause money
     movement for a human decision.
     """
-    if threshold_minor < 1:
-        raise ValueError("Approval threshold must be positive")
     if recovery_attempt_count < 0:
         raise ValueError("Recovery attempt count cannot be negative")
     if (
@@ -171,16 +224,16 @@ def build_recovery_approval_requirement(
     ):
         return None
 
-    reasons: list[RecoveryApprovalReason] = []
-    if action.amount_minor >= threshold_minor:
-        reasons.append(RecoveryApprovalReason.AMOUNT_THRESHOLD)
-    if uncertain_failure:
-        reasons.append(RecoveryApprovalReason.UNCERTAIN_FAILURE)
+    reasons = reasons_for_a_person(
+        amount_minor=action.amount_minor,
+        threshold_minor=threshold_minor,
+        uncertain_failure=uncertain_failure,
+    )
     if not reasons:
         return None
 
     return RecoveryApprovalRequirement(
-        reasons=tuple(reasons),
+        reasons=reasons,
         threshold_minor=(
             threshold_minor if RecoveryApprovalReason.AMOUNT_THRESHOLD in reasons else None
         ),
@@ -547,6 +600,70 @@ async def invalidate_recovery_approval(
     )
 
 
+async def return_action_for_approval(
+    session: AsyncSession,
+    *,
+    action: RecoveryAction,
+    recovery_case: RecoveryCase,
+    reasons: Sequence[RecoveryApprovalReason],
+    threshold_minor: int,
+    uncertain_failure_until: datetime | None,
+    returned_at: datetime,
+) -> None:
+    """A step that now needs a person and has none. It ends, and planning asks the person.
+
+    The number of requests and searches stays on the action, so a link that may exist is still
+    looked for after a late payment, and the next link takes over its reference.
+    """
+    earlier_returns = (
+        await session.scalar(
+            select(func.count())
+            .select_from(RecoveryAction)
+            .where(
+                RecoveryAction.recovery_case_id == recovery_case.id,
+                RecoveryAction.last_error.startswith(RETURNED_FOR_APPROVAL),
+            ),
+        )
+        or 0
+    )
+    planned_again = earlier_returns + 1 < MAXIMUM_RETURNS_FOR_APPROVAL
+    action.status = RecoveryActionStatus.CANCELLED.value
+    action.completed_at = returned_at
+    action.last_error = f"{RETURNED_FOR_APPROVAL}: {', '.join(reasons)}"
+    action.execute_after = None
+    action.rate_limited_since = None
+    recovery_case.status = (
+        RecoveryCaseStatus.WAITING.value if planned_again else RecoveryCaseStatus.ESCALATED.value
+    )
+    recovery_case.next_action_at = returned_at if planned_again else None
+    recovery_case.version += 1
+    await append_recovery_audit_event(
+        session,
+        recovery_case_id=recovery_case.id,
+        request=RecoveryAuditAppendRequest(
+            event_type="action.returned_for_approval",
+            actor_type=RecoveryAuditActor.POLICY,
+            recovery_action_id=action.id,
+            agent_run_id=action.agent_run_id,
+            event_data={
+                "action_type": action.action_type,
+                "reasons": list(reasons),
+                "amount_minor": action.amount_minor,
+                "approval_threshold_minor": threshold_minor,
+                "uncertain_failure_until": (
+                    uncertain_failure_until.isoformat()
+                    if uncertain_failure_until is not None
+                    else None
+                ),
+                "earlier_requests": action.execution_attempt_count,
+                "a_link_may_exist": may_have_unrecorded_link(action),
+                "planned_again": planned_again,
+            },
+            occurred_at=returned_at,
+        ),
+    )
+
+
 def approval_refusal(
     approval: RecoveryApproval,
     *,
@@ -611,6 +728,20 @@ async def _recheck_before_approving(
     return False
 
 
+async def _end_case_without_approval(
+    session: AsyncSession, recovery_case: RecoveryCase, *, close_reason: str, at: datetime
+) -> None:
+    """Without a yes nothing more is asked for, and no link of an earlier step stays payable."""
+    await stop_case(
+        session,
+        recovery_case,
+        close_reason=close_reason,
+        purchase_paid=False,
+        purchase_ended=False,
+        at=at,
+    )
+
+
 async def _expire_approval(
     session: AsyncSession,
     *,
@@ -627,10 +758,12 @@ async def _expire_approval(
     action.status = RecoveryActionStatus.CANCELLED.value
     action.completed_at = expired_at
     if recovery_case.status == RecoveryCaseStatus.AWAITING_APPROVAL.value:
-        recovery_case.status = RecoveryCaseStatus.CANCELLED.value
-        recovery_case.next_action_at = None
-        recovery_case.closed_at = expired_at
-        recovery_case.close_reason = "approval_expired_without_execution"
+        await _end_case_without_approval(
+            session,
+            recovery_case,
+            close_reason="approval_expired_without_execution",
+            at=expired_at,
+        )
         recovery_case.version += 1
 
     await append_recovery_audit_event(
@@ -752,10 +885,12 @@ async def decide_recovery_approval(
     else:
         action.status = RecoveryActionStatus.CANCELLED.value
         action.completed_at = decided_at
-        recovery_case.status = RecoveryCaseStatus.CANCELLED.value
-        recovery_case.next_action_at = None
-        recovery_case.closed_at = decided_at
-        recovery_case.close_reason = "approval_rejected_without_execution"
+        await _end_case_without_approval(
+            session,
+            recovery_case,
+            close_reason="approval_rejected_without_execution",
+            at=decided_at,
+        )
     recovery_case.version += 1
 
     await append_recovery_audit_event(

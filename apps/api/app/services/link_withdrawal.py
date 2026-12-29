@@ -5,7 +5,7 @@ that cancels the link first and closes the case afterwards (``recovery_compensat
 """
 
 from collections.abc import Iterable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Final
 
 from sqlalchemy import ColumnElement, exists, select
@@ -22,20 +22,53 @@ SAID_BY_THE_SHOP: Final = frozenset({ENDED_BY_SHOP_REASON, AMOUNT_CHANGED_REASON
 RECOVERY_STOPPED_REASON: Final = "recovery_stopped"
 # How long after each empty search for a link whose answer was lost the next one follows.
 LINK_SEARCH_DELAYS: Final = (timedelta(seconds=30), timedelta(minutes=2), timedelta(minutes=10))
+_OPEN_REQUEST: Final = frozenset(
+    {
+        RecoveryActionStatus.EXECUTING.value,
+        RecoveryActionStatus.NEEDS_CHECK.value,
+        RecoveryActionStatus.FAILED.value,
+    }
+)
+_LONG_AGO: Final = datetime.min.replace(tzinfo=UTC)
 
 
 def may_have_unrecorded_link(action: RecoveryAction) -> bool:
-    """A link request was sent, but no provider link ID was stored for it."""
+    """A link request was sent, but no provider link ID was stored for it.
+
+    An answer that was lost stays lost when the action is cancelled or refused later. The
+    searches are the lasting record of it: a request that Razorpay refused is never searched.
+    """
     return (
         action.action_type == RecoveryActionType.CREATE_PAYMENT_LINK.value
         and action.provider_action_id is None
         and action.execution_attempt_count > 0
-        and action.status
-        in {
-            RecoveryActionStatus.EXECUTING.value,
-            RecoveryActionStatus.NEEDS_CHECK.value,
-            RecoveryActionStatus.FAILED.value,
-        }
+        and (
+            action.status in _OPEN_REQUEST
+            # Not stored yet, so nothing was searched.
+            or (action.provider_lookup_count or 0) > 0
+        )
+    )
+
+
+def action_of_unrecorded_link(actions: Iterable[RecoveryAction]) -> RecoveryAction | None:
+    """The action to search by. One reference makes one link, so an action that took over the
+    reference of an earlier one speaks for both, and a link that it found settles both."""
+    actions = tuple(actions)
+    recorded = {
+        action.link_reference_action_id or action.id
+        for action in actions
+        if action.provider_action_id is not None
+    }
+    return max(
+        (
+            action
+            for action in actions
+            if may_have_unrecorded_link(action)
+            and (action.link_reference_action_id or action.id) not in recorded
+        ),
+        # The newest request, and one that is still running before one that was given up.
+        key=lambda action: (action.status in _OPEN_REQUEST, action.started_at or _LONG_AGO),
+        default=None,
     )
 
 
@@ -55,8 +88,9 @@ def lost_link_is_searched() -> ColumnElement[bool]:
 
 
 def link_may_exist(recovery_case: RecoveryCase, actions: Iterable[RecoveryAction]) -> bool:
-    return recovery_case.active_payment_link_id is not None or any(
-        may_have_unrecorded_link(action) for action in actions
+    return (
+        recovery_case.active_payment_link_id is not None
+        or action_of_unrecorded_link(actions) is not None
     )
 
 

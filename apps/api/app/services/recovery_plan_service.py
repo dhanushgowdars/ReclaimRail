@@ -22,7 +22,6 @@ from app.db.models.recovery import (
 )
 from app.domain.incidents import IncidentSeverity
 from app.domain.recovery import (
-    MONEY_REQUEST_ACTIONS,
     PaymentFailureEvidence,
     RecoveryActionProposal,
     RecoveryCaseSnapshot,
@@ -50,6 +49,7 @@ from app.services.purchase_service import lock_purchase_for_attempt
 from app.services.recovery_approval_service import (
     DEFAULT_APPROVAL_THRESHOLD_MINOR,
     DEFAULT_APPROVAL_WINDOW,
+    approval_boundary_check,
     build_recovery_approval_requirement,
     create_recovery_approval_request,
     load_approval_facts,
@@ -311,68 +311,6 @@ def _action_idempotency_key(
     return hashlib.sha256(
         material.encode("utf-8"),
     ).hexdigest()
-
-
-def _append_approval_policy_check(
-    action: RecoveryAction,
-    *,
-    approval_required: bool,
-    approval_reasons: Sequence[str],
-    threshold_minor: int,
-) -> None:
-    """Persist the separate human-review boundary beside policy checks."""
-
-    if action.action_type not in MONEY_REQUEST_ACTIONS:
-        action.policy_check_results.append(
-            {
-                "code": "human_approval_boundary",
-                "label": "Human approval boundary",
-                "actual_value": "Not applicable to this action",
-                "rule": "Actions that ask for money are assessed against approval triggers",
-                "result": "not_applicable",
-            },
-        )
-        return
-
-    if action.policy_outcome == RecoveryPolicyOutcome.ESCALATE.value:
-        action.policy_check_results.append(
-            {
-                "code": "human_approval_boundary",
-                "label": "Human approval boundary",
-                "actual_value": "Policy escalation required",
-                "rule": "An escalated action cannot execute automatically",
-                "result": "requires_review",
-            },
-        )
-        return
-
-    if approval_required:
-        action.policy_check_results.append(
-            {
-                "code": "human_approval_boundary",
-                "label": "Human approval boundary",
-                "actual_value": "Required: " + ", ".join(approval_reasons),
-                "rule": (
-                    f"Review is required at {threshold_minor} minor units or when "
-                    "a recorded risk trigger applies"
-                ),
-                "result": "requires_review",
-            },
-        )
-        return
-
-    action.policy_check_results.append(
-        {
-            "code": "human_approval_boundary",
-            "label": "Human approval boundary",
-            "actual_value": "No recorded approval trigger",
-            "rule": (
-                f"Review is required at {threshold_minor} minor units or when "
-                "a recorded risk trigger applies"
-            ),
-            "result": "passed",
-        },
-    )
 
 
 async def _apply_case_projection(
@@ -812,16 +750,13 @@ async def plan_and_persist_recovery_case(
     }
     approval_actions = tuple(action for action in actions if action.id in approval_requirements)
     for action in actions:
-        approval_requirement = approval_requirements.get(action.id)
-        _append_approval_policy_check(
-            action,
-            approval_required=approval_requirement is not None,
-            approval_reasons=(
-                tuple(reason.value for reason in approval_requirement.reasons)
-                if approval_requirement is not None
-                else ()
-            ),
-            threshold_minor=approval_threshold_minor,
+        requirement = approval_requirements.get(action.id)
+        action.policy_check_results.append(
+            approval_boundary_check(
+                action,
+                reasons=requirement.reasons if requirement is not None else (),
+                threshold_minor=approval_threshold_minor,
+            )
         )
     for action in approval_actions:
         action.status = RecoveryActionStatus.APPROVAL_REQUIRED.value

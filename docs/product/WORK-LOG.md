@@ -2826,6 +2826,8 @@ All five lanes joined, `971e97c`. The approval, refund, whole-way and whole-runt
 - **Lane C had made each round of the intake slower,** about 10 ms, because large conditions were put together anew each time. In a simulation with thousands of rounds that was half a minute: 62 s on the base, 94 s here, 68 s now. The conditions never change and are put together once.
 - **The batch brings 700 to 1,000 seconds of new tests.** Five parts instead of four, with the times measured on GitHub. The limit stays 15 minutes, and a test now says when a part comes near it.
 
+**`d42ff43`, with both corrections:** push [52508653829](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52508653829) and pull request [52508662603](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52508662603), all twelve jobs passed. 5,315 backend tests, 94 in `studies`, 27 browser tests. The longest part took 10 of 15 minutes.
+
 **The setup was checked** (`DEC-160`): three new settings and the value `shadow` stand in `apps/api/.env.example` with the defaults of the code; no new worker; no change of the database; no new package; the demo uses the same images as `compose.yaml`; the new job "Simulated demo" runs in GitHub Actions and is needed by "Backend quality".
 
 **Not run:** Razorpay, a model, e-mail, drand, EFF-05, the second pilot, Stage 2.6, a benchmark. Nothing was switched on.

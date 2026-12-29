@@ -178,7 +178,7 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 - Lane A: the owner's 39 stories, 27 failed on `9d64019` → 39 pass. Lanes A and C on GitHub, commit `d82b60e`: [52493123435](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52493123435) and [52493128323](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52493128323), all ten jobs passed in both.
 - Before that, on `db6fbec` with lane A alone: pull request [52490943391](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52490943391) passed, push [52490909699](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52490909699) **failed in one test,** the race T-141 that lane C corrects.
-- All five lanes: see the pull request, and "Together" in the work log.
+- **All five lanes, commit `d42ff43`:** push [52508653829](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52508653829) and pull request [52508662603](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52508662603), all twelve jobs passed in both: 5,315 backend tests (1,023, 679, 689, 994 and 1,930), 94 in `studies`, 27 browser tests, and the simulated demo played three times. The run before it, on `971e97c`, **was stopped at the time limit of one part;** see "Together" in the work log. The commit after `d42ff43` changes documents only.
 - Numbers for each lane and what the independent reads found: work log, 29 December 2026.
 
 **Correction: a difference of the money pauses nobody, 29 December 2026** (`DEC-257`, T-139). Automated tests and a simulated Razorpay. No provider and no model was called, no e-mail was sent.

@@ -81,6 +81,8 @@ class ReminderReason(StrEnum):
     PERMISSION_CANNOT_BE_CHECKED = "permission_cannot_be_checked"
     CONTACT_LIMIT = "contact_limit_reached"
     DISPUTE = "dispute_reported"
+    # A payment failed after the link was made, nobody knows why, and nobody decided about it.
+    UNCLEAR_FAILURE = "unclear_payment_failure"
     RULES_REFUSED = "rules_refused"
     NOT_ACCEPTED = "message_not_accepted"
     DELIVERY_UNKNOWN = "delivery_unknown"

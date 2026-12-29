@@ -27,8 +27,8 @@ from app.integrations.razorpay.payment_links import (
 from app.services.link_withdrawal import (
     LINK_SEARCH_DELAYS,
     SAID_BY_THE_SHOP,
+    action_of_unrecorded_link,
     lost_link_is_searched,
-    may_have_unrecorded_link,
 )
 from app.services.purchase_service import (
     attach_recovery_link_order,
@@ -384,10 +384,7 @@ async def prepare_late_authorization_compensation(
                 f"Active Payment Link {payment_link_id} has no successful recovery action",
             )
     else:
-        payment_link_action = next(
-            (action for action in actions if may_have_unrecorded_link(action)),
-            None,
-        )
+        payment_link_action = action_of_unrecorded_link(actions)
 
     cancelled_action_ids = await cancel_pending_actions(
         session,

@@ -42,6 +42,7 @@ def create_settings() -> SimpleNamespace:
         recovery_action_claim_timeout_seconds=120,
         recovery_action_max_attempts=3,
         recovery_payment_link_expiry_hours=24,
+        recovery_approval_threshold_minor=1_000_000,
     )
 
 
@@ -177,6 +178,7 @@ async def test_run_once_executes_batch_and_closes_database(
         payment_link_lifetime=timedelta(hours=24),
         original_order=None,
         contact_hours=ContactHoursPolicy(),
+        approval_threshold_minor=settings.recovery_approval_threshold_minor,
     )
     close_database.assert_awaited_once_with()
 

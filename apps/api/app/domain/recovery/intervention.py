@@ -401,8 +401,13 @@ def decide_intervention(
     language_only_message: bool = False,
     permission_needed: bool = True,
     advice: AIAdvice | None = None,
+    message_needs_a_yes: bool = False,
 ) -> InterventionDecision:
-    """One decision for one purchase. The same facts always give the same one."""
+    """One decision for one purchase. The same facts always give the same one.
+
+    ``message_needs_a_yes``: a link exists, a payment failed unclearly, and nobody who knew of it
+    said yes. Then the approval service asks a person before the message, too.
+    """
     policy = facts.policy or {}
     given, holds = _options(
         facts,
@@ -506,6 +511,8 @@ def decide_intervention(
         required_approval=(
             _approval_reasons(facts, times, approval_threshold_minor)
             if chosen is Intervention.SUGGEST_LINK
+            else ("uncertain_failure",)
+            if chosen is Intervention.SUGGEST_MESSAGE and sent == 0 and message_needs_a_yes
             else ()
         ),
         recovery_action=(

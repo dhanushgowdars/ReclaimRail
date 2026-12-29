@@ -128,6 +128,10 @@ export type RecoveryApproval = {
   invalidation_reason: string | null;
   invalidation_changes: FactChange[];
   version: number;
+  /** create_payment_link, resume_original_order or send_recovery_message. Null for an old approval. */
+  action_type: string | null;
+  /** What a no does, and also no answer in time. */
+  without_a_yes: "open_link_is_withdrawn" | "nothing_is_asked" | null;
 };
 
 export type FactChange = { fact: string; before: unknown; after: unknown };

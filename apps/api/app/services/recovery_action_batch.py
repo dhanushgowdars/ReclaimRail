@@ -41,6 +41,7 @@ from app.services.recovery_action_executor import (
     search_unconfirmed_payment_link,
 )
 from app.services.recovery_approval_service import (
+    DEFAULT_APPROVAL_THRESHOLD_MINOR,
     expire_pending_recovery_approvals,
 )
 
@@ -95,6 +96,7 @@ class RecoveryActionBatchResult:
             RecoveryActionExecutionDisposition.POLICY_ESCALATED,
             RecoveryActionExecutionDisposition.POLICY_STOPPED,
             RecoveryActionExecutionDisposition.APPROVAL_INVALIDATED,
+            RecoveryActionExecutionDisposition.RETURNED_FOR_APPROVAL,
         }
 
         return sum(result.disposition in denied for result in self.execution_results)
@@ -256,6 +258,7 @@ async def run_recovery_action_batch(
     payment_link_lifetime: timedelta = DEFAULT_PAYMENT_LINK_LIFETIME,
     original_order: OriginalOrderRules | None = None,
     contact_hours: ContactHoursPolicy | None = None,
+    approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
 ) -> RecoveryActionBatchResult:
     _require_timezone_aware(
         reference_time,
@@ -304,6 +307,7 @@ async def run_recovery_action_batch(
                         made_at=reference_time,
                         maximum_attempts=maximum_attempts,
                         contact_hours=contact_hours,
+                        approval_threshold_minor=approval_threshold_minor,
                     )
             elif action_id in search_ids:
                 result = await search_unconfirmed_payment_link(
@@ -323,6 +327,7 @@ async def run_recovery_action_batch(
                     claim_timeout=claim_timeout,
                     maximum_attempts=maximum_attempts,
                     payment_link_lifetime=payment_link_lifetime,
+                    approval_threshold_minor=approval_threshold_minor,
                 )
 
             execution_results.append(

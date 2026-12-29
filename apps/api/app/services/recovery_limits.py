@@ -79,7 +79,8 @@ def link_needs_new_message_plan() -> ColumnElement[bool]:
     """A link exists, but the message that should carry it was cancelled or refused.
 
     New evidence cancels every waiting action. Without a new plan the customer would
-    never hear about the link.
+    never hear about the link. An earlier contact does not count: it may have been about an
+    address on the original order that is over by now.
     """
     messages = exists().where(
         RecoveryAction.recovery_case_id == RecoveryCase.id,
@@ -89,9 +90,13 @@ def link_needs_new_message_plan() -> ColumnElement[bool]:
     return and_(
         RecoveryCase.active_payment_link_id.is_not(None),
         RecoveryCase.customer_contact_allowed.is_(True),
-        RecoveryCase.last_customer_contact_at.is_(None),
         messages.where(RecoveryAction.status.in_(ended)),
-        ~messages.where(RecoveryAction.status.not_in(ended)),
+        ~messages.where(
+            or_(
+                RecoveryAction.status.not_in(ended),
+                RecoveryAction.delivery_started_at.is_not(None),
+            )
+        ),
     )
 
 

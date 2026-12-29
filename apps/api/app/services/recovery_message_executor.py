@@ -15,6 +15,8 @@ from app.db.models.purchase import PurchaseStatus
 from app.db.models.recovery import (
     RecoveryAction,
     RecoveryActionStatus,
+    RecoveryApproval,
+    RecoveryApprovalStatus,
     RecoveryAuditActor,
     RecoveryAuditEvent,
     RecoveryCase,
@@ -24,7 +26,6 @@ from app.domain.recovery import (
     RecoveryActionType,
     RecoveryCaseStatus,
     RecoveryChannel,
-    RecoveryPolicyDecision,
     RecoveryPolicyOutcome,
     ReminderPolicy,
     ReminderReason,
@@ -81,6 +82,17 @@ from app.services.recovery_action_executor import (
     _policy_disposition,
     _policy_status,
     _require_timezone_aware,
+    approval_still_holds,
+    lock_approval_and_action,
+)
+from app.services.recovery_approval_service import (
+    APPROVAL_BOUNDARY_CHECK,
+    RecoveryApprovalInvalidation,
+    RecoveryApprovalReason,
+    approval_boundary_check,
+    mark_approval_invalidated,
+    return_action_for_approval,
+    unclear_failure_without_a_yes,
 )
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
@@ -194,16 +206,21 @@ def _has_contact_for_medium(
 async def _apply_message_rules(
     session: AsyncSession,
     *,
+    approval: RecoveryApproval | None,
     action: RecoveryAction,
     recovery_case: RecoveryCase,
     payment_attempt: PaymentAttempt,
     evaluated_at: datetime,
     contact_key: ContactKey | None,
     recipient: Recipient | None = None,
-) -> RecoveryPolicyDecision:
-    """Judge one message by the facts as they are now, and record a refusal.
+) -> RecoveryActionExecutionDisposition | None:
+    """Judge one message by the facts as they are now, and record a refusal. None: it may go.
 
-    The caller holds the locks on the action, the case and the payment attempt.
+    A message asks for the money of its link again. So an unclear failure that nobody decided
+    about needs a person here as well, also when the link was made before it (invariant 30).
+    A yes about this very message holds only for the facts the person saw, both when the message
+    is prepared and just before it leaves (invariants 12 and 13).
+    The caller holds the locks on the approval, the action, the case and the payment attempt.
     """
     purchase = await lock_purchase_for_attempt(
         session,
@@ -242,6 +259,17 @@ async def _apply_message_rules(
     )
     proposal = _build_proposal(action)
     decision = evaluate_recovery_proposal(snapshot, proposal, evaluated_at=evaluated_at)
+    person_needed_for = (
+        (RecoveryApprovalReason.UNCERTAIN_FAILURE,)
+        if snapshot.uncertain_failure_until is not None
+        and await unclear_failure_without_a_yes(
+            session,
+            recovery_case_id=recovery_case.id,
+            purchase_id=purchase.id,
+            at=evaluated_at,
+        )
+        else ()
+    )
 
     action.policy_outcome = decision.outcome.value
     action.policy_guardrails = [guardrail.value for guardrail in decision.guardrails]
@@ -252,11 +280,15 @@ async def _apply_message_rules(
             proposal,
             evaluated_at=evaluated_at,
         )
-    ] + [
-        check
-        for check in (action.policy_check_results or [])
-        if check.get("code") == "human_approval_boundary"
-    ]
+    ] + (
+        [approval_boundary_check(action, reasons=person_needed_for)]
+        if person_needed_for
+        else [
+            check
+            for check in (action.policy_check_results or [])
+            if check.get("code") == APPROVAL_BOUNDARY_CHECK
+        ]
+    )
     action.policy_explanation = decision.explanation
     action.policy_evaluated_at = decision.evaluated_at
 
@@ -274,6 +306,16 @@ async def _apply_message_rules(
             executed_at=evaluated_at,
             recheck_at=temporary_refusal_recheck_at(decision, snapshot),
         )
+        if approval is not None and approval.status == RecoveryApprovalStatus.APPROVED.value:
+            mark_approval_invalidated(
+                approval,
+                reason=RecoveryApprovalInvalidation.POLICY_REFUSED,
+                changes=[
+                    {"fact": "policy", "before": "allow", "after": guardrail.value}
+                    for guardrail in decision.guardrails
+                ],
+                invalidated_at=evaluated_at,
+            )
 
         await append_recovery_audit_event(
             session,
@@ -304,8 +346,30 @@ async def _apply_message_rules(
                 occurred_at=evaluated_at,
             ),
         )
+        return _policy_disposition(decision.outcome)
 
-    return decision
+    if approval is not None and not await approval_still_holds(
+        session,
+        approval=approval,
+        action=action,
+        recovery_case=recovery_case,
+        purchase=purchase,
+        snapshot=snapshot,
+        executed_at=evaluated_at,
+    ):
+        return RecoveryActionExecutionDisposition.APPROVAL_INVALIDATED
+    if person_needed_for:
+        await return_action_for_approval(
+            session,
+            action=action,
+            recovery_case=recovery_case,
+            reasons=person_needed_for,
+            threshold_minor=None,
+            uncertain_failure_until=snapshot.uncertain_failure_until,
+            returned_at=evaluated_at,
+        )
+        return RecoveryActionExecutionDisposition.RETURNED_FOR_APPROVAL
+    return None
 
 
 async def confirm_recovery_message_send(
@@ -325,9 +389,7 @@ async def confirm_recovery_message_send(
     was known when Razorpay was asked. The moment of sending is saved first, so a crash after
     this point is known to be one where the message may have arrived.
     """
-    action = await session.scalar(
-        select(RecoveryAction).where(RecoveryAction.id == prepared.action_id).with_for_update(),
-    )
+    approval, action = await lock_approval_and_action(session, prepared.action_id)
     recovery_case = await session.scalar(
         select(RecoveryCase).where(RecoveryCase.id == prepared.recovery_case_id).with_for_update(),
     )
@@ -350,8 +412,9 @@ async def confirm_recovery_message_send(
         raise RecoveryActionPaymentNotFoundError(
             f"Payment attempt {recovery_case.payment_attempt_id} does not exist",
         )
-    decision = await _apply_message_rules(
+    refused = await _apply_message_rules(
         session,
+        approval=approval,
         action=action,
         recovery_case=recovery_case,
         payment_attempt=payment_attempt,
@@ -359,8 +422,8 @@ async def confirm_recovery_message_send(
         contact_key=contact_key,
         recipient=recipient,
     )
-    if decision.outcome is not RecoveryPolicyOutcome.ALLOW:
-        return _policy_disposition(decision.outcome)
+    if refused is not None:
+        return refused
     assert payment_attempt.purchase_id is not None
     problem = judge_answer(
         answer,
@@ -607,14 +670,7 @@ async def prepare_recovery_message_action(
             "Message action maximum attempts must be positive",
         )
 
-    action_result = await session.execute(
-        select(RecoveryAction)
-        .where(
-            RecoveryAction.id == action_id,
-        )
-        .with_for_update(),
-    )
-    action = action_result.scalar_one_or_none()
+    approval, action = await lock_approval_and_action(session, action_id)
 
     if action is None:
         raise RecoveryActionNotFoundError(
@@ -676,6 +732,14 @@ async def prepare_recovery_message_action(
         raise RecoveryActionCaseNotFoundError(
             f"Recovery case {action.recovery_case_id} does not exist",
         )
+    if (
+        action.status != RecoveryActionStatus.EXECUTING.value
+        and recovery_case.status != RecoveryCaseStatus.READY.value
+    ):
+        # Another step of this case is running, or its plan ended while we waited for the case.
+        raise RecoveryActionNotExecutableError(
+            f"Recovery case {recovery_case.id} is {recovery_case.status}, not ready for a message",
+        )
 
     payment_result = await session.execute(
         select(PaymentAttempt)
@@ -691,22 +755,21 @@ async def prepare_recovery_message_action(
             f"Payment attempt {recovery_case.payment_attempt_id} does not exist",
         )
 
-    decision = await _apply_message_rules(
+    refused = await _apply_message_rules(
         session,
+        approval=approval,
         action=action,
         recovery_case=recovery_case,
         payment_attempt=payment_attempt,
         evaluated_at=executed_at,
         contact_key=contact_key,
     )
-    if decision.outcome is not RecoveryPolicyOutcome.ALLOW:
+    if refused is not None:
         return RecoveryMessageActionPreparation(
             terminal_result=RecoveryActionExecutionResult(
                 action_id=action.id,
                 recovery_case_id=recovery_case.id,
-                disposition=_policy_disposition(
-                    decision.outcome,
-                ),
+                disposition=refused,
             ),
         )
 

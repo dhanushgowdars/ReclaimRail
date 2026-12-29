@@ -62,6 +62,7 @@ const REMINDER_REASONS: Record<string, string> = {
   permission_cannot_be_checked: "We could not check whether this customer asked us to stop.",
   contact_limit_reached: "The customer already got the two messages we allow.",
   dispute_reported: "The customer's bank reported a dispute.",
+  unclear_payment_failure: "A payment failed and the reason is unclear, so we do not ask again.",
   rules_refused: "A safety rule does not allow it right now.",
   message_not_accepted: "Razorpay did not accept the message. We do not try again.",
   delivery_unknown: "It may have arrived, so we do not send it again.",

@@ -78,7 +78,10 @@ from app.services.purchase_evidence import (
     load_purchase_state,
 )
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES
-from app.services.recovery_approval_service import DEFAULT_APPROVAL_THRESHOLD_MINOR
+from app.services.recovery_approval_service import (
+    DEFAULT_APPROVAL_THRESHOLD_MINOR,
+    unclear_failure_without_a_yes,
+)
 from app.services.shadow_parts import note_decision
 
 LOGGER = logging.getLogger(__name__)
@@ -325,6 +328,17 @@ async def make_decision(
         language_only_message=messages.language_only,
         permission_needed=not payment_lab,
         advice=advice,
+        message_needs_a_yes=(
+            snapshot.uncertain_failure_until is not None
+            and recovery_case.active_payment_link_id is not None
+            and recovery_case.purchase_id is not None
+            and await unclear_failure_without_a_yes(
+                session,
+                recovery_case_id=recovery_case.id,
+                purchase_id=recovery_case.purchase_id,
+                at=as_of,
+            )
+        ),
     )
     readings = await _readings(session, facts.purchase_id)
     suggested: tuple[EvidenceConnection, ...] = ()

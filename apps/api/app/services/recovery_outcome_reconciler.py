@@ -36,6 +36,7 @@ from app.integrations.razorpay.payment_links import (
 )
 from app.services.link_withdrawal import withdraw_link_past_deadline
 from app.services.purchase_service import (
+    DEADLINE_REASONS,
     attach_recovery_link_order,
     lock_purchase_for_attempt,
     name_double_payment,
@@ -509,6 +510,13 @@ def _mark_case_closed_without_recovery(
     }
     close_reason = close_reasons.get(outcome_status)
     if close_reason is None:
+        return False
+    if recovery_case.link_withdrawal_reason in DEADLINE_REASONS and recovery_case.status in {
+        RecoveryCaseStatus.ESCALATED.value,
+        RecoveryCaseStatus.CANCELLED.value,
+    }:
+        # The withdrawal of the link closes it, or leaves it with the person who has it. Closed
+        # already, it keeps the reason that says why.
         return False
     if (
         recovery_case.status == RecoveryCaseStatus.CANCELLED.value

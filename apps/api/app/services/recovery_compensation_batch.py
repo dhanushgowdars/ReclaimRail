@@ -20,6 +20,7 @@ from app.integrations.razorpay.payment_links import (
 )
 from app.services.link_withdrawal import lost_link_is_searched
 from app.services.purchase_service import (
+    DEADLINE_REASONS,
     discover_pending_purchase_joins,
     settle_purchase_join,
 )
@@ -175,7 +176,15 @@ async def discover_compensatable_recovery_case_ids(
                         Purchase.paid_recovery_case_id != RecoveryCase.id,
                     ),
                 ),
-                RecoveryCase.link_withdrawal_reason.is_not(None),
+                and_(
+                    RecoveryCase.link_withdrawal_reason.is_not(None),
+                    # Its link is over, and a person has the case for another reason.
+                    or_(
+                        RecoveryCase.link_withdrawal_reason.not_in(DEADLINE_REASONS),
+                        RecoveryCase.status != RecoveryCaseStatus.ESCALATED.value,
+                        RecoveryCase.active_payment_link_id.is_not(None),
+                    ),
+                ),
                 # Attempts stored before purchases existed have no purchase yet.
                 PaymentAttempt.current_state.in_(
                     STOP_RECOVERY_STATE_VALUES,

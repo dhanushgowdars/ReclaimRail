@@ -634,7 +634,7 @@ def build_recovery_policy_checks(
         )
         append(
             "no_live_pay_address",
-            "No open address on the original order",
+            "No other open way to pay",
             "One is still open" if case.pay_address_live else "None open",
             "The customer never gets two ways to pay for one purchase at the same time",
             not case.pay_address_live,

@@ -573,7 +573,7 @@ async def refusal_now(
         recovery_attempt_count=0,
         customer_message_count=0,
         last_customer_contact_at=None,
-        pay_address_live=False,
+        pay_address_live=found.limits.link_without_end,
     )
     if not we_ask:
         snapshot = replace(

@@ -816,6 +816,7 @@ async def _read_shop_reference(
         order.notes,
         receipt=order.receipt,
     )
+    attempt.recovery_action_id = attempt.recovery_action_id or recovery_action_id(order.notes)
     if (
         attempt.merchant_reference is None
         and order.receipt is None
@@ -825,7 +826,6 @@ async def _read_shop_reference(
         # "none" but unknown, and another order may be paying for the same purchase.
         LOGGER.warning("An order has no receipt, so its shop purchase stays unknown")
         return
-    attempt.recovery_action_id = attempt.recovery_action_id or recovery_action_id(order.notes)
     account_id = await account_of_our_key(
         session,
         provider=attempt.provider,

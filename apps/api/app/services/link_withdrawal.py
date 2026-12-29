@@ -19,7 +19,11 @@ from app.db.models.recovery import (
     RecoveryCase,
 )
 from app.domain.recovery import RecoveryActionType, RecoveryCaseStatus
-from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES
+from app.services.purchase_service import (
+    AFTER_DEADLINE_REASON,
+    NO_DEADLINE_REASON,
+    TERMINAL_CASE_STATUS_VALUES,
+)
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
@@ -31,11 +35,6 @@ AMOUNT_CHANGED_REASON: Final = "purchase_amount_changed_by_shop"
 SAID_BY_THE_SHOP: Final = frozenset({ENDED_BY_SHOP_REASON, AMOUNT_CHANGED_REASON})
 # Our own rules ended the recovery while its link was open.
 RECOVERY_STOPPED_REASON: Final = "recovery_stopped"
-# Razorpay did not say that the link ends when it must, or still takes money after that moment.
-NO_DEADLINE_REASON: Final = "payment_link_deadline_not_confirmed"
-AFTER_DEADLINE_REASON: Final = "payment_link_open_after_deadline"
-# Until Razorpay confirms the end of such a link, the purchase gets no second case beside it.
-DEADLINE_REASONS: Final = frozenset({NO_DEADLINE_REASON, AFTER_DEADLINE_REASON})
 DEADLINE_EVENT: Final = "action.payment_link.deadline_not_kept"
 # How long after each empty search for a link whose answer was lost the next one follows.
 LINK_SEARCH_DELAYS: Final = (timedelta(seconds=30), timedelta(minutes=2), timedelta(minutes=10))
@@ -163,7 +162,10 @@ async def withdraw_link_past_deadline(
         return False
     kept = provider_says is not None and must_end_by is not None and provider_says <= must_end_by
     recovery_case.link_withdrawal_reason = AFTER_DEADLINE_REASON if kept else NO_DEADLINE_REASON
-    recovery_case.status = RecoveryCaseStatus.WAITING.value
+    # A person may have it for another reason, such as a dispute. That does not end with the link.
+    with_a_person = recovery_case.status == RecoveryCaseStatus.ESCALATED.value
+    if not with_a_person:
+        recovery_case.status = RecoveryCaseStatus.WAITING.value
     recovery_case.next_action_at = None
     recovery_case.version += 1
     await append_recovery_audit_event(
@@ -180,6 +182,7 @@ async def withdraw_link_past_deadline(
                 "must_end_by": must_end_by.isoformat() if must_end_by is not None else None,
                 "razorpay_says": provider_says.isoformat() if provider_says is not None else None,
                 "next_step": "cancel_the_link_at_razorpay",
+                "with_a_person": with_a_person,
             },
             occurred_at=at,
         ),

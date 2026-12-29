@@ -19,6 +19,7 @@ import logging
 from collections.abc import Collection, Sequence
 from datetime import datetime
 from enum import StrEnum
+from typing import Final
 from uuid import UUID, uuid4
 
 from sqlalchemy import Case, ColumnElement, and_, case, exists, func, or_, select, update
@@ -48,6 +49,11 @@ from app.services.original_order_credit import (
 
 LOGGER = logging.getLogger("reclaimrail.purchases")
 SUCCESSFUL_PAYMENT_STATE_VALUES = frozenset(state.value for state in STOP_RECOVERY_STATES)
+# Razorpay did not say that the link ends when it must, or still takes money after that moment.
+NO_DEADLINE_REASON: Final = "payment_link_deadline_not_confirmed"
+AFTER_DEADLINE_REASON: Final = "payment_link_open_after_deadline"
+# Until Razorpay confirms the end of such a link, the purchase gets no second case beside it.
+DEADLINE_REASONS: Final = frozenset({NO_DEADLINE_REASON, AFTER_DEADLINE_REASON})
 TERMINAL_CASE_STATUS_VALUES = frozenset(
     {
         RecoveryCaseStatus.RECOVERED.value,
@@ -766,7 +772,10 @@ async def _move_cases(
                 exists().where(
                     RecoveryCase.purchase_id == target.id,
                     RecoveryCase.status.not_in(TERMINAL_CASE_STATUS_VALUES),
-                    RecoveryCase.link_withdrawal_reason.is_(None),
+                    or_(
+                        RecoveryCase.link_withdrawal_reason.is_(None),
+                        RecoveryCase.link_withdrawal_reason.in_(DEADLINE_REASONS),
+                    ),
                 ),
             ),
         ),

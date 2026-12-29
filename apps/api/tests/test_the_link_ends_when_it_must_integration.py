@@ -6,30 +6,37 @@ case. All answers of Razorpay are written by us. Nothing here says how the real 
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from app.db.models.recovery import RecoveryAction, RecoveryAuditEvent
+from app.db.models.payment import PaymentAttempt
+from app.db.models.purchase import Purchase
+from app.db.models.recovery import RecoveryAction, RecoveryAuditEvent, RecoveryCase
 from app.db.models.recovery_outcome import RecoveryOutcome
+from app.domain.recovery import RecoveryChannel
 from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLink,
     RazorpayPaymentLinkProviderError,
 )
-from app.services.link_withdrawal import (
+from app.services.contact_permission_service import record_shop_permission
+from app.services.link_withdrawal import DEADLINE_EVENT
+from app.services.purchase_service import (
     AFTER_DEADLINE_REASON,
-    DEADLINE_EVENT,
     NO_DEADLINE_REASON,
+    lock_purchase_for_attempt,
 )
 from app.services.recovery_action_batch import run_recovery_action_batch
 from app.services.recovery_compensation_batch import run_recovery_compensation_batch
 from app.services.recovery_outcome_batch import run_recovery_outcome_batch
+from tests.test_a_payment_learns_its_shop_integration import number, second_order
 from tests.test_purchase_recovery_integration import FakePaymentLinks, Shop, at, run_intake, shop
 from tests.test_recovery_reminder_integration import (
     MORNING,
     Razorpay,
+    disputes_the_payment,
     payment,
     razorpay,
     state,
@@ -48,6 +55,7 @@ class OtherDeadline(FakePaymentLinks):
 
     says: Callable[[int], object] = lambda asked: asked
     cannot_cancel: bool = False
+    refused_with: int = 503
 
     def _view(self, link: dict[str, Any]) -> RazorpayPaymentLink:
         return super()._view(link | {"expire_by": self.says(link["expire_by"])})
@@ -55,7 +63,11 @@ class OtherDeadline(FakePaymentLinks):
     async def cancel_payment_link(self, payment_link_id: str) -> RazorpayPaymentLink:
         if self.cannot_cancel:
             self.calls.append("cancel")
-            raise RazorpayPaymentLinkProviderError("unavailable", retryable=True, status_code=503)
+            raise RazorpayPaymentLinkProviderError(
+                "not cancelled",
+                retryable=self.refused_with >= 500,
+                status_code=self.refused_with,
+            )
         return await super().cancel_payment_link(payment_link_id)
 
 
@@ -158,7 +170,7 @@ async def test_an_end_that_cannot_be_confirmed_stays_visible_and_opens_no_second
 ) -> None:
     links = OtherDeadline(says=lambda asked: None, cannot_cancel=True)
     case_id = await failed_payment(razorpay, links)
-    for minute in (4, 10, END + 1):
+    for minute in (4, 5, 8, 19, END + 1):
         await withdraw(razorpay, minute)
         case = await razorpay.shop.case(case_id)
         assert (case.closed_at, case.link_withdrawal_reason) == (None, NO_DEADLINE_REASON)
@@ -175,7 +187,7 @@ async def test_an_end_that_cannot_be_confirmed_stays_visible_and_opens_no_second
     assert (razorpay.sent, links.calls.count("create")) == ([], 1)
 
     links.cannot_cancel = False
-    await withdraw(razorpay, END + 60)
+    await withdraw(razorpay, END + 62)
     assert (await razorpay.shop.case(case_id)).close_reason == NO_DEADLINE_REASON
 
 
@@ -221,9 +233,14 @@ async def test_a_promise_that_is_gone_stops_the_message(
     (note,) = await told(razorpay.shop, case_id, "action.recovery_message.not_sent")
     assert note["reason"] == "link_deadline_not_confirmed"
 
+    # The person keeps the case. Its link is over all the same.
     await look(razorpay, 5)
     await withdraw(razorpay, 6)
-    assert (await razorpay.shop.case(case_id)).close_reason == NO_DEADLINE_REASON
+    await look(razorpay, 7)
+    case = await razorpay.shop.case(case_id)
+    assert (case.status, case.active_payment_link_id) == ("escalated", None)
+    (link,) = links.links.values()
+    assert link["status"] == "cancelled"
 
 
 @pytest.mark.asyncio
@@ -368,3 +385,135 @@ async def test_money_on_the_link_that_is_told_after_its_end_is_earned_once(
     purchase = await razorpay.shop.purchase()
     assert (purchase.status, purchase.paid_source) == ("paid", "recovery_link")
     assert len(razorpay.sent) == 1
+
+
+# --- Found by the independent read. -------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status_code", [400, 503])
+async def test_a_link_that_cannot_be_taken_back_reaches_a_person_and_is_asked_about_slowly(
+    razorpay: Razorpay,  # noqa: F811
+    status_code: int,
+) -> None:
+    """It never ends by itself. Three quick tries, then a person sees it, and one try an hour."""
+    links = OtherDeadline(says=lambda asked: None, cannot_cancel=True, refused_with=status_code)
+    case_id = await failed_payment(razorpay, links)
+    links.calls.clear()
+    for minute in range(3, 3 + 12 * 60):
+        await withdraw(razorpay, minute)
+    case = await razorpay.shop.case(case_id)
+    assert (case.status, case.link_withdrawal_reason) == ("escalated", NO_DEADLINE_REASON)
+    assert case.closed_at is None and case.active_payment_link_id is not None
+    assert 12 <= links.calls.count("cancel") <= 16
+
+    links.cannot_cancel = False
+    await withdraw(razorpay, 14 * 60)
+    await look(razorpay, 14 * 60 + 1)
+    case = await razorpay.shop.case(case_id)
+    assert (case.status, case.close_reason) == ("cancelled", NO_DEADLINE_REASON)
+
+
+@pytest.mark.asyncio
+async def test_a_dispute_stays_with_the_person_when_the_link_is_taken_back(
+    razorpay: Razorpay,  # noqa: F811
+) -> None:
+    links = OtherDeadline()
+    razorpay.shop.links = links
+    case_id = await razorpay.first_message()
+    await disputes_the_payment(razorpay, case_id)
+    async with razorpay.shop.sessions.begin() as session:
+        await session.execute(
+            update(RecoveryCase).where(RecoveryCase.id == case_id).values(updated_at=at(90))
+        )
+    await run_intake(razorpay.shop, 110)
+    assert (await razorpay.shop.case(case_id)).status == "escalated"
+
+    links.says = lambda asked: None
+    for minute in (111, 112, 113, 114):
+        await look(razorpay, minute)
+        await withdraw(razorpay, minute)
+    case = await razorpay.shop.case(case_id)
+    assert (case.status, case.closed_at, case.active_payment_link_id) == ("escalated", None, None)
+    assert links.calls.count("cancel") == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("without_end", ["older", "newer"])
+async def test_joined_orders_get_no_second_way_beside_a_link_without_an_end(
+    razorpay: Razorpay,  # noqa: F811
+    without_end: str,
+) -> None:
+    """Two orders turn out to be one purchase while the link of one cannot be taken back."""
+    mine = razorpay.shop
+    links = OtherDeadline(says=lambda asked: None, cannot_cancel=True)
+    mine.links = links
+    second = second_order(mine)
+    orders = {"a": mine.order_id, "b": second}
+    first, other = ("a", "b") if without_end == "older" else ("b", "a")
+    await mine.webhook("a", "failed", 0, order_id=mine.order_id)
+    await mine.webhook("b", "failed", 0.5, order_id=second)
+    async with mine.sessions.begin() as session:
+        for order_id in orders.values():
+            purchase_id = await session.scalar(
+                select(Purchase.id).where(Purchase.provider_reference == order_id)
+            )
+            assert purchase_id is not None
+            await record_shop_permission(
+                session,
+                order_purchase_id=purchase_id,
+                account_id=mine.account_id,
+                order_id=order_id,
+                channels=(RecoveryChannel.SMS,),
+                recorded_at=at(1),
+            )
+    await run_intake(mine, 2)
+    cases = {}
+    async with mine.sessions() as session:
+        for name in "ab":
+            cases[name] = await session.scalar(
+                select(RecoveryCase.id)
+                .join(PaymentAttempt, PaymentAttempt.id == RecoveryCase.payment_attempt_id)
+                .where(PaymentAttempt.provider_payment_id == mine.payment_id(name))
+            )
+    assert None not in cases.values()
+    # Only one of the two has asked for its link when the orders are joined.
+    action = await link_action(mine, cast(UUID, cases[first]))
+    await mine.send_link(action.id, 3)
+    links.says = lambda asked: asked
+    reference = number(mine)
+    async with mine.sessions.begin() as session:
+        await session.execute(
+            update(PaymentAttempt)
+            .where(PaymentAttempt.provider_payment_id.in_([mine.payment_id(name) for name in "ab"]))
+            .values(merchant_reference=reference)
+        )
+    for name in "ab":
+        async with mine.sessions.begin() as session:
+            attempt = await session.scalar(
+                select(PaymentAttempt).where(
+                    PaymentAttempt.provider_payment_id == mine.payment_id(name)
+                )
+            )
+            assert attempt is not None
+            await lock_purchase_for_attempt(session, attempt, observed_at=at(6))
+    await withdraw(razorpay, 7)
+    for minute in (8, 25, 45, 90):
+        async with mine.sessions.begin() as session:
+            await session.execute(
+                update(RecoveryCase)
+                .where(RecoveryCase.id.in_(list(cases.values())))
+                .values(updated_at=at(minute - 5))
+            )
+        await run_intake(mine, minute)
+        await run_recovery_action_batch(
+            mine.sessions, provider=links.provider, reference_time=at(minute)
+        )
+        await razorpay.messages(minute + 1)
+
+    kept = await mine.case(cast(UUID, cases[first]))
+    stopped = await mine.case(cast(UUID, cases[other]))
+    assert stopped.purchase_id == kept.purchase_id
+    assert kept.link_withdrawal_reason == NO_DEADLINE_REASON
+    assert stopped.active_payment_link_id is None
+    assert (len(links.links), razorpay.sent) == (1, [])

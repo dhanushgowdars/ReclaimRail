@@ -201,5 +201,43 @@ def test_the_demo_without_containers_takes_nothing_from_this_computer(
         assert "of_the_owner" not in str(environment)
         address = environment.get("RECLAIMRAIL_DATABASE_URL", f"/{local.DATABASE}")
         assert address.endswith(f"/{local.DATABASE}")
+    assert set(wanted) <= set(local.LOGS), "a reset would leave a log behind"
     hosts = json.loads(wanted["workers"][1]["SIMULATED_HOSTS"])
     assert all(str(place).startswith("127.0.0.1:") for place in hosts.values())
+
+
+@pytest.mark.parametrize("ours", [True, False])
+def test_a_reset_touches_nothing_without_the_mark_of_the_demo(
+    ours: bool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    asked: list[str] = []
+
+    class FakeRedis:
+        @classmethod
+        def from_url(cls, _: str) -> "FakeRedis":
+            return cls()
+
+        def exists(self, _: str) -> bool:
+            return ours
+
+        def flushdb(self) -> None:
+            asked.append("FLUSHDB")
+
+        def close(self) -> None:
+            pass
+
+    async def database(_: str, *statements: str) -> list[Any]:
+        asked.extend(line for line in statements if not line.startswith("SELECT"))
+        return [local.MARK if ours else ""]
+
+    monkeypatch.setattr("redis.Redis", FakeRedis)
+    monkeypatch.setattr(local, "_database", database)
+    for name in ("razorpay.json", "of_somebody_else.txt"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    local.reset("postgresql+asyncpg://me@127.0.0.1/mine", "redis://127.0.0.1/15", tmp_path)
+    drop = f'DROP DATABASE "{local.DATABASE}" WITH (FORCE)'
+    assert asked == ([drop, "FLUSHDB"] if ours else [])
+    assert [path.name for path in tmp_path.iterdir()] == ["of_somebody_else.txt"]
+    if not ours:
+        with pytest.raises(SystemExit):
+            local.prepare("postgresql+asyncpg://me@127.0.0.1/mine", "redis://127.0.0.1/15")

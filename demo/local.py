@@ -15,7 +15,6 @@ import argparse
 import asyncio
 import contextlib
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -32,6 +31,8 @@ DATABASE = "reclaimrail_simulated_demo"
 # On the database and in Redis. Nothing without this mark is ever emptied or deleted.
 MARK = "Made by the simulated demo of ReclaimRail. The demo may delete it."
 MARK_KEY = "reclaimrail-simulated-demo"
+LOGS = ("razorpay", "shop", "api", "webhook", "workers", "web", "door")
+KEPT = ("razorpay.json", "shop.sqlite3", *(f"{name}.log" for name in LOGS))
 CLOSED = "http://127.0.0.1:9"
 # Ports of the processes behind the door. Only this computer sees them.
 INSIDE = {
@@ -50,7 +51,7 @@ def values(name: str) -> dict[str, str]:
 
 
 def ports() -> dict[str, int]:
-    given = {**INSIDE, **values("ports.env")}
+    given: dict[str, int | str] = {**INSIDE, **values("ports.env")}
     return {name: int(os.environ.get(name) or value) for name, value in given.items()}
 
 
@@ -149,7 +150,9 @@ def reset(database_url: str, redis_url: str, folder: Path) -> None:
     with contextlib.closing(Redis.from_url(redis_url)) as redis:
         if redis.exists(MARK_KEY):
             redis.flushdb()
-    shutil.rmtree(folder, ignore_errors=True)
+    # Only the files of the demo, whatever folder was named.
+    for name in KEPT:
+        (folder / name).unlink(missing_ok=True)
     print("SIMULATED | The demo is empty again.")
 
 

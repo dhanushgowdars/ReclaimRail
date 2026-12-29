@@ -193,7 +193,7 @@ class Demo:
         )
 
 
-def wait_for(what: str, look: Callable[[], T], seconds: float = PATIENCE) -> T:
+def wait_for(what: str, look: Callable[[], T | None], seconds: float = PATIENCE) -> T:
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if found := look():

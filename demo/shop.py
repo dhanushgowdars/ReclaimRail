@@ -22,12 +22,12 @@ SHOP_FOLDER = os.environ.get("DEMO_SHOP_FOLDER") or str(
 )
 sys.path.insert(0, SHOP_FOLDER)
 
-import shop  # type: ignore[import-not-found]  # noqa: E402
+import shop  # noqa: E402
 
 SIGNED = ("Account", "Event", "Timestamp", "Signature")
 
 
-class DemoShop(shop.Shop):  # type: ignore[misc]
+class DemoShop(shop.Shop):
     """Keeps the headers of each message that the shop itself found genuine."""
 
     def __init__(self, config: Any) -> None:
@@ -74,11 +74,11 @@ class DemoShop(shop.Shop):  # type: ignore[misc]
         }
 
 
-class DemoHandler(shop.Handler):  # type: ignore[misc]
+class DemoHandler(shop.Handler):
     def do_GET(self) -> None:
         match = re.fullmatch(r"/demo/orders/([A-Za-z0-9_-]{32})", self.path)
         if match is None:
-            return super().do_GET()  # type: ignore[no-any-return]
+            return super().do_GET()
         found = self.shop.shown(match[1])
         self._answer(404 if found is None else 200, json.dumps(found).encode(), "application/json")
 

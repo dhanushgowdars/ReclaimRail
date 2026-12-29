@@ -539,8 +539,9 @@ async def refusal_now(
 ) -> PageAnswer | None:
     """Every rule of recovery again, at this moment. None: nothing speaks against paying.
 
-    A day that the customer named and the asking of another agent hold back our asking
-    (``we_ask``), and not a customer who opens the page by themselves. Four rules are about
+    A day that the customer named, the asking of another agent and a message about another
+    purchase that nobody has read hold back our asking (``we_ask``), and not a customer who opens
+    the page by themselves. Four rules are about
     making or announcing a way to pay, and that is done: the number of tries and messages, the
     pause between messages, the open address itself, and the amount above which a person must
     have agreed before the address was made.
@@ -573,6 +574,7 @@ async def refusal_now(
             customer_named_a_day=False,
             another_agent_until=None,
             another_agent_charge_open=False,
+            customer_message_open=found.limits.own_message_open,
         )
     decision = evaluate_recovery_proposal(
         snapshot,

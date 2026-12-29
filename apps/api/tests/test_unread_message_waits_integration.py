@@ -3,8 +3,8 @@
 The measure of missed stops said "after a day". **For the purchase that the message is about** it
 does not: each way to the customer is walked with the real services and PostgreSQL, nine days later,
 with a person who never came. Each has its control: the same steps without a message do reach the
-customer. **For another purchase of the same person contact goes on**, see the last part. Razorpay
-and the shop are stand-ins.
+customer. The last part looks at another purchase of the same person. Razorpay and the shop are
+stand-ins.
 """
 
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -368,20 +368,19 @@ async def first_message_for_another_purchase(razorpay: Razorpay) -> int:
     [
         # Understood: it counts for the person, on every purchase.
         ("Please stop messaging me", 0),
-        # Not understood: it waits on its own purchase, and the other purchase is not asked.
-        (EACH_KIND[0].text, 1),
+        # Not understood: it may be a stop, so the person is not written to until it was read.
+        (EACH_KIND[0].text, 0),
     ],
     ids=["understood", "not_understood"],
 )
 async def test_what_a_stop_means_for_another_purchase_of_the_same_person(
     razorpay: Razorpay, said: str, sent: int
 ) -> None:
-    """An open weakness, written down as it is today and not approved by this test. A message that
-    waits for a person holds back one purchase only. Whether it should hold back the person is a
-    decision of the owner about contact. If that changes, the second line becomes 0."""
+    """Decided by the owner (T-154): what may be a stop holds back the person at this shop. The
+    details stand in ``test_a_possible_stop_holds_the_person_integration.py``."""
     await razorpay.first_message()
     message = await stored(razorpay.shop, (await say(razorpay.shop, said, 10)).message_id)
-    assert message.contact_stopped is (sent == 0)
+    assert message.contact_stopped is (said != EACH_KIND[0].text)
     assert await first_message_for_another_purchase(razorpay) == sent
 
 

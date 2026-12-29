@@ -2,7 +2,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,7 +10,7 @@ from app.db.models.payment import (
     PaymentAttempt,
     PaymentStateTransition,
 )
-from app.db.models.purchase import Purchase, PurchaseReferenceType
+from app.db.models.purchase import Purchase
 from app.domain.payments import (
     PaymentLifecycleEvent,
     PaymentState,
@@ -29,8 +29,9 @@ from app.services.payment_truth_service import record_webhook_transition_truth
 from app.services.purchase_service import (
     PurchaseConflictError,
     lock_purchase_for_attempt,
-    merchant_purchase_reference,
+    name_the_purchase,
 )
+from app.services.shop_identity_service import let_the_event_name_the_shop
 
 
 class PaymentProjectionConflictError(ValueError):
@@ -230,8 +231,12 @@ def apply_payment_event_to_projection(
     # about one event, so the first one seen is kept.
     attempt.merchant_reference = attempt.merchant_reference or event.merchant_reference
     attempt.recovery_action_id = attempt.recovery_action_id or event.recovery_action_id
-    if evidence_source is PaymentEvidenceSource.VERIFIED_WEBHOOK:
-        # So is the shop, also when the event changes no state. Only a signed event names it.
+    if evidence_source in (
+        PaymentEvidenceSource.VERIFIED_WEBHOOK,
+        PaymentEvidenceSource.PROVIDER_PAYMENT_API,
+    ):
+        # So is the shop, also when the event changes no state. A signed event names it. An answer
+        # names it only where it is proven that it is about the account of our own key.
         attempt.account_id = attempt.account_id or event.account_id
     if refunds is not None:
         apply_refunds(
@@ -364,7 +369,12 @@ async def lock_payment_attempt(
 
 
 async def _name_the_shop_of_the_purchase(
-    session: AsyncSession, purchase: Purchase, account_id: str, *, first_named: bool
+    session: AsyncSession,
+    purchase: Purchase,
+    account_id: str,
+    *,
+    first_named: bool,
+    named_at: datetime,
 ) -> None:
     """An order that was joined before its shop was known: its purchase learns the shop as well.
 
@@ -377,33 +387,22 @@ async def _name_the_shop_of_the_purchase(
         )
     if first_named and purchase.account_id not in (None, account_id):
         raise PaymentProjectionConflictError("Payment account does not match its purchase")
-    if (
-        purchase.account_id is not None
-        or purchase.reference_type != PurchaseReferenceType.MERCHANT.value
-    ):
-        return
-    number = purchase.provider_reference.partition(":")[2]
-    named = merchant_purchase_reference(account_id, number)
-    # The lock of everybody who looks this number up. They take it before the row, and we hold the
-    # row already, so we never wait for it. The next event of the purchase tries again.
-    free = await session.scalar(
-        select(
-            func.pg_try_advisory_xact_lock(
-                func.hashtextextended(f"{purchase.provider}:{number}", 0),
-            )
+    await name_the_purchase(session, purchase, account_id, named_at=named_at)
+
+
+async def learn_the_shop(
+    session: AsyncSession, attempt: PaymentAttempt, account_id: str | None, *, learned_at: datetime
+) -> None:
+    """Put a stored payment into its purchase again, with the shop that is proven for it, if any.
+
+    The caller holds the lock of the payment.
+    """
+    attempt.account_id = attempt.account_id or account_id
+    purchase = await lock_purchase_for_attempt(session, attempt, observed_at=learned_at)
+    if account_id is not None:
+        await _name_the_shop_of_the_purchase(
+            session, purchase, account_id, first_named=False, named_at=learned_at
         )
-    )
-    if not free or await session.scalar(
-        select(
-            exists().where(
-                Purchase.provider == purchase.provider, Purchase.provider_reference == named
-            )
-        )
-    ):
-        return
-    purchase.account_id = account_id
-    purchase.provider_reference = named
-    await session.flush()
 
 
 async def project_payment_lifecycle_event(
@@ -433,6 +432,14 @@ async def project_payment_lifecycle_event(
         )
 
     await lock_recovery_of_order(session, provider=event.provider, provider_order_id=event.order_id)
+    if event.account_id is not None and evidence_source is PaymentEvidenceSource.VERIFIED_WEBHOOK:
+        await let_the_event_name_the_shop(
+            session,
+            provider=event.provider,
+            reference=event.order_id or event.payment_id,
+            account_id=event.account_id,
+            named_at=processed_at,
+        )
     await create_payment_attempt_if_missing(
         session,
         event,
@@ -486,7 +493,7 @@ async def project_payment_lifecycle_event(
         first_named or purchase.account_id is None or purchase.joined_into_id is not None
     ):
         await _name_the_shop_of_the_purchase(
-            session, purchase, attempt.account_id, first_named=first_named
+            session, purchase, attempt.account_id, first_named=first_named, named_at=processed_at
         )
 
     truth = await record_webhook_transition_truth(

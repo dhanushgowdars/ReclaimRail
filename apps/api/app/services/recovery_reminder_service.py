@@ -83,7 +83,11 @@ from app.services.recovery_audit_store import (
 )
 from app.services.recovery_incident_context import load_active_recovery_incident_context
 from app.services.recovery_limits import build_recovery_case_snapshot, load_purchase_recovery_limits
-from app.services.recovery_message_executor import direct_email_link, note_recipient
+from app.services.recovery_message_executor import (
+    direct_email_link,
+    note_recipient,
+    person_to_write_to,
+)
 
 LOGGER = logging.getLogger("reclaimrail.recovery-reminder")
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -225,7 +229,10 @@ async def _load_facts(
         incident_severity=incident.severity if incident is not None else None,
         purchase_paid=purchase.status == PurchaseStatus.PAID.value,
         limits=await load_purchase_recovery_limits(
-            session, purchase_id=purchase.id, account_id=attempt.account_id
+            session,
+            purchase_id=purchase.id,
+            account_id=attempt.account_id,
+            writing_to=person_to_write_to(recipient, key),
         ),
     )
     proposal = RecoveryActionProposal(

@@ -959,7 +959,11 @@ def _problem_of(error: RazorpayOrderProviderError) -> CheckProblem:
 
 
 async def store_order_payments(
-    session_factory: SessionFactory, payments: Sequence[RazorpayOrderPayment], *, now: datetime
+    session_factory: SessionFactory,
+    payments: Sequence[RazorpayOrderPayment],
+    *,
+    now: datetime,
+    own_account_id: str | None = None,
 ) -> int:
     """Hand each payment to the code that stores every payment. It alone decides what is paid."""
     stored = 0
@@ -967,7 +971,9 @@ async def store_order_payments(
         async with session_factory.begin() as session:
             if await payment_is_stored(session, payment):
                 continue
-            result = await project_provider_payment(session, payment=payment, observed_at=now)
+            result = await project_provider_payment(
+                session, payment=payment, observed_at=now, own_account_id=own_account_id
+            )
             if result is None:
                 continue
             if result.disposition is not PaymentWebhookDisposition.PROJECTED:
@@ -1052,7 +1058,9 @@ async def check_registered_orders(
                     kind=RazorpayProviderFailureKind.MALFORMED_RESPONSE,
                 )
             failures_in_a_row = 0
-            stored += await store_order_payments(session_factory, payments, now=reference_time)
+            stored += await store_order_payments(
+                session_factory, payments, now=reference_time, own_account_id=own_account_id
+            )
             async with session_factory.begin() as session:
                 await _finish_check(
                     session, claim, order=order, payments=payments, now=reference_time

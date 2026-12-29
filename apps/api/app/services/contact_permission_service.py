@@ -8,23 +8,25 @@ person is recognised by a keyed fingerprint; the phone number or address is not 
 import hashlib
 import hmac
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.config import Settings
 from app.db.models.contact_permission import ContactPermission, ContactPermissionSource
+from app.db.models.customer_message import CustomerMessage
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryAction, RecoveryAuditActor, RecoveryCase
+from app.domain.customer_messages.claims import ReviewReason
 from app.domain.recovery import (
     SUPPORTED_CHANNELS,
     ContactAnswer,
@@ -45,6 +47,9 @@ PERMISSION_WAIT: Final = timedelta(days=1)
 SHOP_RECORDER: Final = "shop-order-note"
 # Razorpay fills this in when the customer gave no address.
 PLACEHOLDER_EMAILS: Final = frozenset({"void@razorpay.com"})
+# The causes for which a message waits although it may say "stop". The other causes are about the
+# payment: such a message was understood.
+MAY_BE_A_STOP: Final = (ReviewReason.UNSURE_STOP.value, ReviewReason.NOT_UNDERSTOOD.value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,7 +160,91 @@ async def purchase_channels(
     )
 
 
+async def known_people(
+    session: AsyncSession, purchase_id: UUID
+) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """The customers of a purchase as its own steps know them: a key and its fingerprints."""
+    rows = await session.execute(
+        select(RecoveryAction.recipient_key_id, RecoveryAction.recipient_fingerprints)
+        .join(RecoveryCase, RecoveryCase.id == RecoveryAction.recovery_case_id)
+        .where(
+            RecoveryCase.purchase_id == purchase_id,
+            RecoveryAction.recipient_key_id.is_not(None),
+        )
+    )
+    found: dict[str, set[str]] = defaultdict(set)
+    for key_id, fingerprints in rows.tuples():
+        found[key_id or ""].update(fingerprints or ())
+    return tuple((key_id, tuple(sorted(items))) for key_id, items in found.items() if items)
+
+
+async def possible_stop_waits(
+    session: AsyncSession,
+    *,
+    account_id: str | None,
+    people: Collection[tuple[str, Collection[str]]],
+) -> bool:
+    """A message of one of these customers may be a stop, and no person has read it (T-154).
+
+    It may have been sent about any purchase at the same shop. Its customer is known only by the
+    fingerprints that our own steps for that purchase stored. A shop that is not known, another key
+    or nothing stored proves nothing: then such a message holds only its own purchase.
+    """
+    same = [
+        and_(
+            RecoveryAction.recipient_key_id == key_id,
+            RecoveryAction.recipient_fingerprints.overlap(list(fingerprints)),
+        )
+        for key_id, fingerprints in people
+        if fingerprints
+    ]
+    if account_id is None or not same:
+        return False
+    about = aliased(Purchase)
+    return bool(
+        await session.scalar(
+            select(
+                exists().where(
+                    CustomerMessage.account_id == account_id,
+                    func.cardinality(CustomerMessage.review_reasons) > 0,
+                    CustomerMessage.resolved_at.is_(None),
+                    CustomerMessage.review_reasons.overlap(list(MAY_BE_A_STOP)),
+                    about.id == CustomerMessage.purchase_id,
+                    # A joined order keeps its messages. Its cases belong to the purchase, once
+                    # the join is settled.
+                    RecoveryCase.purchase_id.in_((about.id, about.joined_into_id)),
+                    RecoveryAction.recovery_case_id == RecoveryCase.id,
+                    or_(*same),
+                )
+            )
+        )
+    )
+
+
 async def person_refusal(
+    session: AsyncSession,
+    *,
+    recipient: Recipient,
+    account_id: str | None,
+    channel: RecoveryChannel,
+    key: ContactKey | None,
+) -> ContactRefusal | None:
+    """Whether this person asked the shop to stop, or may have, on this purchase or any other.
+
+    For a caller that cannot wait until a message was read. A step that can wait asks
+    ``person_stop`` and gets the unread message from the limits of the purchase.
+    """
+    stop = await person_stop(
+        session, recipient=recipient, account_id=account_id, channel=channel, key=key
+    )
+    if stop is None and key is not None:
+        people = ((key.key_id, recipient.fingerprints(key)),)
+        if await possible_stop_waits(session, account_id=account_id, people=people):
+            return ContactRefusal.CANNOT_CHECK
+    return stop
+
+
+async def person_stop(
     session: AsyncSession,
     *,
     recipient: Recipient,
@@ -243,7 +332,7 @@ async def current_contact_refusal(
             return refusal
     if recipient is None:
         return None
-    return await person_refusal(
+    return await person_stop(
         session,
         recipient=recipient,
         account_id=attempt.account_id,
@@ -362,6 +451,9 @@ async def _save_answer(
             select(RecoveryAction.recipient_fingerprints, RecoveryAction.recipient_key_id).where(
                 RecoveryAction.recovery_case_id.in_([item.id for item in cases]),
                 RecoveryAction.recipient_key_id.is_not(None),
+                # A message that was held back names its customer too, but never reached them. A yes
+                # does not cover them then. A stop always does.
+                true() if not granted else RecoveryAction.delivery_started_at.is_not(None),
             ),
         )
     ).tuples():

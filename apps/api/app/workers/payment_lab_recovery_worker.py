@@ -33,6 +33,11 @@ from app.services.payment_truth_reconciliation import reconcile_payment_truth_ba
 from app.services.recovery_decision_service import record_changed_cases
 from app.services.recovery_receipt_service import ReceiptBatchResult, issue_due_receipts
 from app.services.requested_investigation_service import investigation_budgets
+from app.services.shop_identity_service import (
+    UnnamedShopResult,
+    look_after_unnamed_shops,
+    own_account_if_not_contradicted,
+)
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
@@ -106,6 +111,8 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
             seconds=settings.recovery_incident_recheck_delay_seconds,
         ),
     )
+    # Razorpay's answers name no shop. They come through our key, so they are about its account.
+    configured_account_id = (settings.razorpay_account_id or "").strip() or None
     investigator_budgets = investigation_budgets(settings)
     original_order = original_order_rules(settings)
     # The switch for the original order opens cases only for the orders its one shop reported.
@@ -122,15 +129,20 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
             registrations = OrderRegistrationCheckResult()
             missing = MissingPaymentResult()
             missing_payments_failed = False
+            shops = UnnamedShopResult()
+            unnamed_shops_failed = False
             receipts = ReceiptBatchResult()
             try:
                 if order_provider is not None:
+                    own_account_id = await own_account_if_not_contradicted(
+                        session_factory, configured_account_id
+                    )
                     # First, so that a payment on a new order is known before anything is planned.
                     registrations = await check_registered_orders(
                         session_factory,
                         provider=order_provider,
                         reference_time=utc_now(),
-                        own_account_id=(settings.razorpay_account_id or "").strip() or None,
+                        own_account_id=own_account_id,
                         batch_size=settings.payment_lab_recovery_batch_size,
                         retry_base_delay=timedelta(
                             seconds=settings.payment_truth_reconciliation_retry_base_seconds,
@@ -172,6 +184,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                         circuit_open_duration=timedelta(
                             seconds=(settings.payment_truth_reconciliation_circuit_open_seconds),
                         ),
+                        own_account_id=own_account_id,
                     )
                     if reconciliation.checked > 0:
                         LOGGER.info(
@@ -203,7 +216,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                             provider=(
                                 order_provider if settings.missing_payment_lookup_enabled else None
                             ),
-                            own_account_id=(settings.razorpay_account_id or "").strip() or None,
+                            own_account_id=configured_account_id,
                             now=utc_now(),
                         )
                     except Exception:
@@ -222,6 +235,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                         provider=order_provider,
                         reference_time=utc_now(),
                         batch_size=settings.payment_lab_recovery_batch_size,
+                        own_account_id=own_account_id,
                     )
                     if verification.projected > 0:
                         LOGGER.info(
@@ -229,6 +243,20 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                             verification.projected,
                             verification.checked,
                         )
+                try:
+                    shops = await look_after_unnamed_shops(
+                        session_factory, reference_time=utc_now()
+                    )
+                except Exception:
+                    # The purchases stay held, so the round can go on without it.
+                    LOGGER.exception("Purchases without a shop could not be looked at")
+                    unnamed_shops_failed = True
+                if shops.named or shops.given_to_person:
+                    LOGGER.info(
+                        "Purchases without a shop: named=%d cases_given_to_a_person=%d",
+                        shops.named,
+                        shops.given_to_person,
+                    )
                 result = await run_payment_lab_recovery_batch(
                     session_factory,
                     reference_time=utc_now(),
@@ -319,6 +347,8 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                     "registered_orders_waiting_for_person": registrations.waiting_for_person,
                     "missing_payment_lookup_enabled": settings.missing_payment_lookup_enabled,
                     "missing_payments_failed": missing_payments_failed,
+                    "unnamed_shops_failed": unnamed_shops_failed,
+                    "unproven_shop_cases_given_to_person": shops.given_to_person,
                     "missing_payments_waiting": missing.waiting,
                     "missing_payments_given_up": missing.given_up_in_all,
                     "truth_reconciliation_enabled": order_provider is not None,

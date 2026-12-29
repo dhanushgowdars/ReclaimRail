@@ -73,6 +73,7 @@ async def _verify_one(
     payment_lab_run_id: UUID,
     provider: RazorpayOrderProvider,
     reference_time: datetime,
+    own_account_id: str | None = None,
 ) -> str:
     result = await session.execute(
         select(PaymentLabRun).where(PaymentLabRun.id == payment_lab_run_id).with_for_update(),
@@ -106,6 +107,7 @@ async def _verify_one(
             session,
             payment=payment,
             observed_at=reference_time,
+            own_account_id=own_account_id,
         )
         if (
             result_for_payment is not None
@@ -123,6 +125,7 @@ async def verify_payment_lab_provider_evidence_batch(
     provider: RazorpayOrderProvider,
     reference_time: datetime,
     batch_size: int,
+    own_account_id: str | None = None,
 ) -> ProviderVerificationResult:
     if reference_time.tzinfo is None or reference_time.utcoffset() is None:
         raise ValueError("Provider verification time must be timezone-aware")
@@ -145,6 +148,7 @@ async def verify_payment_lab_provider_evidence_batch(
                     payment_lab_run_id=run_id,
                     provider=provider,
                     reference_time=reference_time,
+                    own_account_id=own_account_id,
                 )
         except RazorpayOrderProviderError:
             failures += 1

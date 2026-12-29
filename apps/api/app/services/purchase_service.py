@@ -21,7 +21,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import Case, ColumnElement, and_, case, exists, func, or_, select
+from sqlalchemy import Case, ColumnElement, and_, case, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -416,57 +416,124 @@ async def _lock_merchant_purchase(
     merchant_reference: str,
     observed_at: datetime,
 ) -> Purchase:
-    """The one row for a shop purchase number.
+    """The one row for a purchase number of one shop.
 
-    Some evidence does not name the shop's account. That number is then matched to
-    the row already stored for it, whichever side learned the account first.
+    Two shops may use the same number. Evidence that names no shop therefore has a row of its own.
+    It never joins the row of a shop, and a shop never takes it over because of the number alone.
+    Only a name for one of its orders moves it, see ``name_the_purchase`` (T-152).
     """
-    await session.execute(
-        select(
-            func.pg_advisory_xact_lock(
-                func.hashtextextended(f"{order.provider}:{merchant_reference}", 0),
-            ),
-        ),
-    )
-    known = (
-        await session.execute(
-            select(Purchase.account_id, Purchase.provider_reference)
-            .where(
-                Purchase.provider == order.provider,
-                Purchase.reference_type == PurchaseReferenceType.MERCHANT.value,
-                func.substr(
-                    Purchase.provider_reference, func.strpos(Purchase.provider_reference, ":") + 1
-                )
-                == merchant_reference,
-                or_(
-                    Purchase.account_id.is_(None),
-                    Purchase.account_id == order.account_id,
-                )
-                if order.account_id is not None
-                else Purchase.id.is_not(None),
-            )
-            .order_by(Purchase.account_id.nulls_last(), Purchase.created_at)
-            .limit(1),
-        )
-    ).first()
-    root = await _lock_or_create(
+    await _lock_number(session, order.provider, merchant_reference)
+    return await _lock_or_create(
         session,
         provider=order.provider,
         reference_type=PurchaseReferenceType.MERCHANT,
-        reference=(
-            known.provider_reference
-            if known is not None
-            else merchant_purchase_reference(order.account_id, merchant_reference)
-        ),
+        reference=merchant_purchase_reference(order.account_id, merchant_reference),
         account_id=order.account_id,
         amount_minor=order.amount_minor,
         currency=order.currency,
         observed_at=observed_at,
     )
-    if root.account_id is None and order.account_id is not None:
-        root.account_id = order.account_id
-        root.provider_reference = merchant_purchase_reference(order.account_id, merchant_reference)
-    return root
+
+
+def _number_key(provider: str, number: str) -> ColumnElement[int]:
+    return func.hashtextextended(f"{provider}:{number}", 0)
+
+
+async def _lock_number(session: AsyncSession, provider: str, number: str) -> None:
+    await session.execute(select(func.pg_advisory_xact_lock(_number_key(provider, number))))
+
+
+async def name_the_purchase(
+    session: AsyncSession, purchase: Purchase, account_id: str, *, named_at: datetime
+) -> None:
+    """One of its orders is known to belong to this shop, so the whole purchase does.
+
+    Everything in a purchase without a shop came through one key, so it is of one account. If the
+    shop has this number already, the two purchases become one: the join is recorded here and
+    settled like the join of an order. The caller holds the lock of ``purchase``.
+    """
+    if (
+        purchase.account_id is not None
+        or purchase.joined_into_id is not None
+        or purchase.reference_type != PurchaseReferenceType.MERCHANT.value
+    ):
+        return
+    number = purchase.provider_reference.partition(":")[2]
+    # The lock of everybody who looks this number up. They take it before the row, and we hold the
+    # row already, so we never wait for it. ``name_known_purchases`` tries again.
+    if not await session.scalar(
+        select(func.pg_try_advisory_xact_lock(_number_key(purchase.provider, number)))
+    ):
+        return
+    if await session.scalar(
+        select(
+            exists().where(
+                Purchase.joined_into_id == purchase.id,
+                Purchase.account_id.is_not(None),
+                Purchase.account_id != account_id,
+            )
+        )
+    ):
+        LOGGER.error("Orders of two shops are in purchase %s. It stays without one", purchase.id)
+        return
+    named = merchant_purchase_reference(account_id, number)
+    target_id = await session.scalar(
+        select(Purchase.id).where(
+            Purchase.provider == purchase.provider, Purchase.provider_reference == named
+        )
+    )
+    purchase.account_id = account_id
+    if target_id is None:
+        purchase.provider_reference = named
+        await session.flush()
+        return
+    # The number without a shop is free again for an answer that nobody can name.
+    purchase.provider_reference = f":joined:{purchase.id}"
+    await _join_order(
+        session, order=purchase, target_id=target_id, joined_at=named_at, except_attempt_id=None
+    )
+    if purchase.joined_at is not None:
+        await _point_orders_at(session, purchase=purchase, target_id=target_id)
+
+
+async def rename_the_shop(
+    session: AsyncSession, *, purchase_id: UUID, old: str, new: str, named_at: datetime
+) -> None:
+    """The purchase and its orders have a wrong shop. The caller knows that no event gave it."""
+    orders = await session.scalars(
+        select(Purchase)
+        .where(Purchase.joined_into_id == purchase_id, Purchase.account_id == old)
+        .order_by(Purchase.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    for order in orders:
+        order.account_id = new
+    provider, reference = (
+        await session.execute(
+            select(Purchase.provider, Purchase.provider_reference).where(Purchase.id == purchase_id)
+        )
+    ).one()
+    await _lock_number(session, provider, reference.partition(":")[2])
+    purchase = await _lock_purchase(session, purchase_id)
+    if purchase.account_id != old:
+        return
+    if purchase.reference_type != PurchaseReferenceType.MERCHANT.value:
+        purchase.account_id = new
+        await session.flush()
+        return
+    purchase.account_id = None
+    await session.flush()
+    await name_the_purchase(session, purchase, new, named_at=named_at)
+
+
+async def _point_orders_at(session: AsyncSession, *, purchase: Purchase, target_id: UUID) -> None:
+    """Joining stays one step deep, because most readers look only one step far."""
+    await session.execute(
+        update(Purchase)
+        .where(Purchase.joined_into_id == purchase.id)
+        .values(joined_into_id=target_id)
+    )
 
 
 async def _lock_root(
@@ -811,10 +878,8 @@ async def attach_registered_order(
         if not same:
             return order, RegisteredOrderProblem.ANOTHER_PURCHASE
         order.account_id = account_id
-        if root.account_id is None:
-            root.account_id = account_id
-            root.provider_reference = merchant_purchase_reference(account_id, merchant_reference)
         await session.flush()
+        await name_the_purchase(session, root, account_id, named_at=observed_at)
         return order, None
 
     order.account_id = account_id
@@ -909,6 +974,13 @@ async def settle_purchase_join(
             )
         ).scalars(),
     )
+    # Orders before the purchase they point at: this one may have orders of its own.
+    await session.execute(
+        select(Purchase.id)
+        .where(Purchase.joined_into_id == purchase_id)
+        .order_by(Purchase.id)
+        .with_for_update(),
+    )
     order = await _lock_purchase(session, purchase_id)
     if not purchase_join_pending(order):
         return ()
@@ -975,6 +1047,8 @@ async def settle_purchase_join(
     order.joined_at = settled_at
     order.version += 1
     target.version += 1
+    await session.flush()
+    await _point_orders_at(session, purchase=order, target_id=target.id)
     await session.flush()
     return tuple(recovery_case.id for recovery_case in withdrawn)
 

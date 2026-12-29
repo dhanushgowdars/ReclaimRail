@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, select, text
 
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase
@@ -26,11 +26,10 @@ from app.services.payment_webhook_processor import (
     PaymentWebhookDisposition,
     process_canonical_payment_webhook,
 )
-from app.services.recovery_action_batch import run_recovery_action_batch
+from app.services.purchase_service import settle_purchase_join
 from tests.money_check import money_of
-from tests.test_disputes_reach_a_person_integration import round_at
 from tests.test_purchase_recovery_integration import AMOUNT, Shop, at, shop
-from tests.test_recovery_reminder_integration import Razorpay, razorpay
+from tests.test_recovery_reminder_integration import razorpay
 from tests.test_refund_finality_integration import answer_of, store_refund
 
 __all__ = ["razorpay", "shop"]
@@ -186,6 +185,7 @@ async def test_an_event_of_another_account_changes_nothing(
     else:
         # Another order of the same purchase named the shop. This one stays unnamed.
         second = f"order_2{shop.order_id[-20:]}"
+        await answered(shop, "c", status="failed", order_id=second, **notes(shop))
         await shop.webhook("c", "failed", 5.5, order_id=second, extra=notes(shop))
         assert ((await shop.purchase()).account_id, (await root_of(shop)).account_id) == (
             None,
@@ -221,6 +221,7 @@ async def test_the_first_event_of_a_payment_from_another_account_leaves_no_payme
     else:
         await answered(shop, status="failed", **notes(shop))
         second = f"order_2{shop.order_id[-20:]}"
+        await answered(shop, "c", status="failed", order_id=second, **notes(shop))
         await shop.webhook("c", "failed", 5.5, order_id=second, extra=notes(shop))
         assert ((await shop.purchase()).account_id, (await root_of(shop)).account_id) == (
             None,
@@ -307,20 +308,12 @@ async def worked_on(
         return done.disposition, event.processing_status, event.processed_at
 
 
-# --- A second order that nobody named, with the number of a known shop. ---------------------------
+# --- A second order. One that nobody named, with the number of a known shop, is the subject of
+# --- tests/test_two_shops_with_one_number_integration.py.
 
 
 def second_order(shop: Shop) -> str:
     return f"order_2{shop.order_id[-20:]}"
-
-
-async def rounds(shop: Shop) -> None:
-    """The planner, and the worker that makes a link."""
-    await allow_order(shop, shop.order_id)
-    await round_at(shop, 7)
-    await run_recovery_action_batch(
-        shop.sessions, provider=shop.links.provider, reference_time=at(8)
-    )
 
 
 async def allow_order(shop: Shop, order_id: str) -> None:
@@ -351,69 +344,6 @@ async def cases_of(shop: Shop) -> list[RecoveryCase]:
 
 
 @pytest.mark.asyncio
-async def test_an_unnamed_capture_with_the_number_of_the_shop_stops_its_recovery(
-    razorpay: Razorpay,
-) -> None:
-    """Kept apart, the order would let us ask a customer who has paid already."""
-    shop = razorpay.shop
-    await shop.webhook("a", "failed", 0, extra=notes(shop))
-    second = second_order(shop)
-    await answered(shop, "b", status="captured", order_id=second, **notes(shop))
-    root = await root_of(shop)
-    assert (root.status, root.account_id) == ("paid", shop.account_id)
-    await rounds(shop)
-    await razorpay.messages(9)
-    assert await cases_of(shop) == [] and shop.links.calls == razorpay.sent == []
-    assert await shop.webhook("b", "captured", 10, order_id=second, extra=notes(shop)) is PROJECTED
-    root = await root_of(shop)
-    assert (root.status, root.possible_double_payment_at) == ("paid", None)
-    assert (await shop.attempt("b")).account_id == shop.account_id
-    assert await merchant_rows(shop) == 1
-
-
-@pytest.mark.asyncio
-async def test_an_unnamed_failure_with_the_number_of_the_shop_opens_no_second_case(
-    shop: Shop,
-) -> None:
-    await shop.webhook("a", "failed", 0, extra=notes(shop))
-    more = {"error_code": "BAD_REQUEST_ERROR", "error_reason": "incorrect_pin", **notes(shop)}
-    await answered(shop, "b", status="failed", order_id=second_order(shop), **more)
-    await allow_order(shop, second_order(shop))
-    await rounds(shop)
-    (case,) = await cases_of(shop)
-    assert case.purchase_id == (await root_of(shop)).id
-    assert shop.links.calls.count("create") == 1
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("status", ["failed", "captured"])
-async def test_two_shops_with_one_number_the_order_belongs_to_the_shop_that_was_known(
-    shop: Shop, status: str
-) -> None:
-    """A limit (T-140). Razorpay's answer about an order of shop two came before any event of it.
-
-    The order counts for shop one, which uses the same number. The real event of shop two is then
-    refused and stays visible as failed. It changes nothing at shop one.
-    """
-    two = Shop(
-        sessions=shop.sessions,
-        account_id=f"acc_two_{shop.order_id[-20:]}",
-        order_id=f"order_t{shop.order_id[-20:]}",
-    )
-    try:
-        await shop.webhook("a", "failed", 0, extra=notes(shop))
-        await answered(shop, "q", status=status, order_id=two.order_id, **notes(shop))
-        root = await root_of(shop)
-        assert (await two.purchase()).joined_into_id == root.id
-        assert root.status == ("paid" if status == "captured" else "unpaid")
-        before = await everything(shop)
-        assert await two.webhook("q", "captured", 7, extra=notes(shop)) is FAILED
-        assert await everything(shop) == before
-    finally:
-        await two.cleanup()
-
-
-@pytest.mark.asyncio
 async def test_a_purchase_that_nobody_names_stays_without_a_shop(shop: Shop) -> None:
     await answered(shop, status="failed")
     await answered(shop)
@@ -421,30 +351,17 @@ async def test_a_purchase_that_nobody_names_stays_without_a_shop(shop: Shop) -> 
 
 
 @pytest.mark.asyncio
-async def test_a_name_that_is_taken_is_not_given_twice(shop: Shop) -> None:
-    """Two rows of one number, as older versions could leave them. Nothing is joined by a guess."""
+async def test_a_name_that_is_taken_joins_the_two_purchases(shop: Shop) -> None:
+    """The shop has this number already. Its event about the unnamed order says it is the same."""
     await answered(shop, status="failed", **notes(shop))
-    second = f"order_2{shop.order_id[-20:]}"
-    async with shop.sessions.begin() as session:
-        await session.execute(
-            update(Purchase)
-            .where(Purchase.provider_reference == f":{number(shop)}")
-            .values(provider_reference=f":hidden-{number(shop)}")
-        )
+    second = second_order(shop)
     await shop.webhook("c", "failed", 5.5, order_id=second, extra=notes(shop))
-    async with shop.sessions.begin() as session:
-        await session.execute(
-            update(Purchase)
-            .where(Purchase.provider_reference == f":hidden-{number(shop)}")
-            .values(provider_reference=f":{number(shop)}")
-        )
+    assert await merchant_rows(shop) == 2
     assert await shop.webhook("a", "failed", 6) is PROJECTED
-    assert (await root_of(shop)).account_id is None
-    assert (await shop.attempt("a")).account_id == shop.account_id
-    async with shop.sessions() as session:
-        owners = await session.scalars(
-            select(PaymentAttempt.account_id).where(
-                PaymentAttempt.provider_payment_id.contains(shop.order_id[-20:])
-            )
-        )
-        assert set(owners) == {shop.account_id}
+    root = await root_of(shop)
+    assert (root.account_id, root.joined_at) == (shop.account_id, None)
+    async with shop.sessions.begin() as session:
+        assert await settle_purchase_join(session, purchase_id=root.id, settled_at=at(7)) == ()
+    root = await root_of(shop)
+    assert root.provider_reference == f"{shop.account_id}:{number(shop)}"
+    assert (await shop.attempt("a")).purchase_id == (await shop.attempt("c")).purchase_id == root.id

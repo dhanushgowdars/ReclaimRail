@@ -2069,12 +2069,13 @@ Beside that the payment itself names a total. Razorpay does not document when it
 | no refund is known | returned as told. Also for payments from before; those are worked out again only when something new is told |
 | goes up | a refund that we know explains it, up to its amount. What none explains was returned by a refund that nobody told us about |
 | goes up after a refund had failed and a total was told since | this refund cannot explain it any more |
-| goes down | a failed refund explains it once. What none explains is unclear |
+| goes down | first a refund that failed in just this moment explains it, then one that failed before. It may also belong to a refund that did **not** fail: if the rise before it was given to a refund whose own moment came only after this total, the two change places. What nothing explains is unclear |
 | was told at least one second after a refund was processed, and does not contain it | the missing part is unclear, until a total contains it |
 
-- **Time, not arrival.** A signed event counts with its own time. An answer of the API counts with the time at which our round of questions began; it may already contain a refund made up to an hour later. It may also be up to five minutes old: such an answer cannot make a failed refund count again, and a short dip that the next total takes back is left out. Everything that was ever said is read again each time, so order and repeats change nothing. Of one second the largest total counts.
+- **Time, not arrival.** A signed event counts with its own time. An answer of the API counts with the time at which our round of questions began; it may already contain a refund made up to an hour later. It may also be up to five minutes old: such an answer cannot make a failed refund count again. Everything that was ever said is read again each time, so order and repeats change nothing. Of one second the largest total counts.
+- **Old answers in a row.** Answers of the API that are lower than the total told up to five minutes before are left out, however many follow each other, if the first total that cannot be one of them is not lower: a signed event, an answer after the five minutes, or an answer that is back up (T-122). When the total is back, the five minutes begin again. As long as nothing decides, the newest answer counts, and what it does not contain is unclear.
 - **One second is not "after".** Razorpay's events name whole seconds, our looks have fractions. A look at 11:05:36.41 without a refund whose event says 11:05:36 may be older than that refund, so it denies nothing. An answer that names less than the event told in the same second is left out; the next look decides (`DEC-250`). If no look ever follows, the event stands.
-- **A rise belongs to the refund of its own moment** before one that was made up to ten seconds later. So a quick second refund does not take the place of a first one that failed (T-134).
+- **A rise and a fall belong to the refund of their own moment** before one of up to ten seconds later. A signed total may have been read a moment after its time. So it may already contain the next refund, or no longer contain one that fails a moment later (T-134).
 - **Unclear wins.** It is neither returned nor kept: the warning about two payments stays, the ledger does not count it as recovered, the shop gets `needs_attention` with `conflicting_evidence` if we had called the purchase recovered, a late payment opens again, and the outcome for learning is unknown.
 - **Back to `captured`.** A payment that was `refunded` becomes `captured` again only by this rule, with the reason `refund_not_returned`. The purchase stays paid and contact stays stopped.
 - **Nothing is overwritten.** `payment_refund_notices` holds one row for each signed event; the database refuses every change and every deletion except together with the payment. History, ledger observations, receipts and messages to the shop get new entries.
@@ -2082,21 +2083,39 @@ Beside that the payment itself names a total. Razorpay does not document when it
 | Place | After a refund failed |
 | --- | --- |
 | `payment_attempts` | `amount_refunded_minor` (returned), `refund_started_minor`, `refund_unclear_minor` and `…_reason`; `refund_said_minor` and `…_at`: the newest total on the payment; `refund_changed_at` |
-| history of the case | `purchase.double_payment_open_again`; `outcome.recovery_refund_failed` or `…_refund_unclear` |
+| history of the case | `purchase.double_payment_open_again`, also when another payment came; `outcome.recovery_refund_failed` or `…_refund_unclear` |
 | ledger | the recovered money is back once, or "possible double payment" |
-| result to the shop | a new message with a higher `sequence`, also if the case ended long ago (seven days count from the news about the refund). `recovered` waits while a full return is started |
+| result to the shop | a new message with a higher `sequence`, also if the case ended long ago. Seven days count from the moment we learned the news, about a refund or about another payment, not from the time of the payment. `recovered` waits while a full return is started |
 | late payments | a **new** row, if a person had closed the old one before the failure. The old decision stays |
 | page of the purchase | "Refund of … started, not returned yet", or "Razorpay's records disagree about …" |
+| names of the purchase | `possible_double_payment_id` names another payment, see below |
+
+**More than two payments.** The purchase names two payments and there may be more. The warning about two payments is open while more than one payment is still with the shop: every stored payment of the purchase that succeeded and was not returned in full, and a named one that is not among them and was not returned. Unclear counts as kept. An order that was joined keeps its mark, but its payments count only for the purchase that it joined.
+
+- After a double payment was settled, another payment opens the warning again. A payment that only an answer of Razorpay or a joined order names is counted only through its name. So it gets the name before a stored one, and keeps it until it was returned.
+- An answer about a paid link may name no payment. That is one payment without a name. The event of a payment on that link gives it the name, and does not count as a second one.
+- The history says `found`, then `returned` and `open_again` in turn. The **last** entry decides what comes next, for each purchase alone. The entry holds `kept_payment_ids`, `returned_payment_ids` and, if there are any, `unclear_payment_ids`.
+- A row from before still names a payment that went back. The worker `recovery-outcome` corrects at most 50 a round, without an entry in the history.
+- After a join the refund of a recovered payment leaves the recovered total also when the payment of another order stands first in the purchase.
+- None of this starts a collection, a link, a message to a customer or an approval.
 
 An event with a refund that cannot be read, or that names another payment, is stored as `failed` and changes nothing. One of another account changes nothing either.
 
-**Not known:** when Razorpay really changes the total on the payment. The rule gave the right answer for both ways in 160,000 invented stories with old and late answers; with 30% of the signed events lost it never counted more as returned than the newest total. **Limits:**
+**Not known:** when Razorpay really changes the total on the payment. The numbers of the invented stories stand in `apps/api/benchmarks/refund-rule/`, each kind for itself. **Limits:**
 
 - If "failed" never reaches us and no lower total either, a return stays "started" or "returned".
 - A refund that failed without the total ever changing afterwards still explains its part. A return of the same amount that nobody told us about is hidden behind it.
 - If "processed" never reaches us but "created" did, the refund stays "started", also when the total contains it. The ledger then still counts the money, and an unsent result waits.
 - A refund that nobody named, of the same amount and less than an hour before one that we know, is taken for that one until its end is told.
 - If Razorpay's API answers with an old total just after "processed", the refund is unclear until the next answer.
+- An answer that is **more than five minutes old** and told after a refund is still taken for new. With answers up to 15 minutes old, 74 of 30,000 invented stories counted too much as returned (1,867 before the correction). None of them was right before.
+- If a **signed** event itself carries an old total (up to three seconds), too much can count as returned: 752 of 12,000 stories, as before; in another generator 47 of 30,000 (1,200 before).
+- With lost events or refunds that nobody named, single stories became worse, although more stories than before are right in each of these rows. Of 30,000 each: 15% of the events lost, 71 worse, 7 of them now count too much; 30% of the refunds unnamed, 83 worse, all too little; signed totals up to three seconds old, 2 worse, both too much.
+- The purchase has two places for names. If two payments are known only from answers and the first place is taken by a payment that went back, one of the two is not counted.
+- An answer about a paid link that names no payment: if the event of that payment came first, one payment is shown as two; if the order already has two named payments and one went back, the warning is missing. As before this correction.
+- An order joined before this correction may have taken such a name with it. That is not found again.
+- Two orders with a recovered link each were joined, and the payment that stands first went back: the other one is kept, but the ledger does not show it as recovered. Too little, never too much.
+- In a joined purchase the result to the shop still speaks about the payment that stands first. If that one went back, it says `needs_attention` with `payment_returned`, although our payment is kept.
 
 ## 46. The second calculation of the money
 
@@ -2115,9 +2134,11 @@ One difference makes the purchase a `difference`; else one open point makes it `
 | Compared | Found, for example |
 | --- | --- |
 | payment | not counted, counted without success, wrong amount, wrong purchase, wrong amount returned, started or unclear |
-| purchase | paid without a payment, unpaid with one, second payment not marked or invented |
+| purchase | paid without a payment, unpaid with one, second payment not marked or invented, a mark that names a returned payment while two others are kept |
 | ledger and credits | wrong amount or currency, no payment, a payment that did not come through us, one payment twice, a return overlooked or invented, credit or entry missing, wrong basis, a prevented payment that never was |
-| last result to the shop | recovered, stopped or returned although the events say otherwise |
+| last result to the shop | recovered, stopped or returned although the events say otherwise, or a result that hides that more than one payment is kept |
+
+Each check has `kept_payments`: how many payments of the purchase succeeded and were not returned in full, counted from the events alone. An unclear one counts as kept. More than one means that the warning has to be open.
 
 **Not enough evidence:** no event of a claimed payment; an event that cannot be read, was refused or contradicts another; refunds that contradict each other; a payment said to be made on our link while no event names the link or its order; work that is not finished. During the first 15 minutes after an event, while an event waits, or while two orders are being joined, a difference is shown as `cannot_be_checked`, because the workers may still be on their way.
 
@@ -2133,6 +2154,7 @@ One difference makes the purchase a `difference`; else one open point makes it `
 - A stored refund whose event is missing is a `difference`, not `cannot_be_checked`, as long as other events of that payment exist: that is what an invented refund looks like too.
 - Which orders are one purchase is taken from `purchases`. A wrong join is not found.
 - An answer of Razorpay about a link is not kept as a raw event. So a credit that rests only on such an answer cannot be checked.
+- A payment that no stored event names is not in `kept_payments`. The finding `payment_not_in_events` stands beside it.
 - 200 purchases took 0.25 seconds beside 100,000 stored events (simulation, one computer). The time grows with the events; an index was not needed.
 
 **Limits of the watching:**

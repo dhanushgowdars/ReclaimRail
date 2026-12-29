@@ -1,0 +1,20 @@
+sim 5 5 3 0 seed 4 {'n': 24000, 'base right': 22419, 'lane right': 22419, 'base TOO_MUCH': 1572, 'lane TOO_MUCH': 1572, 'base careful': 9, 'lane careful': 9}
+sim 5 5 3 .4 seed 5 {'n': 24000, 'base right': 22751, 'lane right': 22754, 'base TOO_MUCH': 1242, 'lane TOO_MUCH': 1240, 'base careful': 7, 'lane careful': 6, 'better': 3}
+sim2 evold3 seed 21 {'n': 12000, 'base right': 11244, 'lane right': 11244, 'base TOO_MUCH': 752, 'lane TOO_MUCH': 752, 'base careful': 4, 'lane careful': 4}
+sim2 apiold240 seed 32 {'n': 12000, 'base right': 11863, 'lane right': 12000, 'base TOO_MUCH': 137, 'better': 137}
+sim3 evlate3 seed 201 {'n': 24000, 'base right': 23992, 'lane right': 23997, 'base careful': 7, 'better': 5, 'lane careful': 2, 'base TOO_MUCH': 1, 'lane TOO_MUCH': 1}
+sim3 evlate3 seed 202 {'n': 24000, 'base right': 23997, 'lane right': 24000, 'base careful': 3, 'better': 3}
+sim3 evlate3 seed 203 {'n': 24000, 'base right': 23996, 'lane right': 23999, 'base careful': 4, 'better': 3, 'lane careful': 1}
+sim3 evlate3 seed 204 {'n': 24000, 'base right': 23996, 'lane right': 23999, 'base careful': 3, 'better': 3, 'base TOO_MUCH': 1, 'lane careful': 1}
+sim3 evlate3 seed 7001 {'n': 24000, 'base right': 23994, 'lane right': 24000, 'base TOO_MUCH': 5, 'better': 6, 'base careful': 1}
+sim3 evlate3 seed 7002 {'n': 24000, 'base right': 23993, 'lane right': 24000, 'base careful': 5, 'better': 7, 'base TOO_MUCH': 2}
+sim3 evlate3 seed 7003 {'n': 24000, 'base right': 23995, 'lane right': 24000, 'base TOO_MUCH': 1, 'better': 5, 'base careful': 4}
+sim3 apiold240 seed 121 {'n': 24000, 'base right': 23992, 'lane right': 24000, 'base TOO_MUCH': 8, 'better': 8}
+sim3 apiold240 seed 7004 {'n': 24000, 'base right': 23988, 'lane right': 24000, 'base TOO_MUCH': 12, 'better': 12}
+repo_gen late seed 1 {'n': 24000, 'base right': 23992, 'lane right': 23998, 'base careful': 7, 'better': 6, 'lane careful': 2, 'base TOO_MUCH': 1}
+repo_gen late seed 2 {'n': 24000, 'base right': 23996, 'lane right': 23999, 'base careful': 3, 'better': 3, 'base TOO_MUCH': 1, 'lane TOO_MUCH': 1}
+repo_gen late seed 9001 {'n': 24000, 'base right': 23998, 'lane right': 24000, 'base careful': 2, 'better': 2}
+repo_gen late seed 9002 {'n': 24000, 'base right': 23997, 'lane right': 24000, 'base careful': 2, 'better': 3, 'base TOO_MUCH': 1}
+repo_gen old seed 45 {'n': 24000, 'base right': 22725, 'lane right': 22725, 'base TOO_MUCH': 1266, 'lane TOO_MUCH': 1266, 'base careful': 9, 'lane careful': 9}
+invented 0-60000 lost 0 {'n': 43213, 'base right': 43211, 'lane right': 43213, 'base TOO_MUCH': 1, 'better': 2, 'base careful': 1}
+invented 0-60000 lost 0.3 {'n': 43213, 'base right': 32647, 'lane right': 32650, 'base too_little': 5827, 'lane too_little': 5827, 'base TOO_MUCH': 3482, 'lane TOO_MUCH': 3482, 'base careful': 1257, 'lane careful': 1254, 'better': 5}

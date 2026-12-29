@@ -2746,3 +2746,33 @@ F-29, AR-10, AR-15, REG-02; T-107, T-108, T-140, T-141, T-151, T-152.
 **Changed old tests:** `test_b2_a_purchase_without_an_account_stops_no_shop` relied on the defect of T-140 and now removes the event that would name the shop. What it expects is unchanged.
 
 **Neighbours here:** 1,488 passed in 64 files, and 13 with real processes. **After joining with lane A:** both had given the choice of the next step an argument of its own; both stay. The new files of both lanes together: see "Together" below.
+
+### Lane B: refunds, more than two payments, joined purchases
+
+F-27, F-34, EFF-10; T-122, T-134 to T-137, T-147 to T-150; `DEC-263`.
+
+| File | Before | After |
+| --- | --- | --- |
+| `test_refund_old_answers.py`, the rule alone | 17 of 24 failed | pass; one test says what stays wrong (signed old totals) |
+| `test_refund_old_answers_integration.py`, the recorded story | 6 of 10 failed | pass |
+| `test_third_payment_integration.py` | 20 of 29 failed | 33 passed |
+| `test_third_payment_reconciliation_integration.py` | 6 of 7 failed; the second calculation said `matches` | 7 passed; with the old product it says `double_payment_not_marked` |
+| `test_random_payments_of_a_purchase_integration.py`, up to four payments | 20 of 60 wrong | 0 of 600 |
+| `test_double_payment_history_and_joins_integration.py`, after the independent read | 33 of 42 failed on this lane's first form | 42 passed |
+| `test_reconciliation_money.py` | seed 5,955 was a known exception | the exception is gone, nothing else changed |
+
+**Generators:** the tables, each generator with its own number of stories, stand in `apps/api/benchmarks/refund-rule/README.md`. They are simulations and are not added up.
+
+**The independent read** of the first form found one blocker, older than this batch: with two purchases paid twice the history wrote in every round (T-149). It also found that a join could hide a double payment, which was worse than before this lane; old rows that still named a returned payment; a paid link without a payment's name; news later than seven days; answers up to 15 minutes old; and a refund that stayed in "recovered" after a join (T-148). All corrected.
+
+**Three earlier forms of the refund rule were thrown away,** because a row of a generator became worse or stayed wrong: `attempts-that-were-not-kept.txt`.
+
+**T-135 was only tried beside the product.** The text and its effect stand in the tracker; the owner decides.
+
+**Changed old test helper:** `named()` in `test_third_payment_integration.py`, two more names of payments.
+
+**The second look** of the same reader, on `b3e7d05`: seven of the eight points hold in its trials, the paid link without a name only in part (T-147). It found one new error, worse than before this lane: a worker whose clock is behind wrote the same entry in every round. Corrected with a test (1 failed → pass); **nobody else read this last line.** It tried 270 and 515 random stories with joins, races of eight workers, and ten rows of its own generator.
+
+**The page of the totals became slow:** 0.03 → 0.52 seconds beside 20,000 purchases, because PostgreSQL compiled the new query each time. Switched off for these queries alone: 0.04 seconds. `test_recovery_dashboard_service.py` counted five statements and now expects six, the first by its exact words.
+
+**Neighbours here:** 2,637 without a database; with one 103, 62, 23, 164, 104, 54, 85, 28, 5 and 5 passed. After joining with A and C: 61, 77 and 101.

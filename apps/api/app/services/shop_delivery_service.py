@@ -523,7 +523,13 @@ async def _cases_with_news(
     refund_news = RecoveryCase.purchase_id.in_(
         select(refunded.purchase_id).where(refunded.refund_changed_at >= now - RESULT_LOOK_BACK)
     )
-    last_word = select(func.max(MerchantDelivery.created_at)).where(told).scalar_subquery()
+    last_word = (
+        select(func.max(MerchantDelivery.created_at))
+        .where(told)
+        # It stands two levels deep, where nothing ties it to the case by itself.
+        .correlate(RecoveryCase)
+        .scalar_subquery()
+    )
     found = await session.execute(
         select(RecoveryCase.id, RecoveryCase.updated_at)
         .join(PaymentAttempt, PaymentAttempt.id == RecoveryCase.payment_attempt_id)
@@ -544,8 +550,11 @@ async def _cases_with_news(
             or_(
                 RecoveryCase.updated_at >= now - RESULT_LOOK_BACK,
                 refund_news,
-                # So can another payment.
-                Purchase.possible_double_payment_at >= now - RESULT_LOOK_BACK,
+                # So can another payment. What counts is when we learned it. Its event may be late.
+                and_(
+                    Purchase.possible_double_payment_at.is_not(None),
+                    Purchase.updated_at >= now - RESULT_LOOK_BACK,
+                ),
             ),
             PaymentAttempt.account_id == rules.account_id,
             exists().where(

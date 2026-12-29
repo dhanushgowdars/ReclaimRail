@@ -53,7 +53,7 @@ FOUND, RETURNED, AGAIN = (
 
 async def named(shop: Shop, case_id: UUID) -> tuple[set[str | None], set[str | None]]:
     """The two payments that the ledger and the page of the case show."""
-    names = {shop.payment_id(name): name for name in ("link", "a", "b", "c", "d")}
+    names = {shop.payment_id(name): name for name in ("link", *"abcdef")}
     async with shop.sessions() as session:
         rows = await list_ledger_purchases(
             session, currency="INR", entry=LedgerEntryType.POSSIBLE_DOUBLE_PAYMENT, limit=1000

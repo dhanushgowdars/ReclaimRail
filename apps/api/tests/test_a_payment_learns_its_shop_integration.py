@@ -5,7 +5,9 @@ The real services against PostgreSQL. Razorpay is a stand-in in memory.
 
 import asyncio
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import Any
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
@@ -13,14 +15,16 @@ from sqlalchemy import func, select, text, update
 
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase
+from app.db.models.webhook import WebhookEvent
 from app.integrations.razorpay.orders import RazorpayOrderPayment
+from app.services import payment_projector
 from app.services.payment_truth_reconciliation import project_provider_payment
 from app.services.payment_webhook_processor import (
     PaymentWebhookDisposition,
     process_canonical_payment_webhook,
 )
 from tests.money_check import money_of
-from tests.test_purchase_recovery_integration import Shop, at, shop
+from tests.test_purchase_recovery_integration import AMOUNT, Shop, at, shop
 from tests.test_refund_finality_integration import answer_of, store_refund
 
 __all__ = ["shop"]
@@ -159,7 +163,7 @@ async def test_two_orders_of_one_purchase_learn_their_shop_at_the_same_time(shop
     assert await merchant_rows(shop) == 1
 
 
-# --- Never another one. -------------------------------------------------------------------------
+# --- Another shop is refused once the shop is known. ----------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -197,6 +201,144 @@ async def test_an_event_of_another_account_changes_nothing(
     # The right shop is still heard.
     assert await shop.webhook("a", "captured", 7) is PROJECTED
     assert (await shop.attempt("a")).account_id == shop.account_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("known_by", ["its order", "its purchase"])
+@pytest.mark.parametrize("status", ["failed", "captured"])
+async def test_the_first_event_of_a_payment_from_another_account_leaves_no_payment(
+    shop: Shop, stranger: Shop, known_by: str, status: str
+) -> None:
+    """The payment itself is new. Its row used to stay with the other account for good."""
+    if known_by == "its order":
+        await shop.webhook("a", "failed", 0)
+    else:
+        await answered(shop, status="failed", **notes(shop))
+        second = f"order_2{shop.order_id[-20:]}"
+        await shop.webhook("c", "failed", 5.5, order_id=second, extra=notes(shop))
+        assert ((await shop.purchase()).account_id, (await root_of(shop)).account_id) == (
+            None,
+            shop.account_id,
+        )
+    before = await everything(shop)
+    event_id = await stored_event(stranger, "x", status, 6)
+    # The event itself is kept as failed, also when it is worked on once more.
+    for minute in (6, 7):
+        assert await worked_on(shop, event_id, minute) == (FAILED, "failed", at(minute))
+        assert await everything(shop) == before
+    assert await shop.webhook("x", "captured", 8) is PROJECTED
+    assert (await shop.attempt("x")).account_id == shop.account_id
+
+
+@pytest.mark.asyncio
+async def test_an_event_that_breaks_off_is_tried_again_from_the_beginning(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A trouble of the moment is no refusal: nothing is stored, and the next try works."""
+    await shop.webhook("a", "failed", 0)
+    before, whole = await everything(shop), payment_projector.record_webhook_transition_truth
+
+    async def breaks(*_: Any, **__: Any) -> Any:
+        raise ConnectionError("the line broke")
+
+    event_id = await stored_event(shop, "x", "captured", 6)
+    monkeypatch.setattr(payment_projector, "record_webhook_transition_truth", breaks)
+    with pytest.raises(ConnectionError):
+        await worked_on(shop, event_id, 6)
+    assert await everything(shop) == before
+    async with shop.sessions() as session:
+        assert (await session.get_one(WebhookEvent, event_id)).processing_status == "received"
+    monkeypatch.setattr(payment_projector, "record_webhook_transition_truth", whole)
+    assert await worked_on(shop, event_id, 7) == (PROJECTED, "processed", at(7))
+
+
+async def stored_event(shop: Shop, name: str, status: str, minute: float) -> UUID:
+    """As the public address stores it. Nobody has worked on it yet."""
+    entity = {
+        "id": shop.payment_id(name),
+        "entity": "payment",
+        "amount": AMOUNT,
+        "currency": "INR",
+        "status": status,
+        "order_id": shop.order_id,
+        "method": "upi",
+        "created_at": int(at(minute).timestamp()),
+    }
+    event = WebhookEvent(
+        id=uuid4(),
+        provider="razorpay",
+        provider_event_id=f"evt_{uuid4().hex}",
+        event_type=f"payment.{status}",
+        account_id=shop.account_id,
+        provider_created_at=at(minute),
+        payload={
+            "entity": "event",
+            "account_id": shop.account_id,
+            "event": f"payment.{status}",
+            "contains": ["payment"],
+            "payload": {"payment": {"entity": entity}},
+            "created_at": int(at(minute).timestamp()),
+        },
+        payload_sha256=uuid4().hex * 2,
+        processing_status="received",
+        delivery_count=1,
+        first_received_at=at(minute),
+        last_received_at=at(minute),
+    )
+    async with shop.sessions.begin() as session:
+        session.add(event)
+    return event.id
+
+
+async def worked_on(
+    shop: Shop, event_id: UUID, minute: float
+) -> tuple[PaymentWebhookDisposition, str, datetime | None]:
+    """What came of it, and what the event says about itself afterwards."""
+    async with shop.sessions.begin() as session:
+        done = await process_canonical_payment_webhook(session, event_id, processed_at=at(minute))
+    async with shop.sessions() as session:
+        event = await session.get_one(WebhookEvent, event_id)
+        return done.disposition, event.processing_status, event.processed_at
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["failed", "captured"])
+async def test_an_order_without_a_shop_is_not_joined_to_the_number_of_a_shop(
+    shop: Shop, status: str
+) -> None:
+    """Two shops may use the same number. Razorpay's answer does not say whose order it is."""
+    two = Shop(
+        sessions=shop.sessions,
+        account_id=f"acc_two_{shop.order_id[-20:]}",
+        order_id=f"order_t{shop.order_id[-20:]}",
+    )
+    try:
+        await shop.webhook("a", "failed", 0, extra=notes(shop))
+        first = await root_of(shop)
+        await answered(shop, "q", status=status, order_id=two.order_id, **notes(shop))
+        assert (await two.purchase()).joined_into_id is None
+        assert await two.webhook("q", "captured", 7, extra=notes(shop)) is PROJECTED
+        paid, unpaid = await root_of(two), await root_of(shop)
+        assert (paid.account_id, unpaid.account_id) == (two.account_id, shop.account_id)
+        assert (unpaid.id, unpaid.status) == (first.id, "unpaid")
+        assert (await two.attempt("q")).current_state == "captured"
+    finally:
+        await two.cleanup()
+
+
+@pytest.mark.asyncio
+async def test_an_order_without_a_shop_joins_its_purchase_as_soon_as_an_event_names_the_shop(
+    shop: Shop,
+) -> None:
+    await shop.webhook("a", "failed", 0, extra=notes(shop))
+    second = f"order_2{shop.order_id[-20:]}"
+    await answered(shop, "b", status="captured", order_id=second, **notes(shop))
+    assert (await root_of(shop)).status == "unpaid"
+    assert await shop.webhook("b", "captured", 6, order_id=second, extra=notes(shop)) is PROJECTED
+    async with shop.sessions() as session:
+        order = await session.scalar(select(Purchase).where(Purchase.provider_reference == second))
+    assert order is not None and order.joined_into_id == (await root_of(shop)).id
+    assert await merchant_rows(shop) == 1
 
 
 @pytest.mark.asyncio

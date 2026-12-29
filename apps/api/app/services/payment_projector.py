@@ -2,7 +2,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, and_, exists, func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -363,48 +363,20 @@ async def lock_payment_attempt(
     return result.scalar_one()
 
 
-async def _refuse_another_shop(
-    session: AsyncSession, attempt: PaymentAttempt, event: PaymentLifecycleEvent
-) -> None:
-    """The payment names no shop yet. Its order or its purchase may name another one than the event.
-
-    Asked before anything is stored, so that such an event leaves nothing behind. The order is
-    locked before its purchase, as everywhere.
-    """
-    order_id = attempt.provider_order_id or event.order_id
-    asked: ColumnElement[bool] = and_(
-        Purchase.provider == attempt.provider, Purchase.provider_reference == order_id
-    )
-    if order_id is None:
-        asked = Purchase.id == attempt.purchase_id
-    seen: set[UUID] = set()
-    while True:
-        row = (
-            await session.execute(
-                select(Purchase)
-                .where(asked)
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        ).scalar_one_or_none()
-        if row is None:
-            return
-        if row.account_id not in (None, event.account_id):
-            raise PaymentProjectionConflictError("Payment account does not match its purchase")
-        seen.add(row.id)
-        if row.joined_into_id is None or row.joined_into_id in seen:
-            return
-        asked = Purchase.id == row.joined_into_id
-
-
 async def _name_the_shop_of_the_purchase(
-    session: AsyncSession, purchase: Purchase, account_id: str
+    session: AsyncSession, purchase: Purchase, account_id: str, *, first_named: bool
 ) -> None:
-    """An order that was joined before its shop was known: its purchase learns the shop as well."""
+    """An order that was joined before its shop was known: its purchase learns the shop as well.
+
+    ``first_named``: this event is the first that names a shop for the payment. It is refused when
+    the purchase belongs to another one.
+    """
     while purchase.joined_into_id is not None:
         purchase = await session.get_one(
             Purchase, purchase.joined_into_id, with_for_update=True, populate_existing=True
         )
+    if first_named and purchase.account_id not in (None, account_id):
+        raise PaymentProjectionConflictError("Payment account does not match its purchase")
     if (
         purchase.account_id is not None
         or purchase.reference_type != PurchaseReferenceType.MERCHANT.value
@@ -445,7 +417,9 @@ async def project_payment_lifecycle_event(
     """
     Persist one payment event exactly once.
 
-    The caller owns the surrounding transaction and must commit or roll back.
+    The caller owns the surrounding transaction and must commit or roll back. After a
+    PaymentProjectionConflictError it has to undo what was written here, for example with a
+    savepoint: some refusals are only known after the payment was stored.
     """
     existing_transition = await find_existing_transition(
         session,
@@ -483,8 +457,9 @@ async def project_payment_lifecycle_event(
 
     # Before a refund is stored: one of another shop must leave nothing behind.
     validate_payment_identity(attempt, event)
-    if attempt.account_id is None and event.account_id is not None:
-        await _refuse_another_shop(session, attempt, event)
+    first_named = event.account_id is not None and (
+        attempt.account_id is None or attempt.purchase_id is None
+    )
     refunds = await hear_refunds(
         session, attempt, event, heard_at=processed_at, evidence_source=evidence_source
     )
@@ -508,9 +483,11 @@ async def project_payment_lifecycle_event(
     except PurchaseConflictError as error:
         raise PaymentProjectionConflictError(str(error)) from error
     if attempt.account_id is not None and (
-        purchase.account_id is None or purchase.joined_into_id is not None
+        first_named or purchase.account_id is None or purchase.joined_into_id is not None
     ):
-        await _name_the_shop_of_the_purchase(session, purchase, attempt.account_id)
+        await _name_the_shop_of_the_purchase(
+            session, purchase, attempt.account_id, first_named=first_named
+        )
 
     truth = await record_webhook_transition_truth(
         session,

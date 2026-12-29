@@ -211,8 +211,10 @@ async def _lock_merchant_purchase(
 ) -> Purchase:
     """The one row for a shop purchase number.
 
-    Some evidence does not name the shop's account. That number is then matched to
-    the row already stored for it, whichever side learned the account first.
+    Some evidence does not name the shop's account. A row without an account takes in every
+    order with its number, and learns the account from the first order that has one. An order
+    without an account never joins the number of a known shop, because another shop may use the
+    same one: the order itself is returned, and the join is tried again with the next evidence.
     """
     await session.execute(
         select(
@@ -238,10 +240,17 @@ async def _lock_merchant_purchase(
                 if order.account_id is not None
                 else Purchase.id.is_not(None),
             )
-            .order_by(Purchase.account_id.nulls_last(), Purchase.created_at)
+            .order_by(
+                Purchase.account_id.nulls_last()
+                if order.account_id is not None
+                else Purchase.account_id.nulls_first(),
+                Purchase.created_at,
+            )
             .limit(1),
         )
     ).first()
+    if known is not None and known.account_id is not None and order.account_id is None:
+        return order
     root = await _lock_or_create(
         session,
         provider=order.provider,

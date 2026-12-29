@@ -278,13 +278,15 @@ async def process_canonical_payment_webhook(
             and webhook_event.provider_event_id.startswith("provider-api:")
             else PaymentEvidenceSource.VERIFIED_WEBHOOK
         )
-        projection = await project_payment_lifecycle_event(
-            session,
-            lifecycle_event,
-            processed_at=processed_at,
-            evidence_content_sha256=webhook_event.payload_sha256,
-            evidence_source=evidence_source,
-        )
+        # Nothing of a refused event stays. The savepoint keeps the lock on the event itself.
+        async with session.begin_nested():
+            projection = await project_payment_lifecycle_event(
+                session,
+                lifecycle_event,
+                processed_at=processed_at,
+                evidence_content_sha256=webhook_event.payload_sha256,
+                evidence_source=evidence_source,
+            )
     except PaymentProjectionConflictError as error:
         return await complete_without_projection(
             session,

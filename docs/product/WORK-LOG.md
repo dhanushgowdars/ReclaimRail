@@ -2816,3 +2816,11 @@ AR-12, AR-19, DEMO-01 to DEMO-07, F-24, F-25; T-153, T-157, T-158; `DEC-265`, `D
 **5. Texts.** Evidence Lab, scenario 02 and the start of the Payment Lab: a small payment needs no person only after a clear failure. No page was redesigned.
 
 **Neighbours here:** 323, 234, 77 and 52 passed. `test_guard_runtime_agent_integration.py` failed once under a load of 29 and passed alone; the cause is not known.
+
+### Together
+
+All five lanes joined, `971e97c`. The approval, refund, whole-way and whole-runtime tests ran at the same time on three databases: 203 passed (approvals, messages, monitor, ended plans), 331 (refunds, third payment, joins, second calculation, disputes, unread messages), 57 (whole ways and shop with real processes, start, migrations, random stories), and the whole runtime with the shadow reader afterwards. `alembic check`: no difference. ruff, format, mypy, `tsc` and eslint clean. The full suite ran on GitHub, see the pull request.
+
+**The setup was checked** (`DEC-160`): three new settings and the value `shadow` stand in `apps/api/.env.example` with the defaults of the code; no new worker; no change of the database; no new package; the demo uses the same images as `compose.yaml`; the new job "Simulated demo" runs in GitHub Actions and is needed by "Backend quality".
+
+**Not run:** Razorpay, a model, e-mail, drand, EFF-05, the second pilot, Stage 2.6, a benchmark. Nothing was switched on.

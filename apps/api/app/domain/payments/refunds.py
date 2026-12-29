@@ -275,9 +275,11 @@ def _without_looks_of_that_second(told: list[ToldTotal]) -> list[ToldTotal]:
 def _without_old_answers(told: list[ToldTotal]) -> list[ToldTotal]:
     """An answer that is lower than the total told moments before only showed what was true
     before, if the total comes back up. Several such answers may follow each other, so the first
-    total that cannot be one of them decides (T-122). Until there is one, the newest counts."""
+    total that cannot be one of them decides (T-122). Until there is one, the newest counts. An
+    API that was behind may be behind again, so the time starts anew when the total is back."""
     kept: list[ToldTotal] = []
     risen_at: datetime | None = None
+    was_behind = False
     for place, item in enumerate(told):
         highest = kept[-1].total_minor if kept else 0
         if item.total_minor < highest and risen_at is not None:
@@ -294,9 +296,10 @@ def _without_old_answers(told: list[ToldTotal]) -> list[ToldTotal]:
                     None,
                 )
                 if decides is not None and decides.total_minor >= highest:
+                    was_behind = True
                     continue
-        if item.total_minor > highest:
-            risen_at = item.at
+        if item.total_minor > highest or was_behind:
+            risen_at, was_behind = item.at, False
         kept.append(item)
     return kept
 

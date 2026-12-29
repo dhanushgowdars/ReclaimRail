@@ -59,6 +59,9 @@ LATER_ANSWERS = answer(30, PRICE), answer(600, PRICE)
         ((9.1, 0), (9.2, HALF)),
         # The next answer comes only after the five minutes, and it is the right one.
         ((12.8, 0), (12.9, HALF), (13.5, PRICE)),
+        # The API was behind again after it had caught up. The five minutes count from then on.
+        ((10, 0), (11, HALF), (12, PRICE), (15, HALF), (17, PRICE)),
+        ((10, HALF), (12, PRICE), (16, 0), (17, HALF)),
     ],
 )
 def test_old_answers_in_a_row_bring_no_failed_refund_back(looks) -> None:

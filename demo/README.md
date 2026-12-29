@@ -68,3 +68,11 @@ together, and deletes nothing without its mark. A reset is refused while the dem
 then it ends with 1. One key stays in Redis for five minutes after a reset: the mark, so that the next start may use it.
 Here nothing but the client of the product and a closed proxy keep it from the outside, so the containers are the better
 proof.
+
+## The rehearsal of the Test Mode run
+
+`docs/product/TEST-MODE-RUN.md` is the runbook for one real run in Razorpay Test Mode. Its rehearsal uses this demo: the same
+stand-in for Razorpay, the same start without Docker, and one more process, the door that keeps redacted copies. For it alone
+`razorpay.py` can also pay a link (`/simulate/links/pay`), give money back or fail to (`/simulate/refunds`), and tell the shop
+through a second webhook. **Which names a link payment carries, and when the returned total of a payment changes, is made up
+there.** Razorpay documents neither, and the real run is made to find it out.

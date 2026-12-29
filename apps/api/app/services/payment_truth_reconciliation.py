@@ -10,6 +10,7 @@ from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import get_settings
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_refund import PaymentRefundNotice
 from app.db.models.payment_truth import (
@@ -815,6 +816,15 @@ async def _read_shop_reference(
         order.notes,
         receipt=order.receipt,
     )
+    if (
+        attempt.merchant_reference is None
+        and order.receipt is None
+        and get_settings().merchant_purchase_from_receipt
+    ):
+        # This setup keeps the purchase number in the receipt. Without one the number is not
+        # "none" but unknown, and another order may be paying for the same purchase.
+        LOGGER.warning("An order has no receipt, so its shop purchase stays unknown")
+        return
     attempt.recovery_action_id = attempt.recovery_action_id or recovery_action_id(order.notes)
     account_id = await account_of_our_key(
         session,

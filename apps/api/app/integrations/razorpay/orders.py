@@ -114,7 +114,8 @@ class RazorpayOrder(BaseModel):
     amount_paid_minor: int = Field(alias="amount_paid", ge=0)
     amount_due_minor: int = Field(alias="amount_due", ge=0)
     currency: str = Field(min_length=3, max_length=3)
-    receipt: str = Field(min_length=1, max_length=40)
+    # Optional at Razorpay: an order made without one says null. It is never made up (T-163).
+    receipt: str | None = Field(default=None, max_length=40)
     status: RazorpayOrderStatus
     attempts: int = Field(ge=0)
     provider_created_at: int = Field(alias="created_at", ge=0)
@@ -124,6 +125,11 @@ class RazorpayOrder(BaseModel):
     @classmethod
     def normalize_currency(cls, value: str) -> str:
         return value.upper()
+
+    @field_validator("receipt")
+    @classmethod
+    def empty_receipt_is_none(cls, value: str | None) -> str | None:
+        return value or None
 
     @field_validator("notes", mode="before")
     @classmethod

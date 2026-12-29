@@ -20,7 +20,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError
@@ -37,7 +37,7 @@ MARK_KEY = "reclaimrail-simulated-demo"
 # Longer than any end of a process. After it the number belongs to nobody again.
 MARK_STAYS_SECONDS = 300
 MARK_FILE = "made-by-the-simulated-demo.txt"
-LOGS = ("razorpay", "shop", "api", "webhook", "workers", "web", "door")
+LOGS = ("razorpay", "shop", "api", "webhook", "capture", "workers", "web", "door")
 KEPT = ("razorpay.json", "shop.sqlite3", *(f"{name}.log" for name in LOGS))
 CLOSED = "http://127.0.0.1:9"
 # Ports of the processes behind the door. Only this computer sees them.
@@ -318,9 +318,15 @@ def answers(url: str) -> bool:
 
 
 @contextlib.contextmanager
-def running(database_url: str, redis_url: str, folder: Path) -> Iterator[dict[str, Any]]:
+def running(
+    database_url: str,
+    redis_url: str,
+    folder: Path,
+    arrange: Callable[[dict[str, tuple[Any, ...]]], dict[str, tuple[Any, ...]]] = dict,
+) -> Iterator[dict[str, Any]]:
+    """``arrange`` may look at the empty places and change the processes before they start."""
     prepare(database_url, redis_url, folder)
-    wanted = commands(database_url, redis_url, folder)
+    wanted = arrange(commands(database_url, redis_url, folder))
     # From a folder without a .env, so that the owner's file is never read.
     product = wanted["api"][1]
     subprocess.run(  # noqa: S603

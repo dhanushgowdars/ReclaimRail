@@ -2,7 +2,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import exists, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +10,7 @@ from app.db.models.payment import (
     PaymentAttempt,
     PaymentStateTransition,
 )
+from app.db.models.purchase import Purchase, PurchaseReferenceType
 from app.domain.payments import (
     PaymentLifecycleEvent,
     PaymentState,
@@ -28,6 +29,7 @@ from app.services.payment_truth_service import record_webhook_transition_truth
 from app.services.purchase_service import (
     PurchaseConflictError,
     lock_purchase_for_attempt,
+    merchant_purchase_reference,
 )
 
 
@@ -110,7 +112,6 @@ def apply_applied_transition(
     *,
     processed_at: datetime,
 ) -> None:
-    attempt.account_id = event.account_id or attempt.account_id
     attempt.provider_order_id = event.order_id or attempt.provider_order_id
     attempt.method = event.method or attempt.method
     attempt.payment_created_at = min(
@@ -229,6 +230,9 @@ def apply_payment_event_to_projection(
     # about one event, so the first one seen is kept.
     attempt.merchant_reference = attempt.merchant_reference or event.merchant_reference
     attempt.recovery_action_id = attempt.recovery_action_id or event.recovery_action_id
+    if evidence_source is PaymentEvidenceSource.VERIFIED_WEBHOOK:
+        # So is the shop, also when the event changes no state. Only a signed event names it.
+        attempt.account_id = attempt.account_id or event.account_id
     if refunds is not None:
         apply_refunds(
             attempt, refunds, new_notice=event.refund is not None, processed_at=processed_at
@@ -359,6 +363,49 @@ async def lock_payment_attempt(
     return result.scalar_one()
 
 
+async def _name_the_shop_of_the_purchase(
+    session: AsyncSession, purchase: Purchase, account_id: str, *, first_named: bool
+) -> None:
+    """An order that was joined before its shop was known: its purchase learns the shop as well.
+
+    ``first_named``: this event is the first that names a shop for the payment. It is refused when
+    the purchase belongs to another one.
+    """
+    while purchase.joined_into_id is not None:
+        purchase = await session.get_one(
+            Purchase, purchase.joined_into_id, with_for_update=True, populate_existing=True
+        )
+    if first_named and purchase.account_id not in (None, account_id):
+        raise PaymentProjectionConflictError("Payment account does not match its purchase")
+    if (
+        purchase.account_id is not None
+        or purchase.reference_type != PurchaseReferenceType.MERCHANT.value
+    ):
+        return
+    number = purchase.provider_reference.partition(":")[2]
+    named = merchant_purchase_reference(account_id, number)
+    # The lock of everybody who looks this number up. They take it before the row, and we hold the
+    # row already, so we never wait for it. The next event of the purchase tries again.
+    free = await session.scalar(
+        select(
+            func.pg_try_advisory_xact_lock(
+                func.hashtextextended(f"{purchase.provider}:{number}", 0),
+            )
+        )
+    )
+    if not free or await session.scalar(
+        select(
+            exists().where(
+                Purchase.provider == purchase.provider, Purchase.provider_reference == named
+            )
+        )
+    ):
+        return
+    purchase.account_id = account_id
+    purchase.provider_reference = named
+    await session.flush()
+
+
 async def project_payment_lifecycle_event(
     session: AsyncSession,
     event: PaymentLifecycleEvent,
@@ -370,7 +417,9 @@ async def project_payment_lifecycle_event(
     """
     Persist one payment event exactly once.
 
-    The caller owns the surrounding transaction and must commit or roll back.
+    The caller owns the surrounding transaction and must commit or roll back. After a
+    PaymentProjectionConflictError it has to undo what was written here, for example with a
+    savepoint: some refusals are only known after the payment was stored.
     """
     existing_transition = await find_existing_transition(
         session,
@@ -408,6 +457,9 @@ async def project_payment_lifecycle_event(
 
     # Before a refund is stored: one of another shop must leave nothing behind.
     validate_payment_identity(attempt, event)
+    first_named = event.account_id is not None and (
+        attempt.account_id is None or attempt.purchase_id is None
+    )
     refunds = await hear_refunds(
         session, attempt, event, heard_at=processed_at, evidence_source=evidence_source
     )
@@ -423,13 +475,19 @@ async def project_payment_lifecycle_event(
     await session.flush()
 
     try:
-        await lock_purchase_for_attempt(
+        purchase = await lock_purchase_for_attempt(
             session,
             attempt,
             observed_at=processed_at,
         )
     except PurchaseConflictError as error:
         raise PaymentProjectionConflictError(str(error)) from error
+    if attempt.account_id is not None and (
+        first_named or purchase.account_id is None or purchase.joined_into_id is not None
+    ):
+        await _name_the_shop_of_the_purchase(
+            session, purchase, attempt.account_id, first_named=first_named
+        )
 
     truth = await record_webhook_transition_truth(
         session,

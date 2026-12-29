@@ -54,6 +54,7 @@ from app.domain.recovery import (
 )
 from app.domain.recovery.intervention import (
     DECISION_VERSION,
+    LOOK_AGAIN,
     AIAdvice,
     AIContribution,
     DecisionTimes,
@@ -293,6 +294,7 @@ async def make_decision(
     as_of: datetime,
     approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
     contact_hours: ContactHoursPolicy | None = None,
+    look_again: timedelta = LOOK_AGAIN,
 ) -> DraftDecision:
     """Decide from what is stored now. Nothing is written and no provider is asked."""
     try:
@@ -339,6 +341,7 @@ async def make_decision(
                 at=as_of,
             )
         ),
+        look_again=look_again,
     )
     readings = await _readings(session, facts.purchase_id)
     suggested: tuple[EvidenceConnection, ...] = ()
@@ -568,12 +571,17 @@ async def keep_unchanged_hold(
     now: datetime,
     approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
     contact_hours: ContactHoursPolicy | None = None,
+    recheck_delay: timedelta = LOOK_AGAIN,
 ) -> bool:
     """Look again at a waiting case. True when it still waits for the same reasons.
 
     Then nothing is planned, no model is asked and no action is written again. Razorpay is still
     asked about the payments, as at every look before. The caller holds the case lock.
+
+    A setting shorter than 15 minutes brings the next look forward. A longer one is not used here,
+    so that no hold lasts longer. More looks do not bring more questions about a payment.
     """
+    look_again = min(LOOK_AGAIN, recheck_delay)
     current = await current_decision(session, recovery_case.id)
     if current is None or current.agent_run_id is None:
         return False
@@ -583,13 +591,20 @@ async def keep_unchanged_hold(
         as_of=now,
         approval_threshold_minor=approval_threshold_minor,
         contact_hours=contact_hours,
+        look_again=look_again,
     )
     decision = draft.decision
     again = decision.reconsider_at
     if decision.active or decision.basis != current.basis_sha256 or again is None or again <= now:
         return False
     if recovery_case.purchase_id is not None:
-        await check_purchase_payments_now(session, purchase_id=recovery_case.purchase_id, now=now)
+        brought_forward = look_again < LOOK_AGAIN and again == now + look_again
+        await check_purchase_payments_now(
+            session,
+            purchase_id=recovery_case.purchase_id,
+            now=now,
+            at_most_every=LOOK_AGAIN if brought_forward else None,
+        )
     wait = await session.scalar(
         select(RecoveryAction)
         .where(

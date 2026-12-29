@@ -10,16 +10,18 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx2
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
+from app.reconciliation import PurchaseCheck, Verdict, check_purchase, read_only
 from tests.purchase_status_entry import PATH
 from tests.simulated_razorpay import signature_of
 from tests.test_migration_upgrade_integration import Copy
@@ -255,31 +257,119 @@ def test_2_a_customer_who_left_is_asked_only_with_consent(world: World) -> None:
     assert ignores.rows("credits") == ignores.delivered == []
 
 
+def order_row(world: World, order_id: str) -> dict[str, Any]:
+    found = sql(world.database, "SELECT * FROM purchases WHERE provider_reference = :o", o=order_id)
+    return found[0] if found else {"joined_at": None, "joined_into_id": None}
+
+
+def money_of(world: World, purchase_id: UUID) -> PurchaseCheck:
+    """The second calculation, from the raw events alone."""
+
+    async def run() -> PurchaseCheck:
+        engine = create_async_engine(world.database)
+        try:
+            async with read_only(async_sessionmaker(engine)) as connection:
+                found = await check_purchase(
+                    connection, purchase_id=purchase_id, checked_at=datetime.now(UTC)
+                )
+                assert found is not None
+                return found
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(run())
+
+
+def one_purchase_is_paid(world: World, payment: dict[str, Any], *order_ids: str) -> int:
+    """All orders are joined into one purchase, and it alone has the money. How many rows name the
+    payment: a payment that is worked on before its order is joined stays on the row of the order
+    too, as history."""
+
+    def once_joined() -> list[dict[str, Any]]:
+        if any(order_row(world, order_id)["joined_at"] is None for order_id in order_ids):
+            return []
+        return sql(
+            world.database,
+            "SELECT * FROM purchases WHERE paid_provider_payment_id = :payment",
+            payment=payment["id"],
+        )
+
+    rows = wait_for("the paid purchase", once_joined)
+    (purchase,) = [row for row in rows if row["joined_into_id"] is None]
+    joined = {row["id"] for row in rows if row["joined_into_id"] is not None}
+    orders = [order_row(world, order_id) for order_id in order_ids]
+    assert {row["joined_into_id"] for row in [*rows, *orders]} == {None, purchase["id"]}
+    assert joined <= {row["id"] for row in orders}
+    assert purchase["status"] == "paid" and purchase["possible_double_payment_at"] is None
+
+    # The money is counted once, here and by the calculation that knows only the raw events.
+    captured = sql(
+        world.database,
+        "SELECT * FROM payment_attempts WHERE current_state = 'captured' "
+        "AND (provider_order_id = ANY(:orders) OR purchase_id = :id)",
+        orders=list(order_ids),
+        id=purchase["id"],
+    )
+    assert [(row["provider_payment_id"], row["purchase_id"]) for row in captured] == [
+        (payment["id"], purchase["id"])
+    ]
+    check = wait_for(
+        "a settled calculation",
+        lambda: (
+            (found := money_of(world, purchase["id"])).verdict is not Verdict.CANNOT_BE_CHECKED
+            and found
+        ),
+    )
+    assert (check.verdict, check.paid_minor, check.credited_minor) == (
+        Verdict.MATCHES,
+        payment["amount"],
+        0,
+    )
+    return len(rows)
+
+
 def test_3_a_payment_on_another_order_of_the_purchase_ends_the_request(world: World) -> None:
+    a_second_order_is_paid(world)
+
+
+@pytest.mark.parametrize(("first", "rows"), [("the order is joined", 1), ("the payment", 2)])
+def test_3b_the_payment_and_the_join_of_its_order_may_come_in_any_order(
+    world: World, first: str, rows: int
+) -> None:
+    assert a_second_order_is_paid(world, first) == rows
+
+
+def a_second_order_is_paid(world: World, first: str | None = None) -> int:
     customer = world.bought_and_failed()
     wait_for("the address", lambda: ASKS in customer.text)
     token, first_order = customer.token, customer.order_id
+    if first == "the payment":
+        # Only this process joins an order that a shop reported.
+        world.all.processes.kill("payment-lab-recovery")
     # The customer starts again in the shop. That is a second order at Razorpay.
     assert customer.press("again").status_code == 303
     second_order = customer.row["razorpay_order_id"]
     assert second_order != first_order
     wait_for("the second report", lambda: customer.row["reported"] == 1)
+    if first == "the order is joined":
+        wait_for("the join", lambda: order_row(world, second_order)["joined_at"])
     paid = customer.pays("captured", order_id=second_order)
+    if first == "the payment":
+        wait_for(
+            "the payment on an order of its own",
+            lambda: order_row(world, second_order).get("paid_provider_payment_id") == paid["id"],
+        )
+        assert order_row(world, second_order)["joined_into_id"] is None
+        world.all.processes.start("payment-lab-recovery")
     assert customer.comes_back_from_checkout(paid)
     wait_for(
         "the closed address",
         lambda: world.all.page("open", token=token).json()["answer"] != "open",
     )
-    purchases = wait_for(
-        "the paid purchase",
-        lambda: sql(
-            world.database,
-            "SELECT * FROM purchases WHERE paid_provider_payment_id = :payment",
-            payment=paid["id"],
-        ),
-    )
-    assert len(purchases) == 1 and customer.delivered == [paid["id"]]
+    rows = one_purchase_is_paid(world, paid, first_order, second_order)
+    assert customer.delivered == [paid["id"]]
     assert len(customer.rows("addresses")) == 1 and customer.rows("credits") == []
+    return rows
 
 
 def test_4_what_is_not_clear_is_never_guessed(world: World) -> None:
@@ -337,6 +427,8 @@ def test_5_an_outage_pauses_only_the_customers_it_touches(world: World) -> None:
         lambda: [d for d in touched.rows("decisions") if d["intervention"] == "pause_recovery"],
     )
     assert touched.rows("addresses") == []
+    # The end comes only after a look that changed nothing. The next look must not be later for it.
+    wait_for("a look that kept the pause", lambda: touched.rows("decisions")[0]["plans_avoided"])
     outage("resolved")
     wait_for("the address after the outage", lambda: ASKS in touched.text, 120)
     # That many waiting customers start in growing steps: test_outage_resumption_integration.py.

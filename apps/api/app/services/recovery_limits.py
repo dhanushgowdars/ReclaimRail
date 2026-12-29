@@ -8,8 +8,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.db.models.contact_permission import ContactPermission, ContactPermissionSource
 from app.db.models.customer_message import CustomerMessage
@@ -21,7 +22,7 @@ from app.db.models.original_order import (
 )
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_truth import PaymentTruthSnapshotRecord
-from app.db.models.purchase import Purchase
+from app.db.models.purchase import Purchase, PurchaseStatus
 from app.db.models.recovery import RecoveryAction, RecoveryActionStatus, RecoveryCase
 from app.db.models.webhook import WebhookEvent
 from app.domain.incidents import IncidentSeverity
@@ -218,7 +219,7 @@ async def load_purchase_recovery_limits(
         failure_policy=policy,
         join_pending=bool(join_pending),
         customer_message_count=int(messages or 0) + int(asked_the_shop or 0) + outside.messages,
-        dispute_reported=await _dispute_reported(session, purchase_id),
+        dispute_reported=await dispute_is_reported(session, purchase_id),
         customer_message_open=await customer_message_is_open(session, purchase_id),
         customer_asked_to_stop=await _customer_asked_to_stop(session, purchase_id),
         payment_evidence_conflict=await _payment_evidence_conflict(
@@ -317,7 +318,9 @@ async def customer_message_is_open(session: AsyncSession, purchase_id: UUID) -> 
     )
 
 
-async def _dispute_reported(session: AsyncSession, purchase_id: UUID) -> bool:
+async def dispute_is_reported(session: AsyncSession, purchase_id: UUID | None) -> bool:
+    if purchase_id is None:
+        return False
     entities = WebhookEvent.payload["payload"]
     payments = select(PaymentAttempt.provider_payment_id).where(
         PaymentAttempt.purchase_id == purchase_id,
@@ -334,6 +337,47 @@ async def _dispute_reported(session: AsyncSession, purchase_id: UUID) -> bool:
                 ),
             ),
         ),
+    )
+
+
+def purchase_is_disputed() -> ColumnElement[bool]:
+    """For a question about many cases: the disputed purchases are found once, from the events."""
+    event, payment = aliased(WebhookEvent), aliased(PaymentAttempt)
+    entities = event.payload["payload"]
+    return RecoveryCase.purchase_id.in_(
+        union(
+            *(
+                select(payment.purchase_id)
+                .join(
+                    event,
+                    and_(
+                        event.provider == payment.provider,
+                        named.astext == payment.provider_payment_id,
+                    ),
+                )
+                .where(event.event_type.in_(DISPUTE_EVENTS), payment.purchase_id.is_not(None))
+                for named in (
+                    entities["dispute"]["entity"]["payment_id"],
+                    entities["payment"]["entity"]["id"],
+                )
+            )
+        )
+    )
+
+
+def waits_with_a_dispute() -> ColumnElement[bool]:
+    """A sleeping case that a person has to see now, whatever its next look was set to.
+
+    Not when the purchase is paid: then no wait is left to end, and the money is settled as usual.
+    """
+    return and_(
+        RecoveryCase.status == RecoveryCaseStatus.WAITING.value,
+        RecoveryCase.link_withdrawal_reason.is_(None),
+        exists().where(
+            Purchase.id == RecoveryCase.purchase_id,
+            Purchase.status == PurchaseStatus.UNPAID.value,
+        ),
+        purchase_is_disputed(),
     )
 
 

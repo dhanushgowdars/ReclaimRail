@@ -212,13 +212,14 @@ def _next_step_of_case(
         or recovery_case.link_withdrawal_reason is not None
         or found.purchase.status == PurchaseStatus.PAID.value
         or reason in {CloseReason.NEEDS_PERSON, CloseReason.RECOVERY_ENDED}
-        # A payment may be on its way. Nobody is asked again before that is settled.
-        or found.address.payment_reported_at is not None
     ):
         return {}
     if reason is CloseReason.DISPUTE:
         give_to_person(found)
         return {"case": "needs_person"}
+    if found.address.payment_reported_at is not None:
+        # A payment may be on its way. Nobody is asked again before that is settled.
+        return {}
     # A look that every rule refuses for good would leave the case waiting without an end.
     ended: tuple[RecoveryCaseStatus, str] | None = None
     if reason in {CloseReason.CUSTOMER_STOPPED, CloseReason.PURCHASE_ENDED}:

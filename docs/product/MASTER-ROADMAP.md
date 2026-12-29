@@ -474,7 +474,7 @@ After B4, C4 and A5; before the Test Mode run. Session A. Rows: F-27, F-34, AR-1
 
 | Step | Work | Rows | Needs first | Who | Can run beside the others? |
 | --- | --- | --- | --- | --- | --- |
-| **1** | The second calculation of the money: the table above, first row | F-27, F-34, AR-15, EFF-10; T-115 | **built (`DEC-254`), read once by somebody else and corrected (`DEC-257`), waits for the owner's merge** ([49](https://github.com/dhanushgowdars/ReclaimRail/pull/49)) | session A | yes, with 3, 4 and 5 |
+| **1** | The second calculation of the money: the table above, first row | F-27, F-34, AR-15, EFF-10; T-115 | **built (`DEC-254`), read once by somebody else, corrected (`DEC-257`) and merged as `9d64019`** ([49](https://github.com/dhanushgowdars/ReclaimRail/pull/49)) | session A | yes, with 3, 4 and 5 |
 | **2** | The wider random stories, with step 1 as judge: second row | the same; T-116 | step 1 | session A | after 1 |
 | **3** | The missing independent read of T-81 to T-83, T-104 to T-111, T-122, T-133 and T-134, one by one | AR-09, AR-11, AR-13, F-27 | start approval | a reader who wrote none of it | **yes, at once.** Corrections come through session A |
 | **4** | Messages and labels of other people: at least 60 clear stops, 20 for each language, and 60 others; two who label, agreement of at least 0.7, a third who settles. Sealed before they are scored | AR-14, AR-17, EFF-07; T-84, T-87 | **people outside the project**; the final text of the rule for "good enough" (point 11) | owner finds them; session B scores | **yes, at once.** It takes the longest |

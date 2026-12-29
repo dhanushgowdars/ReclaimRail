@@ -2693,3 +2693,35 @@ The five new test cases fail on the first form `2001ab8`. The reader tried and c
 **7. The failed test.** `test_3_a_payment_on_another_order_of_the_purchase_ends_the_request` found two rows of `purchases` with the payment instead of one. Run again here with both orders of arrival: if the payment of the second order is worked on before that order is joined, the joined row keeps the number of the payment as history, so there are two rows; if the order is joined first, there is one. Both times the payment belongs to the one purchase, the money is counted once and the new check says `matches`. No file of the join was changed by this branch. The test was not changed either, because it is outside this task (T-141).
 
 **Setup** (`DEC-160`): no setting, table, migration, dependency, image, worker or CI job changed. `README.md` and `docs/operations/local-control-plane.md` say that a difference pauses nobody. The time of the new test file stands in `seconds_of_test_files.json`.
+
+## 29 December 2026: Batch 1, corrections inside the roadmap
+
+`DEC-259` to `DEC-262`. Base `main` at `9d64019` (pull request 49 merged; GitHub Actions run 377, [52463501870](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52463501870), all ten jobs passed). Branch `claude/cool-mendel-8zy7xd`. Five lanes, each with its own worktree, PostgreSQL and Redis, without any way outside. One reader for each lane who wrote none of it. Simulated Razorpay and stand-ins only. Not run: Razorpay, outside AI, real e-mail, drand, EFF-05, the second pilot, Stage 2.6, any benchmark.
+
+### CI
+
+"Backend quality" is the check that the rules of `main` ask for, and it needed only the code checks and the backend tests, although its comment said every job. It now needs every other job. `test_the_required_backend_check_fails_unless_every_other_job_passed` compares the list with the jobs of the file.
+
+### Lane A: a person by the facts of the moment
+
+F-22, F-29, AR-06, AR-15; T-142 to T-146; `DEC-260`, `DEC-261`.
+
+**1. Reproduced first.** The owner's file of 39 stories on `9d64019`: 27 failed, 12 passed.
+
+**2. Results,** each file on the code before and after:
+
+| File | Before | After |
+| --- | --- | --- |
+| `test_unclear_failure_after_planning_integration.py`, the owner's 39 | 27 failed, 12 passed | 39 passed |
+| `test_approval_enforcement_integration.py`: threshold, joined orders, failure during the request, repeats after an error, two workers | 23 failed, 3 passed | 26 passed |
+| `test_unclear_failure_after_the_link_integration.py`: message, reminder, shop message, address | 34 failed, 4 passed | 38 passed |
+| `test_monitor_missing_approval_integration.py` | 35 failed, 18 passed; the ten later tests about messages: 4 failed | 63 passed |
+| `test_ended_plans_integration.py`: against the first form of this lane | 25 failed, 11 passed | 36 passed |
+
+Four of the 23 fail before only because an argument did not exist, and two of the 25 because a field did not.
+
+**3. The independent read** of the first form found two errors that stopped it: two workers could send two first messages after a returned step (T-145), and a yes about a message was not bound to its facts. It also found: the page did not say what the person decides about; no notice for a question about a message; a returned message could be left without a question; a false alarm of the monitor after an upgrade; the cost of the monitor; T-146. All corrected.
+
+**4. Changed old tests.** `test_recovery_action_worker.py` expects the new argument. No assertion about money, contact or approval was changed.
+
+**5. Neighbours here:** 519, 1,114 and 69 passed, among them the simulation, the Payment Lab, the whole ways and all workers. Failed once and not explained for certain: `test_no_allow_after_the_shop_ended_or_changed_the_purchase[amount_changed-…]`, when reading the payment took too long under load; three later runs passed. Four failures of `test_ended_plans_integration.py` came from a case that an earlier run had left in the database.

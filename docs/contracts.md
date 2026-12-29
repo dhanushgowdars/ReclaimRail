@@ -777,6 +777,24 @@ Approval requirements:
 - Treat an identical replay as idempotent and a conflicting replay as `409 Conflict`.
 - Never treat human approval as permission to bypass safety invariants.
 
+### When a person is needed (`DEC-260`)
+
+Worked out when the case is planned **and again at the moment of the request**, from the facts of that moment: the amount against the threshold, and an unclear failure of any payment of the purchase, also one that joined later. The wait of 24 hours and the need for a person are two things: the wait ends, the need stays (invariant 30). `recovery_approval_service.py`, `reasons_for_a_person`.
+
+| Moment | Without a yes |
+| --- | --- |
+| separate link, or address on the original order, also each repeat | the step ends as `cancelled`, `last_error` begins with `returned_for_approval`, event `action.returned_for_approval`; the case is planned again at once and one person is asked. At the third return in a case without a question a person takes the case |
+| first message about a link that exists, by us or by the shop | the same; the question is about the message. No answer or a no withdraws the open link |
+| reminder | not sent, reason `unclear_payment_failure`; nobody is asked |
+| an address that is opened | `closed`, and a person gets the case |
+
+- A yes counts for the failures that the person saw. A new unclear failure needs a new one.
+- **All waiting steps of a plan end together.** Events name them in `cancelled_with_it`. The next plan brings its own message.
+- A yes about a message is bound to its facts, like one about a link, and is looked at before the message is prepared and again just before it leaves.
+- That a link may exist stays known when its step ends; it is looked for after a late payment. "No link seen" is no permission.
+- `GET /recovery/approvals` and the answer to a notice say what is decided: `action_type` (`create_payment_link`, `resume_original_order`, `send_recovery_message`) and `without_a_yes` (`open_link_is_withdrawn`, `nothing_is_asked`). Both are empty for an approval from before its facts were stored.
+- The start of each request stores `person_needed_for`, `approval_threshold_minor` and `approval_id`.
+
 ## 22. Dashboard API Surface
 
 | Method | Path | Purpose |
@@ -1602,7 +1620,7 @@ Every opening gives exactly one answer. The words are fixed.
 1. What is stored and certain comes first: paid, reported, closed, over.
 2. One address asks Razorpay at most 30 times and not twice within 3 seconds (both are settings). Beyond that the answer is `cannot_check`.
 3. Razorpay is asked for the order and every payment on every known order of the purchase, without holding a lock. Checkout needs: the order unpaid, with the same amount, and **every** payment on it failed and known to us.
-4. Under lock everything stored is read again and compared with that answer, which may be 10 seconds old at most. Then all rules of recovery run again. Four are left out because they are about making or announcing a way to pay, and that is done: number of tries, number of messages, pause between messages, and the amount above which a person must agree first.
+4. Under lock everything stored is read again and compared with that answer, which may be 10 seconds old at most. Then all rules of recovery run again. Four are left out because they are about making or announcing a way to pay, and that is done: number of tries, number of messages, pause between messages, and the amount above which a person must agree first. An unclear failure that nobody decided about closes the address and brings a person in, also after its 24 hours (section 21).
 
 | Found | Answer |
 | --- | --- |
@@ -2101,7 +2119,7 @@ One difference makes the purchase a `difference`; else one open point makes it `
 
 **A difference is told to a person and pauses nobody** (`DEC-257`). `app/services/money_difference_monitor.py` runs in the worker `recovery-compensation`, every 30 seconds, for the next 200 purchases. For each difference it writes one error line to the log, `Money difference for a person to look at`, with code, purchase, shop, calculated and stored value and events. Nothing is paused and nothing is corrected. The heartbeat (`GET /health/workers`) has `money_matches`, `money_differences` and `money_cannot_be_checked` of the last whole round, apart from `impossible_states`. All this goes on while a stop is active.
 
-**The impossible states keep their stop.** `recovery_invariant_monitor.py` is the file as it was before this section: the same five checks, and each pauses its shop, or every shop when nobody knows whose purchase it is. It knows nothing of the money check, and the money check cannot reach the stop; `test_reconciliation_independence.py` enforces both. One fault can be both: then the old check pauses for its own reason.
+**The impossible states keep their stop.** `recovery_invariant_monitor.py` has the same five checks as before this section, and each pauses its shop, or every shop when nobody knows whose purchase it is. It knows nothing of the money check, and the money check cannot reach the stop; `test_reconciliation_independence.py` enforces both. One fault can be both: then the old check pauses for its own reason. Since Batch 1 the check `action_ran_without_approval` also finds a request, a message, a reminder or a notice to the shop that needed a person and never had an approval (T-144). It reads the payment events again and judges by what was known then; in doubt it is silent: a failure stored less than 5 minutes before, anything older than 8 days, a threshold that nobody stored.
 
 **Evidence to read:** `GET /recovery/money-check?account_id=…` (`purchase_id`, `after`, `limit`), only with the reviewer's token; the purchase of another shop is "not found". Or `python -m app.reconciliation [--account …] [--purchase …] [--all]`, which ends with 1 if there is a difference. The same events give the same `evidence_sha256`. No name, number or address of a customer is in it. The page is Stage 4.
 

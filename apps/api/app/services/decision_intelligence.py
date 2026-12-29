@@ -307,14 +307,16 @@ class DecisionIntelligence:
         if self._settings.shadow_learning_enabled:
             found.strategy = await run(_strategy, "READ COMMITTED")
             if found.strategy == "drawn" and waiting:
+                # As long as it would have had without the question.
+                to_store = max(until - monotonic(), SECONDS_TO_STORE)
                 try:
                     opinion = await self._ask(found, waiting[0].question.packet)
                 finally:
                     # Also when this worker is told to stop during the question.
-                    until = monotonic() + SECONDS_TO_STORE
+                    until = monotonic() + to_store
                     if await run(_choice, "READ COMMITTED") != "stored" and opinion is not None:
                         # Whatever was wrong with the opinion, the choice of the rules is kept.
-                        opinion, until = None, monotonic() + SECONDS_TO_STORE
+                        opinion, until = None, monotonic() + to_store
                         await run(_choice, "READ COMMITTED")
         await self._store(found, looked_at, started)
 

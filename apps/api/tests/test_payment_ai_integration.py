@@ -987,6 +987,36 @@ async def test_a_slow_look_loses_nothing_by_the_question(
 
 
 @pytest.mark.asyncio
+async def test_a_choice_that_nobody_was_asked_about_has_the_time_of_the_look_to_be_stored(
+    shop: Shop, use: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Somebody holds the table for longer than the shortest time to store anything."""
+    monkeypatch.setattr(decision_intelligence, "SECONDS_FOR_ALL_QUESTIONS", 0.5)
+    real = decision_intelligence.store_waiting
+    holding: list[asyncio.Task[None]] = []
+
+    async def hold(taken: asyncio.Event) -> None:
+        async with shop.sessions.begin() as session:
+            await session.execute(text("LOCK TABLE strategy_choices IN EXCLUSIVE MODE"))
+            taken.set()
+            await asyncio.sleep(1.3)
+
+    async def held(*given: Any) -> None:
+        taken = asyncio.Event()
+        holding.append(asyncio.create_task(hold(taken)))
+        await taken.wait()
+        await real(*given)
+
+    monkeypatch.setattr(decision_intelligence, "store_waiting", held)
+    current, http = use(**everything()), StandInProvider(NOBODY)
+    await failed_and_told(shop)
+    desk = await ready(shop, CHOOSES, current, http=http)
+    await plan(shop, DecisionIntelligence(shop.sessions, current, strategist=desk))
+    await asyncio.gather(*holding)
+    assert len(await of_purchase(shop, StrategyChoice)) == 1 and http.requests == []
+
+
+@pytest.mark.asyncio
 async def test_a_worker_that_is_told_to_stop_during_the_question_keeps_the_choice(
     shop: Shop, use: Any
 ) -> None:

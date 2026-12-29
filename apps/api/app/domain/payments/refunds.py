@@ -7,10 +7,9 @@ arrival. So the answer is always the same, however often and in whatever order e
 
 from collections import defaultdict
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from enum import StrEnum
-from itertools import zip_longest
+from enum import IntEnum, StrEnum
 from typing import Final
 
 # A refund may be made between the start of a round of questions and the answer, and the clocks of
@@ -123,6 +122,17 @@ def _refund(notices: Collection[RefundNotice], *, amount_minor: int, currency: s
     return _Refund(largest, kind, None, since, failed or processed, processed)
 
 
+class _Leaves(IntEnum):
+    """Why a refund is not in a total that is lower than the one before, the likeliest first."""
+
+    FAILED_NOW = 0
+    # The higher total was read after its time, and already had what came later.
+    NOT_THERE_YET = 1
+    FAILED = 2
+    FAILED_LATER = 3
+    STAYS = 4
+
+
 @dataclass(slots=True)
 class _Walk:
     """Follows the total on the payment through time and says which refund each step belongs to.
@@ -132,7 +142,11 @@ class _Walk:
     """
 
     refunds: list[_Refund]
+    # How much of the total is each refund, and since which total.
     inside: list[int]
+    came_at: dict[int, datetime] = field(default_factory=dict)
+    # How much of a failed refund has left the total already. It explains one drop, not two.
+    left: dict[int, int] = field(default_factory=lambda: defaultdict(int))
     # Returned by refunds that nobody told us about.
     unnamed: int = 0
     # Was in the total and left it, and no refund failed.
@@ -142,11 +156,12 @@ class _Walk:
         now = 0
         for place, item in enumerate(told):
             total = min(item.total_minor, amount_minor)
-            before = [earlier.at for earlier in told[:place] if earlier.at < item.at]
+            earlier = [each.at for each in told[:place] if each.at < item.at]
+            before = earlier[-1] if earlier else None
             if total > now:
-                self._rise(total - now, item, before[-1] if before else None)
+                self._rise(total - now, item, before)
             elif total < now:
-                self._drop(now - total, item)
+                self._drop(now - total, item, before)
             now = total
 
     def _rise(self, step: int, item: ToldTotal, before: datetime | None) -> None:
@@ -168,23 +183,61 @@ class _Walk:
             ):
                 continue
             part = min(step, refund.amount_minor - self.inside[place])
+            if part:
+                self.came_at[place] = item.at
             self.inside[place] += part
             step -= part
         self.unnamed += step
 
-    def _drop(self, step: int, item: ToldTotal) -> None:
-        failed = [
-            place
-            for place, refund in enumerate(self.refunds)
-            if refund.kind is RefundKind.FAILED or refund.unclear is not None
-        ]
-        # First those that had failed by then.
-        failed.sort(key=lambda place: (self.refunds[place].settled_at or item.at) > item.at)
-        for place in failed:
-            part = min(step, self.inside[place])
-            self.inside[place] -= part
-            step -= part
+    def _drop(self, step: int, item: ToldTotal, before: datetime | None) -> None:
+        leaves = {place: self._leaves(place, item.at, before) for place in range(len(self.refunds))}
+        for place in sorted(leaves, key=lambda each: leaves[each]):
+            if leaves[place] is not _Leaves.STAYS:
+                part = min(step, self.inside[place])
+                self.inside[place] -= part
+                if leaves[place] is not _Leaves.NOT_THERE_YET:
+                    self.left[place] += part
+                step -= part
+        for place, why in leaves.items():
+            if why is _Leaves.FAILED_NOW:
+                step -= self._change_places(place, step)
         self.lost += step
+
+    def _change_places(self, failed: int, step: int) -> int:
+        """What failed at this moment was in the total until now. If it was not there for us, a
+        rise that we gave to another refund a moment too early was its own (T-136)."""
+        refund = self.refunds[failed]
+        moved = 0
+        for place, came_at in self.came_at.items():
+            if place != failed and self._soon_after(refund, came_at):
+                room = refund.amount_minor - self.inside[failed] - self.left[failed]
+                part = max(0, min(step - moved, room, self.inside[place]))
+                self.inside[place] -= part
+                self.left[failed] += part
+                moved += part
+        return moved
+
+    @staticmethod
+    def _soon_after(refund: _Refund, at: datetime) -> list[datetime]:
+        """What happened to a refund so soon after this total that the total may already have it."""
+        times = refund.known_since, refund.processed_at
+        return [time for time in times if time and at <= time <= at + EVENT_MAY_BE_LATER]
+
+    def _leaves(self, place: int, at: datetime, before: datetime | None) -> _Leaves:
+        """Whether a lower total belongs to this refund. Like a rise, it belongs first to the
+        refund of its own moment."""
+        refund = self.refunds[place]
+        failed = refund.settled_at if refund.kind is RefundKind.FAILED else None
+        if failed is not None and failed <= at and (before is None or before <= failed):
+            return _Leaves.FAILED_NOW
+        came_at = self.came_at.get(place)
+        if came_at is not None and any(time > at for time in self._soon_after(refund, came_at)):
+            return _Leaves.NOT_THERE_YET
+        if failed is not None and failed > at:
+            return _Leaves.FAILED_LATER
+        if failed is not None or refund.unclear is not None:
+            return _Leaves.FAILED
+        return _Leaves.STAYS
 
     def _likely(self, place: int, at: datetime, until: datetime) -> tuple[bool, datetime, int]:
         """Which refund raised the total: first one that was processed by then, and after those the
@@ -220,20 +273,29 @@ def _without_looks_of_that_second(told: list[ToldTotal]) -> list[ToldTotal]:
 
 
 def _without_old_answers(told: list[ToldTotal]) -> list[ToldTotal]:
-    """An answer that is lower than the total told moments before, and the next total is back up,
-    only showed what was true before. As long as it is the newest one it counts."""
+    """An answer that is lower than the total told moments before only showed what was true
+    before, if the total comes back up. Several such answers may follow each other, so the first
+    total that cannot be one of them decides (T-122). Until there is one, the newest counts."""
     kept: list[ToldTotal] = []
     risen_at: datetime | None = None
-    for item, following in zip_longest(told, told[1:]):
-        if (
-            item.is_an_answer
-            and following is not None
-            and risen_at is not None
-            and item.at - risen_at <= ANSWER_MAY_BE_OLD
-            and item.total_minor < kept[-1].total_minor <= following.total_minor
-        ):
-            continue
-        if item.total_minor > (kept[-1].total_minor if kept else 0):
+    for place, item in enumerate(told):
+        highest = kept[-1].total_minor if kept else 0
+        if item.total_minor < highest and risen_at is not None:
+            old_until = risen_at + ANSWER_MAY_BE_OLD
+            if item.is_an_answer and item.at <= old_until:
+                decides = next(
+                    (
+                        later
+                        for later in told[place + 1 :]
+                        if not later.is_an_answer
+                        or later.at > old_until
+                        or later.total_minor >= highest
+                    ),
+                    None,
+                )
+                if decides is not None and decides.total_minor >= highest:
+                    continue
+        if item.total_minor > highest:
             risen_at = item.at
         kept.append(item)
     return kept

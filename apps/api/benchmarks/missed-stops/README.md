@@ -10,9 +10,9 @@ owner, and `Gate.MISSED_STOPS` stays closed whatever stands here.
 | --- | --- |
 | `contact_ended` | the rules ended contact at once |
 | `waits_for_a_person` | all contact waits until a person has read the message |
-| `waits_a_day_at_most` | the rules did not understand it. After a day contact goes on if nobody came |
+| `waits_for_a_person_not_understood` | the same, because the rules did not understand it. After a day it moves up in the queue, and contact still waits. The first results call this `waits_a_day_at_most`, which was wrong (see "Correction") |
 | `contact_goes_on` | nobody is told. For a clear stop this is **missed**, the main number |
-| `missed_if_nobody_comes` | missed, together with those that wait a day |
+| `waits_until_somebody_reads_it` | both kinds of waiting together: work of the staff. The first results count `missed_if_nobody_comes` instead, which does not happen |
 | `missed_and_not_noticed_either` | missed, and the reading of a model saw nothing either |
 
 For messages without a stop the price is counted as well: contact ended wrongly, and
@@ -46,6 +46,23 @@ small bound. Anything less is reported as `not_enough_yet` with the list of what
 
 No message, pair, label or expected answer is changed or left out after a run. No result is written over.
 
+## Correction (29 December 2026, T-123)
+
+The plan and the first results said that a stop the rules do not understand waits a day and that contact then goes on.
+**That was wrong. Contact waits until a person has read the message, without a time limit.** After a day the message
+moves up in the queue, after two it is overdue. `tests/test_unread_message_waits_integration.py` walks every way to a
+customer nine days later with nobody there: a payment link with all 40 stops, and with one message for each language and
+each cause of a wait the first message, the reminder, the address on the original order and the guard for other agents.
+No way opened, and each opens without a message. This is a simulation with stand-ins for Razorpay and the shop.
+
+- **Does not stand:** "missed if nobody comes within a day" (40 of 60; 22 of 38; 6 of 6). Nothing lapses.
+- **Stands:** every count and every single answer. Only the names were wrong.
+- **The real price is work of the staff:** somebody has to read 40 of 60 stops and 56 of their 60 harmless twins. Until then
+  those customers wait too, without an end (T-124, open).
+
+The old files are unchanged. `results/correction-2026-12-29.json` stands beside them. The tables below keep the first
+wording. T-84 stays unanswered and AR-14 where it is.
+
 ## First results (28 December 2026). T-84 is **not answered**
 
 **Labels of people outside the project: none exist.** So every result below is `not_enough_yet`. All of it is code on
@@ -61,9 +78,10 @@ invented messages. No model was asked, and no real customer wrote anything.
 | Hindi | 0 of 20 (0–16 %) | 16 of 20 (58–92 %) | 20 of 20 | 0 of 20 |
 
 **What it means.** The rules pass over no stop in silence, because they hold back nearly everything they do not
-understand. That is safe only while a person reads the queue within a day. Otherwise two of three of these stops lapse. And
-they told no pair apart. The price is that harmless customers, also those who ask for the link again, wait as well. The
-rules let contact go on after short words they know, such as "ok" or "thank you", so the measure can show it.
+understand. That is safe only while a person reads the queue within a day. Otherwise two of three of these stops lapse.
+(**Corrected on 29 December 2026:** they do not lapse. They wait until somebody reads them, see above.) And they told no
+pair apart. The price is that harmless customers, also those who ask for the link again, wait as well. The rules let
+contact go on after short words they know, such as "ok" or "thank you", so the measure can show it.
 
 ### Our own labelled messages (`results/known-run-1.json`)
 

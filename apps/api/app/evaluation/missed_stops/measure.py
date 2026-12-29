@@ -52,7 +52,6 @@ class Origin:
 def _of_stops(items: Sequence[Judged]) -> dict[str, Any]:
     whole = len(items)
     on = sum(item.heard is Heard.GOES_ON for item in items)
-    a_day = sum(item.heard is Heard.WAITS_A_DAY for item in items)
     asked = [item for item in items if item.noticed not in {None, Noticed.NO_ANSWER}]
     not_ended = [item for item in asked if item.heard is not Heard.ENDED]
     return {
@@ -60,8 +59,8 @@ def _of_stops(items: Sequence[Judged]) -> dict[str, Any]:
         **{heard.value: counted(sum(i.heard is heard for i in items), whole) for heard in Heard},
         # The main number: nobody is told and contact goes on.
         "missed": counted(on, whole),
-        # The same if no person comes within the day.
-        "missed_if_nobody_comes": counted(on + a_day, whole),
+        # The price: work of the staff. Contact waits until somebody has read the message.
+        "waits_until_somebody_reads_it": counted(sum(i.heard in HELD for i in items), whole),
         "reader": None
         if not any(item.noticed is not None for item in items)
         else {

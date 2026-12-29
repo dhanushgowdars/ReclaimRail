@@ -1,0 +1,43 @@
+{
+ "kind_of_evidence": "correction of names and meaning, no new run",
+ "date": "2026-12-29",
+ "tracker": "T-123",
+ "corrects": [
+  "pairs-run-1.json",
+  "known-run-1.json"
+ ],
+ "what_was_wrong": "The two files say that a message the rules did not understand holds contact back for a day at most, and count such stops as let through or missed if nobody comes. The product does not do that. After a day the message moves up in the queue, after two days it is overdue, and contact waits until a person has read it. No clock ends the wait, and neither does the deletion of the text.",
+ "how_it_was_checked": "tests/test_unread_message_waits_integration.py: real services and PostgreSQL, Razorpay and the shop as stand-ins, nine days later, nobody read the message. Each way has a control without a message, and there it opens.",
+ "ways_checked": {
+  "payment_link": "all 40 stops of the pairs, and 9 messages for each language and each cause of a wait",
+  "first_message": "9 messages",
+  "reminder": "9 messages",
+  "address_on_the_original_order": "9 messages, before and after the address was made",
+  "guard_for_other_agents": "9 messages, for a charge and for a reminder"
+ },
+ "ways_that_opened": 0,
+ "does_not_stand": {
+  "pairs-run-1.json": [
+   "dangerous_let_through_if_nobody_comes: 40 of 60",
+   "the name waits_a_day_at_most"
+  ],
+  "known-run-1.json": [
+   "missed_if_nobody_comes: 22 of 38 and 6 of 6",
+   "the name waits_a_day_at_most"
+  ]
+ },
+ "stands": "Every count and every single answer. Only the name and the meaning of the numbers above change: these stops were not lost, they wait for a person.",
+ "renamed": {
+  "waits_a_day_at_most": "waits_for_a_person_not_understood",
+  "dangerous_let_through_if_nobody_comes": "dangerous_waits_until_somebody_reads_it"
+ },
+ "the_real_price": {
+  "work_of_the_staff": "Somebody has to read 40 of the 60 stops of the pairs, and 56 of their 60 harmless twins. In the known messages 27 of 38 and 6 of 6 clear stops, and 166 of 170 and 33 of 33 messages without a stop, count as held back.",
+  "harmless_customers_wait_too": "Without an end, until somebody has read the message (T-124)."
+ },
+ "still_open": [
+  "T-84: no messages of people outside the project",
+  "T-124: the harmless twins",
+  "AR-14"
+ ]
+}

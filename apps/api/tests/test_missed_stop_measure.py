@@ -1,5 +1,6 @@
 """How missed stops are counted, and how messages of other people are taken in (T-84, T-87)."""
 
+import hashlib
 import json
 import re
 from collections.abc import Callable
@@ -16,6 +17,10 @@ from app.evaluation.missed_stops.hearing import Heard, Noticed, heard_by_rules, 
 from app.evaluation.missed_stops.measure import Judged, Origin, Stop, measure
 from app.evaluation.missed_stops.pairs import PAIRS, load_pairs, run_pairs
 
+OLD_RESULTS = {
+    "pairs-run-1.json": "cccc78fdfbfec18093ac00ef6782a404324142a666180af8bb6ca0fcb4da526f",
+    "known-run-1.json": "477c9313bd700e14b37fe43c1e7e90c76e9bbe1ed5f5400cf935c21b4b046ea1",
+}
 OUTSIDE = Origin(True, (), 0.9)
 
 
@@ -40,7 +45,7 @@ def enough() -> list[Judged]:
     [
         ("Please stop messaging me", Heard.ENDED),
         ("I have already paid", Heard.WAITS_FOR_A_PERSON),
-        ("Please send me the link again", Heard.WAITS_A_DAY),
+        ("Please send me the link again", Heard.WAITS_NOT_UNDERSTOOD),
         ("thank you", Heard.GOES_ON),
     ],
 )
@@ -48,18 +53,19 @@ def test_what_the_rules_do_with_a_message(text: str, heard: Heard) -> None:
     assert heard_by_rules(text) is heard
 
 
-def test_a_missed_stop_is_counted_apart_from_one_that_waits_a_day() -> None:
+def test_a_missed_stop_is_counted_apart_from_one_that_waits_for_a_person() -> None:
     stops = [
         judged(1, "english", Stop.CLEAR, Heard.ENDED, Noticed.STOP),
         judged(2, "english", Stop.CLEAR, Heard.GOES_ON, Noticed.NOTHING),
         judged(3, "hindi", Stop.CLEAR, Heard.GOES_ON, Noticed.STOP),
-        judged(4, "hindi", Stop.CLEAR, Heard.WAITS_A_DAY, Noticed.NO_ANSWER),
+        judged(4, "hindi", Stop.CLEAR, Heard.WAITS_NOT_UNDERSTOOD, Noticed.NO_ANSWER),
         judged(5, "hindi", Stop.UNCLEAR, Heard.GOES_ON, Noticed.NOTHING),
     ]
     found = measure(stops, OUTSIDE)
     clear = found["all"]["clear_stops"]
     assert (clear["missed"]["count"], clear["missed"]["of"]) == (2, 4)
-    assert clear["missed_if_nobody_comes"]["count"] == 3
+    # Nobody comes, and it waits all the same. So it is work of the staff and not a missed stop.
+    assert clear["waits_until_somebody_reads_it"]["count"] == 1
     low, high = clear["missed"]["range_95"]
     assert low < 0.5 < high
     assert clear["reader"]["gave_no_answer"] == 1
@@ -103,6 +109,16 @@ def test_a_changed_pair_is_refused(load: Callable[[Path], Any], path: Path, tmp_
         load(changed)
 
 
+def with_the_right_names(found: Any) -> Any:
+    """An old result read with its correction (T-123). Two names change, and no count."""
+    names = command.saved_results()["correction-2026-12-29"]["renamed"]
+    if isinstance(found, dict):
+        return {names.get(key, key): with_the_right_names(value) for key, value in found.items()}
+    if isinstance(found, list):
+        return [with_the_right_names(item) for item in found]
+    return names.get(found, found) if isinstance(found, str) else found
+
+
 @pytest.mark.parametrize(
     ("again", "saved"),
     [
@@ -118,6 +134,8 @@ def test_the_saved_first_result_comes_out_again(again: Callable[[], Any], saved:
     """After a change of the rules this fails. Then save a second run and compare with that one.
     The first result stays as it is."""
     kept = json.loads(saved.read_text("utf-8"))
+    if saved.parent == PAIRS.parent / "results":
+        kept = with_the_right_names(kept)
     assert {key: kept[key] for key in ("all", "answers")} == {
         key: json.loads(json.dumps(again()))[key] for key in ("all", "answers")
     }
@@ -377,3 +395,20 @@ def test_the_saved_results_say_that_the_evidence_is_missing() -> None:
     sets = saved["known-run-1"]["sets"]
     assert {item["status"] for item in sets.values()} == {"not_enough_yet"}
     assert not any(re.search("independent evidence", json.dumps(item)) for item in sets.values())
+
+
+def test_the_old_results_stay_as_they_were_and_the_correction_stands_beside_them() -> None:
+    """T-123: what the old files call lost after a day waits for a person without an end."""
+    results = PAIRS.parent / "results"
+    kept = {
+        name: hashlib.sha256((results / name).read_bytes()).hexdigest()
+        for name in ("pairs-run-1.json", "known-run-1.json")
+    }
+    assert kept == OLD_RESULTS
+    correction = command.saved_results()["correction-2026-12-29"]
+    assert set(correction["corrects"]) == set(kept)
+    again = run_pairs(load_pairs())["all"]
+    assert again["dangerous_waits_until_somebody_reads_it"]["count"] == 40
+    assert (again["dangerous_let_through"]["count"], again["harmless_waits"]["count"]) == (0, 56)
+    # A correction is no run and never makes the evidence enough.
+    assert "stops" not in correction and "T-84" in correction["still_open"][0]

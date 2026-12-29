@@ -6,7 +6,7 @@ case. All answers of Razorpay are written by us. Nothing here says how the real 
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -233,12 +233,12 @@ async def test_a_promise_that_is_gone_stops_the_message(
     (note,) = await told(razorpay.shop, case_id, "action.recovery_message.not_sent")
     assert note["reason"] == "link_deadline_not_confirmed"
 
-    # The person keeps the case. Its link is over all the same.
+    # What the person had it for ends with the link, so nothing holds up a later recovery.
     await look(razorpay, 5)
     await withdraw(razorpay, 6)
     await look(razorpay, 7)
     case = await razorpay.shop.case(case_id)
-    assert (case.status, case.active_payment_link_id) == ("escalated", None)
+    assert (case.status, case.close_reason) == ("cancelled", NO_DEADLINE_REASON)
     (link,) = links.links.values()
     assert link["status"] == "cancelled"
 
@@ -439,6 +439,136 @@ async def test_a_dispute_stays_with_the_person_when_the_link_is_taken_back(
 
 
 @pytest.mark.asyncio
+async def test_a_paid_purchase_does_not_wait_an_hour_for_the_end_of_its_link(
+    razorpay: Razorpay,  # noqa: F811
+) -> None:
+    """The link could take a second payment. The slow tries are for an unpaid purchase only."""
+    links = OtherDeadline(says=lambda asked: None, cannot_cancel=True)
+    case_id = await failed_payment(razorpay, links)
+    for minute in range(4, 21):
+        await withdraw(razorpay, minute)
+    assert (await razorpay.shop.case(case_id)).status == "escalated"
+    await razorpay.shop.webhook("b", "captured", 20.5, order_id=razorpay.shop.order_id)
+    await withdraw(razorpay, 21)
+    links.cannot_cancel = False
+    await withdraw(razorpay, 22.1)
+    (link,) = links.links.values()
+    assert link["status"] == "cancelled"
+    assert (await razorpay.shop.case(case_id)).status == "cancelled"
+
+
+async def two_orders(shop: Shop, *, second_at: float) -> str:
+    """A second order that fails, with permission to write about it."""
+    second = second_order(shop)
+    await shop.webhook("b", "failed", second_at, order_id=second)
+    async with shop.sessions.begin() as session:
+        purchase_id = await session.scalar(
+            select(Purchase.id).where(Purchase.provider_reference == second)
+        )
+        assert purchase_id is not None
+        await record_shop_permission(
+            session,
+            order_purchase_id=purchase_id,
+            account_id=shop.account_id,
+            order_id=second,
+            channels=(RecoveryChannel.SMS,),
+            recorded_at=at(second_at),
+        )
+    return second
+
+
+async def are_one_purchase(shop: Shop, *names: str, minute: float) -> None:
+    payments = PaymentAttempt.provider_payment_id
+    reference = number(shop)
+    async with shop.sessions.begin() as session:
+        await session.execute(
+            update(PaymentAttempt)
+            .where(payments.in_([shop.payment_id(name) for name in names]))
+            .values(merchant_reference=reference)
+        )
+    for name in names:
+        async with shop.sessions.begin() as session:
+            attempt = await session.scalar(
+                select(PaymentAttempt).where(payments == shop.payment_id(name))
+            )
+            assert attempt is not None
+            await lock_purchase_for_attempt(session, attempt, observed_at=at(minute))
+
+
+async def case_of(shop: Shop, name: str) -> UUID:
+    async with shop.sessions() as session:
+        case_id = await session.scalar(
+            select(RecoveryCase.id)
+            .join(PaymentAttempt, PaymentAttempt.id == RecoveryCase.payment_attempt_id)
+            .where(PaymentAttempt.provider_payment_id == shop.payment_id(name))
+        )
+    assert case_id is not None
+    return case_id
+
+
+async def everything_goes_on(
+    razorpay: Razorpay,  # noqa: F811
+    case_ids: list[UUID],
+    *minutes: float,
+) -> None:
+    shop = razorpay.shop
+    for minute in minutes:
+        async with shop.sessions.begin() as session:
+            await session.execute(
+                update(RecoveryCase)
+                .where(RecoveryCase.id.in_(case_ids))
+                .values(updated_at=at(minute - 5))
+            )
+        await look(razorpay, minute)
+        await withdraw(razorpay, minute)
+        await run_intake(shop, minute)
+        await run_recovery_action_batch(
+            shop.sessions, provider=shop.links.provider, reference_time=at(minute)
+        )
+        await razorpay.messages(minute + 0.5)
+
+
+@pytest.mark.asyncio
+async def test_a_link_that_is_over_does_not_hold_up_the_joined_order(
+    razorpay: Razorpay,  # noqa: F811
+) -> None:
+    links = OtherDeadline()
+    first = await failed_payment(razorpay, links)
+    links.says = lambda asked: None
+    await razorpay.messages(3)
+    await look(razorpay, 4)
+    await withdraw(razorpay, 5)
+    links.says = lambda asked: asked
+    await two_orders(razorpay.shop, second_at=6)
+    await run_intake(razorpay.shop, 9)
+    second = await case_of(razorpay.shop, "b")
+    await are_one_purchase(razorpay.shop, "a", "b", minute=10)
+    await everything_goes_on(razorpay, [first, second], 11, 28, 45, 90)
+    assert sorted(link["status"] for link in links.links.values()) == ["cancelled", "created"]
+    assert len(razorpay.sent) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("joined", [("a", "b"), ("b", "a")], ids=["a_first", "b_first"])
+async def test_a_ready_link_is_not_sent_beside_one_without_an_end(
+    razorpay: Razorpay,  # noqa: F811
+    joined: tuple[str, str],
+) -> None:
+    """Both orders have a link when they turn out to be one purchase. The order does not matter."""
+    links = OtherDeadline(says=lambda asked: None, cannot_cancel=True)
+    first = await failed_payment(razorpay, links)
+    links.says = lambda asked: asked
+    await two_orders(razorpay.shop, second_at=3)
+    await run_intake(razorpay.shop, 5)
+    second = await case_of(razorpay.shop, "b")
+    await razorpay.shop.send_link((await link_action(razorpay.shop, second)).id, 6)
+    await are_one_purchase(razorpay.shop, *joined, minute=7)
+    await everything_goes_on(razorpay, [first, second], 8, 25, 45, 90)
+    assert razorpay.sent == []
+    assert len(links.links) == 2
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("without_end", ["older", "newer"])
 async def test_joined_orders_get_no_second_way_beside_a_link_without_an_end(
     razorpay: Razorpay,  # noqa: F811
@@ -448,71 +578,20 @@ async def test_joined_orders_get_no_second_way_beside_a_link_without_an_end(
     mine = razorpay.shop
     links = OtherDeadline(says=lambda asked: None, cannot_cancel=True)
     mine.links = links
-    second = second_order(mine)
-    orders = {"a": mine.order_id, "b": second}
-    first, other = ("a", "b") if without_end == "older" else ("b", "a")
+    names = ("a", "b") if without_end == "older" else ("b", "a")
     await mine.webhook("a", "failed", 0, order_id=mine.order_id)
-    await mine.webhook("b", "failed", 0.5, order_id=second)
-    async with mine.sessions.begin() as session:
-        for order_id in orders.values():
-            purchase_id = await session.scalar(
-                select(Purchase.id).where(Purchase.provider_reference == order_id)
-            )
-            assert purchase_id is not None
-            await record_shop_permission(
-                session,
-                order_purchase_id=purchase_id,
-                account_id=mine.account_id,
-                order_id=order_id,
-                channels=(RecoveryChannel.SMS,),
-                recorded_at=at(1),
-            )
+    await mine.allow_contact(1)
+    await two_orders(mine, second_at=0.5)
     await run_intake(mine, 2)
-    cases = {}
-    async with mine.sessions() as session:
-        for name in "ab":
-            cases[name] = await session.scalar(
-                select(RecoveryCase.id)
-                .join(PaymentAttempt, PaymentAttempt.id == RecoveryCase.payment_attempt_id)
-                .where(PaymentAttempt.provider_payment_id == mine.payment_id(name))
-            )
-    assert None not in cases.values()
+    first, other = [await case_of(mine, name) for name in names]
     # Only one of the two has asked for its link when the orders are joined.
-    action = await link_action(mine, cast(UUID, cases[first]))
-    await mine.send_link(action.id, 3)
+    await mine.send_link((await link_action(mine, first)).id, 3)
     links.says = lambda asked: asked
-    reference = number(mine)
-    async with mine.sessions.begin() as session:
-        await session.execute(
-            update(PaymentAttempt)
-            .where(PaymentAttempt.provider_payment_id.in_([mine.payment_id(name) for name in "ab"]))
-            .values(merchant_reference=reference)
-        )
-    for name in "ab":
-        async with mine.sessions.begin() as session:
-            attempt = await session.scalar(
-                select(PaymentAttempt).where(
-                    PaymentAttempt.provider_payment_id == mine.payment_id(name)
-                )
-            )
-            assert attempt is not None
-            await lock_purchase_for_attempt(session, attempt, observed_at=at(6))
+    await are_one_purchase(mine, "a", "b", minute=6)
     await withdraw(razorpay, 7)
-    for minute in (8, 25, 45, 90):
-        async with mine.sessions.begin() as session:
-            await session.execute(
-                update(RecoveryCase)
-                .where(RecoveryCase.id.in_(list(cases.values())))
-                .values(updated_at=at(minute - 5))
-            )
-        await run_intake(mine, minute)
-        await run_recovery_action_batch(
-            mine.sessions, provider=links.provider, reference_time=at(minute)
-        )
-        await razorpay.messages(minute + 1)
+    await everything_goes_on(razorpay, [first, other], 8, 25, 45, 90)
 
-    kept = await mine.case(cast(UUID, cases[first]))
-    stopped = await mine.case(cast(UUID, cases[other]))
+    kept, stopped = await mine.case(first), await mine.case(other)
     assert stopped.purchase_id == kept.purchase_id
     assert kept.link_withdrawal_reason == NO_DEADLINE_REASON
     assert stopped.active_payment_link_id is None

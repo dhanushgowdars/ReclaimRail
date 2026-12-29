@@ -178,7 +178,20 @@ async def test_the_wait_outlives_the_text_of_the_message(shop: Shop) -> None:
 
 
 async def first_message_after_nine_days(razorpay: Razorpay, said: Said | None) -> int:
-    await razorpay.link_is_ready()
+    case_id = await razorpay.link_is_ready()
+    # A link that lives longer than the story, so that not its end keeps the message back.
+    end = at(NINE_DAYS + DAY)
+    (link,) = razorpay.shop.links.links.values()
+    link["expire_by"] = int(end.timestamp())
+    async with razorpay.shop.sessions.begin() as session:
+        await session.execute(
+            update(RecoveryAction)
+            .where(
+                RecoveryAction.recovery_case_id == case_id,
+                RecoveryAction.action_type == "create_payment_link",
+            )
+            .values(provider_action_expires_at=end)
+        )
     if said is not None:
         await nobody_comes(razorpay.shop, await tell(razorpay.shop, said, 2.5), 2.5)
     await razorpay.messages(NINE_DAYS)

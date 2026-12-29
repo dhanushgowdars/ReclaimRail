@@ -28,6 +28,7 @@ from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
 )
+from app.services.recovery_limits import dispute_is_reported
 
 # The shop ended the purchase or changed its amount, so our link may not take the money.
 ENDED_BY_SHOP_REASON: Final = "purchase_ended_by_shop"
@@ -162,8 +163,11 @@ async def withdraw_link_past_deadline(
         return False
     kept = provider_says is not None and must_end_by is not None and provider_says <= must_end_by
     recovery_case.link_withdrawal_reason = AFTER_DEADLINE_REASON if kept else NO_DEADLINE_REASON
-    # A person may have it for another reason, such as a dispute. That does not end with the link.
-    with_a_person = recovery_case.status == RecoveryCaseStatus.ESCALATED.value
+    # A dispute stays with its person. It does not end with the link.
+    with_a_person = (
+        recovery_case.status == RecoveryCaseStatus.ESCALATED.value
+        and await dispute_is_reported(session, recovery_case.purchase_id)
+    )
     if not with_a_person:
         recovery_case.status = RecoveryCaseStatus.WAITING.value
     recovery_case.next_action_at = None

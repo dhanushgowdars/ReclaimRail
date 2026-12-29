@@ -774,7 +774,10 @@ async def _move_cases(
                     RecoveryCase.status.not_in(TERMINAL_CASE_STATUS_VALUES),
                     or_(
                         RecoveryCase.link_withdrawal_reason.is_(None),
-                        RecoveryCase.link_withdrawal_reason.in_(DEADLINE_REASONS),
+                        and_(
+                            RecoveryCase.link_withdrawal_reason.in_(DEADLINE_REASONS),
+                            RecoveryCase.active_payment_link_id.is_not(None),
+                        ),
                     ),
                 ),
             ),

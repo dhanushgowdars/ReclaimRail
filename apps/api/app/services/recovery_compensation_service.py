@@ -27,7 +27,6 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkStatus,
 )
 from app.services.link_withdrawal import (
-    DEADLINE_EVENT,
     LINK_SEARCH_DELAYS,
     SAID_BY_THE_SHOP,
     action_of_unrecorded_link,
@@ -53,6 +52,7 @@ from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
 )
+from app.services.recovery_limits import dispute_is_reported
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -809,9 +809,9 @@ async def complete_late_authorization_compensation(
     if (
         recovery_case.late_authorization_detected_at is None
         and recovery_case.status == RecoveryCaseStatus.ESCALATED.value
-        and await _a_person_had_it_before(session, recovery_case)
+        and await dispute_is_reported(session, recovery_case.purchase_id)
     ):
-        # The link is over. What the person has to decide, such as a dispute, is not.
+        # The link is over. The dispute that a person has to decide is not.
         recovery_case.closed_at = None
         recovery_case.close_reason = None
     else:
@@ -852,19 +852,6 @@ async def complete_late_authorization_compensation(
         payment_link_id=payment_link.payment_link_id,
         provider_status=payment_link.status,
     )
-
-
-async def _a_person_had_it_before(session: AsyncSession, recovery_case: RecoveryCase) -> bool:
-    noted = await session.scalar(
-        select(RecoveryAuditEvent.event_data["with_a_person"].astext)
-        .where(
-            RecoveryAuditEvent.recovery_case_id == recovery_case.id,
-            RecoveryAuditEvent.event_type == DEADLINE_EVENT,
-        )
-        .order_by(RecoveryAuditEvent.sequence_number.desc())
-        .limit(1)
-    )
-    return noted == "true"
 
 
 async def record_late_authorization_compensation_failure(
@@ -931,9 +918,11 @@ async def record_late_authorization_compensation_failure(
             )
         )
         soon = (failures or 0) < len(LINK_SEARCH_DELAYS)
-        retry_delay = (
-            LINK_SEARCH_DELAYS[failures or 0] if soon else UNCONFIRMED_LINK_SEARCH_INTERVAL
-        )
+        if recovery_case.late_authorization_detected_at is None:
+            # Once the purchase is paid, the link could take a second payment: no slowing down.
+            retry_delay = (
+                LINK_SEARCH_DELAYS[failures or 0] if soon else UNCONFIRMED_LINK_SEARCH_INTERVAL
+            )
         if not soon:
             recovery_case.status = RecoveryCaseStatus.ESCALATED.value
         elif recovery_case.status != RecoveryCaseStatus.ESCALATED.value:

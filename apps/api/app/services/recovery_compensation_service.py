@@ -666,6 +666,7 @@ async def complete_late_authorization_compensation(
         # Store the link the lost answer was about, so the ledger can follow it.
         payment_link_action.provider_action_id = payment_link.payment_link_id
         payment_link_action.provider_action_url = payment_link.short_url
+        payment_link_action.provider_action_expires_at = payment_link.provider_expires_at
         payment_link_action.status = RecoveryActionStatus.SUCCEEDED.value
         payment_link_action.completed_at = completed_at
         payment_link_action.unconfirmed_since = None

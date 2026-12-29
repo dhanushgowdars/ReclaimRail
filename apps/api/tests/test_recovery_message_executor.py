@@ -38,7 +38,7 @@ CASE_ID = UUID("20000000-0000-0000-0000-000000000001")
 KNOWN = KnownFacts(
     purchase_id=UUID("30000000-0000-0000-0000-000000000001"),
     link_id="plink_rr_message_001",
-    link_expires_at=None,
+    link_expires_at=datetime(2100, 1, 1, tzinfo=UTC),
     orders={"order_rr_message_001": (("pay_rr_message_001", "failed"),)},
 )
 # What it does is tested against PostgreSQL in test_pre_contact_check_integration.py.
@@ -46,7 +46,9 @@ PAYMENT_PROVIDERS = PreContactProviders(
     links=MagicMock(
         fetch_payment_link=AsyncMock(
             return_value=SimpleNamespace(
-                payment_link_id="plink_rr_message_001", status=RazorpayPaymentLinkStatus.CREATED
+                payment_link_id="plink_rr_message_001",
+                status=RazorpayPaymentLinkStatus.CREATED,
+                ends_by=lambda deadline: deadline is not None,
             )
         )
     ),

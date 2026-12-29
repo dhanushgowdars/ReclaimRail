@@ -174,6 +174,7 @@ def create_prepared() -> PreparedPaymentLinkAction:
             currency="INR",
             reference_id=reference_id,
             description="Recover failed payment",
+            expire_by=NOW + timedelta(hours=24),
         ),
     )
 

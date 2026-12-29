@@ -3,7 +3,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.payment import PaymentAttempt
@@ -15,6 +15,7 @@ from app.db.models.recovery import (
 )
 from app.domain.payments import PaymentState
 from app.domain.recovery import RecoveryCaseStatus
+from app.services.link_withdrawal import DEADLINE_REASONS
 from app.services.purchase_service import lock_purchase_for_attempt, purchase_join_pending
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
@@ -138,11 +139,17 @@ async def create_or_get_recovery_case(
     )
     active_case = (
         await session.execute(
-            select(RecoveryCase).where(
+            select(RecoveryCase)
+            .where(
                 RecoveryCase.purchase_id == purchase.id,
                 RecoveryCase.status.not_in(TERMINAL_CASE_STATUS_VALUES),
-                RecoveryCase.link_withdrawal_reason.is_(None),
-            ),
+                or_(
+                    RecoveryCase.link_withdrawal_reason.is_(None),
+                    RecoveryCase.link_withdrawal_reason.in_(DEADLINE_REASONS),
+                ),
+            )
+            .order_by(RecoveryCase.link_withdrawal_reason.is_not(None), RecoveryCase.opened_at)
+            .limit(1),
         )
     ).scalar_one_or_none()
 

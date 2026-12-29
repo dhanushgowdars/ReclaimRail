@@ -1,4 +1,5 @@
 {
+  "test_a_harmless_message_ends_the_wait_integration.py": 22.0,
   "test_a_payment_learns_its_shop_integration.py": 9.6,
   "test_a_shorter_look_at_a_hold_integration.py": 15.0,
   "test_abandoned_checkout_rules.py": 0.0,
@@ -6,6 +7,7 @@
   "test_ai_parts_in_use_integration.py": 10.2,
   "test_all_workers.py": 0.0,
   "test_amount_change_safety_integration.py": 18.6,
+  "test_an_order_without_a_receipt_integration.py": 8.0,
   "test_apart_and_bounded_integration.py": 13.7,
   "test_approval_enforcement_integration.py": 34.0,
   "test_approval_notice_email.py": 13.7,
@@ -243,6 +245,7 @@
   "test_simulation_reclaimrail_integration.py": 262.2,
   "test_strategy_learning.py": 0.6,
   "test_the_first_amount_again_integration.py": 32.0,
+  "test_the_link_ends_when_it_must_integration.py": 14.0,
   "test_third_payment_integration.py": 38.0,
   "test_third_payment_reconciliation_integration.py": 11.5,
   "test_two_futures.py": 2.4,

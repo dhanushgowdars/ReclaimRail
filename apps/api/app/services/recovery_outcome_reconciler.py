@@ -34,6 +34,7 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProviderError,
     RazorpayPaymentLinkStatus,
 )
+from app.services.link_withdrawal import withdraw_link_past_deadline
 from app.services.purchase_service import (
     attach_recovery_link_order,
     lock_purchase_for_attempt,
@@ -622,6 +623,19 @@ async def complete_recovery_outcome_reconciliation(
     )
 
     recovery_action.provider_action_status = payment_link.status.value
+    must_end_by = recovery_action.provider_action_expires_at
+    if payment_link.status is RazorpayPaymentLinkStatus.CREATED and (
+        not payment_link.ends_by(must_end_by)
+        or (must_end_by is not None and reconciled_at >= must_end_by)
+    ):
+        await withdraw_link_past_deadline(
+            session,
+            recovery_case,
+            recovery_action,
+            provider_says=payment_link.provider_expires_at,
+            must_end_by=must_end_by,
+            at=reconciled_at,
+        )
 
     case_marked_recovered = False
 

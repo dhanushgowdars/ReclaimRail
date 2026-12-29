@@ -55,6 +55,7 @@ from app.services.contact_permission_service import (
 from app.services.outside_collection import lock_against_other_agents
 from app.services.payment_check_service import check_purchase_payments_now
 from app.services.pre_contact_check import (
+    LINK_IS_NO_USE,
     VISIBILITY,
     Clock,
     FreshAnswer,
@@ -512,7 +513,7 @@ async def _do_not_send_now(
     )
     again_at = (
         None
-        if problem is PreContactProblem.LINK_NOT_ACTIVE
+        if problem in LINK_IS_NO_USE
         else next_try(known, times_before=times_before or 0, now=now)
     )
     action.last_error = f"Not sent: {problem.value}"
@@ -576,8 +577,8 @@ async def _wait_for_contact_hours(
         return None
     opens_at = hours.next_open(now)
     in_time = (
-        link_expires_at is None
-        or opens_at + contact_hours.minimum_link_time_left <= link_expires_at
+        link_expires_at is not None
+        and opens_at + contact_hours.minimum_link_time_left <= link_expires_at
     )
     if in_time:
         action.status = RecoveryActionStatus.SCHEDULED.value

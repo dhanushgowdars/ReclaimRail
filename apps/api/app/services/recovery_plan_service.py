@@ -53,6 +53,7 @@ from app.services.recovery_approval_service import (
     build_recovery_approval_requirement,
     create_recovery_approval_request,
     load_approval_facts,
+    unclear_failure_without_a_yes,
 )
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
@@ -732,6 +733,16 @@ async def plan_and_persist_recovery_case(
 
     await session.flush()
 
+    message_needs_a_yes = (
+        recovery_case.active_payment_link_id is not None
+        and context.case.uncertain_failure_until is not None
+        and await unclear_failure_without_a_yes(
+            session,
+            recovery_case_id=recovery_case.id,
+            purchase_id=purchase.id,
+            at=planned_at,
+        )
+    )
     approval_requirements = {
         action.id: requirement
         for action in actions
@@ -744,6 +755,7 @@ async def plan_and_persist_recovery_case(
                     incident_context.severity if incident_context is not None else None
                 ),
                 uncertain_failure=context.case.uncertain_failure_until is not None,
+                message_needs_a_yes=message_needs_a_yes,
             )
         )
         is not None

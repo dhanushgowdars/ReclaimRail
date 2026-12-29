@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.payment import PaymentAttempt
@@ -19,6 +19,8 @@ from app.db.models.recovery import (
     RecoveryCase,
 )
 from app.domain.incidents import IncidentSeverity
+from app.domain.payments import PaymentState
+from app.domain.payments.failures import FailedPayment
 from app.domain.purchase_endings.reports import NOTHING_REPORTED
 from app.domain.recovery import (
     DEFAULT_RECOVERY_POLICY,
@@ -36,7 +38,7 @@ from app.services.link_withdrawal import may_have_unrecorded_link, stop_case
 from app.services.order_registration_facts import load_registered_orders
 from app.services.payment_truth_service import canonical_sha256
 from app.services.purchase_report_store import load_shop_standing
-from app.services.purchase_service import lock_purchase_for_attempt
+from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, lock_purchase_for_attempt
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
@@ -44,6 +46,7 @@ from app.services.recovery_audit_store import (
 from app.services.recovery_incident_context import load_active_recovery_incident_context
 from app.services.recovery_limits import (
     build_recovery_case_snapshot,
+    failure_policy_of,
     load_purchase_recovery_limits,
 )
 
@@ -166,7 +169,7 @@ def approval_boundary_check(
     action: RecoveryAction,
     *,
     reasons: Sequence[RecoveryApprovalReason],
-    threshold_minor: int,
+    threshold_minor: int | None = None,
 ) -> dict[str, str]:
     """The human-review boundary as it is stored beside the policy checks."""
     actual_value, result = "No recorded approval trigger", "passed"
@@ -174,7 +177,10 @@ def approval_boundary_check(
         f"Review is required at {threshold_minor} minor units or when "
         "a recorded risk trigger applies"
     )
-    if action.action_type not in MONEY_REQUEST_ACTIONS:
+    if action.action_type not in MONEY_REQUEST_ACTIONS and reasons:
+        actual_value, result = "Required: " + ", ".join(reasons), "requires_review"
+        rule = "A message about a link asks for its money again, so an unclear failure needs a yes"
+    elif action.action_type not in MONEY_REQUEST_ACTIONS:
         actual_value, result = "Not applicable to this action", "not_applicable"
         rule = "Actions that ask for money are assessed against approval triggers"
     elif action.policy_outcome == RecoveryPolicyOutcome.ESCALATE.value:
@@ -191,6 +197,57 @@ def approval_boundary_check(
     }
 
 
+async def unclear_failure_without_a_yes(
+    session: AsyncSession, *, recovery_case_id: UUID, purchase_id: UUID, at: datetime
+) -> bool:
+    """A payment of the purchase failed unclearly, and nobody who knew of it said yes.
+
+    It is asked before a message, a reminder and an address repeat a request that was right when
+    it was made. A yes counts for the failures the person saw. One that was never used counts
+    until it expires; one whose link or address was made counts for that link or address.
+    """
+    policy = failure_policy_of(session)
+    failures = await session.execute(
+        select(
+            PaymentAttempt.provider_payment_id,
+            PaymentAttempt.error_code,
+            PaymentAttempt.error_reason,
+            PaymentAttempt.state_event_created_at,
+            PaymentAttempt.error_source,
+            PaymentAttempt.method,
+        ).where(
+            PaymentAttempt.purchase_id == purchase_id,
+            PaymentAttempt.current_state == PaymentState.FAILED.value,
+        ),
+    )
+    unclear = {
+        payment_id
+        for payment_id, code, reason, failed_at, source, method in failures.tuples()
+        if policy.hold_end([FailedPayment(code, reason, failed_at, source, method)]) is not None
+    }
+    if not unclear:
+        return False
+    approved = await session.scalars(
+        select(RecoveryApproval.approved_facts)
+        .join(RecoveryAction, RecoveryAction.id == RecoveryApproval.recovery_action_id)
+        .where(
+            RecoveryApproval.recovery_case_id == recovery_case_id,
+            RecoveryApproval.status == RecoveryApprovalStatus.APPROVED.value,
+            or_(
+                RecoveryAction.status == RecoveryActionStatus.SUCCEEDED.value,
+                RecoveryApproval.expires_at > at,
+            ),
+        ),
+    )
+    return not any(
+        all(
+            (facts or {}).get(f"payment.{payment_id}.state") == PaymentState.FAILED.value
+            for payment_id in unclear
+        )
+        for facts in approved
+    )
+
+
 def build_recovery_approval_requirement(
     action: RecoveryAction,
     *,
@@ -201,8 +258,12 @@ def build_recovery_approval_requirement(
     provider_state_conflict: bool = False,
     policy_requires_review: bool = False,
     uncertain_failure: bool = False,
+    message_needs_a_yes: bool = False,
 ) -> RecoveryApprovalRequirement | None:
     """Return the review gate for a policy-allowed provider action.
+
+    ``message_needs_a_yes``: the plan holds only a message about a link that exists, and
+    ``unclear_failure_without_a_yes`` is true for the purchase.
 
     Hard policy stops are intentionally excluded here: they remain blocked and
     an approval can never turn them into an executable action.  Confidence is
@@ -212,23 +273,22 @@ def build_recovery_approval_requirement(
     """
     if recovery_attempt_count < 0:
         raise ValueError("Recovery attempt count cannot be negative")
-    if (
-        action.status
-        not in {
-            RecoveryActionStatus.ALLOWED.value,
-            RecoveryActionStatus.APPROVAL_REQUIRED.value,
-        }
-        # An address on the original order asks for the same money as a link (T-41).
-        or action.action_type not in MONEY_REQUEST_ACTIONS
-        or action.amount_minor is None
-    ):
+    if action.status not in {
+        RecoveryActionStatus.ALLOWED.value,
+        RecoveryActionStatus.APPROVAL_REQUIRED.value,
+    }:
         return None
 
-    reasons = reasons_for_a_person(
-        amount_minor=action.amount_minor,
-        threshold_minor=threshold_minor,
-        uncertain_failure=uncertain_failure,
-    )
+    reasons: tuple[RecoveryApprovalReason, ...] = ()
+    # An address on the original order asks for the same money as a link (T-41).
+    if action.action_type in MONEY_REQUEST_ACTIONS and action.amount_minor is not None:
+        reasons = reasons_for_a_person(
+            amount_minor=action.amount_minor,
+            threshold_minor=threshold_minor,
+            uncertain_failure=uncertain_failure,
+        )
+    elif action.action_type == RecoveryActionType.SEND_RECOVERY_MESSAGE and message_needs_a_yes:
+        reasons = (RecoveryApprovalReason.UNCERTAIN_FAILURE,)
     if not reasons:
         return None
 
@@ -284,7 +344,11 @@ async def create_recovery_approval_request(
         raise RecoveryApprovalStateError(
             f"Recovery action {action.id} does not require approval",
         )
-    if action.amount_minor is None or action.currency is None:
+    amount_minor, currency = action.amount_minor, action.currency
+    if action.action_type == RecoveryActionType.SEND_RECOVERY_MESSAGE:
+        # A message names no amount. It asks for the money of its link, which is the case's.
+        amount_minor, currency = recovery_case.amount_minor, recovery_case.currency
+    if amount_minor is None or currency is None:
         raise RecoveryApprovalStateError(
             f"Recovery action {action.id} has no monetary approval input",
         )
@@ -295,8 +359,8 @@ async def create_recovery_approval_request(
         recovery_action_id=action.id,
         status=RecoveryApprovalStatus.PENDING.value,
         request_reason=requirement.primary_reason,
-        amount_minor=action.amount_minor,
-        currency=action.currency,
+        amount_minor=amount_minor,
+        currency=currency,
         threshold_minor=requirement.threshold_minor,
         request_context=requirement.context,
         approved_facts=facts,
@@ -567,7 +631,7 @@ async def invalidate_recovery_approval(
     changes: list[dict[str, object]],
     invalidated_at: datetime,
 ) -> None:
-    """Cancel the approval and its action, and let the case be planned again."""
+    """Cancel the approval and its action, and let the case be planned again unless it is over."""
     mark_approval_invalidated(
         approval,
         reason=reason,
@@ -577,9 +641,10 @@ async def invalidate_recovery_approval(
     action.status = RecoveryActionStatus.CANCELLED.value
     action.completed_at = invalidated_at
     action.last_error = f"approval_invalidated: {reason.value}"
-    recovery_case.status = RecoveryCaseStatus.WAITING.value
-    recovery_case.next_action_at = invalidated_at
-    recovery_case.version += 1
+    if recovery_case.status not in TERMINAL_CASE_STATUS_VALUES:
+        recovery_case.status = RecoveryCaseStatus.WAITING.value
+        recovery_case.next_action_at = invalidated_at
+        recovery_case.version += 1
     await append_recovery_audit_event(
         session,
         recovery_case_id=recovery_case.id,
@@ -606,7 +671,7 @@ async def return_action_for_approval(
     action: RecoveryAction,
     recovery_case: RecoveryCase,
     reasons: Sequence[RecoveryApprovalReason],
-    threshold_minor: int,
+    threshold_minor: int | None,
     uncertain_failure_until: datetime | None,
     returned_at: datetime,
 ) -> None:
@@ -622,6 +687,11 @@ async def return_action_for_approval(
             .where(
                 RecoveryAction.recovery_case_id == recovery_case.id,
                 RecoveryAction.last_error.startswith(RETURNED_FOR_APPROVAL),
+                # A return that led to a question did its work and does not count.
+                ~exists().where(
+                    RecoveryApproval.recovery_case_id == recovery_case.id,
+                    RecoveryApproval.requested_at >= RecoveryAction.completed_at,
+                ),
             ),
         )
         or 0
@@ -726,6 +796,37 @@ async def _recheck_before_approving(
         invalidated_at=evaluated_at,
     )
     return False
+
+
+async def _end_question_of_closed_case(
+    session: AsyncSession,
+    *,
+    approval: RecoveryApproval,
+    action: RecoveryAction,
+    recovery_case: RecoveryCase,
+    ended_at: datetime,
+) -> None:
+    """The link was paid or ran out while the person was asked about its message."""
+    recovered = recovery_case.status == RecoveryCaseStatus.RECOVERED.value
+    await invalidate_recovery_approval(
+        session,
+        approval=approval,
+        action=action,
+        recovery_case=recovery_case,
+        reason=(
+            RecoveryApprovalInvalidation.PURCHASE_PAID
+            if recovered
+            else RecoveryApprovalInvalidation.FACTS_CHANGED
+        ),
+        changes=[
+            {
+                "fact": "case.status",
+                "before": RecoveryCaseStatus.AWAITING_APPROVAL.value,
+                "after": recovery_case.status,
+            }
+        ],
+        invalidated_at=ended_at,
+    )
 
 
 async def _end_case_without_approval(
@@ -836,6 +937,18 @@ async def decide_recovery_approval(
         raise RecoveryApprovalConflictError(
             f"Approval version changed from {expected_version} to {approval.version}",
         )
+    if recovery_case.status in TERMINAL_CASE_STATUS_VALUES:
+        await _end_question_of_closed_case(
+            session,
+            approval=approval,
+            action=action,
+            recovery_case=recovery_case,
+            ended_at=decided_at,
+        )
+        return RecoveryApprovalDecisionResult(
+            approval=approval,
+            disposition=RecoveryApprovalDecisionDisposition.INVALIDATED,
+        )
     if decided_at >= approval.expires_at:
         await _expire_approval(
             session,
@@ -934,7 +1047,14 @@ async def expire_pending_recovery_approvals(
         select(RecoveryApproval.id)
         .where(
             RecoveryApproval.status == RecoveryApprovalStatus.PENDING.value,
-            RecoveryApproval.expires_at <= reference_time,
+            or_(
+                RecoveryApproval.expires_at <= reference_time,
+                # Nobody needs an answer any more.
+                exists().where(
+                    RecoveryCase.id == RecoveryApproval.recovery_case_id,
+                    RecoveryCase.status.in_(TERMINAL_CASE_STATUS_VALUES),
+                ),
+            ),
         )
         .order_by(RecoveryApproval.expires_at, RecoveryApproval.id)
         .with_for_update(skip_locked=True)
@@ -947,6 +1067,15 @@ async def expire_pending_recovery_approvals(
             approval_id=approval_id,
         )
         if approval.status != RecoveryApprovalStatus.PENDING.value:
+            continue
+        if recovery_case.status in TERMINAL_CASE_STATUS_VALUES:
+            await _end_question_of_closed_case(
+                session,
+                approval=approval,
+                action=action,
+                recovery_case=recovery_case,
+                ended_at=reference_time,
+            )
             continue
         await _expire_approval(
             session,

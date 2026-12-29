@@ -76,6 +76,7 @@ from app.services.pre_contact_check import (
     load_known_facts,
 )
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, lock_purchase_for_attempt
+from app.services.recovery_approval_service import unclear_failure_without_a_yes
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
@@ -261,6 +262,15 @@ async def _load_facts(
                 ContactRefusal.CANNOT_CHECK: ReminderReason.PERMISSION_CANNOT_BE_CHECKED,
             }[refusal],
         )
+    if (
+        decision.outcome is ReminderOutcome.SEND
+        and snapshot.uncertain_failure_until is not None
+        and await unclear_failure_without_a_yes(
+            session, recovery_case_id=recovery_case.id, purchase_id=purchase.id, at=now
+        )
+    ):
+        # The customer has the link already. Saying nothing is always safe, so nobody is asked.
+        decision = _never(ReminderReason.UNCLEAR_FAILURE)
     return _Facts(
         decision=decision,
         rules=rules,

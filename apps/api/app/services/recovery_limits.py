@@ -4,6 +4,7 @@ Planning, approval and execution all read them here, so a limit cannot hold in o
 place and be missed in another. Callers that act on them hold the purchase lock.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import cache
@@ -46,6 +47,7 @@ from app.domain.recovery import (
     RecoveryPolicyDecision,
 )
 from app.domain.recovery.contracts import PaymentTruthState
+from app.services.contact_permission_service import known_people, possible_stop_waits
 from app.services.order_registration_facts import load_registered_orders
 from app.services.outage_resumption import load_outage_resume_at
 from app.services.outside_collection import (
@@ -56,6 +58,7 @@ from app.services.outside_collection import (
 from app.services.payment_promise_store import load_promise_hold
 from app.services.purchase_report_store import load_shop_standing
 from app.services.recovery_stop_service import load_active_stop_scopes
+from app.services.shop_identity_service import shop_is_not_proven
 
 # A simulated run may put its own policy into the ``info`` of its own sessions. The product
 # never does, so every product session uses the default.
@@ -129,7 +132,11 @@ class PurchaseRecoveryLimits:
     join_pending: bool = False
     customer_message_count: int = 0
     dispute_reported: bool = False
+    # A message waits for a person: one of this purchase, or one of the same customer about
+    # another purchase at this shop that may be a stop.
     customer_message_open: bool = False
+    # Only the first of the two.
+    own_message_open: bool = False
     customer_asked_to_stop: bool = False
     order_registration_open: bool = False
     new_order_until: datetime | None = None
@@ -147,7 +154,10 @@ async def load_purchase_recovery_limits(
     *,
     purchase_id: UUID | None,
     account_id: str | None,
+    writing_to: tuple[str, Sequence[str]] | None = None,
 ) -> PurchaseRecoveryLimits:
+    """``writing_to``: the key and the fingerprints of the person a message is about to leave to.
+    Before the first message to a customer, nothing else says who they are."""
     stops = await load_active_stop_scopes(session, account_id=account_id)
     if purchase_id is None:
         return PurchaseRecoveryLimits(emergency_stops=stops)
@@ -210,6 +220,7 @@ async def load_purchase_recovery_limits(
     reported = await load_registered_orders(session, purchase_id=purchase_id)
     outside = await load_outside_collection(session, purchase_id)
     contacts = [at for at in (last_contact, outside.last_message_at) if at is not None]
+    own_message = await customer_message_is_open(session, purchase_id)
     return PurchaseRecoveryLimits(
         recovery_attempt_count=int(attempts),
         last_customer_contact_at=max(contacts, default=None),
@@ -218,10 +229,22 @@ async def load_purchase_recovery_limits(
             FailedPayment(*failure) for failure in failures.tuples()
         ),
         failure_policy=policy,
-        join_pending=bool(join_pending),
+        # Another order may belong to this purchase. Nobody can say yet whose it is.
+        join_pending=bool(join_pending) or await shop_is_not_proven(session, purchase_id),
         customer_message_count=int(messages or 0) + int(asked_the_shop or 0) + outside.messages,
         dispute_reported=await dispute_is_reported(session, purchase_id),
-        customer_message_open=await customer_message_is_open(session, purchase_id),
+        customer_message_open=own_message
+        or await possible_stop_waits(
+            session,
+            # Razorpay's answer may have left the payment without the name of its shop.
+            account_id=account_id
+            or await session.scalar(select(Purchase.account_id).where(Purchase.id == purchase_id)),
+            people=(
+                *(await known_people(session, purchase_id)),
+                *((writing_to,) if writing_to is not None else ()),
+            ),
+        ),
+        own_message_open=own_message,
         customer_asked_to_stop=await _customer_asked_to_stop(session, purchase_id),
         payment_evidence_conflict=await _payment_evidence_conflict(
             session, purchase_id, account_id

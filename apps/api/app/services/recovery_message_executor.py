@@ -26,6 +26,7 @@ from app.domain.recovery import (
     RecoveryActionType,
     RecoveryCaseStatus,
     RecoveryChannel,
+    RecoveryGuardrail,
     RecoveryPolicyOutcome,
     ReminderPolicy,
     ReminderReason,
@@ -256,6 +257,7 @@ async def _apply_message_rules(
             session,
             purchase_id=purchase.id,
             account_id=payment_attempt.account_id,
+            writing_to=person_to_write_to(recipient, contact_key),
         ),
     )
     proposal = _build_proposal(action)
@@ -294,6 +296,10 @@ async def _apply_message_rules(
     action.policy_evaluated_at = decision.evaluated_at
 
     if decision.outcome is not RecoveryPolicyOutcome.ALLOW:
+        if RecoveryGuardrail.CUSTOMER_MESSAGE_OPEN in decision.guardrails:
+            # Nobody was written to. But the next plan now knows the customer, and waits without
+            # asking Razorpay for them again.
+            remember_person(action, recipient=recipient, key=contact_key)
         action.status = _policy_status(
             decision.outcome,
         ).value
@@ -623,9 +629,22 @@ def note_recipient(
     action: RecoveryAction, *, recipient: Recipient, key: ContactKey | None, at: datetime
 ) -> None:
     action.delivery_started_at = at
-    if key is not None:
-        action.recipient_fingerprints = list(recipient.fingerprints(key))
-        action.recipient_key_id = key.key_id
+    remember_person(action, recipient=recipient, key=key)
+
+
+def remember_person(
+    action: RecoveryAction, *, recipient: Recipient | None, key: ContactKey | None
+) -> None:
+    person = person_to_write_to(recipient, key)
+    if person is not None:
+        action.recipient_key_id = person[0]
+        action.recipient_fingerprints = list(person[1])
+
+
+def person_to_write_to(
+    recipient: Recipient | None, key: ContactKey | None
+) -> tuple[str, tuple[str, ...]] | None:
+    return (key.key_id, recipient.fingerprints(key)) if recipient and key else None
 
 
 async def direct_email_link(

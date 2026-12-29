@@ -270,7 +270,8 @@ def test_conflicting_payment_amount_is_rejected() -> None:
     ("source", "known", "expected"),
     [
         (PaymentEvidenceSource.VERIFIED_WEBHOOK, None, "acc_reclaimrail_test"),
-        (PaymentEvidenceSource.PROVIDER_PAYMENT_API, None, None),
+        # Razorpay names no shop. It stands in the answer only where our key proves it (T-152).
+        (PaymentEvidenceSource.PROVIDER_PAYMENT_API, None, "acc_reclaimrail_test"),
         (PaymentEvidenceSource.PAYMENT_LAB, None, None),
         (
             PaymentEvidenceSource.PROVIDER_PAYMENT_API,
@@ -280,7 +281,7 @@ def test_conflicting_payment_amount_is_rejected() -> None:
     ],
 )
 @pytest.mark.parametrize("state", [PaymentState.FAILED, PaymentState.CAPTURED])
-def test_only_a_signed_event_names_the_shop_of_a_payment(
+def test_a_signed_event_or_a_proven_answer_names_the_shop_of_a_payment(
     state: PaymentState, source: PaymentEvidenceSource, known: str | None, expected: str | None
 ) -> None:
     attempt = make_attempt(PaymentState.CAPTURED, state_version=1)

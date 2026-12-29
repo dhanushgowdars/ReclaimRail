@@ -17,6 +17,7 @@ from app.db.models.recovery_outcome import (
 )
 from app.domain.recovery.outcomes import (
     RecoveryOutcomeProof,
+    RecoveryOutcomeStatus,
 )
 
 
@@ -279,6 +280,22 @@ def _new_observation(
     )
 
 
+def _says_nothing_new(projection: RecoveryOutcome, proof: RecoveryOutcomeProof) -> bool:
+    """Whether the proof only fails to say again what the ledger knows about this very link.
+
+    A link that was read while the purchase is paid twice, or once was, is unresolved: which of the
+    two payments counts cannot be told from the link. What was proven before stays proven. The
+    warning about two payments, and what a refund takes back, stand elsewhere and are not touched.
+    """
+    return (
+        proof.status is RecoveryOutcomeStatus.UNRESOLVED
+        and projection.status
+        in {RecoveryOutcomeStatus.RECOVERED.value, RecoveryOutcomeStatus.REVERSED.value}
+        and proof.payment_link_id is not None
+        and proof.payment_link_id == projection.payment_link_id
+    )
+
+
 async def persist_recovery_outcome_proof(
     session: AsyncSession,
     *,
@@ -331,7 +348,7 @@ async def persist_recovery_outcome_proof(
 
         projection_created = True
         projection_updated = True
-    elif projection.outcome_fingerprint != fingerprint:
+    elif projection.outcome_fingerprint != fingerprint and not _says_nothing_new(projection, proof):
         if proof.occurred_at < projection.occurred_at:
             projection_updated = False
         elif proof.occurred_at == projection.occurred_at:

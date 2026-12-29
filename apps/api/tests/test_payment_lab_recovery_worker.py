@@ -13,6 +13,7 @@ from app.services.order_registration_service import OrderRegistrationCheckResult
 from app.services.payment_lab_provider_verification import ProviderVerificationResult
 from app.services.payment_lab_recovery_batch import PaymentLabRecoveryBatchResult
 from app.services.payment_truth_reconciliation import PaymentTruthReconciliationResult
+from app.services.shop_identity_service import UnnamedShopResult
 from app.workers import payment_lab_recovery_worker
 from app.workers.payment_lab_recovery_worker import (
     parse_run_once,
@@ -57,6 +58,18 @@ def stub_order_provider(monkeypatch: pytest.MonkeyPatch, provider: object | None
         "create_razorpay_order_provider",
         MagicMock(return_value=provider),
     )
+
+
+@pytest.fixture(autouse=True)
+def unnamed_shops(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    looked = AsyncMock(return_value=UnnamedShopResult(given_to_person=4))
+    monkeypatch.setattr(payment_lab_recovery_worker, "look_after_unnamed_shops", looked)
+    monkeypatch.setattr(
+        payment_lab_recovery_worker,
+        "own_account_if_not_contradicted",
+        AsyncMock(side_effect=lambda _, account_id: account_id),
+    )
+    return looked
 
 
 def create_batch_result() -> PaymentLabRecoveryBatchResult:
@@ -211,17 +224,13 @@ async def test_reconciliation_settings_and_persisted_control_counts_reach_heartb
     monkeypatch.setattr(payment_lab_recovery_worker, "find_missing_payments", missing)
     calls.attach_mock(reconciliation, "reconciliation")
     monkeypatch.setattr(payment_lab_recovery_worker, "check_registered_orders", registrations)
+    verification = AsyncMock(
+        return_value=ProviderVerificationResult(
+            checked=0, projected=0, no_payment_yet=0, failures=0
+        )
+    )
     monkeypatch.setattr(
-        payment_lab_recovery_worker,
-        "verify_payment_lab_provider_evidence_batch",
-        AsyncMock(
-            return_value=ProviderVerificationResult(
-                checked=0,
-                projected=0,
-                no_payment_yet=0,
-                failures=0,
-            ),
-        ),
+        payment_lab_recovery_worker, "verify_payment_lab_provider_evidence_batch", verification
     )
     monkeypatch.setattr(
         payment_lab_recovery_worker,
@@ -244,6 +253,7 @@ async def test_reconciliation_settings_and_persisted_control_counts_reach_heartb
         max_attempts=5,
         circuit_failure_threshold=3,
         circuit_open_duration=timedelta(seconds=300),
+        own_account_id="acc_ours",
     )
     assert [call[0] for call in calls.mock_calls] == ["registrations", "reconciliation"]
     registrations.assert_awaited_once_with(
@@ -262,7 +272,12 @@ async def test_reconciliation_settings_and_persisted_control_counts_reach_heartb
         session_factory, provider=None, own_account_id="acc_ours", now=NOW
     )
     assert settings.missing_payment_lookup_enabled is False
+    # Every answer of Razorpay is about the account of our key.
+    assert verification.await_args is not None
+    assert verification.await_args.kwargs["own_account_id"] == "acc_ours"
     metrics = heartbeat.record_success.await_args.args[0]
+    assert metrics["unnamed_shops_failed"] is False
+    assert metrics["unproven_shop_cases_given_to_person"] == 4
     assert metrics["missing_payments_failed"] is False
     assert metrics["missing_payments_waiting"] == 6
     assert metrics["missing_payments_given_up"] == 7

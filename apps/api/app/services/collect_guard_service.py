@@ -41,7 +41,7 @@ from app.services.contact_permission_service import (
     ContactKey,
     Recipient,
     current_contact_refusal,
-    person_refusal,
+    person_stop,
 )
 from app.services.original_order_service import OriginalOrderRules
 from app.services.outside_collection import ASKED_BY_THE_GUARD
@@ -51,6 +51,7 @@ from app.services.purchase_report_store import load_shop_standing
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, merchant_purchase_reference
 from app.services.recovery_decision_service import make_decision
 from app.services.recovery_options import options_of_case
+from app.services.shop_identity_service import shop_is_not_proven
 
 LOGGER = logging.getLogger("reclaimrail.collect-guard")
 Clock = Callable[[], datetime]
@@ -444,7 +445,7 @@ async def load_guard_facts(
     person = await _known_person(session, cases=cases, key=contact_key)
     if channel is not None and refusal is None:
         # The product asks this right before it sends. The other agent has no such step.
-        stopped = await person_refusal(
+        stopped = await person_stop(
             session,
             recipient=cast(Recipient, person),
             account_id=account_id,
@@ -499,6 +500,7 @@ async def load_guard_facts(
         order_ids=tuple(item.order_id for item in facts.orders),
         double_payment_open=facts.double_payment_open,
         orders_not_clear=facts.join_pending
+        or await shop_is_not_proven(session, purchase_id)
         or any(item.open or item.needs_person for item in facts.orders)
         or any(item.order_id is None for item in facts.payments),
         asked_to_stop=signals.asked_to_stop,

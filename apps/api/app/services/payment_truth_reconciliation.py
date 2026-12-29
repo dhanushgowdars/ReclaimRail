@@ -41,6 +41,7 @@ from app.integrations.razorpay.references import (
 from app.services.contact_permission_service import record_shop_permission
 from app.services.order_registration_facts import check_registered_orders_soon
 from app.services.original_order_credit import lock_recovery_of_order
+from app.services.payment_projector import learn_the_shop
 from app.services.payment_truth_service import (
     PaymentEvidenceWrite,
     canonical_sha256,
@@ -52,7 +53,8 @@ from app.services.payment_webhook_processor import (
     PaymentWebhookProcessingResult,
     process_canonical_payment_webhook,
 )
-from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, lock_purchase_for_attempt
+from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES
+from app.services.shop_identity_service import account_of_our_key
 
 LOGGER = logging.getLogger("reclaimrail.payment-truth-reconciliation")
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -526,7 +528,10 @@ async def _record_unavailable(
     return circuit_opened, exhausted
 
 
-def _provider_event(payment: RazorpayOrderPayment, observed_at: datetime) -> WebhookEvent:
+def _provider_event(
+    payment: RazorpayOrderPayment, observed_at: datetime, account_id: str | None = None
+) -> WebhookEvent:
+    """``account_id``: the shop, where it is proven. Razorpay's answer itself names none."""
     payment_entity = payment.model_dump(by_alias=True)
     payment_entity["entity"] = "payment"
     payload: dict[str, object] = {
@@ -537,6 +542,8 @@ def _provider_event(payment: RazorpayOrderPayment, observed_at: datetime) -> Web
         "created_at": payment.provider_created_at,
         "reclaimrail_evidence_source": "razorpay_api_verification",
     }
+    if account_id is not None:
+        payload["account_id"] = account_id
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     return WebhookEvent(
         id=uuid4(),
@@ -651,13 +658,23 @@ async def project_provider_payment(
     *,
     payment: RazorpayOrderPayment,
     observed_at: datetime,
+    own_account_id: str | None = None,
 ) -> PaymentWebhookProcessingResult | None:
     """Store and project one payment read from Razorpay's API.
 
     Returns None when the same evidence was already handled. Evidence that was
     rejected because an earlier version built it wrongly is rebuilt once.
+
+    ``own_account_id`` is the account of the key that asked. Without it the answer has no shop.
     """
-    event = _provider_event(payment, observed_at)
+    account_id = await account_of_our_key(
+        session,
+        provider="razorpay",
+        payment_id=payment.payment_id,
+        order_id=payment.order_id,
+        own_account_id=own_account_id,
+    )
+    event = _provider_event(payment, observed_at, account_id)
     existing = await _stored_event(session, event.provider_event_id)
     if existing is not None and existing.processing_status != WebhookProcessingStatus.FAILED.value:
         # The same words as before, but in between we were told something else, for example
@@ -678,6 +695,7 @@ async def project_provider_payment(
         existing.processing_status = WebhookProcessingStatus.RECEIVED.value
         event = existing
     else:
+        await _name_known_payment(session, payment, account_id, observed_at)
         return None
     await session.flush()
     return await process_canonical_payment_webhook(
@@ -685,6 +703,29 @@ async def project_provider_payment(
         event.id,
         processed_at=observed_at,
     )
+
+
+async def _name_known_payment(
+    session: AsyncSession,
+    payment: RazorpayOrderPayment,
+    account_id: str | None,
+    observed_at: datetime,
+) -> None:
+    """It was stored before its shop was proven, for example before the setting was there."""
+    if account_id is None:
+        return
+    await lock_recovery_of_order(session, provider="razorpay", provider_order_id=payment.order_id)
+    attempt = await session.scalar(
+        select(PaymentAttempt)
+        .where(
+            PaymentAttempt.provider == "razorpay",
+            PaymentAttempt.provider_payment_id == payment.payment_id,
+            PaymentAttempt.account_id.is_(None),
+        )
+        .with_for_update()
+    )
+    if attempt is not None:
+        await learn_the_shop(session, attempt, account_id, learned_at=observed_at)
 
 
 async def payment_is_stored(session: AsyncSession, payment: RazorpayOrderPayment) -> bool:
@@ -704,6 +745,7 @@ async def _project_sibling_payments(
     attempt: PaymentAttempt,
     payments: Collection[RazorpayOrderPayment],
     observed_at: datetime,
+    own_account_id: str | None,
 ) -> int:
     """Store other payments on the order that no webhook has told us about.
 
@@ -723,7 +765,9 @@ async def _project_sibling_payments(
             continue
         if await payment_is_stored(session, payment):
             continue
-        result = await project_provider_payment(session, payment=payment, observed_at=observed_at)
+        result = await project_provider_payment(
+            session, payment=payment, observed_at=observed_at, own_account_id=own_account_id
+        )
         if result is None:
             continue
         if result.disposition is not PaymentWebhookDisposition.PROJECTED:
@@ -741,6 +785,7 @@ async def _read_shop_reference(
     attempt: PaymentAttempt,
     provider: RazorpayOrderProvider,
     observed_at: datetime,
+    own_account_id: str | None,
 ) -> None:
     """Learn once per order which shop purchase it belongs to.
 
@@ -771,8 +816,14 @@ async def _read_shop_reference(
         receipt=order.receipt,
     )
     attempt.recovery_action_id = attempt.recovery_action_id or recovery_action_id(order.notes)
-    await session.flush()
-    await lock_purchase_for_attempt(session, attempt, observed_at=observed_at)
+    account_id = await account_of_our_key(
+        session,
+        provider=attempt.provider,
+        payment_id=attempt.provider_payment_id,
+        order_id=attempt.provider_order_id,
+        own_account_id=own_account_id,
+    )
+    await learn_the_shop(session, attempt, account_id, learned_at=observed_at)
     order_purchase_id = await session.scalar(
         select(Purchase.id).where(
             Purchase.provider == attempt.provider,
@@ -852,6 +903,7 @@ async def _reconcile_one(
     attempt_id: UUID,
     provider: RazorpayOrderProvider,
     reference_time: datetime,
+    own_account_id: str | None = None,
     retry_base_delay: timedelta = DEFAULT_RETRY_BASE_DELAY,
     retry_maximum_delay: timedelta = DEFAULT_RETRY_MAXIMUM_DELAY,
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
@@ -922,12 +974,14 @@ async def _reconcile_one(
         attempt=attempt,
         provider=provider,
         observed_at=reference_time,
+        own_account_id=own_account_id,
     )
     siblings_projected = await _project_sibling_payments(
         session,
         attempt=attempt,
         payments=payments,
         observed_at=reference_time,
+        own_account_id=own_account_id,
     )
     matching = tuple(
         item
@@ -951,6 +1005,7 @@ async def _reconcile_one(
             session,
             payment=payment,
             observed_at=reference_time,
+            own_account_id=own_account_id,
         )
         if processing_result is None:
             await finish_when_over()
@@ -985,7 +1040,10 @@ async def reconcile_payment_truth_batch(
     circuit_failure_threshold: int = CIRCUIT_FAILURE_THRESHOLD,
     circuit_open_duration: timedelta = DEFAULT_CIRCUIT_OPEN_DURATION,
     payment_attempt_ids: Collection[UUID] | None = None,
+    own_account_id: str | None = None,
 ) -> PaymentTruthReconciliationResult:
+    """``own_account_id`` is the account of the key behind ``provider``. An answer about it gets
+    this name where nothing stored speaks against it."""
     if reference_time.tzinfo is None or reference_time.utcoffset() is None:
         raise ValueError("Reconciliation time must be timezone-aware")
     if not 1 <= batch_size <= 100:
@@ -1024,6 +1082,7 @@ async def reconcile_payment_truth_batch(
                     attempt_id=attempt_id,
                     provider=provider,
                     reference_time=reference_time,
+                    own_account_id=own_account_id,
                     retry_base_delay=retry_base_delay,
                     retry_maximum_delay=retry_maximum_delay,
                     max_attempts=max_attempts,

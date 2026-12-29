@@ -1,0 +1,199 @@
+# The whole product with a simulated Razorpay, for a look on this computer. Everything in it is
+# SIMULATED: no money, no real customer, no way outside. demo/README.md explains it.
+#
+#   docker compose --env-file demo/ports.env -f compose.demo.yaml up --build --wait     start
+#   docker compose --env-file demo/ports.env -f compose.demo.yaml run --rm play         play and check
+#   docker compose --env-file demo/ports.env -f compose.demo.yaml down --volumes        reset
+#
+# It has its own name, images, volumes and ports, and reads no .env of the product.
+
+name: reclaimrail-demo
+
+x-api: &api
+  image: reclaimrail-demo-api
+  env_file: demo/api.env
+  environment: &inside
+    RECLAIMRAIL_DATABASE_URL: postgresql+asyncpg://demo:demo-not-a-secret@postgres:5432/demo
+    RECLAIMRAIL_REDIS_URL: redis://redis:6379/0
+    RECLAIMRAIL_ORIGINAL_ORDER_PAGE_URL: http://localhost:${DEMO_WEB_PORT:?add --env-file demo/ports.env}
+    # Read only by tests/start_simulated.py. The product has no such setting.
+    SIMULATED_HOSTS: '{"api.razorpay.com": "razorpay:8000", "shop.example": "sample-shop:8000"}'
+  volumes:
+    - ./apps/api/tests/start_simulated.py:/srv/reclaimrail/api/tests/start_simulated.py:ro
+  networks: [inside]
+  init: true
+  restart: unless-stopped
+  depends_on: &after
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+
+# Small processes that need nothing beside Python. They use the image of the sample shop.
+x-small: &small
+  image: reclaimrail-demo-small
+  networks: [inside]
+  init: true
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17.11-alpine
+    environment:
+      POSTGRES_DB: demo
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo-not-a-secret
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks: [inside]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demo -d demo"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:8.10.1-alpine
+    command: ["redis-server", "--appendonly", "yes", "--loglevel", "warning"]
+    volumes:
+      - redis:/data
+    networks: [inside]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    <<: *api
+    build: apps/api
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *api
+    command: ["python", "-m", "tests.start_simulated", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck: &answers
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 3)"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  webhook:
+    <<: *api
+    command: ["python", "-m", "tests.start_simulated", "uvicorn", "app.webhook_main:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck: *answers
+
+  workers:
+    <<: *api
+    command: ["python", "-m", "tests.start_simulated", "app.workers.all_workers"]
+    depends_on:
+      <<: *after
+      razorpay:
+        condition: service_healthy
+
+  web:
+    image: reclaimrail-demo-web
+    build: apps/web
+    env_file: demo/web.env
+    environment:
+      RECLAIMRAIL_API_BASE_URL: http://api:8000
+    networks: [inside]
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/access"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # It keeps its state in a volume, so a restart forgets nothing.
+  razorpay:
+    <<: *small
+    build: apps/sample-shop
+    command: ["python", "-m", "demo.razorpay", "8000", "0.0.0.0"]
+    env_file: demo/api.env
+    environment:
+      DEMO_RAZORPAY_FILE: data/razorpay.json
+      DEMO_WEBHOOK_URL: http://webhook:8000/webhooks/razorpay
+    volumes:
+      - ./demo:/srv/sample-shop/demo:ro
+      - ./apps/api/tests/simulated_razorpay.py:/srv/sample-shop/tests/simulated_razorpay.py:ro
+      - razorpay:/srv/sample-shop/data
+    healthcheck: *answers
+
+  sample-shop:
+    <<: *small
+    command: ["python", "-m", "demo.shop"]
+    env_file: demo/shop.env
+    environment:
+      DEMO_SHOP_FOLDER: /srv/sample-shop
+      DEMO_RAZORPAY_URL: http://razorpay:8000
+      SAMPLE_SHOP_RECLAIMRAIL_URL: http://webhook:8000
+      SAMPLE_SHOP_HOST: 0.0.0.0
+      SAMPLE_SHOP_PORT: "8000"
+      SAMPLE_SHOP_DATABASE: data/sample-shop.sqlite3
+    volumes:
+      - ./demo:/srv/sample-shop/demo:ro
+      - shop:/srv/sample-shop/data
+    healthcheck: *answers
+    depends_on:
+      razorpay:
+        condition: service_healthy
+      webhook:
+        condition: service_healthy
+
+  # A network without a way outside cannot publish a port either. So this one small process stands
+  # in both networks. It only passes on what comes in, to the three places named here.
+  door:
+    <<: *small
+    command: ["python", "-m", "demo.door", "0.0.0.0"]
+    environment:
+      DEMO_DOORS: "8000=api:8000,8001=web:3000,8002=sample-shop:8000"
+    volumes:
+      - ./demo:/srv/sample-shop/demo:ro
+    networks: [inside, outside]
+    ports:
+      - "127.0.0.1:${DEMO_API_PORT:?add --env-file demo/ports.env}:8000"
+      - "127.0.0.1:${DEMO_WEB_PORT:?add --env-file demo/ports.env}:8001"
+      - "127.0.0.1:${DEMO_SHOP_PORT:?add --env-file demo/ports.env}:8002"
+    healthcheck: *answers
+    depends_on:
+      web:
+        condition: service_healthy
+      sample-shop:
+        condition: service_healthy
+
+  # Not started with the others. It plays the stories, prints them and ends.
+  play:
+    <<: *small
+    profiles: ["play"]
+    command: ["python", "-m", "demo.play"]
+    restart: "no"
+    env_file: [demo/api.env, demo/shop.env]
+    environment:
+      DEMO_API_URL: http://api:8000
+      DEMO_SHOP_URL: http://sample-shop:8000
+      DEMO_RAZORPAY_URL: http://razorpay:8000
+      DEMO_WEB_URL: http://web:3000
+      DEMO_SHOWN_WEB_URL: http://localhost:${DEMO_WEB_PORT:?add --env-file demo/ports.env}
+      DEMO_SHOWN_SHOP_URL: http://localhost:${DEMO_SHOP_PORT:?add --env-file demo/ports.env}
+    volumes:
+      - ./demo:/srv/sample-shop/demo:ro
+
+networks:
+  inside:
+    internal: true
+  outside:
+
+volumes:
+  postgres:
+  redis:
+  razorpay:
+  shop:

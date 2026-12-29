@@ -8,6 +8,7 @@ It works only with Razorpay Test Mode keys. No real money moves and nothing is r
 
 import base64
 import binascii
+import email
 import hashlib
 import hmac
 import html
@@ -19,10 +20,14 @@ import sqlite3
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
+from email import policy
+from email.headerregistry import Address
+from email.message import EmailMessage
+from email.utils import format_datetime, make_msgid
 from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -71,6 +76,30 @@ MONEY_RETURNED, NO_PAYMENT, BY_HAND = "money_returned", "no_payment", "by_hand"
 SHORTEST_NOTE, LONGEST_NOTE = 10, 500
 STAFF_LIST = 200
 
+# The test inbox is a folder on this computer. ".invalid" can never be the address of anybody.
+MAIL_DOMAIN = "sample-shop.invalid"
+# HTTPS, or this computer. No path, no sign-in data.
+WEB_ADDRESS = (
+    r"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?|http://(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?"
+)
+# India has one time zone and no summer time, so this needs no table of time zones.
+INDIA = timezone(timedelta(hours=5, minutes=30))
+STOP, ALREADY_PAID = "stop", "already-paid"
+# Why a letter was not written. For the staff only.
+NOT_WRITTEN = {
+    "paid": "the order is paid",
+    "order_over": "the order is over",
+    "payment_unclear": "a payment is unclear or on its way",
+    "new_try": "the customer tried to pay again meanwhile",
+    "customer_stopped": "the customer wants no messages",
+    "customer_wrote": "the customer wrote, and ReclaimRail had not weighed it yet",
+    "no_permission": "the customer did not agree to an e-mail",
+    "replaced": "something newer took its place",
+    "address_ended": "the time of the address was over",
+    "too_old": "the check of ReclaimRail was too old, and no newer one came",
+    "wrong_address": "the address is not on the page for payments that this shop knows",
+}
+
 # A payment that is said to exist, and not the one that the order was delivered for.
 OPEN_PAYMENT = """(confirming IS NOT NULL AND confirming IS NOT
     (SELECT payment_id FROM fulfilments WHERE order_id = orders.id))"""
@@ -93,9 +122,15 @@ NEW_COLUMNS = {
         "asks": "INTEGER NOT NULL DEFAULT 0",
         # What ReclaimRail said to the report about the order.
         "last_answer": "INTEGER",
+        # What the customer agreed to: a yes for one channel is no yes for another.
+        "contact_channel": "TEXT NOT NULL DEFAULT 'sms'",
+        # The customer pressed "stop". The shop itself then writes no more, whoever asks for it.
+        "no_messages": "INTEGER NOT NULL DEFAULT 0",
+        # The message of ReclaimRail after which the customer said "already paid".
+        "said_paid": "INTEGER",
     },
     "replaced_orders": {"last_answer": "INTEGER"},
-    "reports": {"last_answer": "INTEGER"},
+    "reports": {"last_answer": "INTEGER", "confirmed_at": "INTEGER NOT NULL DEFAULT 0"},
 }
 TABLES = """
 CREATE TABLE IF NOT EXISTS orders (
@@ -180,6 +215,21 @@ CREATE TABLE IF NOT EXISTS failed_refunds (
     refund_id TEXT PRIMARY KEY,
     order_id INTEGER NOT NULL REFERENCES orders (id)
 );
+-- What this shop writes to its customer because of one message of ReclaimRail. One row for each, so
+-- a repeat writes nothing twice. "unclear" is stored before a letter leaves, and "sent" after it:
+-- whatever stops in between leaves "unclear", and that is never tried again.
+CREATE TABLE IF NOT EXISTS letters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id TEXT NOT NULL UNIQUE REFERENCES messages (event_id),
+    order_id INTEGER NOT NULL REFERENCES orders (id),
+    sequence INTEGER NOT NULL,
+    -- When ReclaimRail signed it, and so had checked everything.
+    checked_at INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('waiting', 'unclear', 'sent', 'not_sent')),
+    reason TEXT,
+    file TEXT NOT NULL UNIQUE,
+    changed_at INTEGER NOT NULL
+);
 """
 
 
@@ -221,6 +271,12 @@ class Config:
     order_lifetime_minutes: int = 0
     # Opens the page of the staff. Empty: there is no such page.
     staff_password: str = field(default="", repr=False)
+    # A folder on this computer that takes what customers would get. None: nobody is written to.
+    test_inbox: Path | None = None
+    # Where the addresses for payments must lie. Another one never reaches a customer.
+    pay_page_url: str = ""
+    # Where customers reach this shop. Empty: on this computer.
+    own_url: str = ""
 
     def __post_init__(self) -> None:
         if not self.key_id.startswith("rzp_test_"):
@@ -237,6 +293,10 @@ class Config:
             raise ValueError("The password of the staff page needs at least 16 characters")
         if self.staff_password in {self.shared_secret, self.key_secret, self.webhook_secret} - {""}:
             raise ValueError("The password of the staff page is used for something else")
+        if self.test_inbox is not None and not re.fullmatch(WEB_ADDRESS, self.pay_page_url):
+            raise ValueError("The test inbox needs the address of the page for payments")
+        if self.own_url and not re.fullmatch(WEB_ADDRESS, self.own_url):
+            raise ValueError("The address of this shop must be HTTPS or on this computer")
 
     @classmethod
     def from_environment(cls, names: Mapping[str, str]) -> "Config":
@@ -246,6 +306,7 @@ class Config:
                 raise ValueError(f"SAMPLE_SHOP_{name} is missing")
             return value
 
+        inbox = names.get("SAMPLE_SHOP_TEST_INBOX", "").strip()
         return cls(
             database=Path(names.get("SAMPLE_SHOP_DATABASE") or "sample-shop.sqlite3"),
             account_id=need("RAZORPAY_ACCOUNT_ID"),
@@ -260,6 +321,9 @@ class Config:
             port=int(names.get("SAMPLE_SHOP_PORT") or 8100),
             staff_password=names.get("SAMPLE_SHOP_STAFF_PASSWORD", "").strip(),
             order_lifetime_minutes=int(names.get("SAMPLE_SHOP_ORDER_LIFETIME_MINUTES") or 0),
+            test_inbox=Path(inbox) if inbox else None,
+            pay_page_url=names.get("SAMPLE_SHOP_PAY_PAGE_URL", "").strip().rstrip("/"),
+            own_url=names.get("SAMPLE_SHOP_OWN_URL", "").strip().rstrip("/"),
         )
 
 
@@ -271,6 +335,11 @@ def number_of(order: sqlite3.Row | int) -> str:
 class Shop:
     def __init__(self, config: Config) -> None:
         self.config = config
+        if config.test_inbox is not None:
+            try:
+                config.test_inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
+            except OSError:
+                raise ValueError("The test inbox is not a folder that can be used") from None
         with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(TABLES)
@@ -466,8 +535,9 @@ class Shop:
         with self._write() as db:
             db.execute(
                 "UPDATE reports SET tries = tries + 1, next_try_at = ?, last_answer = ?,"
+                " confirmed_at = CASE WHEN confirmed_with IS NULL THEN ? ELSE confirmed_at END,"
                 " confirmed_with = COALESCE(confirmed_with, ?) WHERE id = ?",
-                (moment + pause, answer, confirmed, report["id"]),
+                (moment + pause, answer, int(time.time()), confirmed, report["id"]),
             )
         return answer
 
@@ -486,17 +556,26 @@ class Shop:
     def buy(self, *, may_be_contacted: bool, product: str = "shirt") -> sqlite3.Row:
         page_key = secrets.token_urlsafe(24)
         price = PRODUCTS[product][1]
+        channel = "sms" if self.config.test_inbox is None else "email"
         with self._write() as db:
             number = number_of(
                 db.execute(
                     "INSERT INTO orders"
-                    " (page_key, amount_minor, currency, may_be_contacted, created_at, product)"
-                    " VALUES (?, ?, ?, ?, ?, ?)",
-                    (page_key, price, CURRENCY, may_be_contacted, int(time.time()), product),
+                    " (page_key, amount_minor, currency, may_be_contacted, created_at, product,"
+                    " contact_channel) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        page_key,
+                        price,
+                        CURRENCY,
+                        may_be_contacted,
+                        int(time.time()),
+                        product,
+                        channel,
+                    ),
                 ).lastrowid
                 or 0
             )
-        created = self._create_order(number, number, price, may_be_contacted)
+        created = self._create_order(number, number, price, channel if may_be_contacted else None)
         with self._write() as db:
             db.execute(
                 "UPDATE orders SET razorpay_order_id = ? WHERE page_key = ?", (created, page_key)
@@ -507,11 +586,11 @@ class Shop:
         self.report_order(order)
         return order
 
-    def _create_order(self, number: str, receipt: str, amount: int, may_be_contacted: bool) -> str:
+    def _create_order(self, number: str, receipt: str, amount: int, channel: str | None) -> str:
         notes = {"purchase_id": number}
-        if may_be_contacted:
-            # Section 26: this customer agreed to be contacted about this purchase.
-            notes["recovery_contact"] = "sms"
+        if channel is not None:
+            # Section 26: this customer agreed to be contacted about this purchase in this way.
+            notes["recovery_contact"] = channel
         created = self._razorpay(
             "POST",
             "/v1/orders",
@@ -548,8 +627,9 @@ class Shop:
             return self.order(page_key)
         amount = order["amount_minor"] + (GIFT_WRAP_MINOR if gift_wrap else 0)
         receipt = f"{number_of(order)}-{secrets.token_hex(4)}"
+        agreed = order["may_be_contacted"] and not order["no_messages"]
         created = self._create_order(
-            number_of(order), receipt, amount, bool(order["may_be_contacted"])
+            number_of(order), receipt, amount, order["contact_channel"] if agreed else None
         )
         with self._write() as db:
             old = order["razorpay_order_id"]
@@ -667,6 +747,36 @@ class Shop:
         order, words = self.order(page_key), " ".join(text.split())
         if order is None or order["razorpay_order_id"] is None or not words:
             return False
+        with self._write() as db:
+            self._pass_on(db, order, words)
+        self.send_reports()
+        return True
+
+    def customer_presses(self, page_key: str, button: str) -> None:
+        """ "Stop" or "already paid", from a letter. It goes the same way as written words.
+
+        Pressing again changes nothing. "Already paid" is a claim: Razorpay is asked about it.
+        """
+        order = self.order(page_key)
+        if order is None or order["razorpay_order_id"] is None:
+            return
+        with self._write() as db:
+            new = db.execute(
+                "UPDATE orders SET no_messages = 1 WHERE id = ? AND no_messages = 0"
+                if button == STOP
+                else "UPDATE orders SET said_paid = last_sequence"
+                " WHERE id = ? AND said_paid IS NOT last_sequence",
+                (order["id"],),
+            ).rowcount
+            if new:
+                self._pass_on(db, order, BUTTONS[button].words)
+        self.send_reports()
+        if new and button == ALREADY_PAID and self._can_change(order):
+            with suppress(NotPossible):
+                self._ask_razorpay(order)
+
+    @staticmethod
+    def _pass_on(db: sqlite3.Connection, order: sqlite3.Row, words: str) -> None:
         message = {
             "message_id": f"shop-{uuid4()}",
             "purchase_number": number_of(order),
@@ -674,14 +784,164 @@ class Shop:
             "text": words[:MAXIMUM_MESSAGE],
             "sent_at": datetime.now(UTC).isoformat(),
         }
+        db.execute(
+            "INSERT INTO reports (order_id, path, body)"
+            " VALUES (?, '/merchant/customer-messages', ?)",
+            (order["id"], json.dumps(message)),
+        )
+
+    # --- Writing to the customer: one letter for each address, into the test inbox only. ---
+
+    def write_to_customers(self, clock: Callable[[], float] = time.time) -> None:
+        """Try every letter that waits. Each one leaves once, or never."""
+        if self.config.test_inbox is None:
+            return
+        with closing(self._connect()) as db:
+            waiting = db.execute(
+                "SELECT letters.id, page_key FROM letters JOIN orders"
+                " ON orders.id = letters.order_id WHERE state = 'waiting'"
+                " ORDER BY letters.id LIMIT 20"
+            ).fetchall()
+        for letter in waiting:
+            try:
+                self._write_letter(letter["id"], letter["page_key"], clock)
+            except Exception as error:  # noqa: BLE001 - one letter must not hold back the others
+                # If it had begun to leave, it stays "unclear": a part of it may have arrived.
+                print(f"A letter did not leave: {type(error).__name__}", file=sys.stderr)
+
+    def _write_letter(self, letter_id: int, page_key: str, clock: Callable[[], float]) -> None:
+        if self._weigh(letter_id, clock) is None:
+            return
+        order = self.order(page_key)
+        assert order is not None
+        try:
+            seen = self._payments_seen(order)
+        except NotPossible:
+            return  # Asked again in the next round, until the check of ReclaimRail is too old.
+        if not seen:
+            return  # A payment failed, or there would be no letter. So this answer is not whole.
+        found = self._judge(order, seen)
+        letter = self._weigh(letter_id, clock, found, tuple(item for item, _ in seen))
+        if letter is None:
+            return
+        self._hand_over(letter, clock())
         with self._write() as db:
             db.execute(
-                "INSERT INTO reports (order_id, path, body)"
-                " VALUES (?, '/merchant/customer-messages', ?)",
-                (order["id"], json.dumps(message)),
+                "UPDATE letters SET state = 'sent', changed_at = ? WHERE id = ?",
+                (int(clock()), letter_id),
             )
-        self.send_reports()
-        return True
+
+    def _weigh(
+        self,
+        letter_id: int,
+        clock: Callable[[], float],
+        found: str | None = None,
+        payments: Sequence[dict[str, Any]] = (),
+    ) -> sqlite3.Row | None:
+        """A letter against which nothing speaks. Otherwise the reason is kept and it never leaves.
+
+        With ``found``, what Razorpay said just now, the letter is also taken: it is "unclear" from
+        then on, and nobody else gets it.
+        """
+        with self._write() as db:
+            letter: sqlite3.Row | None = db.execute(
+                "SELECT orders.*, fulfilments.because, letters.sequence, letters.checked_at,"
+                " letters.file FROM letters JOIN orders ON orders.id = letters.order_id"
+                " LEFT JOIN fulfilments ON fulfilments.order_id = orders.id"
+                " WHERE letters.id = ? AND state = 'waiting'",
+                (letter_id,),
+            ).fetchone()
+            if letter is None:
+                return None
+            now = clock()
+            why = self._why_not(db, letter, now)
+            if why is None and found is not None:
+                why = self._why_not_after_asking(letter, found, payments)
+            if why is not None or found is not None:
+                db.execute(
+                    "UPDATE letters SET state = ?, reason = ?, changed_at = ? WHERE id = ?",
+                    ("unclear" if why is None else "not_sent", why, int(now), letter_id),
+                )
+        return letter if why is None else None
+
+    @staticmethod
+    def _why_not_after_asking(
+        letter: sqlite3.Row, found: str, payments: Sequence[dict[str, Any]]
+    ) -> str | None:
+        """Only payments that failed, and that ReclaimRail knew, leave room for a letter."""
+        if found == PAID:
+            return "paid"
+        if found != NOTHING_PAID or any(item.get("status") != "failed" for item in payments):
+            return "payment_unclear"
+        # Why a newer one failed is not judged here. It may need a wait of 24 hours.
+        known_until = letter["checked_at"]
+        if any(int(item.get("created_at") or known_until) >= known_until for item in payments):
+            return "new_try"
+        return None
+
+    def _why_not(self, db: sqlite3.Connection, letter: sqlite3.Row, now: float) -> str | None:
+        """What the shop itself knows against writing now. None: nothing."""
+        if letter["because"] is not None:
+            return "paid"
+        if letter["ended"] is not None or letter["closed"] is not None:
+            return "order_over"
+        if not self._can_change(letter):
+            return "payment_unclear"
+        if letter["no_messages"]:
+            return "customer_stopped"
+        if not letter["may_be_contacted"] or letter["contact_channel"] != "email":
+            return "no_permission"
+        if letter["last_sequence"] != letter["sequence"] or letter["pay_url"] is None:
+            return "replaced"
+        if db.execute(
+            "SELECT 1 FROM reports WHERE order_id = ? AND path = '/merchant/customer-messages'"
+            " AND (confirmed_with IS NULL OR confirmed_at >= ?)",
+            (letter["id"], letter["checked_at"]),
+        ).fetchone():
+            return "customer_wrote"
+        if datetime.fromisoformat(letter["pay_until"]).timestamp() <= now:
+            return "address_ended"
+        # Hours, limits, approvals and a stop on another order are known only to ReclaimRail. Its
+        # word about them is as good as its signature, and not longer.
+        if now - letter["checked_at"] > SIGNATURE_LIFETIME_SECONDS:
+            return "too_old"
+        return None
+
+    def _hand_over(self, letter: sqlite3.Row, now: float) -> None:
+        """Into the folder. There is no other way out: this shop cannot send an e-mail."""
+        assert self.config.test_inbox is not None
+        content = letter_to_customer(letter, self.own_url, now)
+        # "x": a letter that is there already is never written over.
+        way = os.open(
+            self.config.test_inbox / letter["file"], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+        )
+        with os.fdopen(way, "wb") as file:
+            file.write(content)
+            file.flush()
+            os.fsync(file.fileno())
+
+    @property
+    def own_url(self) -> str:
+        return self.config.own_url or f"http://127.0.0.1:{self.config.port}"
+
+    def letters(self) -> list[sqlite3.Row]:
+        with closing(self._connect()) as db:
+            return db.execute(
+                f"SELECT * FROM letters ORDER BY id DESC LIMIT {STAFF_LIST + 1}"
+            ).fetchall()
+
+    def letter_page(self, letter_id: int) -> bytes | None:
+        """One letter as the customer would see it."""
+        with closing(self._connect()) as db:
+            found = db.execute("SELECT file FROM letters WHERE id = ?", (letter_id,)).fetchone()
+        if found is None or self.config.test_inbox is None:
+            return None
+        try:
+            content = (self.config.test_inbox / found["file"]).read_bytes()
+        except OSError:
+            return None
+        body = email.message_from_bytes(content, policy=policy.default).get_body(("html",))
+        return None if body is None else str(body.get_content()).encode()
 
     def paid_in_checkout(self, page_key: str, payment_id: str, signature: str) -> bool:
         """The browser says "paid". It counts only when signed, and when Razorpay says it too."""
@@ -833,11 +1093,18 @@ class Shop:
 
     def _ask_razorpay(self, order: sqlite3.Row) -> str:
         """Read the payments of every order of this purchase. PAID: it is delivered as well."""
-        seen = []
+        return self._judge(order, self._payments_seen(order))
+
+    def _payments_seen(self, order: sqlite3.Row) -> list[tuple[dict[str, Any], bool]]:
+        """Every payment, and whether it was for the present amount."""
+        seen: list[tuple[dict[str, Any], bool]] = []
         for each in self._orders_of(order):
             found = self._razorpay("GET", f"/v1/orders/{each['razorpay_order_id']}/payments")
             fits = each["amount_minor"] == order["amount_minor"]
             seen += [(item, fits) for item in found.get("items") or []]
+        return seen
+
+    def _judge(self, order: sqlite3.Row, seen: list[tuple[dict[str, Any], bool]]) -> str:
         kept = [
             (item, fits)
             for item, fits in seen
@@ -941,6 +1208,7 @@ class Shop:
             " UNION SELECT order_id, '/merchant/orders' FROM replaced_orders"
             " WHERE last_answer = 409 ORDER BY 1",
             "settled": "SELECT * FROM settlements ORDER BY id DESC",
+            "letters": "SELECT * FROM letters WHERE state = 'unclear' ORDER BY id",
         }
         with closing(self._connect()) as db:
             return {
@@ -1174,6 +1442,13 @@ class Shop:
                     "UPDATE messages SET times_received = times_received + 1 WHERE event_id = ?",
                     (event,),
                 )
+                # A repeat was checked anew by ReclaimRail. A letter that left stays as it is.
+                db.execute(
+                    "UPDATE letters SET state = 'waiting', reason = NULL,"
+                    " checked_at = MAX(checked_at, ?) WHERE event_id = ?"
+                    " AND (state = 'waiting' OR (reason = 'too_old' AND checked_at < ?))",
+                    (min(int(stamp), int(now)), event, min(int(stamp), int(now))),
+                )
                 return {"event_id": event}
             order = db.execute(
                 "SELECT orders.*, COALESCE(old.amount_minor, orders.amount_minor) AS told_amount,"
@@ -1207,8 +1482,19 @@ class Shop:
                     "UPDATE orders SET last_sequence = ? WHERE id = ?",
                     (message["sequence"], order["id"]),
                 )
-                self._use(db, order, message)
+                self._use(db, order, message, min(int(stamp), int(now)))
         return {"event_id": event}
+
+    def _may_be_shown(self, message: dict[str, Any]) -> bool:
+        """With a test inbox, only an address on the one known page, with a certain end."""
+        if self.config.test_inbox is None:
+            return True
+        try:
+            certain = datetime.fromisoformat(message["pay_until"]).tzinfo is not None
+        except (TypeError, ValueError):
+            certain = False
+        known = re.escape(self.config.pay_page_url) + r"/r/[A-Za-z0-9_-]{43}"
+        return certain and re.fullmatch(known, str(message["pay_url"])) is not None
 
     @staticmethod
     def _payment_is_known(db: sqlite3.Connection, order: sqlite3.Row) -> bool:
@@ -1221,16 +1507,38 @@ class Shop:
         ).fetchone()
         return found is not None and any(item["kept"] for item in json.loads(found["payments"]))
 
-    def _use(self, db: sqlite3.Connection, order: sqlite3.Row, message: dict[str, Any]) -> None:
+    def _use(
+        self, db: sqlite3.Connection, order: sqlite3.Row, message: dict[str, Any], checked_at: int
+    ) -> None:
         order_id = order["id"]
         if message["type"] == "recovery.intent":
             # An address for an order that is over or was replaced is never shown to anybody.
             if order["ended"] is None and order["closed"] is None and not order["replaced"]:
-                # A real shop now writes to its customer. This one shows it on its own page.
+                good = self._may_be_shown(message)
                 db.execute(
                     "UPDATE orders SET pay_url = ?, pay_until = ? WHERE id = ?",
-                    (message["pay_url"], message["pay_until"], order_id),
+                    (
+                        *((message["pay_url"], message["pay_until"]) if good else (None,) * 2),
+                        order_id,
+                    ),
                 )
+                # The page of the order shows it. A real shop also writes to its customer now, and
+                # this one does with a test inbox: soon, and not before ReclaimRail has its answer.
+                if self.config.test_inbox is not None:
+                    db.execute(
+                        "INSERT INTO letters (event_id, order_id, sequence, checked_at, state,"
+                        " reason, file, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            message["event_id"],
+                            order_id,
+                            message["sequence"],
+                            checked_at,
+                            "waiting" if good else "not_sent",
+                            None if good else "wrong_address",
+                            f"{number_of(order)}-{secrets.token_hex(6)}.eml",
+                            checked_at,
+                        ),
+                    )
             return
         if message["type"] != "purchase.result":
             return
@@ -1277,12 +1585,13 @@ def money(order: sqlite3.Row) -> str:
     return f"{order['currency']} {order['amount_minor'] / 100:,.2f}"
 
 
-def product_page() -> bytes:
+def product_page(by_email: bool = False) -> bytes:
+    way = "an e-mail" if by_email else "a message"
     offers = "".join(
         f"""<h2>{html.escape(name)}</h2><p>{CURRENCY} {price / 100:,.2f}</p>
 <form method="post" action="/orders"><input type="hidden" name="product" value="{key}">
 <p><label><input type="checkbox" name="contact" value="yes">
-If my payment does not work, you may send me a message about this order.</label></p>
+If my payment does not work, you may send me {way} about this order.</label></p>
 <button>Buy</button></form>"""
         for key, (name, price) in PRODUCTS.items()
     )
@@ -1301,6 +1610,156 @@ def _write_to_us(order: sqlite3.Row) -> str:
 <p><label>Write to us about this order<br>
 <textarea name="text" rows="3" maxlength="{MAXIMUM_MESSAGE}" required></textarea></label></p>
 <p><button class="quiet">Send</button></p></form>"""
+
+
+@dataclass(frozen=True)
+class Button:
+    """One answer to a letter. A program that only opens the page presses nothing."""
+
+    title: str
+    text: str
+    label: str
+    # What is passed on as the words of the customer.
+    words: str
+    done: str
+    then: str
+
+
+BUTTONS = {
+    ALREADY_PAID: Button(
+        "Have you already paid?",
+        "If you have paid, or if money has left your account, please tell us here and do not pay"
+        " again. We will check it.",
+        "Yes, I have already paid",
+        "I have already paid for this order.",
+        "Thank you, we are checking it",
+        "Please do not pay again meanwhile. We look for your payment at our payment provider. This"
+        " page does not confirm a payment yet.",
+    ),
+    STOP: Button(
+        "Stop messages about this payment?",
+        "We will then not write to you about paying for this order any more. The order itself stays"
+        " as it is.",
+        "Stop these messages",
+        "Please stop messaging me.",
+        "We will not write to you about this again",
+        "You get no more messages from us about paying for this order. The order itself stays as it"
+        " is.",
+    ),
+}
+
+
+def button_page(order: sqlite3.Row, name: str) -> bytes:
+    button = BUTTONS[name]
+    pressed = order["no_messages"] if name == STOP else order["said_paid"] == order["last_sequence"]
+    facts = f"<p>Order {number_of(order)}, {html.escape(money(order))}</p>"
+    back = f'<p><a href="/orders/{order["page_key"]}">See your order</a></p>'
+    if pressed:
+        return page(button.done, f"{facts}<p>{button.then}</p>{back}")
+    return page(
+        button.title,
+        f"""{facts}<p>{button.text}</p>
+<form method="post" action="/orders/{order["page_key"]}/{name}">
+<p><button>{button.label}</button></p></form>
+<p><small>Nothing happens until you press the button.</small></p>{back}""",
+    )
+
+
+def _until(pay_until: str) -> str:
+    end = datetime.fromisoformat(pay_until).astimezone(INDIA)
+    return f"{end.day} {end:%B %Y, %H:%M} India time (UTC+05:30)"
+
+
+def letter_to_customer(order: sqlite3.Row, own_url: str, now: float) -> bytes:
+    """One letter with only what the shop knows for certain: no reason, no guess, no number of ours.
+
+    All words for the customer stand here. Another language, or a hint for a proven cause, would be
+    another version of this function and changes nothing about when a letter may leave.
+    """
+    number, amount, until = number_of(order), money(order), _until(order["pay_until"])
+    here = f"{own_url}/orders/{order['page_key']}"
+    paid, stop, pay = f"{here}/{ALREADY_PAID}", f"{here}/{STOP}", str(order["pay_url"])
+    subject = f"Your order {number} at {SHOP_NAME}: payment not confirmed yet"
+    status = "So far we see no confirmed payment for this order."
+    calm = "You do not have to do anything. We never take a payment by ourselves."
+    care = (
+        "We never ask for a card number, PIN or one-time password in a message. Nobody reads"
+        " answers to this e-mail, so please use the links above."
+    )
+    test = "Test Mode: this is a test. No real money moves."
+    text = f"""{SHOP_NAME}
+
+Your order {number} is not confirmed as paid yet
+
+{status}
+
+Order:   {number}
+Amount:  {amount}
+
+YOU WANT TO FINISH THE ORDER
+Complete your payment here:
+{pay}
+You can pay there until {until}.
+
+YOU HAVE ALREADY PAID, OR MONEY HAS LEFT YOUR ACCOUNT
+Please do not pay again. Tell us, and we will check it:
+{paid}
+
+YOU DO NOT WANT THESE MESSAGES
+{stop}
+
+{calm}
+
+{care}
+
+{test}
+"""
+
+    def e(words: str) -> str:
+        return html.escape(words)
+
+    small = "margin:0 0 12px;font-size:14px;color:#52606d"
+    head = "margin:28px 0 8px;font-size:17px"
+    link = "color:#1a5fb4;font-weight:600"
+    page_of_letter = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(subject)}</title></head>
+<body style="margin:0;padding:16px;background:#f3f5f7;color:#1c2733;\
+font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif">
+<div style="max-width:520px;margin:0 auto;padding:24px;background:#fff;border-radius:12px">
+<p style="margin:0 0 16px;font-weight:700">{e(SHOP_NAME)}</p>
+<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3">\
+Your order {e(number)} is not confirmed as paid yet</h1>
+<p style="margin:0 0 16px">{e(status)}</p>
+<p style="margin:0 0 20px;padding:12px 16px;background:#f3f5f7;border-radius:8px">\
+Order <strong>{e(number)}</strong><br>Amount <strong>{e(amount)}</strong></p>
+<h2 style="{head}">You want to finish the order</h2>
+<p style="margin:0 0 12px"><a href="{e(pay)}" style="display:block;padding:14px 20px;\
+border-radius:8px;background:#1a5fb4;color:#fff;font-weight:600;text-align:center;\
+text-decoration:none">Complete payment</a></p>
+<p style="{small}">You can pay there until {e(until)}.
+The button opens {e(urlsplit(pay).netloc)}.</p>
+<h2 style="{head}">You have already paid, or money has left your account</h2>
+<p style="margin:0 0 12px">Please do not pay again. \
+<a href="{e(paid)}" style="{link}">Tell us that you have paid</a>, and we will check it.</p>
+<h2 style="{head}">You do not want these messages</h2>
+<p style="margin:0 0 24px">\
+<a href="{e(stop)}" style="{link}">Stop messages about this payment</a></p>
+<p style="margin:0 0 12px">{e(calm)}</p>
+<p style="{small}">{e(care)}</p>
+<p style="{small}">{e(test)}</p>
+</div></body></html>
+"""
+    letter = EmailMessage(policy=policy.SMTP)
+    letter["From"] = Address(SHOP_NAME, "orders", MAIL_DOMAIN)
+    # The shop knows no address of its customers. All letters go to the one test inbox.
+    letter["To"] = Address("Test inbox", "customer", MAIL_DOMAIN)
+    letter["Subject"] = subject
+    letter["Date"] = format_datetime(datetime.fromtimestamp(now, UTC))
+    letter["Message-ID"] = make_msgid(domain=MAIL_DOMAIN)
+    letter.set_content(text, cte="8bit")
+    letter.add_alternative(page_of_letter, subtype="html", cte="8bit")
+    return letter.as_bytes()
 
 
 PAID_TWICE = {"paid_twice", "possible_double_payment"}
@@ -1531,10 +1990,12 @@ def staff_page(shop: Shop, token: str) -> bytes:
             f" {html.escape(row['note'])}"
         )
 
+    inbox = '<p><a href="/staff/inbox">Test inbox: letters to customers</a></p>'
     unsure = "<p>Until ReclaimRail confirms these, it may still act on what it knew before.</p>"
     return page(
         "For the staff",
         "<p>Nothing on this page delivers, gives money back or writes to a customer.</p>"
+        + (inbox if shop.config.test_inbox is not None else "")
         + _staff_list("Needs a person", lists["attention"], attention)
         + _staff_list("Waits for Razorpay", lists["waiting"], waiting)
         + _staff_list("Not confirmed by ReclaimRail", lists["reports"], report)
@@ -1545,7 +2006,32 @@ def staff_page(shop: Shop, token: str) -> bytes:
             lists["conflicts"],
             lambda row: f"{number_of(row['order_id'])}: {SAID.get(row['path'], 'something')}",
         )
+        + (
+            _staff_list("Letters that may have arrived or not", lists["letters"], _letter_line)
+            + "<p>These are not sent again. Look into the test inbox.</p>"
+            if lists["letters"]
+            else ""
+        )
         + _staff_list("Settled", lists["settled"], settled),
+    )
+
+
+def _letter_line(row: sqlite3.Row) -> str:
+    state = {
+        "waiting": "waits",
+        "sent": "in the test inbox",
+        "unclear": "nobody knows whether it arrived. It is not sent again",
+    }.get(row["state"]) or f"not written: {NOT_WRITTEN[row['reason']]}"
+    look = f' <a href="/staff/inbox/{row["id"]}">Read it</a>' if row["state"] == "sent" else ""
+    return f"{number_of(row['order_id'])}, {_when(row['changed_at'])}: {state}.{look}"
+
+
+def inbox_page(shop: Shop) -> bytes:
+    return page(
+        "Test inbox",
+        '<p><a href="/staff">All orders</a></p><p>What customers would have received. It lies in a'
+        " folder on this computer. Nothing was sent to anybody.</p>"
+        + _staff_list("Letters", shop.letters(), _letter_line),
     )
 
 
@@ -1720,6 +2206,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/staff":
             return self._answer(200, staff_page(self.shop, self._token(name)), more=STAFF_HEADERS)
+        if self.shop.config.test_inbox is not None:
+            if path == "/staff/inbox":
+                return self._answer(200, inbox_page(self.shop), more=STAFF_HEADERS)
+            if match := re.fullmatch(r"/staff/inbox/([0-9]{1,15})", path):
+                shown = self.shop.letter_page(int(match[1]))
+                if shown is None:
+                    return self._problem(404, "This letter does not exist.")
+                return self._answer(200, shown, more=STAFF_HEADERS)
         match = re.fullmatch(r"/staff/orders/([0-9]{1,15})", path)
         order = self.shop.order_number(int(match[1])) if match else None
         if order is None:
@@ -1762,13 +2256,16 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/staff" or path.startswith("/staff/"):
             return self._staff_get(path)
         if path == "/":
-            return self._answer(200, product_page())
+            return self._answer(200, product_page(self.shop.config.test_inbox is not None))
         if path == "/health":
             return self._answer(200, b'{"status": "ok"}', "application/json")
-        match = re.fullmatch(r"/orders/([A-Za-z0-9_-]{32})", path)
+        match = re.fullmatch(r"/orders/([A-Za-z0-9_-]{32})(?:/(stop|already-paid))?", path)
         order = self.shop.order(match[1]) if match else None
-        if order is None:
+        if match is None or order is None:
             return self._problem(404, "This page does not exist.")
+        if match[2] is not None and not (match[2] == ALREADY_PAID and order["because"]):
+            # Only a look. A program that checks the links of a letter changes nothing.
+            return self._answer(200, button_page(order, match[2]), more=STAFF_HEADERS)
         try:
             if self.shop.look_again(order["page_key"]):
                 order = self.shop.order(order["page_key"]) or order
@@ -1797,7 +2294,9 @@ class Handler(BaseHTTPRequestHandler):
                     product=form.get("product", "shirt"),
                 )
                 return self._see(order["page_key"])
-            match = re.fullmatch(r"/orders/([A-Za-z0-9_-]{32})/(paid|cancel|again|message)", path)
+            match = re.fullmatch(
+                r"/orders/([A-Za-z0-9_-]{32})/(paid|cancel|again|message|stop|already-paid)", path
+            )
             if match and self.shop.order(match[1]) is not None:
                 key, action = match.groups()
                 if action == "paid":
@@ -1807,6 +2306,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self._answer(
                         200, json.dumps({"paid": paid}).encode(), "application/json"
                     )
+                if action in BUTTONS:
+                    self.shop.customer_presses(key, action)
+                    return self._go(f"/orders/{key}/{action}")
                 if action == "cancel":
                     self.shop.end(key)
                 elif action == "again":
@@ -1835,6 +2337,7 @@ def serve(config: Config) -> None:
                 shop.ask_about_waiting_payments,
                 shop.report_waiting_orders,
                 shop.send_reports,
+                shop.write_to_customers,
             ):
                 try:
                     step()

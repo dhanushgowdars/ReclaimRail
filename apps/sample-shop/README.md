@@ -102,6 +102,36 @@ After 409 the report is not repeated: ReclaimRail kept it, but it contradicts so
   new amount. The old Razorpay order cannot be closed, so a payment on it is still noticed.
 - The silk saree costs enough that ReclaimRail asks a person before it asks the customer for the money again.
 
+## Writing to the customer: the test inbox
+
+Off by default. ReclaimRail tells the shop that a customer may finish an order; writing to the customer is the shop's part. Here the
+letters go into **a folder on this computer and nowhere else**: the shop has no code that sends an e-mail, and it asks for no address.
+
+```
+SAMPLE_SHOP_TEST_INBOX=inbox
+SAMPLE_SHOP_PAY_PAGE_URL=http://127.0.0.1:3000
+```
+
+The second value is that of `RECLAIMRAIL_ORIGINAL_ORDER_PAGE_URL`. In a container use `data/inbox`, so that the letters stay in the volume. Then the
+checkbox asks for permission to send **an e-mail**, and the order says `recovery_contact: email`. Orders from before did not agree to that and get no letter.
+
+**Look at it:** <http://127.0.0.1:8100/staff/inbox> shows each letter as the customer would see it, or says why there is none. It needs
+`SAMPLE_SHOP_STAFF_PASSWORD`. Each letter is also one `.eml` file in the folder, which every mail program and every editor opens. Anybody
+who can read the folder can open the addresses in it.
+
+**One letter for each message of ReclaimRail,** also after repeats, a restart, or two tries at once. Just before it leaves, the shop asks Razorpay
+and looks at everything it knows. There is no letter if the order is paid, over, replaced or unclear; if the customer tried again, wrote,
+pressed "stop" or never agreed to an e-mail; after the end of the address; if the address is not on the page above; or if ReclaimRail's
+check is older than the five minutes for which its signature counts. If Razorpay does not answer, the letter waits, but not longer than that.
+
+If the shop stops while a letter leaves, nobody knows whether it arrived. It then stands on the page of the staff and is **not sent again**.
+
+**What the customer can do from the letter:** pay at the one address, say "already paid", or stop these messages. The last two open a page with
+one button, and only the button does something: a program that checks the links of a letter changes nothing. Both go to ReclaimRail as
+words of the customer. "Already paid" is checked and never counts as a payment. After "stop" the shop writes no more about this order at once.
+
+All words of the letter stand in `letter_to_customer`. When a letter may leave is decided elsewhere, so another language can be added there.
+
 ## The page of the staff
 
 <http://127.0.0.1:8100/staff>. It exists only with `SAMPLE_SHOP_STAFF_PASSWORD`. Sign in with your own name and this password.

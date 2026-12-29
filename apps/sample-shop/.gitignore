@@ -1,0 +1,4 @@
+# Letters of the test inbox. They hold addresses for payments.
+inbox/
+data/
+*.eml

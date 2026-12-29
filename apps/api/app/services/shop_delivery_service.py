@@ -7,7 +7,6 @@ message about an address leaves, everything that could speak against it is check
 
 import asyncio
 import logging
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Final
@@ -80,7 +79,7 @@ from app.services.pre_contact_check import (
     judge_answer,
 )
 from app.services.purchase_ending_effects import the_shop_said
-from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES
+from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, purchase_is_paid_twice
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
@@ -542,7 +541,12 @@ async def _cases_with_news(
             RecoveryCase.status.in_(
                 (*TERMINAL_CASE_STATUS_VALUES, RecoveryCaseStatus.ESCALATED.value)
             ),
-            or_(RecoveryCase.updated_at >= now - RESULT_LOOK_BACK, refund_news),
+            or_(
+                RecoveryCase.updated_at >= now - RESULT_LOOK_BACK,
+                refund_news,
+                # So can another payment.
+                Purchase.possible_double_payment_at >= now - RESULT_LOOK_BACK,
+            ),
             PaymentAttempt.account_id == rules.account_id,
             exists().where(
                 order.provider == PaymentAttempt.provider,
@@ -680,10 +684,6 @@ class _Said:
         )
 
 
-def _paid_twice(purchase: Purchase, returned: Sequence[str]) -> bool:
-    return purchase.possible_double_payment_at is not None and not returned
-
-
 def _is_on_its_way_back(payment: PaymentAttempt) -> bool:
     """All of it will be back with the customer when the refunds that were made are processed."""
     return (
@@ -722,25 +722,7 @@ async def _what_happened(
     limits = await load_purchase_recovery_limits(
         session, purchase_id=purchase.id, account_id=purchase.account_id
     )
-    paid = {
-        item.provider_payment_id: item
-        for item in await session.scalars(
-            select(PaymentAttempt)
-            .where(
-                PaymentAttempt.provider == purchase.provider,
-                PaymentAttempt.provider_payment_id.in_(
-                    (purchase.paid_provider_payment_id, purchase.possible_double_payment_id)
-                ),
-            )
-            .execution_options(populate_existing=True)
-        )
-    }
-    returned = [
-        payment_id
-        for payment_id, item in paid.items()
-        if item.amount_refunded_minor >= item.amount_minor
-    ]
-    if _paid_twice(purchase, returned):
+    if await purchase_is_paid_twice(session, purchase):
         return _Said(Result.NEEDS_ATTENTION, reason=Reason.POSSIBLE_DOUBLE_PAYMENT)
     if recovery_case.status == RecoveryCaseStatus.RECOVERED.value:
         credit = await session.scalar(
@@ -749,10 +731,17 @@ async def _what_happened(
         counted = (
             purchase.paid_provider_payment_id if credit is None else credit.provider_payment_id
         )
-        if counted in returned:
+        payment = await session.scalar(
+            select(PaymentAttempt)
+            .where(
+                PaymentAttempt.provider == purchase.provider,
+                PaymentAttempt.provider_payment_id == counted,
+            )
+            .execution_options(populate_existing=True)
+        )
+        if payment is not None and payment.amount_refunded_minor >= payment.amount_minor:
             # The money went back. The shop must not hand out goods for it.
             return _Said(Result.NEEDS_ATTENTION, reason=Reason.PAYMENT_RETURNED)
-        payment = paid.get(counted) if counted is not None else None
         if payment is not None and payment.refund_unclear_minor:
             # Razorpay contradicts itself about a refund of it. A person has to look.
             return _Said(Result.NEEDS_ATTENTION, reason=Reason.CONFLICTING_EVIDENCE)

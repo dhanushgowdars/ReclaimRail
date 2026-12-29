@@ -16,12 +16,12 @@ on the original order and a message to the shop come after the purchase.
 """
 
 import logging
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -142,6 +142,158 @@ def record_purchase_success(
     purchase.possible_double_payment_id = payment_ids[0] if payment_ids else None
     purchase.version += 1
     return True
+
+
+def is_kept_payment() -> ColumnElement[bool]:
+    """A payment for this purchase that succeeded and was not returned in full.
+
+    The two that the purchase names count also when their own row does not say yet that they
+    succeeded, or belongs to an order that is still being joined.
+    """
+    return and_(
+        PaymentAttempt.provider == Purchase.provider,
+        or_(
+            PaymentAttempt.provider_payment_id.in_(
+                (Purchase.paid_provider_payment_id, Purchase.possible_double_payment_id),
+            ),
+            and_(
+                PaymentAttempt.purchase_id == Purchase.id,
+                or_(
+                    PaymentAttempt.current_state.in_(SUCCESSFUL_PAYMENT_STATE_VALUES),
+                    PaymentAttempt.late_authorization_detected_at.is_not(None),
+                ),
+            ),
+        ),
+        PaymentAttempt.amount_refunded_minor < PaymentAttempt.amount_minor,
+    )
+
+
+def double_payment_is_open() -> ColumnElement[bool]:
+    """Two payments or more succeeded, and more than one of them is still with the shop.
+
+    The purchase names two payments and there may be more, so the payments are counted. One that is
+    named and not stored yet counts too: nobody knows that it was returned.
+    """
+    stored = select(func.count()).select_from(PaymentAttempt).where(is_kept_payment())
+    not_stored = [
+        case(
+            (
+                exists().where(
+                    PaymentAttempt.provider == Purchase.provider,
+                    PaymentAttempt.provider_payment_id == name,
+                ),
+                0,
+            ),
+            else_=1,
+        )
+        for name in (Purchase.paid_provider_payment_id, Purchase.possible_double_payment_id)
+    ]
+    return and_(
+        Purchase.possible_double_payment_at.is_not(None),
+        stored.correlate(Purchase).scalar_subquery() + not_stored[0] + not_stored[1] > 1,
+    )
+
+
+async def purchase_is_paid_twice(session: AsyncSession, purchase: Purchase) -> bool:
+    if purchase.possible_double_payment_at is None:
+        return False
+    return bool(
+        await session.scalar(select(double_payment_is_open()).where(Purchase.id == purchase.id))
+    )
+
+
+async def load_kept_payments(
+    session: AsyncSession, purchase_ids: Collection[UUID]
+) -> dict[UUID, list[PaymentAttempt]]:
+    """The stored payments of each purchase that are still with the shop, the oldest first."""
+    kept: dict[UUID, list[PaymentAttempt]] = {purchase_id: [] for purchase_id in purchase_ids}
+    rows = await session.execute(
+        select(Purchase.id, PaymentAttempt)
+        .join(PaymentAttempt, is_kept_payment())
+        .where(Purchase.id.in_(purchase_ids))
+        .order_by(PaymentAttempt.payment_created_at, PaymentAttempt.provider_payment_id)
+    )
+    for purchase_id, payment in rows.tuples():
+        kept[purchase_id].append(payment)
+    return kept
+
+
+def two_payments_to_show(
+    purchase: Purchase, kept: Sequence[PaymentAttempt]
+) -> tuple[str | None, str | None]:
+    """Which two payments a person should compare. One that was returned is none of them, as long
+    as two others are known."""
+    named = purchase.paid_provider_payment_id, purchase.possible_double_payment_id
+    numbers = [payment.provider_payment_id for payment in kept]
+    likeliest = (
+        *(name for name in named if name in numbers),
+        *reversed([number for number in numbers if number not in named]),
+        *(name for name in named if name not in numbers),
+    )
+    first, second = likeliest[:2]
+    return (second, first) if second == purchase.paid_provider_payment_id else (first, second)
+
+
+async def name_double_payment(
+    session: AsyncSession,
+    purchase: Purchase,
+    *,
+    told_payment_ids: Collection[str] = (),
+    told_at: datetime | None = None,
+) -> bool:
+    """Name the newest payment when the two that the purchase names are not both kept any more.
+
+    A double payment was settled by a refund, and then a third payment came. Without this the
+    purchase would name a payment that is back with the customer. A payment that only an answer of
+    Razorpay names has no row yet. The caller holds the purchase lock.
+    """
+    if purchase.possible_double_payment_at is None:
+        return False
+    await session.flush()
+    known = (
+        await session.scalars(
+            select(PaymentAttempt).where(
+                PaymentAttempt.provider == purchase.provider,
+                PaymentAttempt.provider_payment_id.in_(
+                    {purchase.possible_double_payment_id, *told_payment_ids}
+                ),
+            )
+        )
+    ).all()
+    stored = {payment.provider_payment_id for payment in known}
+    if purchase.possible_double_payment_id not in stored:
+        # Nobody knows yet what became of it. Its name may not be lost.
+        return False
+    kept = (await load_kept_payments(session, [purchase.id]))[purchase.id]
+    numbers = {payment.provider_payment_id for payment in kept}
+    paid_id = purchase.paid_provider_payment_id
+    if {paid_id, purchase.possible_double_payment_id} <= numbers:
+        return False
+    new = sorted({*told_payment_ids} - stored - {paid_id})
+    if new and told_at is not None:
+        name, since = new[0], told_at
+    else:
+        others = [payment for payment in kept if payment.provider_payment_id != paid_id]
+        if not others:
+            return False
+        newest = max(others, key=lambda item: (_succeeded_at(item), item.provider_payment_id))
+        name, since = newest.provider_payment_id, _succeeded_at(newest)
+    if name == purchase.possible_double_payment_id:
+        return False
+    purchase.possible_double_payment_id = name
+    purchase.possible_double_payment_at = since
+    purchase.version += 1
+    await session.flush()
+    return True
+
+
+def _succeeded_at(payment_attempt: PaymentAttempt) -> datetime:
+    return payment_attempt.late_authorization_detected_at or (
+        # The newest event is about a refund, perhaps days later.
+        payment_attempt.payment_created_at
+        if payment_attempt.refund_changed_at is not None
+        else payment_attempt.state_event_created_at
+    )
 
 
 def purchase_join_pending(purchase: Purchase) -> bool:
@@ -428,21 +580,14 @@ async def lock_purchase_for_attempt(
                 through_us.address.recovery_case_id if through_us is not None and ours else None
             ),
             provider_payment_ids=(payment_attempt.provider_payment_id,),
-            paid_at=(
-                payment_attempt.late_authorization_detected_at
-                or (
-                    # The newest event is about a refund, perhaps days later.
-                    payment_attempt.payment_created_at
-                    if payment_attempt.refund_changed_at is not None
-                    else payment_attempt.state_event_created_at
-                )
-            ),
+            paid_at=_succeeded_at(payment_attempt),
             refunded=payment_attempt.current_state == PaymentState.REFUNDED.value,
         )
         if through_us is not None:
             await credit_address_payment(
                 session, purchase=purchase, attempt=payment_attempt, found=through_us
             )
+        await name_double_payment(session, purchase)
 
     await session.flush()
     return purchase
@@ -732,6 +877,7 @@ async def settle_purchase_join(
                 ),
                 paid_at=order.possible_double_payment_at,
             )
+        await name_double_payment(session, target)
     if not await move_credit(session, order=order, target=target):
         # Two confirmed payments for one purchase. The mark "possible double payment" above
         # already brings it to a person, who decides.

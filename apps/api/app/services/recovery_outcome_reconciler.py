@@ -37,6 +37,7 @@ from app.integrations.razorpay.payment_links import (
 from app.services.purchase_service import (
     attach_recovery_link_order,
     lock_purchase_for_attempt,
+    name_double_payment,
     purchase_paid_by_other_payment,
     record_purchase_success,
 )
@@ -606,6 +607,12 @@ async def complete_recovery_outcome_reconciliation(
             provider_payment_ids=payment_link.payment_ids,
             paid_at=proof.occurred_at,
             recovery_case_id=recovery_case.id,
+        )
+        await name_double_payment(
+            session,
+            purchase,
+            told_payment_ids=payment_link.payment_ids,
+            told_at=proof.occurred_at,
         )
     persistence = await persist_recovery_outcome_proof(
         session,

@@ -39,6 +39,11 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProvider,
 )
 from app.services.link_withdrawal import lost_link_is_searched
+from app.services.purchase_service import (
+    double_payment_is_open,
+    load_kept_payments,
+    name_double_payment,
+)
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
@@ -500,23 +505,15 @@ async def _settle_credit(
 
 DOUBLE_PAYMENT_FOUND = "purchase.double_payment_found"
 DOUBLE_PAYMENT_RETURNED = "purchase.double_payment_returned"
-# The refund failed, or nobody can say any more whether it was returned.
+# The refund failed, nobody can say any more whether it was returned, or another payment came.
 DOUBLE_PAYMENT_OPEN_AGAIN = "purchase.double_payment_open_again"
-
-
-def _both_payments() -> ColumnElement[bool]:
-    return and_(
-        PaymentAttempt.provider == Purchase.provider,
-        PaymentAttempt.provider_payment_id.in_(
-            (Purchase.paid_provider_payment_id, Purchase.possible_double_payment_id),
-        ),
-    )
 
 
 def _unrecorded_double_payments(event_type: str) -> Select[tuple[UUID]]:
     """Purchases paid twice whose recovery history does not say so yet.
 
-    A return can fail, and a second one can follow. So "returned" and "open again" take turns.
+    A return can fail, a second one can follow, and so can another payment. So "returned" and
+    "open again" take turns.
     """
     recovery_case = select(RecoveryCase.id).where(RecoveryCase.purchase_id == Purchase.id)
 
@@ -531,15 +528,12 @@ def _unrecorded_double_payments(event_type: str) -> Select[tuple[UUID]]:
             .scalar_subquery()
         )
 
-    returned = exists().where(
-        _both_payments(),
-        PaymentAttempt.amount_refunded_minor >= PaymentAttempt.amount_minor,
-    )
+    still_open = double_payment_is_open()
     told_as_returned = times(DOUBLE_PAYMENT_RETURNED) > times(DOUBLE_PAYMENT_OPEN_AGAIN)
     due = {
         DOUBLE_PAYMENT_FOUND: times(DOUBLE_PAYMENT_FOUND) == 0,
-        DOUBLE_PAYMENT_RETURNED: and_(returned, ~told_as_returned),
-        DOUBLE_PAYMENT_OPEN_AGAIN: and_(~returned, told_as_returned),
+        DOUBLE_PAYMENT_RETURNED: and_(~still_open, ~told_as_returned),
+        DOUBLE_PAYMENT_OPEN_AGAIN: and_(still_open, told_as_returned),
     }
     return select(Purchase.id).where(
         Purchase.possible_double_payment_at.is_not(None), recovery_case.exists(), due[event_type]
@@ -583,24 +577,31 @@ async def record_double_payments(
                     )
                     if case_id is None or still_open is None:
                         continue
-                    purchase = await session.get_one(Purchase, purchase_id)
+                    purchase = await session.get_one(Purchase, purchase_id, with_for_update=True)
+                    # One stored before a third payment had its name may still name an old one.
+                    await name_double_payment(session, purchase)
                     assert purchase.possible_double_payment_at is not None
-                    both = (
-                        await session.scalars(
-                            select(PaymentAttempt)
-                            .join(Purchase, _both_payments())
-                            .where(Purchase.id == purchase_id)
-                            .order_by(PaymentAttempt.provider_payment_id),
+                    kept = (await load_kept_payments(session, [purchase_id]))[purchase_id]
+                    returned = await session.scalars(
+                        select(PaymentAttempt.provider_payment_id)
+                        .where(
+                            PaymentAttempt.provider == purchase.provider,
+                            or_(
+                                PaymentAttempt.purchase_id == purchase_id,
+                                PaymentAttempt.provider_payment_id.in_(
+                                    (
+                                        purchase.paid_provider_payment_id,
+                                        purchase.possible_double_payment_id,
+                                    )
+                                ),
+                            ),
+                            PaymentAttempt.amount_refunded_minor >= PaymentAttempt.amount_minor,
                         )
-                    ).all()
-                    returned = [
-                        item.provider_payment_id
-                        for item in both
-                        if item.amount_refunded_minor >= item.amount_minor
-                    ]
-                    unclear = [
-                        item.provider_payment_id for item in both if item.refund_unclear_minor
-                    ]
+                        .order_by(PaymentAttempt.provider_payment_id)
+                    )
+                    unclear = sorted(
+                        item.provider_payment_id for item in kept if item.refund_unclear_minor
+                    )
                     await append_recovery_audit_event(
                         session,
                         recovery_case_id=case_id,
@@ -612,7 +613,10 @@ async def record_double_payments(
                                 "first_payment_source": purchase.paid_source,
                                 "second_payment_id": purchase.possible_double_payment_id,
                                 "second_paid_at": purchase.possible_double_payment_at.isoformat(),
-                                "returned_payment_ids": returned,
+                                "kept_payment_ids": sorted(
+                                    item.provider_payment_id for item in kept
+                                ),
+                                "returned_payment_ids": list(returned),
                                 **({"unclear_payment_ids": unclear} if unclear else {}),
                             },
                             occurred_at=reference_time,

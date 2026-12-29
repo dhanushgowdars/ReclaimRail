@@ -359,7 +359,8 @@ class Settings(BaseSettings):
     customer_message_ai_mode: Literal["off", "recorded", "shadow"] = "off"
     # Only for shadow. Without a default, so that nobody asks a model that was not chosen.
     customer_message_ai_provider: Literal["groq", "gemini"] | None = None
-    customer_message_ai_model: str | None = Field(default=None, min_length=1, max_length=128)
+    # Longer names do not fit the version that is stored with each reading.
+    customer_message_ai_model: str | None = Field(default=None, min_length=1, max_length=51)
     customer_message_ai_max_output_tokens: int = Field(default=2_048, ge=256, le=4_096)
     customer_message_ai_daily_calls_per_purchase: int = Field(default=6, ge=1, le=100)
     customer_message_ai_daily_calls_per_shop: int = Field(default=60, ge=1, le=100_000)

@@ -790,7 +790,7 @@ Approval requirements:
 | `GET` | `/recovery/approvals` | List the protected operator approval queue |
 | `POST` | `/recovery/approvals/{id}/decision` | Approve or reject one gated action |
 | `POST` | `/merchant/customer-messages` | Signed by the shop: what a customer wrote about one purchase (section 28) |
-| `GET` | `/recovery/customer-messages` | Messages waiting for a person, with claims and evidence |
+| `GET` | `/recovery/customer-messages` | Messages waiting for a person, or one (`message_id`, `account_id`): the reading of the rules and of an AI with the quoted words from our text, our verdict on each claim, what came of asking an AI (`ai_outcome`), and what a person still decides (`person_decides`, `contact`) |
 | `POST` | `/recovery/customer-messages/{id}/resolve` | A person has read the message; the pause ends |
 | `GET` | `/recovery/dashboard/cases/{id}/investigations` | Investigations of a case with every checked and refused part (section 29) |
 | `GET` | `/recovery/dashboard/cases/{id}/decisions` | Decisions of a case with alternatives, sources and next look (section 30) |
@@ -1114,7 +1114,12 @@ a person described without a name; a health or family detail in the story. Lette
 ### Comparison with an AI, in shadow
 
 Off by default (`RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE=off`). `recorded` uses the saved answers of the second run, for exactly those invented messages, without a
-network; every other text gets "no recorded answer". It is refused in production. **No setting calls a provider.**
+network; every other text gets "no recorded answer". It is refused in production.
+
+`shadow` lets one model read beside the rules (`..._AI_PROVIDER`, `..._AI_MODEL` and the key of that provider), with a Razorpay Test Mode key only, never in production. **No setting makes a
+request leave.** Before each one, in this order: the settings fit together; the job is leased; the shop has a stored mode `shadow` for `message_reader` and this reader; **the budget gate has passed for exactly this part, privacy step,
+instructions, provider and model**; the time, the number of tries and the text are in order; the provider does not rest; the text could be prepared; the daily limits for calls and tokens hold; the
+attempt is written; **the gate is asked a second time**. The code has no passed gate. One is handed over as a parameter in tests only: no setting, variable, table or endpoint can pass it.
 
 1. The message, the effect of the rules and one row in `customer_message_ai_jobs` are stored together.
 2. The worker leases the job, prepares the text, counts the call and writes the attempt. Only then it asks.
@@ -2007,13 +2012,13 @@ A setting is the ceiling for each part; a shop can only be set lower:
 
 | Part | Ceiling | Without a choice for the shop | Where it asks for its mode |
 | --- | --- | --- | --- |
-| `message_reader` | `RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE` | follows the setting | the worker that reads messages |
+| `message_reader` | `RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE`. **`shadow` is still refused:** its gate has not passed | follows `recorded`; under `shadow` it is off | the worker that reads messages |
 | `promise_reader` | the same setting | off | the worker that reads messages |
 | `failure_explanation` | `recorded` with `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL=recorded`, else `off` | off | every look: after a payment, in the frequent and hourly rounds, before a plan. If the mode cannot be read, the rules answer alone |
 | `purchase_investigator` | `shadow` with `RECLAIMRAIL_RECOVERY_INVESTIGATOR_ON_REQUEST_ENABLED`, a key and a reviewed model, else `off`. **`shadow` is still refused:** its gate has not passed. Saved answers exist in tests only | off | before it starts and before each turn |
 
 **Off means rules alone, never an error.** An investigation that "off" ended is final for its evidence; new evidence may begin a new one (`DEC-251`). The worker `incident-detection` notes what became of each explanation; one that arrived while the part was off is counted apart. A part without saved answers here is refused with 409.
-Without a choice for the shop, `message_reader` follows the setting (it only compares and has no effect); every other part is off. `in_force` shows what really runs. **`live` is refused by the gates and by the database.** Each answer is stored with its fate, `used`, `refused` or `no_answer`; too many refusals take a part one step back and leave a notice for a person.
+Without a choice for the shop, `message_reader` follows the setting `recorded` (it only compares and has no effect); every other part is off, and so is `message_reader` under `shadow`. A mode that cannot be read is off for each part, and no other job of the worker ends because of it. `in_force` shows what really runs. **`live` is refused by the gates and by the database.** Each answer is stored with its fate, `used`, `refused` or `no_answer`; too many refusals take a part one step back and leave a notice for a person.
 `GET /recovery/ai-modes`, `POST /recovery/ai-modes/{part}`, `POST /recovery/ai-modes/{part}/close-notice`.
 
 **How often a stop is missed:** `GET /recovery/missed-stops?account_id=…&days=30` (reviewer; 1 to 92 days). `in_this_shop` counts what a person confirmed; it is "at least so many". `saved_results` are the runs in `apps/api/benchmarks/missed-stops/results/`, each with its source. `status` stays `not_enough_yet` until messages and labels of people outside the project were measured. It switches nothing. No page yet (Stage 4).

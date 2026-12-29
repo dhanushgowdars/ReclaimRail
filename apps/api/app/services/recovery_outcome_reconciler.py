@@ -601,19 +601,21 @@ async def complete_recovery_outcome_reconciliation(
         ),
     )
     if payment_link.status is RazorpayPaymentLinkStatus.PAID:
-        record_purchase_success(
+        is_new = record_purchase_success(
             purchase,
             source=PurchasePaidSource.RECOVERY_LINK,
             provider_payment_ids=payment_link.payment_ids,
             paid_at=proof.occurred_at,
             recovery_case_id=recovery_case.id,
         )
-        await name_double_payment(
-            session,
-            purchase,
-            told_payment_ids=payment_link.payment_ids,
-            told_at=proof.occurred_at,
-        )
+        if not is_new:
+            # Perhaps a third payment, after one of the first two went back.
+            await name_double_payment(
+                session,
+                purchase,
+                told_payment_ids=payment_link.payment_ids,
+                told_at=proof.occurred_at,
+            )
     persistence = await persist_recovery_outcome_proof(
         session,
         proof=proof,

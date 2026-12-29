@@ -2622,3 +2622,74 @@ The five new test cases fail on the first form `2001ab8`. The reader tried and c
 **Changed tests of others,** each because its subject changed: `test_approval_notice_email.py` (nothing could make the transport → only the setting can, and it is off); `reader=None` → `reader_for=None` in four files; `test_ai_parts_in_use_integration.py` (an answer that came while off, new name and the ways that did not ask before); `test_guard_runtime_agent_integration.py` (waiting second removed). No test was removed or loosened.
 
 **Setup** (`DEC-160`): `apps/api/.env.example` has the five settings with the same defaults; root and web examples need nothing; `README.md` and `docs/operations/local-control-plane.md` say what is new, also the shop's staff password and its event `refund.failed`. No worker, table, migration, image, dependency or CI job changed.
+
+## 28 December 2026: the second calculation of the money
+
+`DEC-254` to `DEC-256`; F-27, F-34, AR-15, EFF-10; T-115, T-135 to T-138. Base `7e94dc3` (A5 merged, run 368 on `main`, [52305914210](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52305914210), passed), branch `claude/stoic-albattani-8nhrny`. Depends on nothing that is not in `main`. Simulated Razorpay. Not run: Razorpay, outside AI, real e-mail, EFF-05, any study, drand, protected data, step 2.
+
+**1. Built**
+
+- `app/reconciliation`: own reader of raw events (`events.py`), own method for refunds (`money.py`), plain `SELECT` (`records.py`), comparison (`compare.py`), pages and the read-only transaction (`check.py`), words for a person (`report.py`), a command (`__main__.py`). Contracts, section 46.
+- `recovery_invariant_monitor.py`: the five old checks are unchanged; after them the next 200 purchases are calculated again. Differences go into the same emergency stop. `recovery-compensation` keeps the place and shows three counts in its heartbeat.
+- `GET /recovery/money-check`, reviewer only, one shop. Its page is Stage 4 (`DEC-133`).
+
+**2. Accepted against the roadmap**
+
+| Asked | Result (TEST) |
+| --- | --- |
+| no difference in all random stories | 27 of 27: none. 10 have a payment whose way the events do not prove, `cannot_be_checked` (T-137) |
+| the replays of `studies/hero_scenarios` | 15 of 15: none. The saved evidence files are unchanged |
+| the way through the real processes | matches, through API and command. Then one rupee was taken out of the ledger: the running worker found it, paused the shop, corrected nothing |
+| at least ten planted faults of the ledger | 15 of 15, and 13 of 13 in payments, purchase and result to the shop. Every kind of difference is planted at least once. The five old checks find 2 of the same 28 (measured once by hand) |
+| missing events never "right" | events of a payment gone, of all payments gone, of another shop, unreadable, contradicting: `cannot_be_checked`. A stored refund whose event is gone: `difference` |
+| imports nothing it checks, a test enforces it | imports, hidden imports, what is in memory, only `SELECT`; twelve ways in are noticed |
+
+**3. Wrong in the new check itself, found by its tests, closed**
+
+| Found | Before → after |
+| --- | --- |
+| a deleted credit was not seen while the entry of the ledger stood | nothing → `credit_missing` |
+| **all events of a claimed payment belonged to another shop: "matches"** | false right → `cannot_be_checked`; a last guard now looks at every claimed payment |
+| a status that is a list broke the whole page, and the round would have stood still | error → that event is `event_unreadable`, the others are checked; 5,000 broken payloads |
+| a total above the paid amount was cut down silently | cut → `event_unreadable` |
+| a payment on a link whose event names neither link nor known order was called a difference in about 11 stories | my assumption was wrong, not the product → `cannot_be_checked` |
+
+**4. The new check at the end of the existing tests** (by hand, not in CI): 1,040 tests with a shop, 1,052 purchases, among 1,172 passed tests. 921 match, 123 cannot be checked (many of these tests end in the middle of the work or hold back an event on purpose), 8 differ. The 8, in 7 tests: four in states that a test writes by hand, three where the test invents an answer that puts the payment of the link on the shop's own order, one ledger that the test had not brought up to date yet. An earlier run showed a ninth: a row whose writing the test makes fail on purpose. No unexplained one.
+
+**5. Found in the product, not corrected:** T-135 (a return overlooked when events of a refund are lost), T-136 (seed 5,955; 27,482; 99,699), T-137 (a payment on a link in two purchases). Simulation, 43,213 invented refund stories: with every event the true amount was never outside the answer; with 30% of the refund events lost it was outside in 9,312, and the product contradicted the events that were left in 165.
+
+**6. Slips.** Two test runs on one database disturbed each other (three stories failed); since then each run has its own. While four runs shared the computer `test_workers_at_the_same_moment_draw_once` failed once, then never again in 8 runs (T-138).
+
+**7. Checks here:** 100 new tests; 28 of the random stories; the 15 replays; 34 with the real processes (whole ways, all workers, shop, start and migrations). `ruff check`, `ruff format --check`, `mypy app` (399 files), `alembic check`: clean. 200 purchases beside 100,000 events: 0.25 seconds. GitHub Actions: `674d13b`: push [52351292664](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52351292664) and pull request [52352305544](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52352305544), all ten jobs passed in both, 4,537 backend tests (1,978, 846, 964 and 749), 94 in `studies`, 27 browser tests, 100 more than before.
+
+**Changed tests of others:** the random stories, the replays and the whole way ask the new check at their end. No test was removed or loosened.
+
+**Setup** (`DEC-160`): no setting, table, migration, dependency, image, worker or CI job changed. `docs/operations/local-control-plane.md` and `README.md` name the command and the entry. The times of the new test files stand in `seconds_of_test_files.json`.
+
+## 29 December 2026: a difference of the money pauses nobody
+
+`DEC-257`, `DEC-258`; F-27, F-34, AR-15, EFF-10; T-139, T-140. Same branch and pull request, [49](https://github.com/dhanushgowdars/ReclaimRail/pull/49), on top of `563919c`; `main` is still `7e94dc3`. Simulated Razorpay. Not run: Razorpay, outside AI, real e-mail, EFF-05, any study, drand, protected data, step 2.
+
+**1. Why.** An independent read, handed over by the owner, found three pauses that were wrong or too wide. All three were run again on `563919c` before anything was changed:
+
+| Story | On `563919c` | Now |
+| --- | --- | --- |
+| B1: a refund event waits 20 minutes, then the ledger is a moment late | shop paused, and still paused after all matched | told as a difference, gone after the ledger followed, no pause |
+| B2: Razorpay's answer before the first event, no account stored, then a wrong amount | **every shop paused** | told, "shop unknown", no pause |
+| B3: an old fault, looked at and released three times | three stops, one after another | told in each round, no pause |
+
+**2. Changed.** `recovery_invariant_monitor.py` is again the file of `main`, byte for byte. The watching of the money has its own file, `money_difference_monitor.py`; its result is no impossible state and it cannot load the stop. The worker calls one after the other and counts them apart. `app/reconciliation`, the entry and the command did not change.
+
+**3. Who else could pause?** Looked at every place that makes a stop: the impossible states, and a person through the API. Nothing reads the log, the heartbeat numbers or the verdicts to pause anything.
+
+**4. Tests.** `test_money_monitor_integration.py`, 39 tests: B1 to B3; told and not corrected; every planted fault behind a link by itself; two shops that go on recovering, one with a difference; a match and missing evidence; a difference while a stop is active and after its release; the five impossible states with a known and an unknown account, each with its return after a release. Also: neither file can load the other's side; a failing money check does not hold back the impossible states; the worker counts both apart. `test_whole_way_integration.py` now expects no pause for the planted fault, then plants an impossible state and expects one.
+
+**Changed because the decision changed:** two tests of 28 December that expected the pause. One moved and now expects none; the other moved unchanged in what it asks. The whole way expected a pause and now expects none.
+
+**5. From the read, not run again here:** the new calculation finds the counterexample to T-122. The read also reported a defect of a delayed approval. Their details are not in the repository. No older finding was corrected (`DEC-258`).
+
+**6. Checks here:** 39 new and changed tests of the monitor; 107 of the calculation, its independence and the worker; 80 of the safe core; the whole way with real processes, 125 seconds. `ruff check`, `ruff format --check`, `mypy app` (400 files): clean. GitHub Actions: `3e119a1`: push [52458377006](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52458377006), all ten jobs passed. Pull request [52458383013](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52458383013), the same commit: **one of 4,577 backend tests failed**, a race in an older test (T-141); 4,577 backend tests (2,091, 922, 757 and 807), 94 in `studies`, 27 browser tests, 40 more than before.
+
+**7. The failed test.** `test_3_a_payment_on_another_order_of_the_purchase_ends_the_request` found two rows of `purchases` with the payment instead of one. Run again here with both orders of arrival: if the payment of the second order is worked on before that order is joined, the joined row keeps the number of the payment as history, so there are two rows; if the order is joined first, there is one. Both times the payment belongs to the one purchase, the money is counted once and the new check says `matches`. No file of the join was changed by this branch. The test was not changed either, because it is outside this task (T-141).
+
+**Setup** (`DEC-160`): no setting, table, migration, dependency, image, worker or CI job changed. `README.md` and `docs/operations/local-control-plane.md` say that a difference pauses nobody. The time of the new test file stands in `seconds_of_test_files.json`.

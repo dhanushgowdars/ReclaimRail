@@ -2075,3 +2075,49 @@ An event with a refund that cannot be read, or that names another payment, is st
 - If "processed" never reaches us but "created" did, the refund stays "started", also when the total contains it. The ledger then still counts the money, and an unsent result waits.
 - A refund that nobody named, of the same amount and less than an hour before one that we know, is taken for that one until its end is told.
 - If Razorpay's API answers with an old total just after "processed", the refund is unclear until the next answer.
+
+## 46. The second calculation of the money
+
+`app/reconciliation` works out for each purchase what was **paid, returned and credited, from the stored raw events alone** (`webhook_events.payload`), and compares that with payments, purchase, ledger, credits and the last result to the shop. It only reads. Since `DEC-254`.
+
+**Independent.** It imports the standard library, SQLAlchemy and itself, nothing else of the product; only its command also opens the database. It has its own reader of events and its own method for refunds: for each total that Razorpay named it asks which known refunds can add up to it, instead of following the totals through time as section 45 does. `test_reconciliation_independence.py` enforces the imports, also hidden ones, looks at what is really in memory, and allows only `SELECT`. PostgreSQL gets the check as a read-only transaction and refuses any change.
+
+| Verdict | Means |
+| --- | --- |
+| `matches` | every stored amount and claim follows from the events |
+| `difference` | events and stored result cannot both be true. Each finding names what it is about, the calculated and the stored value and the events |
+| `cannot_be_checked` | the events are not enough. **Never shown as right** |
+
+One difference makes the purchase a `difference`; else one open point makes it `cannot_be_checked`.
+
+| Compared | Found, for example |
+| --- | --- |
+| payment | not counted, counted without success, wrong amount, wrong purchase, wrong amount returned, started or unclear |
+| purchase | paid without a payment, unpaid with one, second payment not marked or invented |
+| ledger and credits | wrong amount or currency, no payment, a payment that did not come through us, one payment twice, a return overlooked or invented, credit or entry missing, wrong basis, a prevented payment that never was |
+| last result to the shop | recovered, stopped or returned although the events say otherwise |
+
+**Not enough evidence:** no event of a claimed payment; an event that cannot be read, was refused or contradicts another; refunds that contradict each other; a payment said to be made on our link while no event names the link or its order; work that is not finished. During the first 15 minutes after an event, while an event waits, or while two orders are being joined, a difference is shown as `cannot_be_checked`, because the workers may still be on their way.
+
+**A difference is told to a person and pauses nobody** (`DEC-257`). `app/services/money_difference_monitor.py` runs in the worker `recovery-compensation`, every 30 seconds, for the next 200 purchases. For each difference it writes one error line to the log, `Money difference for a person to look at`, with code, purchase, shop, calculated and stored value and events. Nothing is paused and nothing is corrected. The heartbeat (`GET /health/workers`) has `money_matches`, `money_differences` and `money_cannot_be_checked` of the last whole round, apart from `impossible_states`. All this goes on while a stop is active.
+
+**The impossible states keep their stop.** `recovery_invariant_monitor.py` is the file as it was before this section: the same five checks, and each pauses its shop, or every shop when nobody knows whose purchase it is. It knows nothing of the money check, and the money check cannot reach the stop; `test_reconciliation_independence.py` enforces both. One fault can be both: then the old check pauses for its own reason.
+
+**Evidence to read:** `GET /recovery/money-check?account_id=…` (`purchase_id`, `after`, `limit`), only with the reviewer's token; the purchase of another shop is "not found". Or `python -m app.reconciliation [--account …] [--purchase …] [--all]`, which ends with 1 if there is a difference. The same events give the same `evidence_sha256`. No name, number or address of a customer is in it. The page is Stage 4.
+
+**Limits:**
+
+- **Both calculations read the same stored events. A lost event stays unseen by both.** In 43,213 invented refund stories with every event the true amount was always inside the answer; with 30% of the refund events lost it was outside in 9,312.
+- A stored refund whose event is missing is a `difference`, not `cannot_be_checked`, as long as other events of that payment exist: that is what an invented refund looks like too.
+- Which orders are one purchase is taken from `purchases`. A wrong join is not found.
+- An answer of Razorpay about a link is not kept as a raw event. So a credit that rests only on such an answer cannot be checked.
+- 200 purchases took 0.25 seconds beside 100,000 stored events (simulation, one computer). The time grows with the events; an index was not needed.
+
+**Limits of the watching:**
+
+- **A difference is not always a fault.** The 15 minutes count from the arrival of an event, not from its processing. If an event waited longer than that, the purchase is a `difference` from its processing until the ledger follows.
+- A difference stays and is told again in each round, until the money is right. Nobody can mark it as known.
+- The place in the round stands only in memory. A restart begins at the first purchase again, so with many restarts the last ones are reached late or never.
+- If a page cannot be read, the worker shows a failure and tries the same page again after 30 seconds. The round stands still until it works. The impossible states are looked at before it, so they are not held back.
+- 200 purchases every 30 seconds are 24,000 in an hour. A new difference is seen when its turn comes, and it is in the heartbeat only after the round has ended.
+- A purchase without an account is in the log and in the command without `--account`. The entry of a shop cannot show it.

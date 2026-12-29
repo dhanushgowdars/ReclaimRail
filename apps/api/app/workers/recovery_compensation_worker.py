@@ -9,6 +9,7 @@ from app.core.database import close_database, get_session_factory
 from app.integrations.razorpay.payment_links import (
     create_razorpay_payment_link_provider,
 )
+from app.services.money_difference_monitor import MoneyRound, report_money_differences
 from app.services.recovery_compensation_batch import (
     RecoveryCompensationBatchResult,
     run_recovery_compensation_batch,
@@ -80,6 +81,7 @@ async def run_recovery_compensation_worker(
 
     next_invariant_check: datetime | None = None
     violations = 0
+    money = MoneyRound()
 
     await heartbeat.start()
     try:
@@ -100,6 +102,8 @@ async def run_recovery_compensation_worker(
                     violations = len(
                         await monitor_recovery_invariants(session_factory, checked_at=now),
                     )
+                    # Told to a person. Only an impossible state pauses recovery.
+                    await report_money_differences(session_factory, checked_at=now, money=money)
             except asyncio.CancelledError:
                 raise
             except Exception as error:
@@ -121,6 +125,7 @@ async def run_recovery_compensation_worker(
                     "escalated": result.escalated,
                     "joined_purchases": result.joined_purchases,
                     "impossible_states": violations,
+                    **money.metrics(),
                 },
             )
 

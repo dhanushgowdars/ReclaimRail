@@ -10,6 +10,7 @@ from app.api.routes.collect_guard import router as collect_guard_router
 from app.api.routes.customer_messages import merchant_router, operator_router
 from app.api.routes.evaluations import router as evaluations_router
 from app.api.routes.health import router as health_router
+from app.api.routes.money_check import router as money_check_router
 from app.api.routes.order_registrations import merchant_orders_router, order_operator_router
 from app.api.routes.pay_addresses import router as pay_addresses_router
 from app.api.routes.payment_lab import router as payment_lab_router
@@ -85,6 +86,7 @@ def create_app() -> FastAPI:
     application.include_router(recovery_outages_router)
     application.include_router(recovery_outcomes_router)
     application.include_router(recovery_safety_router)
+    application.include_router(money_check_router)
     application.include_router(merchant_router)
     application.include_router(pay_addresses_router)
     application.include_router(merchant_orders_router)

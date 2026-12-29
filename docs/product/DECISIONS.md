@@ -389,3 +389,18 @@ because this file is append-only. Cite them with their subject.
 | DEC-251 | **An investigation that "off" ended stays ended for the same evidence.** New evidence may begin a new one, after the part is allowed again. | "Off" is somebody's decision. Starting again by itself would undo it, and could ask a paid model twice for one question. |
 | DEC-252 | **The e-mail transport for notices about approvals is connected and off.** The default stays `simulated`. It needs four own settings, sends to one address, that of the operator, and is refused in production. **The service, the sender and the address are still the owner's decision.** | Handover of C4. Without a setting nobody could try it later; with a default address somebody could send by accident. |
 | DEC-253 | **The backend tests are split by measured time,** longest file first, each to the part with the least so far. The times stand in `apps/api/tests/seconds_of_test_files.json`. A wrong or missing number only makes a part longer; it never loses a test. | By the alphabet one new file moved a part to 14 of its 15 minutes. |
+
+## Step 1 of the final backend acceptance, 28 December 2026
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| DEC-254 | **Step 1 of the final backend acceptance is approved and built: the second calculation of the money** (contracts, section 46). A5 is merged as `7e94dc3` ([48](https://github.com/dhanushgowdars/ReclaimRail/pull/48)). Step 2 is not approved. No table, migration, setting, financial rule, gate or acceptance changes. | Owner, 28 December 2026. |
+| DEC-255 | **A difference of the money uses the emergency stop that exists for impossible states,** for the one shop, until a person releases it. What cannot be checked is counted and stops nobody. During the first 15 minutes after an event a difference counts as "cannot be checked". | The owner asked for the existing way to a person and no change of money. A stop only holds back new links and messages. Without the waiting time each payment would look like a fault for some seconds. **Whether one difference may pause a whole shop stays the owner's to change** (pending decision 47). |
+| DEC-256 | **What the new calculation found in the product is written down and not corrected here** (T-135 to T-137). | A change of the refund rule needs its own approval and its own read. |
+
+## Correction after the independent read of step 1, 29 December 2026
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| DEC-257 | **A difference of the money pauses nobody. It is only shown to a person.** This replaces the first sentence of `DEC-255`; the rest of it stays: what cannot be checked is counted, and the 15 minutes. The five checks of impossible states and their stops, for one shop and for all, stay exactly as they were, and so do all other safeguards. Answers pending decision 47. | Owner, 29 December 2026, after an independent read showed three wrong or too wide pauses: a refund that waited 20 minutes, a purchase without an account that stopped every shop, and an old difference that brought its stop back after each release (T-139). |
+| DEC-258 | **Not corrected in this pull request:** T-122, T-134 to T-137, the defect of a delayed approval and other older findings. They get one coordinated task of their own. | Owner, 29 December 2026. |

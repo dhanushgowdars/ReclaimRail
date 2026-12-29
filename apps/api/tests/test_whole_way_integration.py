@@ -4,9 +4,12 @@ A shop of its own, the webhook entry, every worker and the API run as separate p
 start script starts them. Only Razorpay is a stand-in on this computer: no real call, no real money.
 """
 
+import asyncio
 import json
 import os
 import sqlite3
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -19,7 +22,9 @@ from typing import Any
 import httpx2
 import pytest
 from redis import Redis
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import get_settings
 from tests.simulated_razorpay import KEY_ID, KEY_SECRET, Razorpay, signature_of
@@ -247,7 +252,33 @@ def whole_product(
         redis.close()
 
 
-def test_a_failed_payment_comes_back_and_the_shop_delivers_once(everything: Everything) -> None:
+async def plant(url: str, *statements: str) -> None:
+    """A fault of the ledger, written past the guards of the database. The events stay."""
+    engine = create_async_engine(url)
+    async with engine.begin() as connection:
+        await connection.execute(text("SET LOCAL session_replication_role = replica"))
+        for statement in statements:
+            assert (await connection.execute(text(statement))).rowcount >= 1
+    await engine.dispose()
+
+
+def checked_by_hand(world: Everything) -> tuple[int, dict[str, Any]]:
+    """The command of the operator, as a process of its own."""
+    done = subprocess.run(
+        [sys.executable, "-m", "app.reconciliation", "--account", ACCOUNT, "--all"],
+        cwd=Path(__file__).resolve().parents[1],
+        env=world.processes.environment,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    return done.returncode, json.loads(done.stdout)
+
+
+def test_a_failed_payment_comes_back_and_the_shop_delivers_once(
+    everything: Everything, copy: Copy
+) -> None:
     world, razorpay = everything, everything.razorpay
 
     # A customer buys, agrees to a message, and the payment fails. Razorpay tells us twice.
@@ -330,6 +361,22 @@ def test_a_failed_payment_comes_back_and_the_shop_delivers_once(everything: Ever
     )
     assert checked["integrity"] == "valid" and checked["compared_with_outside_hash"]
 
+    # The raw events alone lead to the same money (F-27). The API and the command agree.
+    (money,) = world.ask("/recovery/money-check", account_id=ACCOUNT)["checks"]
+    assert (money["verdict"], money["findings"]) == ("matches", [])
+    calculated = money["calculated_from_events"]
+    assert (calculated["paid_minor"], calculated["returned_minor"]) == (order["amount"], 0)
+    assert calculated["credited_minor"] == order["amount"]
+    assert checked_by_hand(world) == (
+        0,
+        {
+            "purchases": {"matches": 1, "difference": 0, "cannot_be_checked": 0},
+            "limit": world.ask("/recovery/money-check", account_id=ACCOUNT)["limit"],
+            "checks": [money],
+        },
+    )
+    assert world.ask("/recovery/stops")["stops"] == []
+
     # A second payment could not begin, and no secret stands in a log.
     assert world.page("open", token=token).json()["answer"] == "already_paid"
     assert not any("payment_links" in question for question in razorpay.asked)
@@ -337,3 +384,52 @@ def test_a_failed_payment_comes_back_and_the_shop_delivers_once(everything: Ever
         if log.is_file() and log.suffix == "":
             text = log.read_text(errors="replace")
             assert token not in text and KEY_SECRET not in text and SHARED not in text, log.name
+
+    # A fault of the ledger: one rupee too little. The events came long enough ago. The running
+    # worker finds it and tells it. It pauses nobody and corrects nothing.
+    asyncio.run(
+        plant(
+            copy.url,
+            "UPDATE recovery_outcomes SET gross_recovered_minor = gross_recovered_minor - 100",
+            "UPDATE webhook_events SET first_received_at = first_received_at - interval '1 hour'",
+        )
+    )
+
+    def counted(name: str) -> int:
+        (worker,) = [
+            worker
+            for worker in world.ask("/health/workers")["workers"]
+            if worker["name"] == "recovery_compensation"
+        ]
+        return int(worker["metrics"].get(name) or 0)
+
+    wait_for("the planted fault in the heartbeat", lambda: counted("money_differences") == 1, 90)
+    assert world.ask("/recovery/stops")["stops"] == []
+    assert counted("impossible_states") == 0
+    logs = [log for log in world.processes.logs.iterdir() if log.is_file()]
+    assert any(
+        "Money difference for a person to look at" in line and "credit_amount_differs" in line
+        for log in logs
+        for line in log.read_text(errors="replace").splitlines()
+    )
+    code, by_hand = checked_by_hand(world)
+    assert (code, by_hand["purchases"]["difference"]) == (1, 1)
+    assert [item["code"] for item in by_hand["checks"][0]["findings"]] == ["credit_amount_differs"]
+    assert world.amounts()["recovered"] == [order["amount"] - 100], "nothing was corrected"
+
+    # An impossible state still pauses the shop, in the same worker, and hides no difference.
+    asyncio.run(
+        plant(
+            copy.url,
+            "UPDATE purchases SET status = 'unpaid', paid_at = NULL, paid_source = NULL, "
+            "paid_provider_payment_id = NULL, paid_recovery_case_id = NULL",
+        )
+    )
+    (stop,) = wait_for(
+        "the pause after an impossible state", lambda: world.ask("/recovery/stops")["stops"], 90
+    )
+    assert (stop["account_id"], stop["activated_by"]) == (ACCOUNT, "invariant-monitor")
+    assert "recovered_case_on_unpaid_purchase" in stop["reason"] and "money" not in stop["reason"]
+    code, by_hand = checked_by_hand(world)
+    assert (code, by_hand["purchases"]["difference"]) == (1, 1)
+    assert counted("money_differences") == 1, "still told while the shop is paused"

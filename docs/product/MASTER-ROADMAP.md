@@ -363,7 +363,7 @@ document in `docs/`. B and C write what they need from A, and their results for 
 | 7 | A4: tables, settings, entries, workers for both (`DEC-237` to `DEC-243`). **Merged**, `8875dbc` | done: every job passed on `main`, [52248212075](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52248212075); the whole way with all of them, `test_whole_runtime_integration.py`, `test_shop_acceptance_integration.py` |
 | 8 | **A4.1**, alone ([45](https://github.com/dhanushgowdars/ReclaimRail/pull/45), `DEC-246`, `DEC-247`). **Merged**, `a44c7ac`. See "A4.1: financial safety" | done: every job passed on `main`, [52263816230](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52263816230); one migration, `e6a4c1d95b70` |
 | 9 | C4, then B4. **Merged**, `818a183` ([46](https://github.com/dhanushgowdars/ReclaimRail/pull/46)) and `c6176c4` ([47](https://github.com/dhanushgowdars/ReclaimRail/pull/47)). See "What B4 and C4 do" | done: no conflict, no file changed by both. `main` failed once at `818a183` by the port race (T-129) and passed at `c6176c4`, [52292836572](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52292836572) |
-| 10 | **A5** (`DEC-249` to `DEC-253`): the setting for the e-mail transport of C4, the entry that shows the measure of B4, the modes of all four AI parts, and five defects (T-128 to T-130, T-133, T-134). **Built, waits for the owner's merge** ([48](https://github.com/dhanushgowdars/ReclaimRail/pull/48)) | whole test run: see `PROGRESS.md`, "Latest checks"; no new table |
+| 10 | **A5** (`DEC-249` to `DEC-253`): the setting for the e-mail transport of C4, the entry that shows the measure of B4, the modes of all four AI parts, and five defects (T-128 to T-130, T-133, T-134). **Merged** as `7e94dc3` ([48](https://github.com/dhanushgowdars/ReclaimRail/pull/48)) | whole test run: see `PROGRESS.md`, "Latest checks"; no new table |
 | 11 | **Final backend acceptance**. See below | whole test run; then pages (M13) and the Test Mode run (M14) |
 
 #### Permanent rules for working side by side
@@ -470,11 +470,11 @@ After B4, C4 and A5; before the Test Mode run. Session A. Rows: F-27, F-34, AR-1
 
 **Limit:** both calculations read the same stored events. A lost event stays unseen by both. **Order inside:** the calculation first, because the stories then use it as judge.
 
-**What is left until the backend is accepted, and in which order.** Worked out by A5 from the existing rows. Nothing in it is approved to run; no gate is changed.
+**What is left until the backend is accepted, and in which order.** Worked out by A5 from the existing rows. Only step 1 was approved (`DEC-254`); no gate is changed.
 
 | Step | Work | Rows | Needs first | Who | Can run beside the others? |
 | --- | --- | --- | --- | --- | --- |
-| **1** | The second calculation of the money: the table above, first row | F-27, F-34, AR-15, EFF-10; T-115 | start approval | session A | yes, with 3, 4 and 5 |
+| **1** | The second calculation of the money: the table above, first row | F-27, F-34, AR-15, EFF-10; T-115 | **built (`DEC-254`), read once by somebody else and corrected (`DEC-257`), waits for the owner's merge** ([49](https://github.com/dhanushgowdars/ReclaimRail/pull/49)) | session A | yes, with 3, 4 and 5 |
 | **2** | The wider random stories, with step 1 as judge: second row | the same; T-116 | step 1 | session A | after 1 |
 | **3** | The missing independent read of T-81 to T-83, T-104 to T-111, T-122, T-133 and T-134, one by one | AR-09, AR-11, AR-13, F-27 | start approval | a reader who wrote none of it | **yes, at once.** Corrections come through session A |
 | **4** | Messages and labels of other people: at least 60 clear stops, 20 for each language, and 60 others; two who label, agreement of at least 0.7, a third who settles. Sealed before they are scored | AR-14, AR-17, EFF-07; T-84, T-87 | **people outside the project**; the final text of the rule for "good enough" (point 11) | owner finds them; session B scores | **yes, at once.** It takes the longest |

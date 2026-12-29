@@ -116,6 +116,8 @@ class PurchaseCheck:
     paid_minor: int
     returned_minor: int
     credited_minor: int
+    # Payments that succeeded and are not back with the customer. Two are a possible double payment.
+    kept_payments: int
     payments: tuple[PaymentMoney, ...]
     # The hash of the raw events that were read. The same events always give the same one.
     evidence_sha256: str
@@ -325,6 +327,11 @@ class _Comparison:
     def successes(self) -> list[_Payment]:
         return [payment for payment in self.payments.values() if payment.succeeded]
 
+    @property
+    def kept(self) -> list[_Payment]:
+        """What the events cannot decide about a refund is not back."""
+        return [payment for payment in self.successes if not payment.is_back]
+
     # --- What is found. ---------------------------------------------------------------------
 
     def difference(
@@ -499,6 +506,16 @@ class _Comparison:
                     about,
                     "one payment",
                     "it is marked as two",
+                    events,
+                )
+            named = self.payments.get(str(second_id))
+            if len(kept) > 1 and named is not None and named.is_back:
+                # That double payment is over. The mark says nothing about the one that is open.
+                self.difference(
+                    Difference.DOUBLE_PAYMENT_NOT_MARKED,
+                    about,
+                    f"{len(kept)} payments succeeded and were not returned",
+                    f"the mark names payment {second_id}, which was returned",
                     events,
                 )
         elif root["status"] == "paid" and len(kept) > 1:
@@ -811,12 +828,15 @@ class _Comparison:
         came = [payment for payment in clear if payment.came]
         reason = said.get("reason")
         wrong: str | None = None
-        without_events = any(number not in self.payments for number in self._claimed())
+        unseen = [number for number in self._claimed() if number not in self.payments]
+        without_events = bool(unseen)
         if reason == "possible_double_payment":
             if len(clear) < 2 and not without_events:
                 wrong = f"{len(clear)} payments succeeded"
-            elif any(payment.is_back for payment in clear):
-                wrong = "one of the payments was returned in full"
+            elif len(self.kept) + len(unseen) < 2:
+                wrong = f"{len(clear) - len(self.kept)} of {len(clear)} payments were returned"
+        elif len(self.kept) > 1:
+            wrong = f"{len(self.kept)} payments succeeded and were not returned"
         elif reason == "payment_returned":
             if came and not any(p.returned.high >= p.amount for p in came):
                 wrong = "no payment was returned in full"
@@ -943,6 +963,7 @@ class _Comparison:
             returned_minor=sum(payment.returned.low for payment in came),
             # A purchase gives one credit at most, however many payments came through us.
             credited_minor=ours[0].amount if ours else 0,
+            kept_payments=len(self.kept),
             payments=tuple(
                 PaymentMoney(
                     payment_id=payment.id,
@@ -989,6 +1010,7 @@ def could_not_check(facts: Facts, error: str) -> PurchaseCheck:
         paid_minor=0,
         returned_minor=0,
         credited_minor=0,
+        kept_payments=0,
         payments=(),
         evidence_sha256=hash_of(facts.words),
     )

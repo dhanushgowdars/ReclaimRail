@@ -251,11 +251,6 @@ def asked_the_product(words: Sequence[PaymentWord]) -> tuple[int, int]:
     return picture.returned_minor, picture.unclear_minor
 
 
-# Here the product reads 600 as returned and 300 were: a refund failed and stayed in the total, and
-# an answer of the API told of the next one a second before its event (T-136). It stays visible.
-KNOWN_TO_DIFFER = {5_955}
-
-
 @pytest.mark.parametrize("part", range(4))
 def test_the_truth_is_never_outside_the_answer(part: int) -> None:
     certain = played = 0
@@ -269,7 +264,7 @@ def test_the_truth_is_never_outside_the_answer(part: int) -> None:
         certain += not found.doubts
         assert found.low <= truth <= found.high, seed
         returned, unclear = asked_the_product(words)
-        assert (found.low <= returned <= found.high) is (seed not in KNOWN_TO_DIFFER), seed
+        assert found.low <= returned <= found.high, seed
         assert found.doubts or unclear == 0, seed
     # A calculation that is never certain would be right in every story too.
     assert played > 1_500 and certain / played > 0.7

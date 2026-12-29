@@ -77,6 +77,7 @@ def as_report(check: PurchaseCheck) -> dict[str, Any]:
             "paid_minor": check.paid_minor,
             "returned_minor": check.returned_minor,
             "credited_minor": check.credited_minor,
+            "kept_payments": check.kept_payments,
             "payments": [
                 {
                     "payment_id": payment.payment_id,

@@ -219,6 +219,10 @@ Processing rules:
 4. Do not enqueue another logical processing job.
 5. Worker retries remain safe because state transitions and actions are separately idempotent.
 
+### The shop of a payment
+
+A signed event names the account of its payment and its purchase, also when it changes no state. An account is never overwritten and never guessed; an event of another account about the same payment is refused. **A refused event leaves only itself, as `failed`:** what it had begun to write is undone, and the event of the right shop is accepted afterwards. Limit: T-152.
+
 ## 6. Canonical Payment Event
 
 The normaliser converts supported Razorpay events into this internal contract:
@@ -1924,7 +1928,7 @@ The body of 200, 202 and 409 is `{"status", "ended", "purchase_known"}`. `purcha
 | Guard (section 42), promise (section 43) | `deny`; the promise ends | `wait` |
 
 An order with a new amount is accepted for a purchase only if it has exactly the newest reported amount. If the order was registered first and refused, it is judged once more when the report comes, in the same transaction.
-The case about the old amount ends as soon as that order is confirmed, or 3 days after the report. A payment that fails after that about the new amount may open **one more** case, so each new amount of the shop allows one, also the first amount again. Never two at once. A case that ended for any other reason opens none.
+The case about the old amount ends as soon as that order is confirmed, or 3 days after the report. A payment that fails after that about the new amount may open **one more** case, so each new amount of the shop allows one. The first amount again (A, B, A) allows one only if the newest signed report names it, came after the last case was opened and before the payment failed; two reports with one number, an end or more than 50 reports open nothing. Permission, tries and messages count for the whole purchase. Never two at once. A case that ended for any other reason opens none.
 **A link that may exist is never left behind.** Whatever ends the case, it stays open for the service that cancels links until Razorpay has confirmed the cancellation. That also holds for a link whose creation got no answer. If the original order was paid meanwhile, the case waits for the first searches only, about 13 minutes.
 **One shop only.** A report reaches a purchase only if the account of the report is the account of the purchase. A payment of another account never joins a purchase, also not with one of our IDs in its notes.
 
@@ -2014,7 +2018,7 @@ Tools, all read-only: `may_i_collect`, `get_purchase_truth`, `explain_failure`, 
 | `proposed` | only a reading without effect saw it | goes on |
 | `paid`, `not_paid`, `overruled`, `replaced`, `refused` | over | the other rules decide |
 
-A stop, a dispute, "I have paid", a payment and an end of the purchase win over every promise. A dispute goes to a person at once, also while a promise holds. A message to the shop that asks it to write to the customer waits for the day as well; an address that the customer has open does not. Without an answer on the day (5, 10, 20, 40, 60 and 120 minutes) it goes back to a person. An error while the promise is read means wait.
+A stop, a dispute, "I have paid", a payment and an end of the purchase win over every promise. A dispute goes to a person at the next round, whatever makes the case wait: a promise, an unclear failure, an outage and the turns after it, a payment that was only reported, the wait for permission, the night. Contact and new requests for money stay blocked; a Payment Link that is open already stays payable until a person withdraws it. A message to the shop that asks it to write to the customer waits for the day as well; an address that the customer has open does not. Without an answer on the day (5, 10, 20, 40, 60 and 120 minutes) it goes back to a person. An error while the promise is read means wait.
 After a signed message was stored the entry looks at once; the worker `recovery-message` catches up with what it did not finish. Between the two lies a moment in which the promise does not hold contact yet; the open message itself does, if it needs a person.
 `GET /recovery/promises` lists them; `POST /recovery/promises/{id}/decision` with `account_id`, `expected_version`, `operator_id` and a `day` or none decides once.
 

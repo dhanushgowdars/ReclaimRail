@@ -2725,3 +2725,24 @@ Four of the 23 fail before only because an argument did not exist, and two of th
 **4. Changed old tests.** `test_recovery_action_worker.py` expects the new argument. No assertion about money, contact or approval was changed.
 
 **5. Neighbours here:** 519, 1,114 and 69 passed, among them the simulation, the Payment Lab, the whole ways and all workers. Failed once and not explained for certain: `test_no_allow_after_the_shop_ended_or_changed_the_purchase[amount_changed-…]`, when reading the payment took too long under load; three later runs passed. Four failures of `test_ended_plans_integration.py` came from a case that an earlier run had left in the database.
+
+### Lane C: disputes, the first amount again, the shop of a payment, two races
+
+F-29, AR-10, AR-15, REG-02; T-107, T-108, T-140, T-141, T-151, T-152.
+
+| File | Before | After |
+| --- | --- | --- |
+| `test_disputes_reach_a_person_integration.py` | 11 of the first 14 failed | all pass |
+| `test_recovery_planner.py`, new cases | 4 failed | 35 passed |
+| `test_the_first_amount_again_integration.py` | 17 of 21 failed | 21 passed |
+| `test_a_payment_learns_its_shop_integration.py` | 15 of 17 failed; first event of a stranger: 4 failed | all pass |
+| `test_a_shorter_look_at_a_hold_integration.py` | 4 of 9 failed | 9 passed |
+| `test_shop_acceptance_integration.py`, stories 3 and 5 | depended on which worker is faster | both orders forced, pass |
+
+**The independent read** found a dispute that still ended without a person, a refused event that left its account, two shops with one number, a dispute that waited for the morning, and a slow question. Corrected and looked at again. **One correction was wrong:** an order without a shop stayed alone, and the reader then showed two links for one purchase and a message after the money had come. It was taken back; what is left is T-152. Moving a waiting message to "now" sends nothing at night: tried with one and three workers and with a dispute that disappears again.
+
+**A mistake of this lane:** its first commit broke two tests of `test_payment_lab_recovery_service.py`, a file that it had not run. A stand-in answered every question with yes. A fixture now says that nobody disputes; no assertion changed.
+
+**Changed old tests:** `test_b2_a_purchase_without_an_account_stops_no_shop` relied on the defect of T-140 and now removes the event that would name the shop. What it expects is unchanged.
+
+**Neighbours here:** 1,488 passed in 64 files, and 13 with real processes. **After joining with lane A:** both had given the choice of the next step an argument of its own; both stay. The new files of both lanes together: see "Together" below.

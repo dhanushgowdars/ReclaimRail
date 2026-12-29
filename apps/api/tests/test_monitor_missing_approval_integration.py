@@ -5,6 +5,8 @@ executor is made here by switching its own rule off: nothing it writes then says
 was needed, and the monitor must see it from the payment events.
 """
 
+from dataclasses import replace
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -13,7 +15,13 @@ from sqlalchemy import delete, select, text, update
 from app.db.models.recovery import RecoveryAction, RecoveryAuditEvent
 from app.db.models.recovery_stop import RecoveryStop
 from app.integrations.razorpay.payment_links import RazorpayPaymentLinkProviderError
-from app.services import recovery_action_executor, recovery_invariant_monitor
+from app.services import (
+    original_order_address,
+    recovery_action_executor,
+    recovery_invariant_monitor,
+    recovery_message_executor,
+    recovery_reminder_service,
+)
 from app.services.recovery_action_batch import run_recovery_action_batch
 from app.services.recovery_approval_service import RecoveryApprovalDecision
 from app.services.recovery_invariant_monitor import monitor_recovery_invariants
@@ -31,6 +39,8 @@ from tests.test_unclear_failure_after_planning_integration import (
 )
 from tests.test_unclear_failure_after_planning_integration import by_link as by_link
 from tests.test_unclear_failure_after_planning_integration import recovery as recovery
+from tests.test_unclear_failure_after_the_link_integration import NEXT_MORNING, LongLink
+from tests.test_unclear_failure_after_the_link_integration import long_link as long_link
 
 pytestmark = pytest.mark.asyncio
 
@@ -76,6 +86,18 @@ async def as_before_the_correction(recovery: Recovery) -> None:
                 .where(RecoveryAuditEvent.id == row.id)
                 .values(event_data=kept)
             )
+
+
+async def heard_at(recovery: Recovery, name: str, minute: float) -> None:
+    """Razorpay reported the failure only then."""
+    async with recovery.shop.sessions.begin() as session:
+        await session.execute(
+            text(
+                "UPDATE payment_state_transitions SET processed_at = :heard "
+                "WHERE payment_attempt_id = :attempt"
+            ),
+            {"heard": at(minute), "attempt": (await recovery.shop.attempt(name)).id},
+        )
 
 
 async def bypassed(recovery: Recovery, extra: Any = UNCERTAIN) -> None:
@@ -225,14 +247,7 @@ async def test_a_failure_that_razorpay_reported_late_is_no_alarm(recovery: Recov
     await recovery.plan_without_a_person()
     await execute(recovery, 20)
     await recovery.fails_again("b", 2.5, UNCERTAIN)
-    async with recovery.shop.sessions.begin() as session:
-        await session.execute(
-            text(
-                "UPDATE payment_state_transitions SET processed_at = :heard "
-                "WHERE payment_attempt_id = :attempt"
-            ),
-            {"heard": at(40), "attempt": (await recovery.shop.attempt("b")).id},
-        )
+    await heard_at(recovery, "b", 40)
 
     assert await alarms(recovery, DAY) == []
 
@@ -319,3 +334,139 @@ async def test_old_requests_are_looked_at_for_eight_days(by_link: Recovery) -> N
 
     assert await alarms(by_link, DAY + 5 + days * DAY) == ALARM
     assert await alarms(by_link, DAY + 15 + days * DAY) == []
+
+
+async def test_an_older_request_before_the_limit_was_lowered_is_no_alarm(
+    by_link: Recovery, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The step was judged again with the new limit and went back. Its request was proper."""
+
+    async def busy(_: object) -> None:
+        raise RazorpayPaymentLinkProviderError("busy", retryable=True, status_code=429)
+
+    await by_link.plan_without_a_person()
+    with monkeypatch.context() as patch:
+        patch.setattr(by_link.shop.links, "create_payment_link", busy)
+        await execute(by_link, 3)
+    await as_before_the_correction(by_link)
+    assert await alarms(by_link, 5) == []
+
+    await execute(by_link, 20, limit=AMOUNT)
+
+    assert (await by_link.steps())[0].status == "cancelled"
+    assert await alarms(by_link, 30) == []
+
+
+@pytest.mark.usefixtures("faulty")
+async def test_an_older_request_over_its_own_limit_is_found(recovery: Recovery) -> None:
+    await recovery.plan_without_a_person()
+    await execute(recovery, 3, limit=AMOUNT)
+    await as_before_the_correction(recovery)
+
+    # The older version wrote the limit of the request only into its check.
+    async with recovery.shop.sessions.begin() as session:
+        (step,) = await recovery.steps()
+        checks = [
+            check | {"rule": f"Review is required at {AMOUNT} minor units or when a risk applies"}
+            if check["code"] == "human_approval_boundary"
+            else check
+            for check in step.policy_check_results
+        ]
+        await session.execute(
+            update(RecoveryAction)
+            .where(RecoveryAction.id == step.id)
+            .values(policy_check_results=checks)
+        )
+    assert await alarms(recovery, 60) == ALARM
+
+
+# --- A message, a reminder and a notice to the shop ask for the same money again. ----------------
+
+
+@pytest.fixture
+def nobody_is_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The senders believe that somebody said yes."""
+
+    async def yes(*_: object, **__: object) -> bool:
+        return False
+
+    for module in (recovery_message_executor, recovery_reminder_service, original_order_address):
+        monkeypatch.setattr(module, "unclear_failure_without_a_yes", yes)
+
+
+@pytest.mark.usefixtures("nobody_is_asked")
+async def test_a_message_without_the_needed_person_is_found(long_link: LongLink) -> None:
+    await long_link.link_exists()
+    await long_link.fails_again("b", 4, UNCERTAIN)
+    assert await alarms(long_link, DAY + 5) == []
+    await long_link.messages(DAY + 10)
+    assert len(long_link.razorpay.sent) == 1
+
+    assert await alarms(long_link, DAY + 60) == ALARM
+
+
+@pytest.mark.usefixtures("nobody_is_asked")
+async def test_a_reminder_without_the_needed_person_is_found(long_link: LongLink) -> None:
+    await long_link.link_exists()
+    await long_link.messages(3.5)
+    await long_link.fails_again("b", 40, UNCERTAIN)
+    assert await alarms(long_link, DAY + 41) == []
+    await long_link.every_worker(NEXT_MORNING)
+    assert len(long_link.razorpay.sent) == 2
+
+    assert await alarms(long_link, NEXT_MORNING + 10) == ALARM
+
+
+@pytest.mark.usefixtures("nobody_is_asked")
+async def test_a_notice_to_the_shop_without_the_needed_person_is_found(world: Any) -> None:
+    world.rules = replace(world.rules, lifetime=timedelta(hours=24))
+    recovery = Recovery(world, ORIGINAL_ORDER)
+    await recovery.plan_without_a_person()
+    await execute(recovery, 3)
+    # It failed a day ago, and Razorpay tells us only now.
+    await recovery.fails_again("b", -DAY, UNCERTAIN)
+    await heard_at(recovery, "b", 4)
+    world.razorpay.payments["b"] = "failed"
+    assert await alarms(recovery, 10) == []
+    assert (await world.deliver(20)).confirmed == 1
+
+    assert await alarms(recovery, 30) == ALARM
+
+
+@pytest.mark.parametrize("about", ["the link", "the message"])
+async def test_messages_after_a_proper_yes_are_no_alarm(long_link: LongLink, about: str) -> None:
+    if about == "the link":
+        await long_link.plan_without_a_person()
+        await long_link.fails_again("b", 2.5, UNCERTAIN)
+    else:
+        await long_link.link_exists()
+        await long_link.fails_again("b", 4, UNCERTAIN)
+    await long_link.every_worker(DAY + 5)
+    await long_link.every_worker(DAY + 7)
+    await long_link.answer(RecoveryApprovalDecision.APPROVE, DAY + 8)
+    for minute in (DAY + 9, DAY + 12, NEXT_MORNING + 5):
+        await long_link.every_worker(minute)
+    assert len(long_link.razorpay.sent) == 2
+
+    assert await alarms(long_link, NEXT_MORNING + 10) == []
+
+
+async def test_a_message_from_before_the_failure_was_known_is_no_alarm(
+    long_link: LongLink,
+) -> None:
+    await long_link.link_exists()
+    await long_link.messages(3.5)
+    await long_link.fails_again("b", 4, UNCERTAIN)
+    await long_link.fails_again("c", 40, UNCERTAIN)
+
+    for minute in (41, DAY + 60, 3 * DAY):
+        assert await alarms(long_link, minute) == []
+
+
+async def test_messages_after_clear_failures_are_no_alarm(long_link: LongLink) -> None:
+    await long_link.link_exists()
+    await long_link.fails_again("b", 4, CLEAR)
+    await long_link.every_worker(DAY + 10)
+    assert len(long_link.razorpay.sent) == 1
+
+    assert await alarms(long_link, DAY + 60) == []

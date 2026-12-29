@@ -6,27 +6,36 @@ Safety work (withdrawing links, looking up lost answers) continues.
 """
 
 import logging
+import re
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.db.models.payment import PaymentAttempt
+from app.db.models.payment import PaymentAttempt, PaymentStateTransition
 from app.db.models.purchase import Purchase, PurchaseStatus
 from app.db.models.recovery import (
     RecoveryAction,
     RecoveryActionStatus,
     RecoveryApproval,
     RecoveryApprovalStatus,
+    RecoveryAuditEvent,
     RecoveryCase,
 )
 from app.db.models.recovery_outcome import RecoveryOutcome
-from app.domain.recovery import RecoveryCaseStatus
+from app.db.models.webhook import WebhookEvent
+from app.domain.payments import PaymentState, PaymentTransitionOutcome
+from app.domain.payments.failures import FailureClass
+from app.domain.recovery import MONEY_REQUEST_ACTIONS, RecoveryCaseStatus
+from app.services.assigned_purchases import PurchaseGroup, purchase_groups
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES
+from app.services.recovery_approval_service import APPROVAL_BOUNDARY_CHECK
+from app.services.recovery_limits import failure_policy_of
 from app.services.recovery_stop_service import RecoveryStopConflictError, activate_recovery_stop
 
 LOGGER = logging.getLogger("reclaimrail.invariant-monitor")
@@ -37,6 +46,12 @@ OPEN_LINK_STATUSES: Final = ("created", "partially_paid")
 # Payment links live for at most a week, so an older one can no longer be paid.
 OPEN_LINK_LOOKBACK: Final = timedelta(days=8)
 REPORTED_IDS: Final = 5
+# What was stored this shortly before a request may not have been readable for it yet: an event
+# gets its time first and is committed afterwards. In doubt the monitor stays silent.
+KNOWN_BEFORE: Final = timedelta(minutes=5)
+# These two events are written with every request for money, before the request is made.
+MONEY_REQUESTED: Final = ("action.payment_link.started", "action.pay_address.made")
+_THRESHOLD_IN_RULE: Final = re.compile(r"Review is required at (\d+) minor units")
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +59,208 @@ class InvariantViolation:
     code: str
     subject_id: UUID
     account_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class _Request:
+    """One time a step asked for money. A step can ask again after a busy provider."""
+
+    at: datetime
+    said_to_need: bool = False
+    amount_minor: int | None = None
+    threshold_minor: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Told:
+    """What one event said about a payment, as it was stored then."""
+
+    payment_id: UUID
+    order: str
+    at: datetime
+    unclear_failure: bool
+
+
+def _number(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _threshold_in(checks: Sequence[dict[str, str]] | None) -> int | None:
+    """Requests from before the threshold was written into the event have it in their check."""
+    for check in checks or ():
+        found = _THRESHOLD_IN_RULE.match(str(check.get("rule")))
+        if check.get("code") == APPROVAL_BOUNDARY_CHECK and found is not None:
+            return int(found.group(1))
+    return None
+
+
+def _order_of(order_id: str | None, payment_id: str) -> str:
+    """The number of the purchase that a payment had before any joining."""
+    return order_id or payment_id
+
+
+def _was_one_purchase(group: PurchaseGroup, first: str, second: str, *, at: datetime) -> bool:
+    """Whether both orders were known to be one purchase then. Joined later does not count."""
+    if first == second:
+        return True
+    rows = {row.id: row for row in group.members}
+    by_order = {row.provider_reference: row for row in group.members}
+
+    def reached(order: str) -> set[UUID]:
+        row, ids = by_order.get(order), set[UUID]()
+        while row is not None:
+            ids.add(row.id)
+            if row.joined_into_id is None or row.joined_at is None or row.joined_at > at:
+                break
+            row = rows.get(row.joined_into_id)
+        return ids
+
+    return bool(reached(first) & reached(second))
+
+
+async def _asked_for_money_without_a_person(
+    session: AsyncSession, *, checked_at: datetime
+) -> tuple[tuple[UUID, str | None], ...]:
+    """Steps that asked for money, needed a person at that moment and never had an approval.
+
+    What counts is what was known at the request. A failure that came later proves nothing
+    against it. The unclear failures are read from the payment events and judged again here, not
+    from what the executor wrote about itself, so that an error in the executor is found too. The
+    threshold can only come from the request: the setting of today says nothing about that day.
+    """
+    asked = (
+        select(
+            RecoveryAction.id,
+            RecoveryCase.purchase_id,
+            PaymentAttempt.account_id,
+            PaymentAttempt.provider_order_id,
+            PaymentAttempt.provider_payment_id,
+            RecoveryAction.started_at,
+            RecoveryAction.amount_minor,
+            RecoveryAction.policy_check_results,
+        )
+        .join(RecoveryCase, RecoveryCase.id == RecoveryAction.recovery_case_id)
+        .join(PaymentAttempt, PaymentAttempt.id == RecoveryCase.payment_attempt_id)
+        .where(
+            RecoveryAction.action_type.in_([item.value for item in MONEY_REQUEST_ACTIONS]),
+            # Whatever became of the step: a request that failed or was cancelled was made.
+            RecoveryAction.started_at >= checked_at - OPEN_LINK_LOOKBACK,
+            ~exists().where(RecoveryApproval.recovery_action_id == RecoveryAction.id),
+        )
+    )
+    steps = (await session.execute(asked)).tuples().all()
+    if not steps:
+        return ()
+    asked_steps = asked.subquery()
+
+    requests: dict[UUID, list[_Request]] = defaultdict(list)
+    for action_id, occurred_at, data in (
+        await session.execute(
+            select(
+                RecoveryAuditEvent.recovery_action_id,
+                RecoveryAuditEvent.occurred_at,
+                RecoveryAuditEvent.event_data,
+            ).where(
+                RecoveryAuditEvent.recovery_action_id.in_(select(asked_steps.c.id)),
+                RecoveryAuditEvent.event_type.in_(MONEY_REQUESTED),
+            )
+        )
+    ).tuples():
+        if action_id is not None:
+            requests[action_id].append(
+                _Request(
+                    at=occurred_at,
+                    said_to_need=bool(data.get("person_needed_for")),
+                    amount_minor=_number(data.get("amount_minor")),
+                    threshold_minor=_number(data.get("approval_threshold_minor")),
+                )
+            )
+
+    policy = failure_policy_of(session)
+    told: dict[UUID, list[_Told]] = defaultdict(list)
+    orders: dict[UUID, str] = {}
+    for purchase_id, payment_id, provider_payment_id, state, at, entity in (
+        await session.execute(
+            select(
+                PaymentAttempt.purchase_id,
+                PaymentAttempt.id,
+                PaymentAttempt.provider_payment_id,
+                PaymentStateTransition.resulting_state,
+                PaymentStateTransition.processed_at,
+                WebhookEvent.payload["payload"]["payment"]["entity"],
+            )
+            .join(PaymentAttempt, PaymentAttempt.id == PaymentStateTransition.payment_attempt_id)
+            .join(WebhookEvent, WebhookEvent.id == PaymentStateTransition.webhook_event_id)
+            .where(
+                PaymentAttempt.purchase_id.in_(select(asked_steps.c.purchase_id)),
+                PaymentStateTransition.outcome == PaymentTransitionOutcome.APPLIED.value,
+            )
+            .order_by(PaymentStateTransition.processed_at, PaymentStateTransition.resulting_version)
+        )
+    ).tuples():
+        if purchase_id is None:
+            continue
+        # The payment itself keeps no reason after a late success, but its events do.
+        unclear = (
+            state == PaymentState.FAILED.value
+            and isinstance(entity, dict)
+            and policy.classify(
+                error_code=entity.get("error_code"),
+                error_reason=entity.get("error_reason"),
+                error_source=entity.get("error_source"),
+                method=entity.get("method"),
+            )
+            is not FailureClass.DEFINITE
+        )
+        # A payment can get its order only with a later event. Until then it was a purchase alone.
+        named = entity.get("order_id") if isinstance(entity, dict) else None
+        orders[payment_id] = named or orders.get(payment_id) or provider_payment_id
+        told[purchase_id].append(_Told(payment_id, orders[payment_id], at, unclear))
+
+    groups = await purchase_groups(
+        session, {step[1] for step in steps if step[1] is not None and step[1] in told}
+    )
+
+    def an_unclear_failure_was_known(purchase_id: UUID, order: str, at: datetime) -> bool:
+        latest = {item.payment_id: item for item in told[purchase_id] if item.at <= at}
+        known_since = at - KNOWN_BEFORE
+        return any(
+            item.unclear_failure
+            and item.at <= known_since
+            and _was_one_purchase(groups[purchase_id], item.order, order, at=known_since)
+            for item in latest.values()
+        )
+
+    found: list[tuple[UUID, str | None]] = []
+    for (
+        action_id,
+        purchase_id,
+        account_id,
+        order_id,
+        provider_payment_id,
+        started_at,
+        amount,
+        checks,
+    ) in steps:
+        made = requests[action_id]
+        if started_at is not None and started_at not in {request.at for request in made}:
+            # A request without its event is one too.
+            made.append(_Request(at=started_at))
+        order = _order_of(order_id, provider_payment_id)
+        for request in made:
+            threshold = request.threshold_minor or _threshold_in(checks)
+            asked_for = request.amount_minor or amount
+            if (
+                request.said_to_need
+                or (threshold is not None and asked_for is not None and asked_for >= threshold)
+                or (
+                    purchase_id in groups
+                    and an_unclear_failure_was_known(purchase_id, order, request.at)
+                )
+            ):
+                found.append((action_id, account_id))
+                break
+    return tuple(found)
 
 
 async def find_invariant_violations(
@@ -121,6 +338,12 @@ async def find_invariant_violations(
             InvariantViolation(code=code, subject_id=subject_id, account_id=account_id)
             for subject_id, account_id in (await session.execute(statement)).tuples()
         )
+    violations.extend(
+        InvariantViolation("action_ran_without_approval", action_id, account_id)
+        for action_id, account_id in await _asked_for_money_without_a_person(
+            session, checked_at=checked_at
+        )
+    )
     return tuple(violations)
 
 

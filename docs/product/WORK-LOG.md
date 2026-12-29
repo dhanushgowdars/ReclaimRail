@@ -2831,3 +2831,47 @@ All five lanes joined, `971e97c`. The approval, refund, whole-way and whole-runt
 **The setup was checked** (`DEC-160`): three new settings and the value `shadow` stand in `apps/api/.env.example` with the defaults of the code; no new worker; no change of the database; no new package; the demo uses the same images as `compose.yaml`; the new job "Simulated demo" runs in GitHub Actions and is needed by "Backend quality".
 
 **Not run:** Razorpay, a model, e-mail, drand, EFF-05, the second pilot, Stage 2.6, a benchmark. Nothing was switched on.
+
+## 29 December 2026: task A, merchant isolation and customer stops
+
+Written by its session, brought in here. Base `0695d26`. T-150, T-152 and T-154, each with failing tests first, then the correction, then the direct neighbours, on an own PostgreSQL 16 and Redis. New tests at the base: 10 of 11, 18 of 22 and 13 of 19 failed; now all pass. The first form of T-152 and T-154 was read once by somebody who wrote none of it: four real errors, corrected with eight tests; the reader's probes pass, except the two that show limits. `ruff check .`, `ruff format --check .`, `mypy app`: clean. No full suite here. No call to Razorpay or a model, no migration, no setting. Three older tests that showed the wrong join were replaced.
+
+**On GitHub:** `505a645` failed with five outdated unit tests ([52529802352](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52529802352)); `bd2f3ac` changes tests only and passed ([52531705656](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52531705656), [52531714518](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52531714518)). Merged as `240ee1c`, [53](https://github.com/dhanushgowdars/ReclaimRail/pull/53).
+
+## 29 December 2026: task B, AI beside the payments, built and closed
+
+Written by its session, brought in here. Base `0695d26`. Built: see the pull request. Independent read: no way out; five errors behind an open gate, corrected with tests. Checks: ruff, mypy (404 files), tests of the changed parts and their neighbours in parallel parts. On `8b5cc33` [52528656027](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52528656027) (push) and [52528664360](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52528664360) (pull request): all twelve jobs, 5,429 backend tests, 99 in `studies`. **Not run:** a model, Razorpay, EFF-05, the second pilot, Stage 2.6, a benchmark, a simulation. Merged as `13151f0`, [52](https://github.com/dhanushgowdars/ReclaimRail/pull/52).
+
+## 29 December 2026: tools for one Test Mode run (task C)
+
+Written by its session, brought in here. Base `0695d26`. EFF-09, AR-10, AR-12; T-17, T-135, T-137. New: `apps/api/studies/test_mode_run/` (check, door, questions, answers, rehearsal) and `TEST-MODE-RUN.md`; the simulated Razorpay can pay a link and give money back. 85 tests of the tools and the demo passed; ruff clean. **Rehearsal, SIMULATED, twice, all scenarios as told:** address 62 seconds after a clear failure and one credit; an unclear failure blocked for 24 hours; a link withdrawn after a second payment on the first order; a paid link credited once; a full refund taken off; a failed refund still counted; the way with a person after 24 hours for the shop and the Payment Lab. **One independent reader followed the runbook once:** 20 remarks, among them a button that does not exist, a shop order and a lab run that cannot be found again on day 2, and a note that stands only on the page of the staff. All corrected, not read again. **Not run:** Razorpay, a model, e-mail, a tunnel, PowerShell, Docker, a browser, the full suite here.
+
+**On GitHub:** `b253927` passed ([52526682909](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52526682909), [52526689111](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52526689111)). Merged as `2648bbd`, [51](https://github.com/dhanushgowdars/ReclaimRail/pull/51). `main` with all three tasks: [52535425807](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52535425807), all twelve jobs passed.
+
+## 29 December 2026: review of the product, and documents brought in line
+
+`DEC-274`. Base `2648bbd`. **Documents only.** First a review of code and documents that changed nothing, then this batch.
+
+**Compared:** `git diff 7e94dc3 2648bbd`, `git diff 2648bbd origin/main` (empty), the pull requests 49 to 53 with their merge commits, last commits and CI runs, and the code at each place named in T-162 to T-166.
+
+**What was stale and is corrected:** handoff, next task and blockers still waited for pull request 50; T-150, T-152 and T-154 were "open" in tracker, matrix, contracts and README; the column "Today" of the inventory was from A3; the evidence index said that the product has no path on the original order; README named the AI as the source of the recommendation.
+
+**Checked against the owner's delivery guide,** `ReclaimRail-Delivery-Guide.md`, 29 December 2026, SHA-256 `d4e11fc3df349a1dda253f6c7eef88ef8cf33955679eebb672274f31001dda89`. The file itself is not stored: its useful parts stand in `MASTER-ROADMAP.md`, "End-to-end delivery", so that no second roadmap exists. One point of it is more exact here: the way back from the customer exists already in the sample shop (`customer_writes`); what is missing is the message to the customer.
+
+**The nine corrections at `7e94dc3`:** the owner reports an independent read that confirms them. Searched in this repository with its history and in the files that this session could reach; not found. The audit in `research/a4-audit-2026-12-28/` is not that read. Recorded as "reported, source missing"; no status changed; nothing repeated. The comparison with today's code stands in `ENGINEERING-EVIDENCE.md`.
+
+**Left over, because it is no document:** the times of six test files for `apps/api/tests/seconds_of_test_files.json`, from the pull requests 52 and 53. For session A with its next change of code.
+
+**Checks here:** every changed file is Markdown; links to files and headings; number of columns in each changed table; each decision and tracker number once; Part 1 of the register, the research files and the archive unchanged; decisions and work log only added to; no status raised. The tests that read documents run on GitHub, not here.
+
+**Not run:** the test suites, Razorpay, a model, e-mail, EFF-05, Stage 2.6, a pilot, a benchmark, a simulation. Nothing was switched on.
+
+### The three archives about `7e94dc3`, later on the same day
+
+`DEC-275`; AR-06, AR-09, AR-11, AR-13, EFF-05; T-02, T-83, T-107 to T-110, T-122, T-133, T-134, T-142. The owner found and handed over the sources that were "reported, source missing" above.
+
+**Checked:** SHA-256 of the 3 archives, then of 53, 14 and 15 files inside: no difference. No live key, phone number or address of a customer was found by a search for their patterns. The archives, their patches and scripts are not in the repository.
+
+**Compared by reading, nothing was run:** each function that the review names, at `7e94dc3` and at `2648bbd`, by its parsed code. Of the nine corrections only the functions of T-105 and T-106 changed. **This corrects the first form of this batch,** which had marked parts of T-83 and T-110 for another look, because it compared files and not functions. The 39 tests of the archive and the file in `main` are the same, byte for byte.
+
+**Not run:** any test, trial, patch or simulation of the archives, EFF-05, Razorpay, a model, e-mail.

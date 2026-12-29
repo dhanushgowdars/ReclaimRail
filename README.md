@@ -3,11 +3,11 @@
 **An evidence-first, policy-bounded payment recovery control plane for Razorpay.**
 
 ReclaimRail turns a provider-confirmed payment failure into a controlled recovery
-workflow: a planner proposes a bounded action, deterministic policy decides whether it is
+workflow: written rules plan a bounded action, deterministic policy decides whether it is
 allowed, an authorised merchant reviews protected high-value actions, and Razorpay
 provider evidence proves the financial result.
 
-> AI recommends. Policy and authorised humans decide. Razorpay proves the outcome.
+> Rules and authorised humans decide. AI may only advise, and is off by default. Razorpay proves the outcome.
 
 [Demo video](#demo-video) · [Architecture](#architecture) · [Run locally](#local-setup) · [Demo walkthrough](#demo-path)
 
@@ -80,7 +80,7 @@ plane and workers.
 | Redis Streams | Durable-work hand-off, consumer groups, retry scheduling and worker coordination |
 | Recovery workers | Projection, detection, planning, execution, messaging, compensation and reconciliation |
 | Razorpay Test Mode | Payment orders, hosted recovery links and signed financial outcome evidence |
-| AI provider | Structured diagnosis and recommendation only; it has no provider credentials or execution authority |
+| AI provider | Off by default. When switched on: an investigation that an operator asks for, and a shadow reading of messages whose gate has not passed. No plan uses its answer, and it has no provider credentials or execution authority |
 
 Detailed trust boundaries and failure handling are documented in
 [`docs/architecture.md`](docs/architecture.md).
@@ -89,13 +89,13 @@ Detailed trust boundaries and failure handling are documented in
 
 | Page | What a judge can verify |
 |---|---|
-| **Live demo** | One real Razorpay Test Mode failure moving through the controlled workflow |
+| **Live demo** | One Razorpay Test Mode payment that you make yourself, moving through the controlled workflow. No saved run of today's version exists yet |
 | **Command center** | Open recovery workload, value under control, confirmed recovery and worker health |
 | **Recovery cases** | Case lifecycle, AI trace, policy receipt, provider action and outcome evidence |
 | **Human reviews** | Protected high-value decisions with an operator reason and expiry boundary |
 | **Outcome ledger** | Pending provider actions separated from provider-confirmed recovered value |
 | **Safety controls** | Executable policy contract, enforcement point, reason and stored proof for each rule |
-| **Recovery Brain** | Evidence observed by the AI, the proposed action, deterministic verdict and final authority |
+| **Recovery Brain** | The stored evidence, the planned action, deterministic verdict and final authority. An AI trace appears only if AI was switched on |
 | **Evidence Lab** | Repeatable Test Mode scenarios and the exact evidence expected from each run |
 
 ### Backend without a page yet
@@ -104,7 +104,7 @@ Detailed trust boundaries and failure handling are documented in
 |---|---|
 | **Recovery receipts** | One hashed document for a whole recovery: payments, claims, decision, approval, action, outcome, AI. An address checks it: valid, changed, or incomplete. It is not signed; its limits are written down |
 | **Two futures** | 1,200 **simulated** purchases with ReclaimRail and with a simpler approach. ReclaimRail earns less there and causes fewer double payments and late messages. No real income |
-| **Recovery on the original order** | A failed payment is finished on the same order instead of a second one, credited once, and the shop gets a signed result. **Off by default, tested with a simulated Razorpay only**, also through all running processes with a sample shop. The page for the customer works and is not designed yet |
+| **Recovery on the original order** | A failed payment is finished on the same order instead of a second one, credited once, and the shop gets a signed result. **Off by default, tested with a simulated Razorpay only**, also through all running processes with a sample shop. The page for the customer works and is not designed yet. **It ends at the shop:** the shop has to write to its customer. The sample shop does not do that yet; it shows the address on its own page |
 | **A purchase that ended** | The shop reports "cancelled", "expired" or a new amount. Every open step stops, an open link is cancelled, and money that comes all the same goes to a person |
 | **"May I collect?"** | Other agents of a shop ask before they charge or write, over HTTP or MCP. The answer is allow, wait or deny, for two minutes. It only reads. **Off by default** |
 | **Promised days and waiting approvals** | A person confirms each day that a customer names; until then nobody writes. A waiting approval gets a notice with a link that works once. **Off by default; no notice was ever really sent.** An e-mail transport exists, tried with a stand-in server, and waits for a sender |
@@ -163,7 +163,8 @@ Messages to customers leave from 9:00 to 21:00 in the shop's time zone (`RECLAIM
 An approval request ends after 24 hours (`86400` seconds) and never renews itself.
 
 `RECLAIMRAIL_RESEND_API_KEY` and the demo recipient are optional and used only for the controlled
-recovery-email demonstration. The sample values above are names, never real secrets.
+recovery-email demonstration of the Payment Lab, to that one inbox. No delivery record of it was kept, and an answer to the
+e-mail is read by nobody. Leave both empty for the Test Mode run. The sample values above are names, never real secrets.
 
 Configure the frontend server bridge in `apps/web/.env.local`. Keep its reviewer, operator and
 Payment Lab tokens equal to the backend values; never expose any provider secret to browser code.
@@ -207,6 +208,7 @@ Razorpay Test Mode dashboard; API keys and source code do not need to change.
 1. Start a Razorpay Test Mode payment from **Live demo**.
 2. Produce a provider-recorded failed payment.
 3. Watch ReclaimRail open the recovery case and save the planned action and any AI evidence.
+   A clear failure, such as a wrong PIN, goes on at once. **An unclear one waits 24 hours,** and then a person decides.
 4. For an amount of ₹10,000 or more, open **Human reviews**, record a reason, and
    approve or reject the exact protected action.
 5. On approval, inspect the real hosted Razorpay Test Payment Link under
@@ -284,19 +286,21 @@ Every number, its raw file and how to rebuild it: [`ENGINEERING-EVIDENCE.md`](do
 | One AI call read 31 of 40 invented customer messages exactly right, the written rules 9 | real model, invented messages |
 | **The AI investigator did not pass its pilot:** 1 of 6 answers accepted, nothing added to the rules. Since corrected, not evaluated again | real model, invented purchases |
 | A newer simulation reacts to the cause of a failure. In its first small run (120 invented checkouts) no approach was clearly better than another | simulation, too small to decide |
-| A failed payment runs through API, nine workers, customer page and sample shop to one credit, one delivery and a receipt. Off by default | automated tests with the real processes, simulated Razorpay |
+| A failed payment runs through API, nine workers, customer page and sample shop to one credit, one delivery and a receipt. Off by default | automated tests with the real processes, simulated Razorpay. The shop shows the address itself; no message to the customer is part of it |
 | Written rules name why an invented purchase failed in 24 of 24 cases. For Razorpay's documented reasons the goal of 90% was **missed first (83 of 93)**, then 85 of 93 after corrections. No decision uses it | automated tests, cases of our own |
 | Our estimate of extra money held a known truth in 94 to 98% of the runs. **No learned choice has been shown to beat today's product,** and in one of two invented worlds a simple rule beat the learner | simulation |
 | An agent that asks our guard first wrote 519 instead of 14,926 messages after a payment, and 299 instead of 4,250 customers paid twice. **It missed three of its five goals, and fewer purchases were paid in the end:** 7,379 instead of 8,752 of 10,000 | simulation; the same with the last rules |
 | **The guard is right about what our records hold and blind to the rest:** with the fact in our records 0 of 22 dangerous questions got through and 0 of 22 harmless ones were held back; without it 5 of 9 and 4 of 9 | automated tests, invented pairs |
-| The written rules let no "stop" of 60 through. **But they understand only 20 of them: 40 wait until a person has read them,** and meanwhile another purchase of the same person is not held back. They also hold back all 60 harmless twins | invented messages, written and labelled by an AI helper |
+| The written rules let no "stop" of 60 through. **But they understand only 20 of them: 40 wait until a person has read them.** Until then the other purchases of the same customer at that shop wait too. They also hold back all 60 harmless twins | invented messages, written and labelled by an AI helper |
 | **Our rules for promised days are not good enough to act alone:** in three new sets of messages they accepted 7 of 80, 2 of 100 and 8 of 100 wrong days. So a person confirms each one | invented messages, labels by an AI helper |
 | When a refund of a double payment fails at Razorpay, the warning about it comes back and nothing counts as recovered. Refunds that contradict each other go to a person. Nobody is charged, written to or asked because of a refund | automated tests, simulated Razorpay. How Razorpay really changes the returned total is not known yet |
 | A second calculation, which shares no code with the first, works out paid, returned and credited money from the stored events alone. It found all 28 faults that were planted, and no difference in the stories, replays and the run with all processes. A difference is shown to a person; it pauses nobody and corrects nothing. **It cannot see an event that never reached us** | automated tests, simulated Razorpay |
+| A model can be asked beside the payment rules, but **no request can leave** before a gate passes. With perfect choices from the saved runs a strategist would have brought at most Rs 718 more on 120 purchases, one sale; with the two steps the product offers today, no sale | automated tests with a stand-in; simulation, an upper limit |
 | All eight situations of a connected shop run through a sample shop, with a page for its staff. Nobody outside the project has set it up yet | automated tests with the real processes, simulated Razorpay |
 | One ₹10,001 recovery with approval, on 2 September 2026 with an older version | Razorpay Test Mode, described in pull request 14 |
 
-Not shown yet: real customers or income, a Test Mode run with today's version, and any money that AI adds.
+Not shown yet: real customers or income, a Test Mode run with today's version (its tools and [runbook](docs/product/TEST-MODE-RUN.md) are ready),
+a message that reaches a customer on the original order, and any money that AI adds.
 
 ## Verification
 
@@ -362,8 +366,8 @@ The submission video should show, in this order:
 
 1. The problem and ReclaimRail control boundary.
 2. A provider-recorded failed Test Mode payment.
-3. The evidence-linked proposal and the deterministic policy verdict.
-4. The automatic low-value path or protected high-value approval path.
+3. The planned action with its evidence, and the deterministic policy verdict.
+4. The automatic low-value path after a clear failure, or the protected high-value approval path.
 5. The hosted Razorpay recovery link and successful Test Mode payment.
 6. The recovered Outcome Ledger entry and tamper-evident case audit chain.
 

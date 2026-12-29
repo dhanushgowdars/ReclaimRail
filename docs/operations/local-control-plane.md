@@ -189,6 +189,7 @@ the work for promises and for the check after a charge that another agent was al
 | promises | `PAYMENT_PROMISES_ENABLED` | **somebody must look at `GET /recovery/promises`**; until a decision, contact waits |
 | notices about approvals | `APPROVAL_NOTICES_ENABLED`, `APPROVAL_NOTICE_KEY`, `APPROVAL_NOTICE_PAGE_URL` | the health of `recovery-outcome` counts them. The transport is `simulated`: nothing is sent |
 | saved explanations of failures | `SHADOW_DIAGNOSIS_ENABLED`, `PAYMENT_DIAGNOSIS_MODEL=recorded` | they stay off until `POST /recovery/ai-modes/failure_explanation` sets `recorded` for one shop. No model is asked |
+| a model beside the payment rules | nothing to try: `PAYMENT_DIAGNOSIS_MODEL=shadow` and `RECOVERY_STRATEGIST_MODE=shadow` start and ask nobody | the health of `incident-detection` shows `explanations_gate_missing` |
 | how often stops are missed | nothing | `GET /recovery/missed-stops?account_id=…` |
 | does the money follow from the raw events | look at each difference yourself: the worker `recovery-compensation` checks all the time, writes `Money difference for a person to look at` to its log and counts it in `/health/workers` (`money_differences`). It pauses nobody and corrects nothing (`DEC-257`). Right after a long queue a difference can go away by itself | `GET /recovery/money-check?account_id=…`, or in `apps/api`: `uv run --frozen python -m app.reconciliation --account …`. Without `--account` it also shows purchases of which nobody knows the shop |
 

@@ -92,6 +92,10 @@ Hours for messages change no rule here. A message that waited for the morning is
 no approval or link is extended: `test_contact_hours_integration.py`. Connections between records never say "not paid": `test_evidence_connections.py`.
 A model that an operator asked can change no payment, contact or approval: `test_requested_investigation_integration.py`.
 
+The end of a payment link, an order without a receipt and a word that goes on after a harmless message change no rule here (`DEC-276` to `DEC-278`).
+Before each contact the end that Razorpay names is compared as well (rule 31): `test_the_link_ends_when_it_must_integration.py`. That a stop, a payment, a missing or
+old yes and the hours still win over "harmless" (rules 12, 13, 26 and 27): `test_a_harmless_message_ends_the_wait_integration.py`.
+
 Rules 12 and 13 for a yes about a message are proved in `test_ended_plans_integration.py`: `test_a_yes_to_a_message_ends_when_its_facts_change`.
 
 Rule 10 for customer messages, and the stop before a link (rule 27), are proved in `test_customer_message_integration.py`:

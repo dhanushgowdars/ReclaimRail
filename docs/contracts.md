@@ -744,6 +744,41 @@ Execution requirements:
 
 `SKIPPED` is used when revalidation shows that the action is no longer necessary or safe.
 
+### The end of a payment link
+
+Since 29 December 2026 (`DEC-278`, T-167). We ask for an end (`expire_by`), and **only Razorpay's own answer proves it.** `provider_action_expires_at` holds what Razorpay said, never our own request.
+
+| Razorpay says about the end | What happens |
+| --- | --- |
+| our time, or an earlier one | the link is used. Its time is the one of Razorpay |
+| nothing, `0`, or a later time | nobody is written to and the link is cancelled at Razorpay. The case gets the reason `payment_link_deadline_not_confirmed` and the event `action.payment_link.deadline_not_kept` with both times |
+| still open when its end is reached | the same with `payment_link_open_after_deadline` |
+
+- It is asked when the link is made, when a lost link is found, at each look at the link, and just before the first message and the reminder. A payment that Razorpay shows is named before a missing end.
+- **Until Razorpay confirms the cancelling, the case stays open** with its reason and `action.payment_link.cancellation_failed`. The worker tries again after 30 seconds, 2 and 10 minutes; then **a person sees the case** (`escalated`) and it is tried once an hour. When the purchase is paid in the meantime, it is tried every minute as before, because the link could take a second payment. While the link is not over, the purchase gets no new case, link, address or message, also when two orders turn out to be one purchase. If both orders already had a link by then, the second one stays unsent.
+- A case with a dispute stays with its person after the link is over. Every other case closes with the reason and holds up no later recovery.
+- At or after the end no message and no reminder leaves, also when Razorpay still calls the link open.
+- Closing a case says nothing about Razorpay. A payment on the link that is told later still counts, once, by the rules of the ledger.
+
+**What Razorpay really answers, and how exactly it ends a link at that second, was not observed.** All answers in the tests are written by us.
+
+### Every time limit, and what it ends
+
+Defaults of the code. Contact hours say when we may write; they never make a payment valid for longer.
+
+| Time | Setting and default | Starts | Checked by | When it is over |
+| --- | --- | --- | --- | --- |
+| Payment link | `RECLAIMRAIL_RECOVERY_PAYMENT_LINK_EXPIRY_HOURS`, 24 h (1 to 168) | when the link is asked for | Razorpay (`expire_by`, seconds, UTC), and we before each contact | case `cancelled`, `payment_link_expired_without_recovery`, nothing earned |
+| Address of the original order | `RECLAIMRAIL_ORIGINAL_ORDER_ADDRESS_MINUTES`, 60 min (5 min to 1 day) | when it is made, also if its message waits | our server at each opening, again before Checkout when the page stood open, and at each try to tell the shop | address `expired`. The order at Razorpay stays as it is (section 36) |
+| Contact hours | 9 to 21 h, `Asia/Kolkata`; per shop `RECLAIMRAIL_MERCHANT_CONTACT_HOURS` | each day | before each message, reminder and first word to the shop | it waits for the next opening. A link needs 2 more hours then, otherwise a person gets the case |
+| Reminder | 6 h after the first message (`DEC-066`), no setting | when the first message was accepted | message worker, looks again after 15 min | one at most, for links only, never in the last 2 h of the link. It never moves an end |
+| Unclear failure | 24 h (invariant 30) | the failed payment | policy, again before each step | recovery may ask, if a person agrees |
+| Approval | `RECLAIMRAIL_RECOVERY_APPROVAL_TTL_SECONDS`, 24 h | when it is asked for | before the step, and when a word that waited goes on | asked again, or a person has the case |
+| No permission to write | 1 day | the case | recovery worker | case `exhausted`, `no_contact_permission` |
+| Message of a customer that nobody answered | shown as late after 24 h | when it arrived | message worker | **nothing is released.** Contact waits for a person |
+
+A case has no end of its own. It ends with its link, with a payment, with a stop, or a person has it.
+
 ## 21. Human Review Contract
 
 ### Endpoints
@@ -814,7 +849,7 @@ Worked out when the case is planned **and again at the moment of the request**, 
 | `POST` | `/recovery/approvals/{id}/decision` | Approve or reject one gated action |
 | `POST` | `/merchant/customer-messages` | Signed by the shop: what a customer wrote about one purchase (section 28) |
 | `GET` | `/recovery/customer-messages` | Messages waiting for a person, or one (`message_id`, `account_id`): the reading of the rules and of an AI with the quoted words from our text, our verdict on each claim, what came of asking an AI (`ai_outcome`), and what a person still decides (`person_decides`, `contact`) |
-| `POST` | `/recovery/customer-messages/{id}/resolve` | A person has read the message; the pause ends |
+| `POST` | `/recovery/customer-messages/{id}/resolve` | A person has read the message; the pause ends. `finding: "harmless"` says more: it was no stop (section 28) |
 | `GET` | `/recovery/dashboard/cases/{id}/investigations` | Investigations of a case with every checked and refused part (section 29) |
 | `GET` | `/recovery/dashboard/cases/{id}/decisions` | Decisions of a case with alternatives, sources and next look (section 30) |
 | `GET` | `/recovery/dashboard/outages`, `/recovery/dashboard/outages/{id}` | Outages with evidence, history, steps and cases; read only (section 31) |
@@ -984,6 +1019,8 @@ Status: built, and tested with a simulated Razorpay. Not yet used by a real shop
   before a message asks Razorpay about all of them, and about every registered order that Razorpay confirmed.
 - **Receipts do not join orders.** Razorpay says that a receipt [must be unique](https://razorpay.com/docs/api/orders/create/).
   The old setting `merchant_purchase_from_receipt` stays off; it can only name a purchase with one order.
+- **An order may have no receipt** (T-163, `DEC-276`). `null`, a missing field and an empty text mean the same: we know no receipt. The number then comes only from the notes of the order or from the shop's signed report.
+  Without any number the purchase stays on its own order: it is never joined and no number is guessed. With `merchant_purchase_from_receipt` on it stays unchecked and recovery does not start.
 
 ### The gap
 
@@ -1090,6 +1127,7 @@ Each claim is compared with the stored evidence of the same purchase, again at e
 | Says paid without support, dispute, contradiction, unsure stop, not understood | no new link or message **for this purchase** until a person has read it, without a time limit. An unsure stop and a message that is not understood also hold the other purchases of the same customer at this shop: same key and a matching stored fingerprint. An unknown customer holds only this purchase |
 | Promise to pay | recorded only |
 | "You may write to me" | grants nothing; a person reads it |
+| A person read it and says `finding: "harmless"` | the first word to the shop about an address may go on, once (section 36). Only for a message that was held as a possible stop, otherwise 422; a second answer gives 409. **Read without this finding** releases later messages as before, but not that word |
 
 Why a message waits has one of three kinds, and the API names it (`pause_kind`): `mandatory` (money, dispute, contradiction, possible stop), `contact_ended`, or
 `language_only` (nothing but "not understood"). All three end only through a person or stay. Whether an AI could settle the last kind is measured, never done.
@@ -1597,6 +1635,19 @@ One address belongs to one purchase and its original Razorpay order.
 - A refund changes the ledger, not the state.
 
 **Why it was closed:** `purchase_paid`, `customer_stopped`, `dispute`, `newer_order`, `purchase_joined`, `needs_person`, `recovery_ended`, `purchase_ended` and `amount_changed` (the shop said so, section 38).
+
+### A possible stop before the first word to the shop
+
+Since 29 December 2026 (`DEC-277`, T-154). Code: `possible_stop_hold.py`, called by `shop_delivery_service.py`.
+
+1. The same customer wrote something that may be a stop, and nobody answered. The word to the shop waits, Razorpay is not asked, and the case says so (`action.pay_address.waits_for_message`).
+2. An operator finds **every** such message harmless. Then everything is judged again at that moment: payment, order, permission, stop, dispute, other messages, limits, contact hours, end of the address, and the approval with today's facts. The word leaves (`action.pay_address.goes_on_after_message`).
+3. **Once for each purchase.** The step and the claim of the message are written together, so two workers cannot both do it. A repeat after an unclear answer of the shop is the same `event_id`.
+4. A person gets the case (`action.pay_address.does_not_go_on`) when a message was read without the finding, when it had gone on once before, or when a needed approval is missing, too old or about other facts.
+
+**Only a word that has waited needs the finding.** A message that was read before its address was made holds nothing any more, as for links (`DEC-267`). A word that goes on in the last minute of its address is still sent; no shortest time is set.
+
+A real stop, a payment or the end of the address wins at any time. The wait never moves the end of the address.
 
 ### The address
 

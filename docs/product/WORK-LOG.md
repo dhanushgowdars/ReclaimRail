@@ -2875,3 +2875,23 @@ Written by its session, brought in here. Base `0695d26`. EFF-09, AR-10, AR-12; T
 **Compared by reading, nothing was run:** each function that the review names, at `7e94dc3` and at `2648bbd`, by its parsed code. Of the nine corrections only the functions of T-105 and T-106 changed. **This corrects the first form of this batch,** which had marked parts of T-83 and T-110 for another look, because it compared files and not functions. The 39 tests of the archive and the file in `main` are the same, byte for byte.
 
 **Not run:** any test, trial, patch or simulation of the archives, EFF-05, Razorpay, a model, e-mail.
+
+## 29 December 2026: session A, from a failure to its end (scope 2)
+
+`DEC-276` to `DEC-278`; F-24, F-06, AR-14; T-154, T-163, T-167. Base `c6b68eb`, branch `claude/brave-johnson-73vkrl`, [56](https://github.com/dhanushgowdars/ReclaimRail/pull/56). Before the first change: `main`, the pull requests 51 to 54 and the run of `main` [52552066160](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52552066160), all twelve jobs passed. Own PostgreSQL 16 and Redis, thrown away after it. No table, migration, setting or default changed. Files of the sample shop, the demo and the AI were not touched.
+
+**1. An order without a receipt** (T-163). Shown first through the real adapter with written answers: 9 of 17 tests failed, all pass now. The other 8 keep what was right: known receipts, two different numbers, two shops.
+
+**2. Going on after a harmless message** (T-154). The word to the shop waits, the history says so, and after the finding "harmless" for every such message it leaves once. 27 stories: reading alone, two decisions, two workers, two people, a real stop, money that came meanwhile, another open message, the hours, a second message, an unclear answer of the shop, the end of the address, a yes that is missing, old or about other facts.
+
+**3. The end of a link** (T-167), found while tracing each time limit. 18 of 25 stories failed at the base, all pass. With the stories of the independent read there are 35. Silence before, at and after the end and after a restart: one message, one reminder, one end, nothing earned. A payment that is told later counts once.
+
+**What was looked at and is right already:** the address of the original order ends on our server at each opening, and a customer who had Checkout open before can finish (`test_original_order_recovery_integration.py`). A payment before the reminder and an unclear dispatch: `test_recovery_reminder_integration.py`. An ordinary failure and the Payment Lab have separate ways in; both switches are off by default.
+
+**The independent read:** one reader who wrote none of it, on a database of its own. **First look, 7 points.** Corrected: two joined orders could get a second link and message beside one that was not over; cancelling was tried every minute for ever and no person saw it; a disputed case left its person; the id of our own action was lost for an order without a receipt. Listed: reading a message before the address exists is enough (`DEC-267`), Razorpay ending a link some seconds late, no shortest time left for an address. **Second look, only at these corrections,** found three more: a case nobody could close, which held up a joined order; the same two orders joined the other way round; an hour of waiting although the purchase was paid. All corrected. 12 stories failed on the older commits and pass now. The last three corrections were checked by tests and not read again.
+
+One older test let a first message leave after nine days on a link of one day. It now uses a link that lives longer, because no message leaves after the end of its link any more.
+
+**Checks here,** in parallel parts: ruff, mypy (406 files), the three new files, their direct neighbours and `studies` (154 tests: the saved results come out again). GitHub Actions: on the page of the pull request.
+
+**Not run:** the whole suite on this computer, Razorpay, a model, e-mail or SMS, EFF-05, Stage 2.6, a pilot, a benchmark. T-164 stays as careful as it was, T-135 is not touched. **The joined journey with the sample shop is not accepted by this.**

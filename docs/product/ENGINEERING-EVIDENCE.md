@@ -124,6 +124,7 @@ Phases 1 to 13 were built before the documents of today existed. Their evidence 
 | **Batch 1, merge** | merged as `0695d26` | [50](https://github.com/dhanushgowdars/ReclaimRail/pull/50), last commit `3bc0775` | `main`: [52521360848](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52521360848), passed | TEST |
 | **Three archives about `7e94dc3`** (AR-06, AR-09, AR-11, AR-13, F-27, EFF-05; `DEC-275`) | nine corrections confirmed; **against us at that commit:** five others not or only partly, a money request without the person it needed (27 of 39 tests), and a declared study that cannot decide its question. Details below, "Three archives about `7e94dc3`" | made at `7e94dc3`; corrections `622f4d3` and others in [50](https://github.com/dhanushgowdars/ReclaimRail/pull/50) | not run on GitHub; the 39 tests and all named tests since: [52535425807](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52535425807) | TEST, SIMULATION, reading. Archives with the owner, hashes below |
 | **Review of `main` at `2648bbd`**, 29 December 2026 | read-only, code and documents, by several readers (AI helpers). It found that nobody writes to the customer on the original order (T-162), the receipt that may be missing (T-163), two spellings (T-164), a promise rule that cannot be reached (T-165) and raw events without an end (T-166). **Nothing was run, so no defect is shown by a test** | - | not run | reading only |
+| **Session A, scope 2: from a failure to its end** (F-24, F-06, AR-14; T-154, T-163, T-167; `DEC-276` to `DEC-278`) | 9 of 17 tests for orders without a receipt and 18 of 25 for the end of a link **failed before,** all pass; after "harmless" the shop hears 0 → 1 words, never 2. The independent read found three real errors in the first form of T-167 and three smaller ones in their correction; all are corrected, each with a test that failed before. **Against it:** the simulated Razorpay had never named the end of a link, so no earlier test could notice T-167. How Razorpay really answers about ends and receipts was not seen | [56](https://github.com/dhanushgowdars/ReclaimRail/pull/56) | on the page of the pull request | TEST. No raw file |
 
 Every listed run ended with success, unless its row says otherwise. Test numbers were counted locally by the author of the change. They count test functions with all their cases, and say how much is
 checked, not how good it is. Phases 18 to 23 were not built as phases: Stages 1 to 6 took over their requirements.
@@ -353,6 +354,7 @@ Each by a reader (an AI helper) that had not written the code, several with tria
 | Task A | 4 real points, 2 limits | 4 corrected, 2 listed | yes, with the reader's probes |
 | Task B | 5 points; no way for a request to leave | all corrected; found in the second look: 1, corrected | yes, the last one no |
 | Task C, the runbook | 20 remarks, 11 block or mislead | all corrected | no |
+| Session A, scope 2 | 7 points: 2 serious, 1 medium, 4 small | 4 corrected, 3 listed as rule or limit; found in the second look: 3, all corrected | yes, with the reader's probes; the last three no, only by tests |
 
 ### Three archives about `7e94dc3`
 

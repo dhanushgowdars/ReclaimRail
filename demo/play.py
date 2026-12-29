@@ -39,6 +39,8 @@ TIMED_OUT = {
 NEARLY_A_DAY = DAY - 120
 # At the end we wait this long and look at everything again: a step may come late.
 LOOK_AGAIN_AFTER = 20
+# A question that is asked again and again would be a fault of its own.
+MOST_ASKED_AGAIN = 2
 # All that one play may cause at Razorpay: the orders of five customers, and the link of story 3.
 ORDER, LINK = "POST /v1/orders", "POST /v1/payment_links"
 WHOLE_PLAY = [ORDER] * 5 + [LINK]
@@ -585,11 +587,15 @@ def still_open(demo: Demo, each: Waiting, now: dict[str, Any]) -> None:
         demo.checked(
             each.approval_id in [item["approval_id"] for item in ended]
             and {item["invalidation_reason"] for item in ended} == {"payment_evidence_changed"}
-            and all(item["decided_at"] is None for item in ended),
+            and all(item["decided_at"] is None for item in ended)
+            and len(ended) <= MOST_ASKED_AGAIN,
             "Razorpay was read again meanwhile, so the first question ended and was asked again",
         )
     demo.checked(
-        now["decided_at"] is None and len(demo.approvals(each.case_id)) == 1,
+        now["decided_at"] is None
+        and len(demo.approvals(each.case_id)) == 1
+        and not demo.approvals(each.case_id, "approved")
+        and not demo.approvals(each.case_id, "rejected"),
         "one question to a person is still open, and nobody has decided",
     )
 

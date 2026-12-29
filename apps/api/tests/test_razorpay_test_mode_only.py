@@ -33,6 +33,7 @@ from app.integrations.razorpay.payment_links import (
 )
 from app.workers import (
     recovery_action_worker,
+    recovery_compensation_worker,
     recovery_message_worker,
     recovery_outcome_worker,
 )
@@ -65,6 +66,7 @@ WORKERS: list[tuple[Any, Callable[..., Any]]] = [
     (recovery_action_worker, recovery_action_worker.run_recovery_action_worker),
     (recovery_message_worker, recovery_message_worker.run_recovery_message_worker),
     (recovery_outcome_worker, recovery_outcome_worker.run_recovery_outcome_worker),
+    (recovery_compensation_worker, recovery_compensation_worker.run_recovery_compensation_worker),
 ]
 
 

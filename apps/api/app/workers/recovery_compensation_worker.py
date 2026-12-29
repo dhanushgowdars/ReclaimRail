@@ -9,6 +9,7 @@ from app.core.database import close_database, get_session_factory
 from app.integrations.razorpay.payment_links import (
     create_razorpay_payment_link_provider,
 )
+from app.integrations.razorpay.test_mode import why_razorpay_cannot_be_asked
 from app.services.money_difference_monitor import MoneyRound, report_money_differences
 from app.services.recovery_compensation_batch import (
     RecoveryCompensationBatchResult,
@@ -64,7 +65,7 @@ async def run_recovery_compensation_worker(
 
     if provider is None:
         raise RuntimeError(
-            "Razorpay Key ID and Key Secret are required for the recovery compensation worker",
+            why_razorpay_cannot_be_asked(settings, "the recovery compensation worker"),
         )
 
     session_factory = get_session_factory()

@@ -34,6 +34,8 @@ DATABASE = "reclaimrail_simulated_demo"
 # Behind it stands which run it belongs to, so that no two runs are mixed.
 MARK = "Made by the simulated demo of ReclaimRail. The demo may delete it."
 MARK_KEY = "reclaimrail-simulated-demo"
+# Longer than any end of a process. After it the number belongs to nobody again.
+MARK_STAYS_SECONDS = 300
 MARK_FILE = "made-by-the-simulated-demo.txt"
 LOGS = ("razorpay", "shop", "api", "webhook", "workers", "web", "door")
 KEPT = ("razorpay.json", "shop.sqlite3", *(f"{name}.log" for name in LOGS))
@@ -210,8 +212,9 @@ def reset(database_url: str, redis_url: str, folder: Path) -> int:
         if of_redis is not None and of_redis.startswith(MARK):
             redis.flushdb()
             # A worker that is just ending may still write a sign of life. It must not look like the
-            # data of somebody else, so the mark stays. It names no run: the next start may take it.
-            redis.set(MARK_KEY, MARK)
+            # data of somebody else, so the mark stays for a while. It names no run: the next start
+            # may take it. It ends by itself, or a later reset would empty data of somebody else.
+            redis.set(MARK_KEY, MARK, ex=MARK_STAYS_SECONDS)
         elif of_redis is not None:
             left.append(f"{place}: it holds data without the mark of the demo")
     if of_folder is not None and not of_folder.startswith(MARK):

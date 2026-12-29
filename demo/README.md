@@ -65,5 +65,6 @@ python -m demo.local reset --database-url ... --redis-url ...
 It makes its own database `reclaimrail_simulated_demo`, and takes a Redis database and a folder (`--folder`, else
 `.runtime/demo`) only when they are empty. It marks all three with the same run. It starts only when they belong
 together, and deletes nothing without its mark. A reset is refused while the demo runs. What it leaves alone it names, and
-then it ends with 1. One key stays in Redis after a reset: the mark, so that the next start may use it. Here nothing but the client of the product and a closed proxy keep it from
-the outside, so the containers are the better proof.
+then it ends with 1. One key stays in Redis for five minutes after a reset: the mark, so that the next start may use it.
+Here nothing but the client of the product and a closed proxy keep it from the outside, so the containers are the better
+proof.

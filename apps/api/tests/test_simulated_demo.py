@@ -208,6 +208,7 @@ def test_the_demo_without_containers_takes_nothing_from_this_computer(
 
 class FakeRedis:
     kept: dict[str, bytes] = {}
+    ends_after: dict[str, int | None] = {}
     after_the_flush: str | None = None
 
     @classmethod
@@ -220,8 +221,9 @@ class FakeRedis:
     def get(self, key: str) -> bytes | None:
         return self.kept.get(key)
 
-    def set(self, key: str, value: str) -> None:
+    def set(self, key: str, value: str, ex: int | None = None) -> None:
         self.kept[key] = value.encode()
+        self.ends_after[key] = ex
 
     def dbsize(self) -> int:
         return len(self.kept)
@@ -277,6 +279,7 @@ def test_a_reset_empties_the_demo_and_a_late_sign_of_life_does_not_stop_the_next
         local.prepare(DATABASE, REDIS, folder)
         run = (folder / local.MARK_FILE).read_text(encoding="utf-8")
         assert server.mark == run == FakeRedis.kept[local.MARK_KEY].decode()
+        assert FakeRedis.ends_after[local.MARK_KEY] is None, "the mark of a run stays"
         # The same run may start again, also when Redis forgot everything.
         FakeRedis.kept.clear()
         local.prepare(DATABASE, REDIS, folder)
@@ -285,6 +288,8 @@ def test_a_reset_empties_the_demo_and_a_late_sign_of_life_does_not_stop_the_next
         monkeypatch.setattr(FakeRedis, "after_the_flush", "worker-heartbeat")
         assert local.reset(DATABASE, REDIS, folder) == 0
         assert "empty again" in capsys.readouterr().out
+        # Else a later reset would empty what somebody else put there.
+        assert FakeRedis.ends_after[local.MARK_KEY] == local.MARK_STAYS_SECONDS
         assert [path.name for path in folder.iterdir()] == ["mine.txt"] and server.mark is None
         assert local.reset(DATABASE, REDIS, folder) == 1, "a file of somebody else is left"
         folder = tmp_path / "next"
@@ -365,6 +370,7 @@ class Finished(play.Demo):
         self.credits = [{"recovery_case_id": "one", "amount_minor": 49900}]
         self.open = {"high": ["q1"], "day": ["q2"], "held": []}
         self.ended: list[dict[str, Any]] = []
+        self.decided: list[dict[str, Any]] = []
         self.steps: dict[str, list[dict[str, str]]] = {}
         self.orders = {
             key: {
@@ -389,6 +395,8 @@ class Finished(play.Demo):
     def approvals(self, case_id: str, status: str = "pending") -> list[dict[str, Any]]:
         if status == "invalidated":
             return self.ended
+        if status in ("approved", "rejected"):
+            return [item for item in self.decided if item["status"] == status]
         return [{"approval_id": each, "decided_at": None} for each in self.open[case_id]]
 
     def case(self, case_id: str) -> dict[str, Any]:
@@ -449,6 +457,16 @@ def asked_again_without_a_trace(after: Finished) -> None:
     after.open["day"][:] = ["q5"]
 
 
+def asked_again_and_again(after: Finished) -> None:
+    for _ in range(play.MOST_ASKED_AGAIN + 1):
+        asked_again(after)
+
+
+def approved_beside_a_new_question(after: Finished) -> None:
+    asked_again(after)
+    after.decided.append({"approval_id": "q6", "status": "approved"})
+
+
 def second_question(after: Finished) -> None:
     after.open["high"].append("q3")
 
@@ -474,6 +492,8 @@ def difference_on_the_second_page(after: Finished) -> None:
         (asked_again, ""),
         (asked_again_for_another_reason, "was asked again"),
         (asked_again_without_a_trace, "was asked again"),
+        (asked_again_and_again, "was asked again"),
+        (approved_beside_a_new_question, "nobody has decided"),
         (closed_question, "the question to a person"),
         (second_question, "more than once"),
         (question_too_early, "before the hold ends"),

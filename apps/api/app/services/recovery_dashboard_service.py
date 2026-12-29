@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Subquery, and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, Subquery, and_, exists, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.incident import RevenueIncident
@@ -247,6 +247,8 @@ async def load_recovery_dashboard_summary(
     currency: str,
 ) -> RecoveryDashboardSummary:
     normalized_currency = normalize_dashboard_currency(currency)
+    # PostgreSQL would compile these queries anew each time, which takes longer than running them.
+    await session.execute(text("SET LOCAL jit = off"))
     revenue_at_risk_minor, active_case_count = await _total(
         session,
         normalized_currency,

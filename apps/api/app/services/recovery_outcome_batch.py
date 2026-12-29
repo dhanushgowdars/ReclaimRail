@@ -542,7 +542,8 @@ def _unrecorded_double_payments(event_type: str) -> Select[tuple[UUID]]:
                 (DOUBLE_PAYMENT_FOUND, DOUBLE_PAYMENT_RETURNED, DOUBLE_PAYMENT_OPEN_AGAIN)
             ),
         )
-        .order_by(RecoveryAuditEvent.occurred_at.desc(), RecoveryAuditEvent.sequence_number.desc())
+        # By the clock of the database: the clock of a worker may be behind.
+        .order_by(RecoveryAuditEvent.created_at.desc(), RecoveryAuditEvent.sequence_number.desc())
         .limit(1)
         .correlate(Purchase)
         .scalar_subquery()

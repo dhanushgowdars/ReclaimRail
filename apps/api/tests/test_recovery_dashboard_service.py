@@ -48,6 +48,7 @@ def test_rejects_invalid_dashboard_currency(value: str) -> None:
 async def test_loads_currency_scoped_verified_dashboard_summary() -> None:
     session = AsyncMock(spec=AsyncSession)
     session.execute.side_effect = (
+        None,
         build_query_result(725_000, 4),
         build_query_result(349_900, 2),
         build_query_result(70_000, 1),
@@ -81,7 +82,9 @@ async def test_loads_currency_scoped_verified_dashboard_summary() -> None:
     assert summary.recovered_case_count == 2
     assert summary.pending_outcome_count == 1
     assert summary.open_incident_count == 3
-    assert session.execute.await_count == 5
+    # Five totals, and before them the one line that keeps PostgreSQL from compiling each of them.
+    assert str(session.execute.await_args_list[0].args[0]) == "SET LOCAL jit = off"
+    assert session.execute.await_count == 1 + 5
 
 
 @pytest.mark.asyncio

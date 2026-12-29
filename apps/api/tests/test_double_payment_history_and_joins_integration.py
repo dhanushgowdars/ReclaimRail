@@ -24,7 +24,7 @@ from app.services.recovery_audit_store import (
 from tests.money_check import codes, money_of, no_difference
 from tests.test_ended_and_held_recoveries_integration import tell
 from tests.test_original_order_recovery_integration import World, failed_payment_of, ready, world
-from tests.test_purchase_recovery_integration import Shop, at, shop
+from tests.test_purchase_recovery_integration import AMOUNT, Shop, at, shop
 from tests.test_recovery_receipt_integration import issue, receipts
 from tests.test_refund_finality_integration import (
     RECOVERED,
@@ -115,6 +115,22 @@ async def test_quiet_rounds_write_nothing_however_many_purchases_were_paid_twice
         [FOUND, RETURNED],
         *[[FOUND]] * (purchases - 1),
     ]
+
+
+async def test_a_worker_whose_clock_is_behind_repeats_no_entry(shop: Shop) -> None:
+    """Its entries carry its own time. The last one is the one that the database got last."""
+    case_id = await paid_twice(shop)
+    await one_round(shop, 100)
+    await refund(shop, "b", "processed", 101)
+    await one_round(shop, 90)
+    await refund(shop, "b", "failed", 103)
+    await one_round(shop, 102)
+    before = await told(shop, case_id)
+    assert before == [FOUND, RETURNED, AGAIN]
+    await refund(shop, "b", "processed", 104, refund_id="r2", made=104, told=AMOUNT)
+    written = [await one_round(shop, minute) for minute in (84, 85, 86, 87, 105, 106)]
+    assert written == [1, 0, 0, 0, 0, 0]
+    assert await told(shop, case_id) == [*before, RETURNED]
 
 
 @pytest.mark.parametrize(

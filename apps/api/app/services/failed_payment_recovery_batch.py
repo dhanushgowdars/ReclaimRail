@@ -22,11 +22,14 @@ from app.db.models.order_registration import OrderRegistration, OrderRegistratio
 from app.db.models.payment import PaymentAttempt, PaymentStateTransition
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.purchase import Purchase, PurchaseStatus
+from app.db.models.purchase_ending import PurchaseStatusReport
 from app.db.models.recovery import RecoveryAction, RecoveryAuditActor, RecoveryCase
 from app.db.models.webhook import WebhookEvent
 from app.domain.incidents.lifecycle import DEFAULT_LIFECYCLE_POLICY, LifecyclePolicy
 from app.domain.investigation import InvestigationBudgets
 from app.domain.payments import PaymentState
+from app.domain.purchase_endings.reports import ENDS, MOST_REPORTS
+from app.domain.purchase_endings.reports import PurchaseStatus as ShopSaid
 from app.domain.recovery import (
     DEFAULT_RECOVERY_PLANNER_POLICY,
     ContactHoursPolicy,
@@ -49,6 +52,7 @@ from app.services.outage_resumption import join_resumption
 from app.services.payment_check_service import check_purchase_payments_now
 from app.services.payment_lab_recovery_service import reschedule_active_incident_wait
 from app.services.payment_truth_reconciliation import CONTROLLED_SYNTHETIC_EVIDENCE_SOURCES
+from app.services.purchase_ending_effects import the_shop_said
 from app.services.recovery_agent_service import execute_recovery_agent
 from app.services.recovery_approval_service import (
     DEFAULT_APPROVAL_THRESHOLD_MINOR,
@@ -139,10 +143,10 @@ def _no_case_stands_against_it() -> ColumnElement[bool]:
     """A purchase has one case. Each new amount of the shop allows one more, never two at once.
 
     The older ones must have ended because of the amount, and the payment must have failed after
-    the ones they are about, with another amount than the newest of them.
+    the ones they are about. The amount of the newest of them again needs the word of the shop.
     """
     earlier, about, newer = aliased(RecoveryCase), aliased(PaymentAttempt), aliased(RecoveryCase)
-    return ~(
+    stands = (
         exists()
         .where(
             earlier.purchase_id == PaymentAttempt.purchase_id,
@@ -150,16 +154,65 @@ def _no_case_stands_against_it() -> ColumnElement[bool]:
             or_(
                 earlier.close_reason.is_distinct_from(AMOUNT_CHANGED_REASON),
                 about.state_event_created_at >= PaymentAttempt.state_event_created_at,
-                and_(
-                    earlier.amount_minor == PaymentAttempt.amount_minor,
-                    ~exists().where(
-                        newer.purchase_id == earlier.purchase_id,
-                        newer.opened_at > earlier.opened_at,
-                    ),
-                ),
             ),
         )
         .correlate(PaymentAttempt)
+    )
+    same_amount = (
+        exists()
+        .where(
+            earlier.purchase_id == PaymentAttempt.purchase_id,
+            earlier.amount_minor == PaymentAttempt.amount_minor,
+            ~exists().where(
+                newer.purchase_id == earlier.purchase_id,
+                newer.opened_at > earlier.opened_at,
+            ),
+        )
+        .correlate(PaymentAttempt)
+    )
+    return and_(~stands, or_(~same_amount, _the_shop_named_the_amount_again()))
+
+
+def _the_shop_named_the_amount_again() -> ColumnElement[bool]:
+    """After the last case was opened and before this payment failed, in its newest report.
+
+    Read as in ``standing``: the highest number counts, two amounts with that number or too many
+    reports say nothing, and an end is an end. Only reports with a checked signature are stored.
+    """
+    report, other = PurchaseStatusReport, aliased(PurchaseStatusReport)
+    earlier = aliased(RecoveryCase)
+    changes = and_(
+        other.account_id == report.account_id,
+        other.purchase_number == report.purchase_number,
+        other.status == ShopSaid.AMOUNT_CHANGED.value,
+    )
+    is_newest = and_(
+        report.status == ShopSaid.AMOUNT_CHANGED.value,
+        ~exists().where(changes, other.sequence > report.sequence).correlate(report),
+    )
+    this_amount = and_(
+        report.amount_minor == PaymentAttempt.amount_minor,
+        report.currency == PaymentAttempt.currency,
+    )
+    count = select(func.count()).where(changes).correlate(report).scalar_subquery()
+    return and_(
+        the_shop_said(
+            is_newest,
+            this_amount,
+            report.received_at < PaymentAttempt.state_event_created_at,
+            ~exists()
+            .where(
+                earlier.purchase_id == PaymentAttempt.purchase_id,
+                earlier.opened_at >= report.received_at,
+            )
+            .correlate(PaymentAttempt, report),
+        ),
+        ~the_shop_said(
+            or_(
+                report.status.in_([item.value for item in ENDS]),
+                and_(is_newest, or_(~this_amount, count >= MOST_REPORTS)),
+            )
+        ),
     )
 
 

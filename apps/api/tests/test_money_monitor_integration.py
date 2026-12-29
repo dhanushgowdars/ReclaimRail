@@ -22,7 +22,6 @@ from app.reconciliation import PurchaseCheck, Verdict, check_page, read_only
 from app.services import money_difference_monitor
 from app.services.money_difference_monitor import MoneyRound, report_money_differences
 from app.services.payment_truth_reconciliation import project_provider_payment
-from app.services.payment_webhook_processor import PaymentWebhookDisposition
 from app.services.recovery_invariant_monitor import (
     find_invariant_violations,
     monitor_recovery_invariants,
@@ -239,10 +238,9 @@ async def test_b1_a_refund_that_waited_twenty_minutes_pauses_nobody(
 async def test_b2_a_purchase_without_an_account_stops_no_shop(
     shop: Shop, other: Shop, stops_before: set[UUID], caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Razorpay's answer came before the first event, and the event changed no state."""
+    """Only Razorpay's answer is known, and it names no shop. No signed event has come yet."""
     async with shop.sessions.begin() as session:
         await project_provider_payment(session, payment=answer_of(shop, "a", 0), observed_at=at(5))
-    assert await shop.webhook("a", "captured", 6) is PaymentWebhookDisposition.PROJECTED
     purchase = await shop.purchase()
     assert purchase.account_id is None
     await change(shop, PAYMENT.format("amount_minor = :less", "a"))

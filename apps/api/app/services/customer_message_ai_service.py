@@ -15,6 +15,7 @@ stays counted in full, and the job is tried again. That is safe because reading 
 
 import hashlib
 import json
+import logging
 import random
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -25,6 +26,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
@@ -84,6 +86,7 @@ from app.services.customer_message_service import (
 )
 from app.services.payment_promise_store import StoredModes
 
+LOGGER = logging.getLogger("reclaimrail.customer-message-ai")
 SessionFactory = async_sessionmaker[AsyncSession]
 Clock = Callable[[], datetime]
 
@@ -258,12 +261,11 @@ async def _claim(
             return JobResult.FELL_BACK
 
         modes = AIModes(StoredModes(session), ceiling=_mode_of(outside))
-        in_force = await modes.of_the_message_reader(
+        in_force = await modes.message_reader(
             message.account_id, reader_version=f"{outside.reader.name}/{outside.reader.version}"
         )
-        if in_force is AIMode.OFF:
-            # A person switched it off for this shop, or allowed another version than this one.
-            return fall_back("switched_off_for_this_shop")
+        if in_force.mode is AIMode.OFF:
+            return fall_back(in_force.why_off or "switched_off")
         if now >= job.give_up_at:
             return fall_back(f"gave_up_after:{job.reason or 'waiting'}")
         if job.attempt_count >= policy.max_attempts:
@@ -456,21 +458,29 @@ async def _note_the_answer(
     attempt: ReadingAttempt,
     now: datetime,
 ) -> None:
-    """Keep whether the answer could be used. Many refused ones in live send the part back."""
+    """Keep whether the answer could be used. Many refused ones in live send the part back.
+
+    When that cannot be kept, the comparison is stored without it: the answer has no effect, and
+    asking a second time would only cost another request.
+    """
     store = StoredModes(session)
-    stored = await store.get(claim.account_id, AIPart.MESSAGE_READER)
-    await AIModes(store).answered(
-        AnswerRecord(
-            call_id=f"customer-message-attempt:{claim.attempt_id}",
-            account_id=claim.account_id,
-            part=AIPart.MESSAGE_READER,
-            mode=_mode_of(outside),
-            mode_version=stored.version if stored is not None else 0,
-            fate=fate_of(attempt.failure),
-            reason=attempt.failure[:200] if attempt.failure is not None else None,
-            answered_at=now,
-        )
-    )
+    try:
+        async with session.begin_nested():
+            stored = await store.get(claim.account_id, AIPart.MESSAGE_READER)
+            await AIModes(store).answered(
+                AnswerRecord(
+                    call_id=f"customer-message-attempt:{claim.attempt_id}",
+                    account_id=claim.account_id,
+                    part=AIPart.MESSAGE_READER,
+                    mode=_mode_of(outside),
+                    mode_version=stored.version if stored is not None else 0,
+                    fate=fate_of(attempt.failure),
+                    reason=attempt.failure[:200] if attempt.failure is not None else None,
+                    answered_at=now,
+                )
+            )
+    except SQLAlchemyError as error:
+        LOGGER.error("What became of an answer was not kept: %s", type(error).__name__)
 
 
 async def _finish(

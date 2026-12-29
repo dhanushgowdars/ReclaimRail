@@ -9,7 +9,7 @@ import argparse
 import asyncio
 import logging
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Final
 
@@ -69,20 +69,9 @@ async def run_customer_message_pass(
             # One broken message must not hold up the others. It stays due.
             failed += 1
             LOGGER.error("Could not move message %s up: %s", message_id, type(error).__name__)
-    results: Counter[str] = Counter()
-    if outside is None:
-        results["switched_off"] = await close_waiting_jobs(session_factory, now=clock())
-    else:
-        policy = policy_from(settings)
-        for _ in range(READINGS_PER_PASS):
-            result = await run_next_reading(
-                session_factory, outside=outside, policy=policy, clock=clock
-            )
-            if result is None:
-                break
-            results[result.value] += 1
-    beside = await _beside_the_messages(session_factory, settings=settings, clock=clock)
-    await forget_old_usage(session_factory, clock())
+    beside = await _beside_the_rules(
+        session_factory, settings=settings, outside=outside, clock=clock
+    ) | await _beside_the_messages(session_factory, settings=settings, clock=clock)
     async with session_factory() as session:
         states: dict[str, int] = {
             state: count
@@ -107,9 +96,46 @@ async def run_customer_message_pass(
         "could_not_move_up": failed,
         "ai_mode": settings.customer_message_ai_mode,
         "ai_provider_needs_operator": circuit is not None and circuit.needs_operator,
-        **{f"ai_{name}": count for name, count in results.items()},
         **beside,
     }
+
+
+async def _alone(name: str, part: Callable[[], Awaitable[Metrics]]) -> Metrics:
+    """An error ends this part of the round and nothing else."""
+    try:
+        return await part()
+    except Exception as error:
+        LOGGER.error("The round for %s failed: %s", name, type(error).__name__)
+        return {f"{name}_round_failed": True}
+
+
+async def _beside_the_rules(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    settings: Settings,
+    outside: OutsideReader | None,
+    clock: Callable[[], datetime],
+) -> Metrics:
+    """The comparison with an AI. The rules have acted long before."""
+    results: Counter[str] = Counter()
+
+    async def readings() -> Metrics:
+        if outside is None:
+            results["switched_off"] = await close_waiting_jobs(session_factory, now=clock())
+            return {}
+        policy = policy_from(settings)
+        for _ in range(READINGS_PER_PASS):
+            result = await run_next_reading(
+                session_factory, outside=outside, policy=policy, clock=clock
+            )
+            if result is None:
+                break
+            results[result.value] += 1
+        return {}
+
+    failed = await _alone("readings", readings)
+    # What was done before an error still counts.
+    return failed | {f"ai_{name}": count for name, count in results.items()}
 
 
 async def _beside_the_messages(
@@ -118,28 +144,28 @@ async def _beside_the_messages(
     settings: Settings,
     clock: Callable[[], datetime],
 ) -> Metrics:
-    """Promised days, and what questions of other agents leave to do. Each part fails alone."""
-    metrics: Metrics = {}
+    """Promised days, what questions of other agents leave to do, and old counters."""
 
-    async def promises() -> None:
+    async def promises() -> Metrics:
         looked = await look_after_promises(session_factory, settings=settings, clock=clock)
-        metrics.update({f"promises_{name}": count for name, count in looked.items()})
+        return {f"promises_{name}": count for name, count in looked.items()}
 
-    async def charges() -> None:
-        metrics["guard_payment_checks"] = await check_payments_after_charges(
-            session_factory, now=clock()
-        )
+    async def charges() -> Metrics:
+        return {
+            "guard_payment_checks": await check_payments_after_charges(session_factory, now=clock())
+        }
 
-    async def questions() -> None:
+    async def questions() -> Metrics:
         async with session_factory.begin() as session:
-            metrics["guard_questions_forgotten"] = await forget_old_questions(session, now=clock())
+            return {"guard_questions_forgotten": await forget_old_questions(session, now=clock())}
 
-    for name, part in (("promises", promises), ("charges", charges), ("questions", questions)):
-        try:
-            await part()
-        except Exception as error:
-            metrics[f"{name}_round_failed"] = True
-            LOGGER.error("The round for %s failed: %s", name, type(error).__name__)
+    async def clean_up() -> Metrics:
+        await forget_old_usage(session_factory, clock())
+        return {}
+
+    metrics: Metrics = {}
+    for part in (promises, charges, questions, clean_up):
+        metrics |= await _alone(part.__name__, part)
     return metrics
 
 

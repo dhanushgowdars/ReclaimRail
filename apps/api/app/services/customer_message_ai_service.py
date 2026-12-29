@@ -177,6 +177,10 @@ class GatedReader:
         return await self._inner.read(request)
 
 
+# As wide as ``customer_message_readings.reader_version``.
+MOST_OF_A_VERSION: Final = 64
+
+
 def outside_reader(
     transport: StructuredTransport, *, gates: Gates = no_gate_has_passed
 ) -> OutsideReader:
@@ -186,6 +190,9 @@ def outside_reader(
     that nobody here knows.
     """
     reader = PrivateReader(SingleCallReader(transport, retries=0))
+    if len(reader.version) > MOST_OF_A_VERSION:
+        # It is found out here and not after a paid request whose answer cannot be stored.
+        raise ValueError("The name of the model is too long to be stored with a reading")
     saved = isinstance(transport, RecordedTransport)
     return OutsideReader(
         reader if saved else GatedReader(reader, gates),

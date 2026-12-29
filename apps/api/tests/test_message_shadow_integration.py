@@ -25,6 +25,7 @@ from app.db.base import Base
 from app.db.models.contact_permission import ContactPermission
 from app.db.models.customer_message import CustomerMessageAIAttempt, CustomerMessageReading
 from app.domain.customer_messages.ai_modes import AIMode, AIPart, Gate
+from app.domain.customer_messages.model_output import PROMPT_VERSION, prompt_fingerprint
 from app.evaluation.missed_stops.product import count_in_product
 from app.services.ai_part_runtime import installed_reader
 from app.services.customer_message_ai_modes import Gates, no_gate_has_passed
@@ -275,6 +276,15 @@ async def test_a_gate_taken_back_after_the_claim_still_stops_the_request(
     assert (job.state, job.reason) == ("fell_back", "not_asked:budget_approved_by_the_owner")
 
 
+def test_changed_instructions_need_a_new_version_and_so_a_gate_of_their_own() -> None:
+    """A gate names the version, and the version names no text. So the two are tied here: whoever
+    changes the instructions raises ``PROMPT_VERSION`` and then this line."""
+    assert (PROMPT_VERSION, prompt_fingerprint()) == (
+        "message-prompt-v2",
+        "29239bad4d9e9721317815ef3f02d6e5c5176c3df0e368f5802fe2804b7e24a8",
+    )
+
+
 # --- The real process. ----------------------------------------------------------------------------
 
 PROCESS = """
@@ -393,11 +403,15 @@ def test_settings_that_were_changed_later_do_not_get_a_reader_either(
         {"app_env": "production"},
         {"razorpay_key_id": SecretStr("rzp_live_invented")},
         {"groq_api_key": None},
-        {"customer_message_ai_model": "x" * 70},  # Too long to be stored, so no gate can name it.
+        # Too long to be stored, so no gate could name it. The last one is one letter over.
+        {"customer_message_ai_model": "x" * 70},
+        {"customer_message_ai_model": "x" * 54},
     ):
         settings = everything_set().model_copy(update=changes)
         assert reader_from(settings) is None
         assert installed_reader(AIPart.MESSAGE_READER, settings) is None
+    longest = everything_set().model_copy(update={"customer_message_ai_model": "x" * 53})
+    assert len(reader(longest).reader.version) == 64
     assert "stays off" in caplog.text and KEY not in caplog.text
 
 

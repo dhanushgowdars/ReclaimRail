@@ -20,14 +20,18 @@ jobs:
     name: Backend quality
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [backend-code, backend-tests]
+    needs: [backend-code, backend-tests, studies, browser, containers, frontend]
     if: always()
 
     steps:
-      - name: Check that the code checks and every part of the tests passed
+      - name: Check that every other job passed
         run: |
           test "${{ needs.backend-code.result }}" = success
           test "${{ needs.backend-tests.result }}" = success
+          test "${{ needs.studies.result }}" = success
+          test "${{ needs.browser.result }}" = success
+          test "${{ needs.containers.result }}" = success
+          test "${{ needs.frontend.result }}" = success
 
   backend-code:
     name: Backend code

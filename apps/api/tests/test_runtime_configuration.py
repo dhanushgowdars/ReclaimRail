@@ -224,8 +224,9 @@ def test_no_part_of_the_tests_takes_much_longer_than_the_others() -> None:
     assert max(seconds) <= 1.05 * sum(seconds) / 4, seconds
 
 
-def test_the_required_backend_check_fails_unless_every_job_behind_it_passed() -> None:
-    """GitHub counts a skipped required check as passed, so this job always runs and looks."""
+def test_the_required_backend_check_fails_unless_every_other_job_passed() -> None:
+    """GitHub counts a skipped required check as passed, so this job always runs and looks. It asks
+    for every job of the file, also for one that is added later."""
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     assert {jobs[name]["name"] for name in ("backend", "browser", "frontend")} == {
         "Backend quality",
@@ -233,7 +234,10 @@ def test_the_required_backend_check_fails_unless_every_job_behind_it_passed() ->
         "Frontend quality",
     }
     backend = jobs["backend"]
-    assert set(backend["needs"]) == {"backend-code", "backend-tests"}
+    assert set(backend["needs"]) == set(jobs) - {"backend"}
+    assert {"backend-code", "backend-tests", "studies", "browser", "containers", "frontend"} <= set(
+        backend["needs"]
+    )
     assert backend["if"] == "always()"
     assert "continue-on-error" not in str(jobs)
     (step,) = backend["steps"]

@@ -28,7 +28,7 @@ ReclaimRail provides one auditable workflow for deciding **whether**, **when**, 
 - Messages to customers only during the hours of the shop, checked again before they leave.
 - Deterministic policy checks for payment state, incident state, retry limits, amount,
   currency, active links, and permitted channels.
-- A 24-hour human-review window for protected payment-link actions of ₹10,000 or more.
+- A person decides about every request for money of ₹10,000 or more, and about every one after an unclear failure. The question ends after 24 hours.
 - Idempotent Razorpay Payment Link execution with bounded retry and 429 backoff.
 - Late-authorisation and duplicate-collection protection.
 - Provider-confirmed Outcome Ledger: pending links are not counted as revenue.
@@ -45,7 +45,7 @@ allowed, and refuses to count revenue until Razorpay confirms the payment.
 |---|---|
 | AI can be uncertain | AI output is schema-constrained and advisory; rules keep the workflow available without it |
 | A retry may duplicate collection | Current provider state, active links and prior attempts are checked before execution |
-| High-value actions need accountability | Payment-link actions at or above ₹10,000 enter a time-limited human approval gate |
+| High-value and unclear cases need accountability | A request for money at or above ₹10,000, or after an unclear failure, enters a time-limited human approval gate |
 | Provider incidents make retries unsafe | Incident checks and circuit breakers can defer automated intervention |
 | A link is not revenue | The Outcome Ledger remains pending until signed Razorpay evidence confirms payment |
 | Decisions must be explainable | Evidence references, policy checks, approvals, provider actions and outcomes form one audit chain |
@@ -214,15 +214,22 @@ Razorpay Test Mode dashboard; API keys and source code do not need to change.
 6. Complete the test payment and verify that the signed provider result updates the
    **Command center** and **Outcome ledger**.
 
+These steps use the Payment Lab. **An ordinary failed payment of a shop opens a case only when intake is
+switched on** (`RECLAIMRAIL_RECOVERY_GENERAL_INTAKE_ENABLED`, off by default, or the one shop of recovery on the
+original order, also off). Otherwise it is stored and shown, and nothing is asked of the customer.
+
 ### Two paths worth showing
 
-- **₹3,499 low-value path:** policy permits the bounded recovery action without human
-  approval; the case closes only after the recovery link is paid and reconciled.
+- **₹3,499 low-value path:** after a **clear** failure, such as a wrong PIN, policy permits the bounded
+  recovery action without a person. After an **unclear** one, such as a timeout or a missing reason,
+  ReclaimRail waits 24 hours and then a person decides, whatever the amount. The case closes only after the
+  recovery link is paid and reconciled.
 - **₹12,312 protected path:** policy pauses execution, an authorised operator records
   approval, and only then may the exact payment link be created.
 
-Both paths were exercised end to end in Razorpay Test Mode during final verification.
-This is functional test evidence, not a claim that real money moved.
+What Razorpay Test Mode has shown: one recovery with approval, of ₹10,001, on 2 September 2026 with an older
+version. **The low-value path has no saved Test Mode record, and neither path was run there with today's version.**
+Both are covered by automated tests with a simulated Razorpay. No real money moved.
 
 For a deterministic recorded walkthrough, use one case at a time. Razorpay may return
 HTTP 429 when a Test Mode account exceeds its provider request quota; ReclaimRail

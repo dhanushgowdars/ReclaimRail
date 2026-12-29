@@ -31,12 +31,12 @@ and are mapped to stages in the roadmap.
 | 16 | Reliable events/reconciliation | VERIFIED | Gate 1A closes `G1-P0-001` with deterministic, full-controller, responsive and committed evidence; later provider-backed provenance remains mapped separately |
 | 17A | Gemini investigator core in shadow mode | PARTIAL | current local work must be preserved and rerun against PostgreSQL |
 | 17B | Live investigator closure | PARTIAL | implementation/canary/offline/PostgreSQL evidence remains valid; latest local five-start Gemini verification yielded no eligible chain or corpus, and live model selection remains a release/submission blocker |
-| 18 | Claim validation and action ranking | NOT IMPLEMENTED | all P18 gates |
+| 18 | Claim validation and action ranking | PARTIAL | in line with its rows F-14 and F-18, which name code and tests: a model's conclusions and evidence IDs are checked, and only allowed actions are proposed. Open: the complete semantic validator (P18-01 to 06) and the ranking (F-19, `NOT IMPLEMENTED`; EFF-03 unmet) |
 | 19 | Policy and state-bound approval | PARTIAL | P19-01 to 08 and P19-10 pass in `test_safe_core_integration.py`; P19-09 and the final screens remain |
 | 20 | Durable provider execution | PARTIAL | P20-01 to 10 are covered with a simulated Razorpay in `test_safe_core_integration.py`; one provider-backed run remains |
 | 21 | Security, resilience and receipts | PARTIAL | P21-10 (monitor that stops recovery) passes. P21-07 and P21-08 are built: receipt chain, check, addresses (`docs/contracts.md`, section 33; `test_recovery_receipt_integration.py`). Every other P21 gate plus dependency/access remediation remains |
-| 22 | Investigation Room | NOT IMPLEMENTED | all P22 gates; existing case page is a precursor |
-| 23 | Scenario Lab, measured evaluation and submission | NOT IMPLEMENTED | all P23 gates, public demo and video |
+| 22 | Investigation Room | PARTIAL | in line with F-40 and F-44: the case page is a precursor, and the backend of the receipt exists (`docs/contracts.md`, section 33). No P22 gate has passed; the page is Stage 4 |
+| 23 | Scenario Lab, measured evaluation and submission | PARTIAL | in line with F-30, F-31 and P23-06: simulator, four approaches and the six replays exist. Open: 2.6, 2.7 and 2.8, the comparison on a page (DEMO-08, `BROKEN`), public demo and video |
 
 ## Current release blockers
 

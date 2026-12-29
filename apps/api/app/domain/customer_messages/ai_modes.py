@@ -182,3 +182,54 @@ def fate_of(failure: str | None, *, refused_conclusions: int = 0) -> AnswerFate:
     if failure is None:
         return AnswerFate.REFUSED if refused_conclusions else AnswerFate.USED
     return AnswerFate.REFUSED if failure.startswith(_REFUSED) else AnswerFate.NO_ANSWER
+
+
+# --- What came of asking, for the person who looks at one message. -------------------------------
+
+
+class ReaderOutcome(StrEnum):
+    # No comparison was asked for when the message came.
+    ABSENT = "absent"
+    WAITING = "waiting"
+    # The mode of the shop or a missing gate kept it here.
+    NOT_ALLOWED = "not_allowed"
+    # Allowed, and still not sent: the privacy step, an empty budget, a text that is gone.
+    NOT_SENT = "not_sent"
+    # Asked, and no answer came.
+    FAILED = "failed"
+    # An answer came and could not be used.
+    REFUSED = "refused"
+    # It says itself that it did not understand.
+    ABSTAINED = "abstained"
+    READ = "read"
+
+
+_NOT_ALLOWED: Final = (
+    "gate_missing",
+    "mode_cannot_be_read",
+    "no_mode_chosen",
+    "not_asked",
+    "switched_off",
+)
+
+
+def outcome_of(
+    *, reading: tuple[str, str | None] | None, job: tuple[str, str | None, int] | None
+) -> ReaderOutcome:
+    """``reading``: outcome and reason of the stored one. ``job``: state, reason and attempts."""
+    if reading is not None:
+        outcome, reason = reading
+        if outcome != "failed":
+            return ReaderOutcome(outcome)
+        if (reason or "").startswith(_NOT_ALLOWED):
+            return ReaderOutcome.NOT_ALLOWED
+        refused = fate_of(reason) is AnswerFate.REFUSED
+        return ReaderOutcome.REFUSED if refused else ReaderOutcome.FAILED
+    if job is None:
+        return ReaderOutcome.ABSENT
+    state, reason, attempts = job
+    if state in {"queued", "running"}:
+        return ReaderOutcome.WAITING
+    if (reason or "").startswith(_NOT_ALLOWED):
+        return ReaderOutcome.NOT_ALLOWED
+    return ReaderOutcome.FAILED if attempts else ReaderOutcome.NOT_SENT

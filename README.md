@@ -218,6 +218,33 @@ These steps use the Payment Lab. **An ordinary failed payment of a shop opens a 
 switched on** (`RECLAIMRAIL_RECOVERY_GENERAL_INTAKE_ENABLED`, off by default, or the one shop of recovery on the
 original order, also off). Otherwise it is stored and shown, and nothing is asked of the customer.
 
+### The whole product with one command, simulated
+
+Everything in it is **SIMULATED**: no money, no real Razorpay, no model, no customer, and no way to the outside. It needs Docker
+and no key. It reads no `.env` and has its own volumes and ports.
+
+```powershell
+docker compose --env-file demo/ports.env -f compose.demo.yaml up --build --wait
+docker compose --env-file demo/ports.env -f compose.demo.yaml run --rm play
+```
+
+The first command starts the databases, the API, the entry for events, all workers, the pages, the sample shop and a simulated Razorpay
+that remembers. The second plays and checks four stories in about three minutes, and ends with 1 when one does not end as told:
+
+1. a clear failure comes back: one credit, a signed result for the shop and a receipt;
+2. an unclear failure is held for 24 hours, then a person is asked. The demo dates one failure back so that you can see the end; the hold is not shorter;
+3. a late success, and the open link is withdrawn;
+4. a high amount waits for a person.
+
+Pages: <http://localhost:3300> (access code in `demo/web.env`), shop: <http://localhost:8310>. Empty it and begin again:
+
+```powershell
+docker compose --env-file demo/ports.env -f compose.demo.yaml down --volumes
+```
+
+It shows that the parts work together. It proves nothing about the real Razorpay and measures no effect. How it is made, and how it
+runs without Docker: [demo/README.md](demo/README.md).
+
 ### Two paths worth showing
 
 - **₹3,499 low-value path:** after a **clear** failure, such as a wrong PIN, policy permits the bounded
@@ -319,10 +346,14 @@ ReclaimRail/
 │   ├── migrations/           Alembic schema history
 │   └── tests/                Unit and integration coverage
 ├── apps/web/                 Next.js operations console
+├── apps/sample-shop/         A small shop that uses the product
+├── demo/                     The simulated demo, outside the product
 ├── docs/                     Architecture, contracts, decisions and operations
 ├── ops/                      Local process manifest
 ├── scripts/                  Windows control-plane launcher
-└── compose.yaml              PostgreSQL and Redis dependencies
+├── compose.yaml              PostgreSQL and Redis dependencies
+├── compose.app.yaml          The product in containers
+└── compose.demo.yaml         The simulated demo in containers
 ```
 
 ## Demo video

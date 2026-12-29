@@ -334,9 +334,15 @@ def test_the_required_backend_check_fails_unless_every_other_job_passed() -> Non
     }
     backend = jobs["backend"]
     assert set(backend["needs"]) == set(jobs) - {"backend"}
-    assert {"backend-code", "backend-tests", "studies", "browser", "containers", "frontend"} <= set(
-        backend["needs"]
-    )
+    assert {
+        "backend-code",
+        "backend-tests",
+        "studies",
+        "browser",
+        "containers",
+        "demo",
+        "frontend",
+    } <= set(backend["needs"])
     assert backend["if"] == "always()"
     assert "continue-on-error" not in str(jobs)
     (step,) = backend["steps"]

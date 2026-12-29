@@ -2798,3 +2798,21 @@ AR-14, AR-17, F-15, F-36; T-84, T-123, T-124, T-133, T-154 to T-156; `DEC-264`.
 **Changed old tests:** `test_customer_message_ai_integration.py`, the setup only; `test_missed_stop_measure.py` and `test_missed_stop_product_integration.py`, the new names, and `missed_if_nobody_comes == 3` became `waits_until_somebody_reads_it == 1`, because two of the three wait for another reason.
 
 **Neighbours here:** 234, 587, 136 and 160 passed, all workers 5. **No model was called.**
+
+### Lane E: a simulated demo, and only Test Mode keys
+
+AR-12, AR-19, DEMO-01 to DEMO-07, F-24, F-25; T-153, T-157, T-158; `DEC-265`, `DEC-266`.
+
+**1. Keys.** `test_razorpay_test_mode_only.py`: 57 of 82 failed before; all pass now.
+
+**2. The demo.** Commands: README, "The whole product with one command, simulated". Without Docker, in the closed environment of the lane, on `b69a806`: reset, start and play from empty ended with 0, a second play with 0, "all 10 purchases match". A reset while it runs is refused, and an old database with a new folder too.
+
+**With Docker here,** only with changed images, because this computer reaches the network through a proxy: on `b2060b5` start, play, restart of the simulated Razorpay, play, reset and play; on `b69a806` start on old volumes, the check that nothing has a way outside, and one play. **A plain `up --build` first ran in the CI job "Simulated demo".**
+
+**3. The independent read** found that `play` still said "as told" when a link for the high amount was made a few seconds later; a reset that could block the next start, or delete files that the demo had not made; two shortened waits, although the text said none; two lines "checked" that had not been checked; and a check in CI that could pass without checking. All corrected and looked at again. One new small error, a mark in Redis that never ended, was corrected with a test; nobody else read this last one.
+
+**4. Found by the demo.** With the two shortened waits gone, the first play ended with 1: a question had ended and was asked anew (T-158). Two jobs blocked each other once (T-153).
+
+**5. Texts.** Evidence Lab, scenario 02 and the start of the Payment Lab: a small payment needs no person only after a clear failure. No page was redesigned.
+
+**Neighbours here:** 323, 234, 77 and 52 passed. `test_guard_runtime_agent_integration.py` failed once under a load of 29 and passed alone; the cause is not known.

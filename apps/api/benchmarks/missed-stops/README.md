@@ -57,7 +57,8 @@ reminder, the address on the original order and the guard for other agents. None
 This is a simulation with stand-ins for Razorpay and the shop.
 
 **One way is open: another purchase of the same person.** A stop that the rules did not understand holds back only the
-purchase it was sent about. The first message about another purchase leaves, at once and not after a day. A stop that the
+purchase it was sent about. The first message about another purchase leaves, at once and not after a day. Only the first
+message was tried; that the other ways do the same comes from reading the code. A stop that the
 rules understand holds back every purchase of a person who was written to before. This is older than the measure and was not
 changed: whether a waiting message holds back the person is a decision of the owner about contact.
 

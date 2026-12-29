@@ -1,14 +1,16 @@
 """Does contact go on when nobody reads a message that the rules did not understand? (T-123)
 
-The measure of missed stops said "after a day". Here every way to a customer is walked with the real
-services and PostgreSQL, nine days later, with a person who never came. Each way has its control:
-the same steps without a message do reach the customer. Razorpay and the shop are stand-ins.
+The measure of missed stops said "after a day". **For the purchase that the message is about** it
+does not: each way to the customer is walked with the real services and PostgreSQL, nine days later,
+with a person who never came. Each has its control: the same steps without a message do reach the
+customer. **For another purchase of the same person contact goes on**, see the last part. Razorpay
+and the shop are stand-ins.
 """
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
@@ -24,7 +26,12 @@ from app.domain.guard.verdict import GuardReason, IntendedAction, Verdict
 from app.evaluation.missed_stops.hearing import Heard, heard_by_rules
 from app.evaluation.missed_stops.pairs import Pair, load_pairs
 from app.services.customer_message_limits import MessageLimits
-from app.services.customer_message_service import forget_expired_message_texts, move_pause_up
+from app.services.customer_message_service import (
+    MessageLimitError,
+    forget_expired_message_texts,
+    move_pause_up,
+    resolve_customer_message,
+)
 from app.workers.customer_message_worker import run_customer_message_pass
 from tests.test_collect_guard_integration import ask
 from tests.test_collect_guard_integration import ready as open_case_with_permission
@@ -140,7 +147,9 @@ async def test_without_a_message_a_link_is_made_after_nine_days(shop: Shop) -> N
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("pair", NOT_UNDERSTOOD, ids=lambda pair: pair.id)
-async def test_no_link_is_made_while_a_stop_nobody_understood_waits(shop: Shop, pair: Pair) -> None:
+async def test_no_link_is_made_for_this_purchase_while_its_stop_waits(
+    shop: Shop, pair: Pair
+) -> None:
     said = Said(pair.id, pair.dangerous, ReviewReason.NOT_UNDERSTOOD)
     assert not await link_after_nine_days(shop, said)
 
@@ -334,3 +343,68 @@ async def test_the_guard_lets_nobody_go_on_while_a_message_waits(
         else (Verdict.WAIT, GuardReason.MESSAGE_WAITS)
     )
     assert await verdict_after_nine_days(shop, said, action) == expected
+
+
+# --- Another purchase of the same person, and a message that was refused. -------------------------
+
+
+async def first_message_for_another_purchase(razorpay: Razorpay) -> int:
+    """The same phone number, a new order that failed, and a link that is ready."""
+    shop = razorpay.shop
+    other = Shop(shop.sessions, shop.account_id, f"order_{uuid4().hex}")
+    second = Razorpay(other, phone=razorpay.phone)
+    try:
+        await second.link_is_ready()
+        await second.messages(30)
+    finally:
+        other.account_id = "the first shop cleans up the shared account"
+        await other.cleanup()
+    return len(second.sent)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("said", "sent"),
+    [
+        # Understood: it counts for the person, on every purchase.
+        ("Please stop messaging me", 0),
+        # Not understood: it waits on its own purchase, and the other purchase is not asked.
+        (EACH_KIND[0].text, 1),
+    ],
+    ids=["understood", "not_understood"],
+)
+async def test_what_a_stop_means_for_another_purchase_of_the_same_person(
+    razorpay: Razorpay, said: str, sent: int
+) -> None:
+    """An open weakness, written down as it is today and not approved by this test. A message that
+    waits for a person holds back one purchase only. Whether it should hold back the person is a
+    decision of the owner about contact. If that changes, the second line becomes 0."""
+    await razorpay.first_message()
+    message = await stored(razorpay.shop, (await say(razorpay.shop, said, 10)).message_id)
+    assert message.contact_stopped is (sent == 0)
+    assert await first_message_for_another_purchase(razorpay) == sent
+
+
+@pytest.mark.asyncio
+async def test_a_stop_over_the_daily_limit_is_refused_and_not_stored(razorpay: Razorpay) -> None:
+    """A limit, also as it is today. The shop hears 429 and has to send the message again. Until
+    then nobody here knows of it, and the first message alone decides how long contact waits."""
+    shop, limits = razorpay.shop, MessageLimits(messages_per_purchase=1)
+    await razorpay.link_is_ready()
+    first = (await say(shop, "Send me the link again", 2.1, limits=limits)).message_id
+    with pytest.raises(MessageLimitError):
+        await say(shop, EACH_KIND[0].text, 2.2, limits=limits)
+    async with shop.sessions.begin() as session:
+        kept = await session.scalars(
+            select(CustomerMessage.id).where(CustomerMessage.account_id == shop.account_id)
+        )
+        assert list(kept) == [first]
+        await resolve_customer_message(
+            session,
+            message_id=first,
+            operator_id="asha",
+            reason="They want the link",
+            resolved_at=at(2.5),
+        )
+    await razorpay.messages(30)
+    assert len(razorpay.sent) == 1

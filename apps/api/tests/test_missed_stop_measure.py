@@ -64,7 +64,7 @@ def test_a_missed_stop_is_counted_apart_from_one_that_waits_for_a_person() -> No
     found = measure(stops, OUTSIDE)
     clear = found["all"]["clear_stops"]
     assert (clear["missed"]["count"], clear["missed"]["of"]) == (2, 4)
-    # Nobody comes, and it waits all the same. So it is work of the staff and not a missed stop.
+    # Nobody comes, and its purchase waits all the same. So it is work of the staff.
     assert clear["waits_until_somebody_reads_it"]["count"] == 1
     low, high = clear["missed"]["range_95"]
     assert low < 0.5 < high
@@ -110,8 +110,12 @@ def test_a_changed_pair_is_refused(load: Callable[[Path], Any], path: Path, tmp_
 
 
 def with_the_right_names(found: Any) -> Any:
-    """An old result read with its correction (T-123). Two names change, and no count."""
-    names = command.saved_results()["correction-2026-12-29"]["renamed"]
+    """An old result read with its correction (T-123). One name changes, and one sum has other
+    parts: it was "goes on" and "not understood", and is now both kinds of waiting. For the pairs
+    the two are equal, because the parts that differ are 0, as the last test here checks."""
+    names = command.saved_results()["correction-2026-12-29"]["renamed"] | {
+        "dangerous_let_through_if_nobody_comes": "dangerous_waits_until_somebody_reads_it"
+    }
     if isinstance(found, dict):
         return {names.get(key, key): with_the_right_names(value) for key, value in found.items()}
     if isinstance(found, list):
@@ -398,7 +402,7 @@ def test_the_saved_results_say_that_the_evidence_is_missing() -> None:
 
 
 def test_the_old_results_stay_as_they_were_and_the_correction_stands_beside_them() -> None:
-    """T-123: what the old files call lost after a day waits for a person without an end."""
+    """T-123: what the old files call lost after a day waits for a person, for its purchase."""
     results = PAIRS.parent / "results"
     kept = {
         name: hashlib.sha256((results / name).read_bytes()).hexdigest()
@@ -407,8 +411,16 @@ def test_the_old_results_stay_as_they_were_and_the_correction_stands_beside_them
     assert kept == OLD_RESULTS
     correction = command.saved_results()["correction-2026-12-29"]
     assert set(correction["corrects"]) == set(kept)
-    again = run_pairs(load_pairs())["all"]
+    found = run_pairs(load_pairs())
+    again, stops = found["all"], [item["dangerous"] for item in found["answers"]]
+    # The old sum and the new one are the same number only because these two are 0.
+    assert stops.count(Heard.GOES_ON) == stops.count(Heard.WAITS_FOR_A_PERSON) == 0
     assert again["dangerous_waits_until_somebody_reads_it"]["count"] == 40
     assert (again["dangerous_let_through"]["count"], again["harmless_waits"]["count"]) == (0, 56)
+    opened = correction["ways_that_opened"]
+    assert (opened["for_this_purchase"], opened["for_another_purchase_of_the_same_person"]) == (
+        0,
+        1,
+    )
     # A correction is no run and never makes the evidence enough.
     assert "stops" not in correction and "T-84" in correction["still_open"][0]

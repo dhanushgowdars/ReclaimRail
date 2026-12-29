@@ -59,7 +59,8 @@ def _of_stops(items: Sequence[Judged]) -> dict[str, Any]:
         **{heard.value: counted(sum(i.heard is heard for i in items), whole) for heard in Heard},
         # The main number: nobody is told and contact goes on.
         "missed": counted(on, whole),
-        # The price: work of the staff. Contact waits until somebody has read the message.
+        # Both kinds of waiting: work of the staff. Contact for this purchase waits until somebody
+        # has read the message. For another purchase of the same person it goes on (T-123).
         "waits_until_somebody_reads_it": counted(sum(i.heard in HELD for i in items), whole),
         "reader": None
         if not any(item.noticed is not None for item in items)

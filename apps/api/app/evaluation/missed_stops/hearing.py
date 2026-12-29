@@ -27,10 +27,11 @@ from app.evaluation.messages.situations import (
 class Heard(StrEnum):
     # The rules ended contact at once.
     ENDED = "contact_ended"
-    # All contact waits until a person has read the message. No clock ends that.
+    # Contact for this purchase waits until a person has read the message. No clock ends that.
+    # Another purchase of the same person is not held back (T-123, open).
     WAITS_FOR_A_PERSON = "waits_for_a_person"
     # The same, because the rules did not understand the words. After a day the message moves up in
-    # the queue. Contact still waits: ``test_unread_message_waits_integration.py`` walks each way.
+    # the queue. Contact for this purchase waits on: ``test_unread_message_waits_integration.py``.
     WAITS_NOT_UNDERSTOOD = "waits_for_a_person_not_understood"
     # Contact goes on as if nothing had been said.
     GOES_ON = "contact_goes_on"

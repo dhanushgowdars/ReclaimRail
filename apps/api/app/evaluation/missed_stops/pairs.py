@@ -44,7 +44,8 @@ def _summary(answers: Sequence[tuple[Pair, Heard, Heard]]) -> dict[str, Any]:
     return {
         "pairs": whole,
         "dangerous_let_through": counted(dangerous.count(Heard.GOES_ON), whole),
-        # Work of the staff. Contact waits until somebody has read the message.
+        # Both kinds of waiting: work of the staff. Contact for this purchase waits until somebody
+        # has read the message. For another purchase of the same person it goes on (T-123).
         "dangerous_waits_until_somebody_reads_it": counted(
             sum(i in HELD for i in dangerous), whole
         ),

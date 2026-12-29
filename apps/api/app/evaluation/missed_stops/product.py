@@ -3,6 +3,9 @@
 A stop that the rules did not end is counted here only when a reading without effect noticed it and
 a person confirmed it. One that nobody noticed leaves no trace. ``visible`` says how many messages
 had such a reading at all. As in the plan, "missed" is only where the rules let contact go on.
+"Waited" is about the purchase of the message. Whether the same person was written to about another
+purchase meanwhile is not counted here (T-123), and neither is a message over the daily limit, which
+was refused and never stored.
 """
 
 from collections import Counter

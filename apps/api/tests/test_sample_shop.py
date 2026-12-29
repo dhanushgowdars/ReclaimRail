@@ -895,6 +895,8 @@ class Writing:
     razorpay: Razorpay
     clock: Clock
     inbox: Path
+    # Every hand-over that began. The folder alone would hide a second one.
+    handed_over: list[str]
 
     def failed(self, *, may_be_contacted: bool = True) -> Any:
         order = self.shop.buy(may_be_contacted=may_be_contacted)
@@ -936,7 +938,17 @@ class Writing:
 
 
 @pytest.fixture
-def writing(tmp_path: Path, razorpay: Razorpay, listener: Listener) -> Writing:
+def writing(
+    tmp_path: Path, razorpay: Razorpay, listener: Listener, monkeypatch: pytest.MonkeyPatch
+) -> Writing:
+    handed_over: list[str] = []
+    whole = shop_module.Shop._hand_over
+
+    def noted(shop: Any, letter: Any, now: float) -> None:
+        handed_over.append(letter["file"])
+        whole(shop, letter, now)
+
+    monkeypatch.setattr(shop_module.Shop, "_hand_over", noted)
     inbox = tmp_path / "inbox"
     shop = shop_module.Shop(
         config(
@@ -948,7 +960,7 @@ def writing(tmp_path: Path, razorpay: Razorpay, listener: Listener) -> Writing:
             pay_page_url=PAY_PAGE,
         )
     )
-    return Writing(shop, razorpay, Clock(), inbox)
+    return Writing(shop, razorpay, Clock(), inbox, handed_over)
 
 
 @contextmanager
@@ -1038,6 +1050,7 @@ def test_one_message_gives_one_letter_whatever_is_repeated(writing: Writing) -> 
     for later in (60, 3_600, 3_601, 90_000):
         writing.clock.now += later
         assert writing.writes() == 1
+    assert writing.states() == [("sent", None)] and len(writing.handed_over) == 1
     assert len(writing.shop.order(rows(writing.shop, "orders")[0]["page_key"])["pay_url"]) > 43
 
 
@@ -1045,18 +1058,22 @@ def test_one_message_gives_one_letter_whatever_is_repeated(writing: Writing) -> 
 def test_an_unclear_letter_is_shown_to_the_staff_and_never_sent_again(
     writing: Writing, monkeypatch: pytest.MonkeyPatch, began: bool
 ) -> None:
-    writing.told(writing.failed())
+    sent = writing.told(writing.failed())
     whole = writing.shop._hand_over
 
-    def breaks(*sent: Any) -> None:
+    def breaks(*letter: Any) -> None:
         if began:
-            whole(*sent)
+            whole(*letter)
         raise OSError("the disk is gone")
 
     monkeypatch.setattr(writing.shop, "_hand_over", breaks)
     assert writing.writes() == int(began)
     writing.starts_again()
     assert writing.writes() == int(began)
+    # Not even when ReclaimRail repeats its message.
+    writing.clock.now += 60
+    writing.hears(sent)
+    assert writing.writes() == int(began) and len(writing.handed_over) == int(began)
     assert writing.states() == [("unclear", None)]
     with web(writing.shop) as client:
         staff = client.get("/staff", auth=("asha", "p" * 16)).text
@@ -1114,6 +1131,39 @@ def test_a_stop_while_razorpay_is_asked_still_counts(
     monkeypatch.setattr(writing.shop, "_payments_seen", meanwhile)
     assert writing.writes() == 0
     assert writing.states() == [("not_sent", "customer_stopped")]
+
+
+@pytest.mark.parametrize(
+    ("minutes", "later", "why"), [(2, 120, "address_ended"), (60, 301, "too_old")]
+)
+def test_the_time_is_looked_at_again_after_razorpay_answered(
+    writing: Writing, monkeypatch: pytest.MonkeyPatch, minutes: int, later: int, why: str
+) -> None:
+    writing.told(writing.failed(), minutes=minutes)
+    whole = writing.shop._payments_seen
+
+    def slowly(asked: Any) -> Any:
+        writing.clock.now += later
+        return whole(asked)
+
+    monkeypatch.setattr(writing.shop, "_payments_seen", slowly)
+    assert writing.writes() == 0 and writing.states() == [("not_sent", why)]
+
+
+def test_a_failure_just_before_the_signature_may_be_unknown_there(writing: Writing) -> None:
+    """ReclaimRail asks Razorpay first and signs some seconds later."""
+    order = writing.failed()
+    writing.razorpay.pay(order["razorpay_order_id"], "failed", age=3)
+    writing.told(order)
+    assert writing.writes() == 0 and writing.states() == [("not_sent", "new_try")]
+
+
+def test_an_order_that_razorpay_calls_paid_gets_no_letter(writing: Writing) -> None:
+    """Its list of payments can be behind. The failed one stands on the older order."""
+    order = writing.shop.order_again(writing.failed()["page_key"])
+    writing.told(order)
+    writing.razorpay.orders[order["razorpay_order_id"]]["amount_paid"] = order["amount_minor"]
+    assert writing.writes() == 0 and writing.states() == [("waiting", None)]
 
 
 @pytest.mark.parametrize(("before_the_end", "letters"), [(1, 1), (0, 0), (-1, 0)])
@@ -1195,9 +1245,18 @@ def test_a_message_for_another_shop_or_order_writes_nothing(writing: Writing) ->
         {"order_id": "order_other"},
     ):
         writing.told(order, **changes)
-    body = json.dumps(intent(order, 1)).encode()
+    # Signed as it should be, but for another shop.
+    sent = intent(order, 1)
+    body = json.dumps(sent).encode()
+    headers = shop_messages.delivery_headers(
+        SECRET,
+        account_id="acc_other",
+        event_id=UUID(sent["event_id"]),
+        sent_at=datetime.fromtimestamp(writing.clock.now, UTC),
+        body=body,
+    )
     with pytest.raises(shop_module.NotGenuine):
-        writing.shop.receive({"X-ReclaimRail-Account": "acc_other"}, body, writing.clock.now)
+        writing.shop.receive(headers, body, writing.clock.now)
     assert writing.writes() == 0 and writing.states() == []
 
 
@@ -1248,6 +1307,54 @@ def test_already_paid_is_checked_at_razorpay(writing: Writing) -> None:
         client.post(f"/orders/{order['page_key']}/already-paid")
         assert "is paid" in client.get(f"/orders/{order['page_key']}/already-paid").text
     assert [row["payment_id"] for row in rows(writing.shop, "fulfilments")] == [paid["id"]]
+
+
+def test_already_paid_is_asked_until_razorpay_answers(
+    writing: Writing, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order = writing.failed()
+    key = order["page_key"]
+    writing.told(order)
+    assert writing.writes() == 1
+    paid = writing.razorpay.pay(order["razorpay_order_id"], "captured")
+    with monkeypatch.context() as silent:
+        silent.setattr(shop_module, "RAZORPAY", "http://127.0.0.1:9")
+        writing.shop.customer_presses(key, "already-paid")
+        writing.shop.ask_about_waiting_payments()
+        assert offers_payment(writing.shop, key) is False
+        assert [row["id"] for row in writing.shop.staff_lists()["waiting"]] == [order["id"]]
+    writing.starts_again()
+    writing.shop.ask_about_waiting_payments(time.time() + 60)
+    assert [row["payment_id"] for row in rows(writing.shop, "fulfilments")] == [paid["id"]]
+
+
+def test_already_paid_without_a_payment_lets_the_customer_go_on(writing: Writing) -> None:
+    order = writing.failed()
+    writing.told(order)
+    writing.shop.customer_presses(order["page_key"], "already-paid")
+    assert offers_payment(writing.shop, order["page_key"]) is True
+    assert rows(writing.shop, "fulfilments") == []
+
+
+def test_already_paid_on_an_order_that_is_over_goes_to_a_person(writing: Writing) -> None:
+    order = writing.failed()
+    assert writing.shop.end(order["page_key"])
+    writing.razorpay.pay(order["razorpay_order_id"], "captured")
+    writing.shop.customer_presses(order["page_key"], "already-paid")
+    writing.shop.ask_about_ended_orders()
+    assert rows(writing.shop, "fulfilments") == []
+    assert writing.shop.order(order["page_key"])["needs_person"] == "paid_and_cancelled"
+
+
+def test_already_paid_moves_nothing_that_a_person_has(writing: Writing) -> None:
+    """A dispute stays with the person, although Razorpay shows a payment."""
+    order = writing.failed()
+    writing.hears(result_of(order, "needs_attention", "dispute"))
+    writing.razorpay.pay(order["razorpay_order_id"], "captured")
+    writing.shop.customer_presses(order["page_key"], "already-paid")
+    writing.shop.ask_about_waiting_payments(time.time() + 60)
+    assert rows(writing.shop, "fulfilments") == []
+    assert writing.shop.order(order["page_key"])["needs_person"] == "dispute"
 
 
 def test_after_a_harmless_message_a_newer_check_may_lead_to_a_letter(writing: Writing) -> None:

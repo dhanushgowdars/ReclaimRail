@@ -128,7 +128,9 @@ If the shop stops while a letter leaves, nobody knows whether it arrived. It the
 
 **What the customer can do from the letter:** pay at the one address, say "already paid", or stop these messages. The last two open a page with
 one button, and only the button does something: a program that checks the links of a letter changes nothing. Both go to ReclaimRail as
-words of the customer. "Already paid" is checked and never counts as a payment. After "stop" the shop writes no more about this order at once.
+words of the customer. "Already paid" is checked at Razorpay until it answers, and never counts as a payment. After "stop" the shop writes no more about this order at once.
+
+The two pages stay when the inbox is switched off, so that the links of old letters go on working.
 
 All words of the letter stand in `letter_to_customer`. When a letter may leave is decided elsewhere, so another language can be added there.
 

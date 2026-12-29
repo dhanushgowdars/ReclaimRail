@@ -82,6 +82,8 @@ MAIL_DOMAIN = "sample-shop.invalid"
 WEB_ADDRESS = (
     r"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?|http://(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?"
 )
+# ReclaimRail looks first and signs then. What came this shortly before, it may not have seen.
+UNSEEN_SECONDS = 30
 # India has one time zone and no summer time, so this needs no table of time zones.
 INDIA = timezone(timedelta(hours=5, minutes=30))
 STOP, ALREADY_PAID = "stop", "already-paid"
@@ -711,10 +713,11 @@ class Shop:
         return sum(self.end(order["page_key"], EXPIRED) for order in old)
 
     def ask_about_ended_orders(self) -> None:
-        """These were cancelled while Razorpay was silent. Were they paid before?"""
+        """Cancelled while Razorpay was silent, or the customer says "paid". Is there a payment?"""
         with closing(self._connect()) as db:
             open_questions = db.execute(
-                "SELECT page_key FROM orders WHERE must_ask = 1 ORDER BY id LIMIT 20"
+                "SELECT page_key FROM orders WHERE must_ask = 1 AND ended IS NOT NULL"
+                " ORDER BY id LIMIT 20"
             ).fetchall()
         for each in open_questions:
             order = self.order(each["page_key"])
@@ -728,7 +731,8 @@ class Shop:
         moment = int(time.time() if now is None else now)
         with self._write() as db:
             waiting = db.execute(
-                f"SELECT page_key, asks FROM orders WHERE {OPEN_PAYMENT} AND ask_at <= ?"
+                f"SELECT page_key, asks FROM orders WHERE ({OPEN_PAYMENT}"
+                " OR (must_ask = 1 AND ended IS NULL)) AND ask_at <= ?"
                 " ORDER BY ask_at, id LIMIT 20",
                 (moment,),
             ).fetchall()
@@ -755,7 +759,8 @@ class Shop:
     def customer_presses(self, page_key: str, button: str) -> None:
         """ "Stop" or "already paid", from a letter. It goes the same way as written words.
 
-        Pressing again changes nothing. "Already paid" is a claim: Razorpay is asked about it.
+        Pressing again passes nothing on. "Already paid" is a claim: Razorpay is asked until it
+        answers, and until then the page of the order offers no payment.
         """
         order = self.order(page_key)
         if order is None or order["razorpay_order_id"] is None:
@@ -770,10 +775,19 @@ class Shop:
             ).rowcount
             if new:
                 self._pass_on(db, order, BUTTONS[button].words)
+            if button == ALREADY_PAID:
+                # An order that is delivered, closed or with a person is left as it is.
+                db.execute(
+                    "UPDATE orders SET must_ask = 1, asks = 0, ask_at = 0 WHERE id = ?"
+                    " AND must_ask = 0 AND closed IS NULL"
+                    " AND (needs_person IS NULL OR needs_person = ?)"
+                    " AND NOT EXISTS (SELECT 1 FROM fulfilments WHERE order_id = orders.id)",
+                    (order["id"], PAID_ELSEWHERE),
+                )
         self.send_reports()
-        if new and button == ALREADY_PAID and self._can_change(order):
+        if button == ALREADY_PAID:
             with suppress(NotPossible):
-                self._ask_razorpay(order)
+                self.look_again(page_key)
 
     @staticmethod
     def _pass_on(db: sqlite3.Connection, order: sqlite3.Row, words: str) -> None:
@@ -816,11 +830,19 @@ class Shop:
         assert order is not None
         try:
             seen = self._payments_seen(order)
+            # The list of payments can be behind the order itself.
+            nothing_came = all(
+                self._razorpay("GET", f"/v1/orders/{each['razorpay_order_id']}").get("amount_paid")
+                == 0
+                for each in self._orders_of(order)
+            )
         except NotPossible:
             return  # Asked again in the next round, until the check of ReclaimRail is too old.
         if not seen:
             return  # A payment failed, or there would be no letter. So this answer is not whole.
         found = self._judge(order, seen)
+        if found == NOTHING_PAID and not nothing_came:
+            return
         letter = self._weigh(letter_id, clock, found, tuple(item for item, _ in seen))
         if letter is None:
             return
@@ -874,7 +896,7 @@ class Shop:
         if found != NOTHING_PAID or any(item.get("status") != "failed" for item in payments):
             return "payment_unclear"
         # Why a newer one failed is not judged here. It may need a wait of 24 hours.
-        known_until = letter["checked_at"]
+        known_until = letter["checked_at"] - UNSEEN_SECONDS
         if any(int(item.get("created_at") or known_until) >= known_until for item in payments):
             return "new_try"
         return None
@@ -896,7 +918,7 @@ class Shop:
         if db.execute(
             "SELECT 1 FROM reports WHERE order_id = ? AND path = '/merchant/customer-messages'"
             " AND (confirmed_with IS NULL OR confirmed_at >= ?)",
-            (letter["id"], letter["checked_at"]),
+            (letter["id"], letter["checked_at"] - UNSEEN_SECONDS),
         ).fetchone():
             return "customer_wrote"
         if datetime.fromisoformat(letter["pay_until"]).timestamp() <= now:
@@ -1037,10 +1059,17 @@ class Shop:
             self._look_at_another_payment(order)
             return order["because"] is not None
         if order["needs_person"] != PAID_ELSEWHERE and (
-            order["needs_person"] is not None or order["confirming"] is None
+            order["needs_person"] is not None
+            or (order["confirming"] is None and (order["ended"] or not order["must_ask"]))
         ):
             return False
-        return self._ask_razorpay(order) == PAID
+        answer = self._ask_razorpay(order)
+        if order["must_ask"] and order["ended"] is None:
+            with self._write() as db:
+                db.execute(
+                    "UPDATE orders SET must_ask = 0 WHERE id = ? AND ended IS NULL", (order["id"],)
+                )
+        return answer == PAID
 
     def _look_at_another_payment(self, order: sqlite3.Row) -> None:
         """The order is delivered or closed, and a payment for it is said to exist."""
@@ -1633,8 +1662,7 @@ BUTTONS = {
         "Yes, I have already paid",
         "I have already paid for this order.",
         "Thank you, we are checking it",
-        "Please do not pay again meanwhile. We look for your payment at our payment provider. This"
-        " page does not confirm a payment yet.",
+        "Please do not pay again meanwhile. This page does not confirm a payment yet.",
     ),
     STOP: Button(
         "Stop messages about this payment?",
@@ -1806,6 +1834,13 @@ def order_page(order: sqlite3.Row, key_id: str) -> bytes:
             + "<p>Please do not pay again. Load this page again in a few minutes.</p>"
             + write,
         )
+    if order["must_ask"]:
+        return page(
+            "We are checking whether this order is paid",
+            facts
+            + "<p>Please do not pay again. Load this page again in a few minutes.</p>"
+            + write,
+        )
     more = (
         write
         + _form(order, "again", "Start a new payment")
@@ -1959,7 +1994,9 @@ def staff_page(shop: Shop, token: str) -> bytes:
         )
 
     def waiting(row: sqlite3.Row) -> str:
-        why = "it was cancelled while Razorpay was silent" if row["must_ask"] else "somebody paid"
+        why = "somebody paid, or says so"
+        if row["ended"] and row["must_ask"] and row["said_paid"] is None:
+            why = "it was cancelled while Razorpay was silent"
         return f"{number_of(row)}: {why}. The shop asks Razorpay by itself."
 
     def report(row: sqlite3.Row) -> str:

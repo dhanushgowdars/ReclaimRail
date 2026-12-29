@@ -75,21 +75,37 @@ def test_this_test_notices_each_way_in(source: str) -> None:
     assert problems_of(source)
 
 
-def test_loading_it_loads_nothing_of_the_product() -> None:
+def loaded_with(module: str) -> list[str]:
     """What really stands in memory, whatever the files say."""
     script = (
-        "import sys, app.reconciliation; "
+        f"import sys, {module}; "
         "print(*sorted(name for name in sys.modules if name.split('.')[0] == 'app'))"
     )
-    loaded = subprocess.run(
+    return subprocess.run(
         [sys.executable, "-c", script],
         cwd=PACKAGE.parents[1],
         capture_output=True,
         text=True,
         check=True,
     ).stdout.split()
+
+
+def test_loading_it_loads_nothing_of_the_product() -> None:
+    loaded = loaded_with(OWN)
     assert OWN in loaded
     assert [name for name in loaded if name != "app" and not name.startswith(OWN)] == []
+
+
+def test_what_reports_a_difference_cannot_reach_a_stop_and_the_other_way_round() -> None:
+    """A difference of the money pauses nobody (``DEC-257``); only an impossible state does."""
+    stop = "app.services.recovery_stop_service"
+    reports = loaded_with("app.services.money_difference_monitor")
+    assert OWN in reports
+    allowed = {"app", "app.services", "app.services.money_difference_monitor"}
+    assert [name for name in reports if name not in allowed and not name.startswith(OWN)] == []
+    pauses = loaded_with("app.services.recovery_invariant_monitor")
+    assert stop in pauses
+    assert [name for name in pauses if name.startswith(OWN) or "money_difference" in name] == []
 
 
 def test_every_statement_only_reads() -> None:

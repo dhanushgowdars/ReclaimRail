@@ -9,11 +9,12 @@ from app.core.database import close_database, get_session_factory
 from app.integrations.razorpay.payment_links import (
     create_razorpay_payment_link_provider,
 )
+from app.services.money_difference_monitor import MoneyRound, report_money_differences
 from app.services.recovery_compensation_batch import (
     RecoveryCompensationBatchResult,
     run_recovery_compensation_batch,
 )
-from app.services.recovery_invariant_monitor import MoneyRound, monitor_recovery_invariants
+from app.services.recovery_invariant_monitor import monitor_recovery_invariants
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
@@ -99,10 +100,10 @@ async def run_recovery_compensation_worker(
                 if next_invariant_check is None or now >= next_invariant_check:
                     next_invariant_check = now + INVARIANT_CHECK_INTERVAL
                     violations = len(
-                        await monitor_recovery_invariants(
-                            session_factory, checked_at=now, money=money
-                        ),
+                        await monitor_recovery_invariants(session_factory, checked_at=now),
                     )
+                    # Told to a person. Only an impossible state pauses recovery.
+                    await report_money_differences(session_factory, checked_at=now, money=money)
             except asyncio.CancelledError:
                 raise
             except Exception as error:

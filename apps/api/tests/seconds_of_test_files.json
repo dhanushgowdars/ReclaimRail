@@ -67,6 +67,7 @@
   "test_missed_stop_measure.py": 2.1,
   "test_missed_stop_product_integration.py": 0.4,
   "test_missing_payments_integration.py": 16.1,
+  "test_money_monitor_integration.py": 23.0,
   "test_operational_queue_service.py": 0.0,
   "test_order_registration_integration.py": 31.3,
   "test_ordered_investigator_provider.py": 0.0,
@@ -233,7 +234,7 @@
   "test_whole_intelligent_way_integration.py": 107.1,
   "test_whole_runtime_integration.py": 135.0,
   "test_whole_shop_staff_integration.py": 22.4,
-  "test_whole_way_integration.py": 115.0,
+  "test_whole_way_integration.py": 120.0,
   "test_worker_supervision_config.py": 1.5,
   "test_worker_supervision_service.py": 2.2
 }

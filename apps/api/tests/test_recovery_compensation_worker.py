@@ -8,6 +8,8 @@ from uuid import UUID
 import pytest
 
 from app.integrations.razorpay.payment_links import RazorpayPaymentLinkProvider
+from app.reconciliation import Verdict
+from app.services.money_difference_monitor import MoneyRound
 from app.services.recovery_compensation_batch import RecoveryCompensationBatchResult
 from app.workers import recovery_compensation_worker
 from app.workers.recovery_compensation_worker import (
@@ -24,6 +26,13 @@ def invariant_check(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     check = AsyncMock(return_value=())
     monkeypatch.setattr(recovery_compensation_worker, "monitor_recovery_invariants", check)
     return check
+
+
+@pytest.fixture(autouse=True)
+def money_check(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    look = AsyncMock(return_value=())
+    monkeypatch.setattr(recovery_compensation_worker, "report_money_differences", look)
+    return look
 
 
 def create_settings() -> SimpleNamespace:
@@ -233,3 +242,50 @@ async def test_continuous_empty_batch_sleeps_and_closes_on_cancellation(
 
     sleep.assert_awaited_once_with(2.0)
     close_database.assert_awaited_once_with()
+
+
+def prepare_one_empty_run(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """One batch without work. Returns the heartbeat."""
+    heartbeat = MagicMock(
+        start=AsyncMock(), record_success=AsyncMock(), record_failure=AsyncMock(), stop=AsyncMock()
+    )
+    for name, value in (
+        ("get_settings", MagicMock(return_value=create_settings())),
+        ("create_razorpay_payment_link_provider", MagicMock()),
+        ("get_session_factory", MagicMock()),
+        ("run_recovery_compensation_batch", AsyncMock(return_value=create_batch_result())),
+        ("create_worker_heartbeat_reporter", MagicMock(return_value=heartbeat)),
+        ("close_database", AsyncMock()),
+        ("close_redis", AsyncMock()),
+    ):
+        monkeypatch.setattr(recovery_compensation_worker, name, value)
+    return heartbeat
+
+
+@pytest.mark.asyncio
+async def test_a_money_difference_is_counted_apart_from_the_impossible_states(
+    monkeypatch: pytest.MonkeyPatch, invariant_check: AsyncMock, money_check: AsyncMock
+) -> None:
+    heartbeat = prepare_one_empty_run(monkeypatch)
+    invariant_check.return_value = (object(), object())
+
+    async def three_differences(*_: object, money: MoneyRound, **__: object) -> tuple[object, ...]:
+        money.counted[Verdict.DIFFERENCE] += 3
+        return (object(),) * 3
+
+    money_check.side_effect = three_differences
+    await run_recovery_compensation_worker(run_once=True)
+    (metrics,) = heartbeat.record_success.await_args.args
+    assert (metrics["impossible_states"], metrics["money_differences"]) == (2, 3)
+
+
+@pytest.mark.asyncio
+async def test_a_money_check_that_fails_holds_back_no_look_at_impossible_states(
+    monkeypatch: pytest.MonkeyPatch, invariant_check: AsyncMock, money_check: AsyncMock
+) -> None:
+    heartbeat = prepare_one_empty_run(monkeypatch)
+    money_check.side_effect = RuntimeError("page unreadable")
+    with pytest.raises(RuntimeError, match="page unreadable"):
+        await run_recovery_compensation_worker(run_once=True)
+    invariant_check.assert_awaited_once()
+    heartbeat.record_failure.assert_awaited_once()

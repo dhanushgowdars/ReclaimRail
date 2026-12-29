@@ -386,7 +386,7 @@ def test_a_failed_payment_comes_back_and_the_shop_delivers_once(
             assert token not in text and KEY_SECRET not in text and SHARED not in text, log.name
 
     # A fault of the ledger: one rupee too little. The events came long enough ago. The running
-    # worker finds it, pauses new recoveries of this shop for a person, and corrects nothing.
+    # worker finds it and tells it. It pauses nobody and corrects nothing.
     asyncio.run(
         plant(
             copy.url,
@@ -394,12 +394,42 @@ def test_a_failed_payment_comes_back_and_the_shop_delivers_once(
             "UPDATE webhook_events SET first_received_at = first_received_at - interval '1 hour'",
         )
     )
-    (stop,) = wait_for(
-        "the pause after the planted fault", lambda: world.ask("/recovery/stops")["stops"], 90
+
+    def counted(name: str) -> int:
+        (worker,) = [
+            worker
+            for worker in world.ask("/health/workers")["workers"]
+            if worker["name"] == "recovery_compensation"
+        ]
+        return int(worker["metrics"].get(name) or 0)
+
+    wait_for("the planted fault in the heartbeat", lambda: counted("money_differences") == 1, 90)
+    assert world.ask("/recovery/stops")["stops"] == []
+    assert counted("impossible_states") == 0
+    logs = [log for log in world.processes.logs.iterdir() if log.is_file()]
+    assert any(
+        "Money difference for a person to look at" in line and "credit_amount_differs" in line
+        for log in logs
+        for line in log.read_text(errors="replace").splitlines()
     )
-    assert (stop["account_id"], stop["activated_by"]) == (ACCOUNT, "invariant-monitor")
-    assert "money_credit_amount_differs" in stop["reason"]
     code, by_hand = checked_by_hand(world)
     assert (code, by_hand["purchases"]["difference"]) == (1, 1)
     assert [item["code"] for item in by_hand["checks"][0]["findings"]] == ["credit_amount_differs"]
     assert world.amounts()["recovered"] == [order["amount"] - 100], "nothing was corrected"
+
+    # An impossible state still pauses the shop, in the same worker, and hides no difference.
+    asyncio.run(
+        plant(
+            copy.url,
+            "UPDATE purchases SET status = 'unpaid', paid_at = NULL, paid_source = NULL, "
+            "paid_provider_payment_id = NULL, paid_recovery_case_id = NULL",
+        )
+    )
+    (stop,) = wait_for(
+        "the pause after an impossible state", lambda: world.ask("/recovery/stops")["stops"], 90
+    )
+    assert (stop["account_id"], stop["activated_by"]) == (ACCOUNT, "invariant-monitor")
+    assert "recovered_case_on_unpaid_purchase" in stop["reason"] and "money" not in stop["reason"]
+    code, by_hand = checked_by_hand(world)
+    assert (code, by_hand["purchases"]["difference"]) == (1, 1)
+    assert counted("money_differences") == 1, "still told while the shop is paused"

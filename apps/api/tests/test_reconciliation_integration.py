@@ -14,19 +14,16 @@ from uuid import uuid4
 import httpx2
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.config import get_settings
 from app.core.database import get_session_factory
-from app.db.models.recovery_stop import RecoveryStop
 from app.main import create_app
 from app.reconciliation import Verdict, check_page, compare, read_only
 from app.reconciliation import check as check_module
 from app.reconciliation.money import Doubt
 from app.reconciliation.report import MEANING
-from app.services import recovery_invariant_monitor
-from app.services.recovery_invariant_monitor import MoneyRound, monitor_recovery_invariants
 from tests.money_check import codes, findings, money_of, no_difference
 from tests.test_missing_payments_integration import paid_link
 from tests.test_original_order_recovery_integration import World, ready, world
@@ -574,68 +571,6 @@ async def test_a_strange_event_is_told_and_hides_no_other_purchase(shop: Shop) -
     assert broken.verdict is Verdict.CANNOT_BE_CHECKED
     assert "event_unreadable" in codes([broken])
     assert [check.verdict for check in found.values()] == [Verdict.MATCHES]
-
-
-# --- A person hears of it. ----------------------------------------------------------------------
-
-
-async def stops_of(shop: Shop) -> list[RecoveryStop]:
-    async with shop.sessions() as session:
-        return list(
-            await session.scalars(
-                select(RecoveryStop).where(RecoveryStop.account_id == shop.account_id)
-            )
-        )
-
-
-async def whole_round(shop: Shop, money: MoneyRound) -> list[str]:
-    """Until every purchase had its turn. Other tests may have left some in the database."""
-    found: list[str] = []
-    for _ in range(1_000):
-        found += [
-            item.code
-            for item in await monitor_recovery_invariants(
-                shop.sessions, checked_at=at(LATER), money=money
-            )
-            if item.account_id == shop.account_id
-        ]
-        if money.after is None:
-            return found
-    raise AssertionError("the round never ends")
-
-
-@pytest.mark.asyncio
-async def test_a_difference_pauses_recovery_until_a_person_has_looked(
-    shop: Shop, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    await beside_another_purchase(shop)
-    monkeypatch.setattr(recovery_invariant_monitor, "PURCHASES_AT_ONCE", 1)
-    assert await whole_round(shop, MoneyRound()) == []
-    assert await stops_of(shop) == []
-
-    await change(shop, *LEDGER_FAULTS[0].statements)
-    stored = await fingerprint(shop)
-    money = MoneyRound()
-    assert await whole_round(shop, money) == ["money_credit_amount_differs"]
-    assert money.metrics()["money_differences"] >= 1
-    (stop,) = await stops_of(shop)
-    assert stop.activated_by == "invariant-monitor"
-    assert "money_credit_amount_differs" in stop.reason
-    assert str((await shop.purchase()).id) in stop.reason
-    assert await fingerprint(shop) == stored, "the ledger is as wrong as before"
-    # The same fault adds no second stop.
-    await whole_round(shop, money)
-    assert len(await stops_of(shop)) == 1
-
-
-@pytest.mark.asyncio
-async def test_what_cannot_be_checked_is_counted_and_stops_nobody(shop: Shop) -> None:
-    await on_the_link(shop)
-    await forget(shop, "link")
-    money = MoneyRound()
-    assert await whole_round(shop, money) == []
-    assert await stops_of(shop) == []
-    assert money.metrics()["money_cannot_be_checked"] >= 1
 
 
 # --- What a person can read. --------------------------------------------------------------------

@@ -138,6 +138,13 @@ def required_scalar_result(
     return result
 
 
+def no_purchase_yet() -> MagicMock:
+    """The look whether only the setting named the shop of this order (T-152)."""
+    result = MagicMock()
+    result.first.return_value = None
+    return result
+
+
 @pytest.mark.asyncio
 async def test_projects_new_event_exactly_once(monkeypatch: pytest.MonkeyPatch) -> None:
     attempt = make_attempt()
@@ -153,6 +160,7 @@ async def test_projects_new_event_exactly_once(monkeypatch: pytest.MonkeyPatch) 
 
     session.execute.side_effect = [
         optional_scalar_result(None),
+        no_purchase_yet(),
         MagicMock(),
         required_scalar_result(attempt),
         optional_scalar_result(None),
@@ -185,7 +193,7 @@ async def test_projects_new_event_exactly_once(monkeypatch: pytest.MonkeyPatch) 
     assert added_transition.delivery_classification == "on_time"
     assert added_transition.delivery_latency_ms == 60_000
 
-    assert session.execute.await_count == 4
+    assert session.execute.await_count == 5
     session.flush.assert_awaited_once()
     truth_writer.assert_awaited_once()
     assert truth_writer.await_args.kwargs["content_sha256"] is None
@@ -233,6 +241,7 @@ async def test_rechecks_idempotency_after_payment_lock() -> None:
 
     session.execute.side_effect = [
         optional_scalar_result(None),
+        no_purchase_yet(),
         MagicMock(),
         required_scalar_result(attempt),
         optional_scalar_result(existing_transition),
@@ -246,7 +255,7 @@ async def test_rechecks_idempotency_after_payment_lock() -> None:
 
     assert result.duplicate is True
     assert attempt.state_version == 1
-    assert session.execute.await_count == 4
+    assert session.execute.await_count == 5
     session.add.assert_not_called()
     session.flush.assert_not_awaited()
 
@@ -261,6 +270,7 @@ async def test_conflict_is_raised_before_transition_persistence() -> None:
 
     session.execute.side_effect = [
         optional_scalar_result(None),
+        no_purchase_yet(),
         MagicMock(),
         required_scalar_result(attempt),
         optional_scalar_result(None),

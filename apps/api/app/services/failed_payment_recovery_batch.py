@@ -431,6 +431,7 @@ async def _claim_case(
             now=claimed_at,
             approval_threshold_minor=approval_threshold_minor,
             contact_hours=contact_hours,
+            recheck_delay=incident_recheck_delay,
         ):
             return False
         incident = await load_active_recovery_incident_context(

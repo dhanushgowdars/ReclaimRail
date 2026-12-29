@@ -427,6 +427,8 @@ def test_5_an_outage_pauses_only_the_customers_it_touches(world: World) -> None:
         lambda: [d for d in touched.rows("decisions") if d["intervention"] == "pause_recovery"],
     )
     assert touched.rows("addresses") == []
+    # The end comes only after a look that changed nothing. The next look must not be later for it.
+    wait_for("a look that kept the pause", lambda: touched.rows("decisions")[0]["plans_avoided"])
     outage("resolved")
     wait_for("the address after the outage", lambda: ASKS in touched.text, 120)
     # That many waiting customers start in growing steps: test_outage_resumption_integration.py.

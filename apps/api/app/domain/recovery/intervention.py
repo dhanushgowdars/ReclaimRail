@@ -285,10 +285,13 @@ def _wake_ups(reasons: Collection[str]) -> tuple[str, ...]:
 
 
 def _next_look(
-    reasons: Collection[str], times: DecisionTimes, facts: PurchaseFacts
+    reasons: Collection[str],
+    times: DecisionTimes,
+    facts: PurchaseFacts,
+    look_again: timedelta,
 ) -> datetime | None:
     """The first moment at which a hold can really have ended."""
-    soon = facts.as_of + LOOK_AGAIN
+    soon = facts.as_of + look_again
     moments = []
     for reason, moment in (
         ("uncertain_failure_hold", times.next_payment_check or times.uncertain_until),
@@ -401,8 +404,12 @@ def decide_intervention(
     language_only_message: bool = False,
     permission_needed: bool = True,
     advice: AIAdvice | None = None,
+    look_again: timedelta = LOOK_AGAIN,
 ) -> InterventionDecision:
-    """One decision for one purchase. The same facts always give the same one."""
+    """One decision for one purchase. The same facts always give the same one.
+
+    `look_again` is for a hold whose end nobody knows. It moves the next look and nothing else.
+    """
     policy = facts.policy or {}
     given, holds = _options(
         facts,
@@ -477,7 +484,7 @@ def decide_intervention(
     alternatives = tuple(option(item) for item in Intervention if item is not chosen)
     # Everything that holds the case counts, not only the reason that is shown first.
     waiting = {reason for item, reasons in given.items() for reason in reasons if reason in holds}
-    reconsider_at = _next_look(waiting, times, facts)
+    reconsider_at = _next_look(waiting, times, facts, look_again)
     if chosen is Intervention.WAIT_FOR_PAYMENT and link_waits and reminder_at is not None:
         reconsider_at = reminder_at
     # The advice stays the same at night. Only the moment moves, so no new decision is stored.
@@ -492,7 +499,7 @@ def decide_intervention(
         reconsider_at = None
     elif reconsider_at is None:
         # Nothing here ends by itself. A regular look still notices what nobody reported.
-        reconsider_at = facts.as_of + LOOK_AGAIN
+        reconsider_at = facts.as_of + look_again
     if waiting:
         kinds = dict.fromkeys([*selected.holds, *(holds[reason] for reason in sorted(waiting))])
         selected = Option(chosen, True, selected.reasons, selected.evidence_ids, tuple(kinds))

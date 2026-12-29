@@ -232,6 +232,7 @@ async def provider_failed(
 # --- One question of a part for payments. ---------------------------------------------------------
 
 SECONDS_TO_SETTLE: Final = 5.0
+OFF_HERE: Final = "off_for_this_shop"
 
 
 @dataclass(frozen=True, slots=True)
@@ -358,7 +359,7 @@ class OneQuestion:
                 mode = await desk.mode_at(session, self._account_id)
             if mode.mode is not AIMode.SHADOW:
                 missing = desk.missing()
-                return f"gate_missing:{missing[0].value}" if missing else "off_for_this_shop"
+                return f"gate_missing:{missing[0].value}" if missing else OFF_HERE
             if (rest := await resting(session, self.provider_name, at=at)) is not None:
                 return rest[1]
             over = await take(

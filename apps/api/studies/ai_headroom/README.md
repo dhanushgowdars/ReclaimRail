@@ -46,8 +46,9 @@ for each purchase; "best" knows the true chances:
 | the starting belief is wrong, small, 20 | 259 | 558 | 470 | 792 | 233 |
 | nothing has an effect, small, 20 | 438 | 438 | 438 | 438 | 0 |
 
-So most of the gain in the first world comes from a **rule**, without a model. These worlds were invented for testing
-the method. They say nothing about real customers.
+In both worlds with an effect more than half of what the best possible choice gains over the fixed rule comes from a
+plain **rule**, without a model: 73% and 57% in the large shop, 72% and 56% in the small one. These worlds were invented
+for testing the method. They say nothing about real customers.
 
 **Not known from saved results:** what a model would choose; whether a statement of the customer helps to choose (no
 customer in M2 says anything, and the strategist is asked almost only when there is a statement); real purchases.

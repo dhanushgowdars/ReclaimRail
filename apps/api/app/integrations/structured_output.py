@@ -25,14 +25,27 @@ from app.integrations.investigator import (
 )
 
 MISTRAL_BASE_URL: Final = "https://api.mistral.ai/v1"
+# More than any request of ours can use. A larger number is a mistake of the provider.
+MOST_TOKENS: Final = 1_000_000
 
 
 @dataclass(frozen=True, slots=True)
 class StructuredAnswer:
+    """What a provider says about itself is stored and counted, so it is made harmless here."""
+
     text: str
     served_model: str
+    # None: not told, or no believable number. Then what was reserved stays counted.
     input_tokens: int | None
     output_tokens: int | None
+
+    def __post_init__(self) -> None:
+        name = "".join(letter for letter in self.served_model if letter.isprintable())[:200]
+        object.__setattr__(self, "served_model", name or "unknown")
+        for field in ("input_tokens", "output_tokens"):
+            number = getattr(self, field)
+            if number is not None and not 0 <= number <= MOST_TOKENS:
+                object.__setattr__(self, field, None)
 
 
 class StructuredTransport(Protocol):

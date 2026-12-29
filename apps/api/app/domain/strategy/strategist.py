@@ -26,8 +26,8 @@ CLOSE: Final = 0.2
 
 class StrategistMode(StrEnum):
     OFF = "off"
-    # An answer that exists already: a saved one, a stand-in, or one that was asked for before the
-    # choice began (services/decision_intelligence.py). No choice asks anybody itself.
+    # Saved answers or a stand-in. No choice asks a model: that happens beside a finished choice
+    # (services/decision_intelligence.py).
     RECORDED = "recorded"
 
 
@@ -156,8 +156,6 @@ class RecordedStrategist:
     """Plays saved answers. A packet without one has no answer; nothing is ever asked."""
 
     answers: dict[Packet, str]
-    # Whose answers these are, to be stored with the choice.
-    version: str | None = None
 
     async def propose(self, packet: Packet) -> str:
         return self.answers[packet]

@@ -56,6 +56,7 @@ from app.domain.strategy.strategist import (
     Ruling,
     Strategist,
     StrategistMode,
+    Why,
     adjudicate,
     eligible,
 )
@@ -280,13 +281,46 @@ class ToChoose:
     permitted: PermittedOptions | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class OpenQuestion:
+    """What a strategist may be asked, and what its answer is judged by."""
+
+    packet: Packet
+    why: Why
+    by_table_ppm: tuple[int, ...]
+    enough: tuple[bool, ...]
+    floor_ppm: int
+
+
+@dataclass(frozen=True, slots=True)
+class Opinion:
+    """What came back from a strategist that was asked. None: nothing usable."""
+
+    text: str | None
+    # Provider, model and instructions.
+    version: str
+
+
+@dataclass(frozen=True, slots=True)
+class WaitingChoice:
+    """The finished choice of the rules. The purchase is drawn, and only this row is missing."""
+
+    question: OpenQuestion
+    _prepared: "tuple[dict[str, Any], Mapping[str, Belief]]"
+    _assignment: Assignment
+    _now: datetime
+
+
 async def choose_before_the_plan(
-    session: AsyncSession, about: ToChoose, *, strategist: Strategist | None = None
+    session: AsyncSession, about: ToChoose, *, waiting: list[WaitingChoice] | None = None
 ) -> bool:
     """True: it was drawn now. Only for a purchase to which today's rules would send a way to pay.
 
     Whoever is drawn here stays drawn, also if the plan fails or a payment arrives in between. Both
-    groups are treated alike in this. `strategist` has its answer already and asks nobody.
+    groups are treated alike in this.
+
+    With `waiting`, a choice that a strategist may be asked about is put there instead of being
+    stored, because a stored one never changes. Whoever passes it must call `store_waiting`.
     """
     if (
         about.permitted is None
@@ -294,7 +328,32 @@ async def choose_before_the_plan(
         or not learning_is_ready()
     ):
         return False
-    return await _draw_and_choose(session, about, strategist=strategist)
+    return await _draw_and_choose(session, about, waiting=waiting)
+
+
+async def store_waiting(
+    session: AsyncSession, choice: WaitingChoice, opinion: Opinion | None
+) -> None:
+    """The choice of the rules, as it was. An opinion adds what was said and what became of it."""
+    values, found = choice._prepared
+    if opinion is not None:
+        asked = choice.question
+        ruled = adjudicate(
+            opinion.text,
+            asked.packet,
+            by_table_ppm=asked.by_table_ppm,
+            enough=asked.enough,
+            floor_ppm=asked.floor_ppm,
+        )
+        option = ruled.answer.option if ruled.answer else None
+        values = values | {
+            "eligible": asked.why.value,
+            "ruling": ruled.ruling.value,
+            # Never free text of a model: only a step that it was shown.
+            "strategist_option": option if option in asked.packet.options else None,
+            "settings_used": values["settings_used"] | {"strategist": opinion.version},
+        }
+    await _store_choice(session, (values, found), choice._assignment, choice._now)
 
 
 def learning_is_ready() -> bool:
@@ -340,6 +399,7 @@ async def _draw_and_choose(
     *,
     strategist: Strategist | None = None,
     choose: bool = True,
+    waiting: list[WaitingChoice] | None = None,
 ) -> bool:
     key, now = get_settings().learning_draw_key, about.now
     assert key is not None
@@ -360,6 +420,7 @@ async def _draw_and_choose(
     # Everything is read and worked out before the first row is written, so that nothing is held.
     # The draw does not ask what is allowed by now: that may have changed since the decision.
     prepared = None
+    questions: list[OpenQuestion] | None = None if waiting is None else []
     try:
         async with session.begin_nested():
             if choose:
@@ -372,6 +433,7 @@ async def _draw_and_choose(
                     settings.version,
                     secret=secret,
                     strategist=strategist,
+                    questions=questions,
                 )
     except Exception:
         LOGGER.exception("No choice for purchase %s. It is drawn all the same", purchase.id)
@@ -398,6 +460,9 @@ async def _draw_and_choose(
         return False
     if prepared is None:
         return True
+    if waiting is not None and questions:
+        waiting.append(WaitingChoice(questions[0], prepared, drawn, now))
+        return True
     try:
         async with session.begin_nested():
             await _store_choice(session, prepared, drawn, now)
@@ -416,6 +481,7 @@ async def _prepare_choice(
     *,
     secret: str,
     strategist: Strategist | None,
+    questions: list[OpenQuestion] | None = None,
 ) -> tuple[dict[str, Any], Mapping[str, Belief]] | None:
     """The row of the choice, and the table of beliefs it rests on. None: nothing to choose."""
     purchase, now = group.root, about.now
@@ -462,7 +528,7 @@ async def _prepare_choice(
         strategist=strategist,
     )
     if chosen.choice is not None and chosen.effective.state is not LearningState.LEARNED:
-        chosen = await _beside_the_rule(chosen, request, settings, taught, strategist)
+        chosen = await _beside_the_rule(chosen, request, settings, taught, strategist, questions)
     record, choice = chosen.as_record(), chosen.choice
     still = None
     if choice is not None:
@@ -492,10 +558,6 @@ async def _prepare_choice(
             "version": settings_version,
             "floor_ppm": learning.floor_ppm,
             "costs": asdict(settings.costs),
-            # Provider, model and instructions, when an answer of a model was looked at.
-            **(
-                {"strategist": version} if (version := getattr(strategist, "version", None)) else {}
-            ),
         },
         "fixed_option": fixed.key if choice else None,
         "drawn": record["drawn"],
@@ -545,11 +607,13 @@ async def _beside_the_rule(
     settings: StrategySettings,
     taught: Taught,
     strategist: Strategist | None,
+    questions: list[OpenQuestion] | None,
 ) -> StrategyDecision:
     """What table and strategist would have said while they decide nothing.
 
     The stored probabilities and the drawn option stay those of the rule. No coin is thrown,
-    because nothing was given to the strategist to decide.
+    because nothing was given to the strategist to decide. With `questions` nobody is asked here:
+    the question is put there, and the choice stays that of the rules.
     """
     assert chosen.choice is not None
     options = chosen.choice.options
@@ -567,7 +631,7 @@ async def _beside_the_rule(
         LOGGER.exception("The value table could not be worked out")
         return replace(chosen, failed=type(error).__name__)
     said = replace(chosen, beliefs=table.beliefs, wins=table.wins)
-    if strategist is None:
+    if strategist is None and questions is None:
         return said
     why = eligible(
         table.wins,
@@ -583,6 +647,12 @@ async def _beside_the_rule(
         options=tuple(option.key for option in options),
         evidence=request.evidence,
     )
+    enough = tuple(has_enough(options, table.beliefs))
+    if questions is not None:
+        floor = settings.learning.floor_ppm
+        questions.append(OpenQuestion(packet, why, table.probabilities_ppm, enough, floor))
+        return said
+    assert strategist is not None
     try:
         async with asyncio.timeout(settings.strategist_seconds):
             text = await strategist.propose(packet)
@@ -593,7 +663,7 @@ async def _beside_the_rule(
         text,
         packet,
         by_table_ppm=table.probabilities_ppm,
-        enough=has_enough(options, table.beliefs),
+        enough=enough,
         floor_ppm=settings.learning.floor_ppm,
     )
     return replace(

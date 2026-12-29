@@ -2865,3 +2865,13 @@ Written by its session, brought in here. Base `0695d26`. EFF-09, AR-10, AR-12; T
 **Checks here:** every changed file is Markdown; links to files and headings; number of columns in each changed table; each decision and tracker number once; Part 1 of the register, the research files and the archive unchanged; decisions and work log only added to; no status raised. The tests that read documents run on GitHub, not here.
 
 **Not run:** the test suites, Razorpay, a model, e-mail, EFF-05, Stage 2.6, a pilot, a benchmark, a simulation. Nothing was switched on.
+
+### The three archives about `7e94dc3`, later on the same day
+
+`DEC-275`; AR-06, AR-09, AR-11, AR-13, EFF-05; T-02, T-83, T-107 to T-110, T-122, T-133, T-134, T-142. The owner found and handed over the sources that were "reported, source missing" above.
+
+**Checked:** SHA-256 of the 3 archives, then of 53, 14 and 15 files inside: no difference. No live key, phone number or address of a customer was found by a search for their patterns. The archives, their patches and scripts are not in the repository.
+
+**Compared by reading, nothing was run:** each function that the review names, at `7e94dc3` and at `2648bbd`, by its parsed code. Of the nine corrections only the functions of T-105 and T-106 changed. **This corrects the first form of this batch,** which had marked parts of T-83 and T-110 for another look, because it compared files and not functions. The 39 tests of the archive and the file in `main` are the same, byte for byte.
+
+**Not run:** any test, trial, patch or simulation of the archives, EFF-05, Razorpay, a model, e-mail.

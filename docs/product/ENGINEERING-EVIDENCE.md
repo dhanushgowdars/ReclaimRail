@@ -122,6 +122,7 @@ Phases 1 to 13 were built before the documents of today existed. Their evidence 
 | **Task B, AI beside the payments** (AR-02, AR-03, AR-17; T-159 to T-161) | one gated way to ask; explanation and strategist in the shadow, closed. TEST with a stand-in. **Upper limits from saved results (SIMULATION, TEST):** strategist Rs 718 over 120 purchases against today's product with one sale (Rs 239 a set, range -266 to 745), Rs 271 without the three largest gains, Rs 228 against simple rules with none; diagnosis 1 of 24 cases; investigator 4 of 6. **Against it:** the product offers the strategist two options only (Rs 317, no sale), and its independent read found five errors behind an open gate, corrected. No model was asked | [52](https://github.com/dhanushgowdars/ReclaimRail/pull/52), `8b5cc33`, merged as `13151f0` | [52528656027](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52528656027), [52528664360](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52528664360) passed | TEST, SIMULATION: 5,429 backend, 99 in `studies`. Raw: [`ai_headroom/`](../../apps/api/studies/ai_headroom/README.md) |
 | **Tools for the Test Mode run** (EFF-09, AR-10, AR-12; T-135, T-137) | check, door with redacted copies, runbook, rehearsal. 55 new tests; rehearsal as told twice. **What the stand-in answers about links and refunds is made up. No Test Mode evidence.** The runbook had 11 places that block or mislead, found by one independent read, corrected and not read again | [51](https://github.com/dhanushgowdars/ReclaimRail/pull/51), `b253927`, merged as `2648bbd` | [52526682909](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52526682909), [52526689111](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52526689111) passed. `main` at `2648bbd`, all three tasks together: [52535425807](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52535425807), all twelve jobs passed | TEST and SIMULATION. No raw file: `rehearsal.py` makes it again |
 | **Batch 1, merge** | merged as `0695d26` | [50](https://github.com/dhanushgowdars/ReclaimRail/pull/50), last commit `3bc0775` | `main`: [52521360848](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52521360848), passed | TEST |
+| **Three archives about `7e94dc3`** (AR-06, AR-09, AR-11, AR-13, F-27, EFF-05; `DEC-275`) | nine corrections confirmed; **against us at that commit:** five others not or only partly, a money request without the person it needed (27 of 39 tests), and a declared study that cannot decide its question. Details below, "Three archives about `7e94dc3`" | made at `7e94dc3`; corrections `622f4d3` and others in [50](https://github.com/dhanushgowdars/ReclaimRail/pull/50) | not run on GitHub; the 39 tests and all named tests since: [52535425807](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52535425807) | TEST, SIMULATION, reading. Archives with the owner, hashes below |
 | **Review of `main` at `2648bbd`**, 29 December 2026 | read-only, code and documents, by several readers (AI helpers). It found that nobody writes to the customer on the original order (T-162), the receipt that may be missing (T-163), two spellings (T-164), a promise rule that cannot be reached (T-165) and raw events without an end (T-166). **Nothing was run, so no defect is shown by a test** | - | not run | reading only |
 
 Every listed run ended with success, unless its row says otherwise. Test numbers were counted locally by the author of the change. They count test functions with all their cases, and say how much is
@@ -336,13 +337,14 @@ Each by a reader (an AI helper) that had not written the code, several with tria
 | B3, two reads, then a second look | 21, then 10 | all corrected before `884a8e2` | the first ones yes, the last ten no |
 | A4, three reads of `339c3d0`: money rules, security, storage | 23 different points, shown | all corrected, T-88 to T-103 | yes, next row |
 | A4, the corrections (`3a421ea`) | 5 points, shown; before it the last test run led to T-104 | all corrected, T-105 to T-109; two with a limit | no. A failed run on GitHub then led to T-110 and T-111, corrected |
-| A4 as a whole (`817d088`), audit of money rules and tests | 1 defect, shown; 7 gaps in tests, shown; 4 proposals | T-112 to T-114 corrected in A4.1; T-115 to T-117 wait for B4 and the final acceptance | it is **not** the read of T-81 to T-83 and T-104 to T-111, see "The nine corrections" below: it did not look at them one by one |
+| A4 as a whole (`817d088`), audit of money rules and tests | 1 defect, shown; 7 gaps in tests, shown; 4 proposals | T-112 to T-114 corrected in A4.1; T-115 to T-117 wait for B4 and the final acceptance | it is **not** the read of T-81 to T-83 and T-104 to T-111, see "Three archives about `7e94dc3`" below: it did not look at them one by one |
 | A4.1 (`24b0f1d`): refund rule, storage, consequences | 4 money errors, all shown, and small points | all corrected, T-119 to T-121 | yes, next row |
 | A4.1, the corrections (`03842fc`) | 3 points, all shown; 2 small ones; 1 limit | all corrected, T-122; the limit is in `docs/contracts.md`, section 45 | no |
 | C4 | 9 defects in the shop, all shown; none in the transport or the code for EFF-05 | all corrected | not recorded |
 | B4 | 12 points; no way to ask a model while a part is off | 10 corrected, 2 left with a reason | not recorded |
 | A5 (`2001ab8`) | 1 defect of the change and 1 older error about money, both shown; 2 limits | both corrected, T-133, T-134; the limits are in `docs/contracts.md`, sections 40 and 45 | no |
 | Second calculation of the money (`563919c`), a focused read outside this session, handed over by the owner | 3 defects, B1 to B3, each shown there and again here. Also reported: the calculation finds a counterexample to T-122; not run again here | B1 to B3 corrected, T-139. T-122 waits for its own task (`DEC-258`) | no |
+| **Step 3**, 14 corrections at `7e94dc3`, a read outside this session, handed over by the owner | 9 hold; T-107, T-108 and T-122 with gaps, T-133 and T-134 in part | the five corrected in Batch 1 | the corrections by the readers of Batch 1 |
 | Batch 1, lane A | 2 serious errors and 8 smaller points | all corrected but one limit; found in the second look: 1, corrected | the corrections yes, the last one no |
 | Batch 1, lane C | 5 points; then one correction was wrong | 4 corrected; the wrong one taken back, T-152 open then; corrected by task A | yes, all but the last test |
 | Batch 1, lane B | 1 blocker, older than the batch, and 7 points | 7 corrected, 1 in part (T-147); found in the second look: 1, corrected | yes, the last one no |
@@ -352,24 +354,73 @@ Each by a reader (an AI helper) that had not written the code, several with tria
 | Task B | 5 points; no way for a request to leave | all corrected; found in the second look: 1, corrected | yes, the last one no |
 | Task C, the runbook | 20 remarks, 11 block or mislead | all corrected | no |
 
-### The nine corrections (T-81 to T-83, T-104 to T-106 and T-109 to T-111)
+### Three archives about `7e94dc3`
 
-**Reported, source missing.** The owner reports an independent read ("step 3") at `7e94dc3` that confirms all nine. Its report, scripts and limits are not in this repository, so nothing here is counted as read from it and no status changes. It is not repeated. The nine stay `verified` (TEST) by their own tests, as before.
-Compared on 29 December 2026 with `git diff 7e94dc3 2648bbd`; nothing was run for it. All of these tests ran in [52535425807](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52535425807). Their files are unchanged, except `test_decision_look_integration.py`, where a stand-in takes one more argument.
+Handed over by the owner on 29 December 2026 (`DEC-275`) as `ReclaimRail-Evidence-7e94dc3.zip`. **All describe one commit:** `7e94dc3da8c532413c4eda7b5338933b35401e9a`, `main` with pull request 48. They were made by other sessions, not by the one that wrote this index.
+**The archives stay with the owner and are not in the repository.** Each file was compared with the lists of hashes inside: 3 of 3 archives, and 53 of 53, 14 of 14 and 15 of 15 files. A hash proves that a file is unchanged, not that a statement is true or holds for today's `main`. Nothing in them was run again.
 
-| Correction | Code it lives in | Changed after `7e94dc3`? | Left to do with the report |
+| Archive | SHA-256 | Kind and result | Limits it names |
 | --- | --- | --- | --- |
-| T-81 | `missing_payment_service.py` | no | compare only |
-| T-82 | `recovery_decision_service.py` | the file yes, these lines no | compare only |
-| T-83 | `integrations/razorpay/orders.py`, `payment_truth_reconciliation.py` | the first no, the second by task A (the account of an answer) | look at the second |
-| T-104 | `api/routes/collect_guard.py`, `collect_guard_service.py` | two more reasons to hold, from task A | compare only |
-| T-105 | `shop_delivery_service.py` | yes, Batch 1: which cases have news, and double payments | **look at the change** |
-| T-106 | `link_withdrawal.py`, `recovery_compensation_service.py` | yes, Batch 1: which lost link is searched | **look at the change** |
-| T-109 | `shop_side_jobs.py`, `purchase_ending_service.py` | no | compare only |
-| T-110 | `promise_runtime.py`, `recovery_plan_service.py`, `planner.py` | yes, Batch 1: disputes, locked tables, yes by the facts | **look at the change** |
-| T-111 | `shop_side_jobs.py`, `recovery_outcome_worker.py` | the first no, the second three lines | compare only |
+| `ReclaimRail-Step3-Independent-Review-7e94dc3.zip` | `7885553cdd8dcb29fe64a0673055bcd3f1c9eea60e26ffb14810a548e761b65d` | TEST, SIMULATION, reading. **14 corrections: 9 hold, 2 partly (T-133, T-134), 3 with gaps (T-107, T-108, T-122).** 297 tests passed there; for each of the 14 the matching tests fail on the code before its correction | PostgreSQL 16, not 17.11; no full suite; a stand-in for Razorpay; single stories, no rates; two patches that were only tried and never merged; it says nothing about the rest of the product |
+| `ReclaimRail-EFF05-Investigation-7e94dc3.zip` | `a66e8fdb8f3db2de8d87b8a17253120ae5abff7b171c437020cde43393b3c651` | TEST with made-up cases, and counts from saved simulations. **EFF-05 not run and not met.** It found T-142 | see below |
+| `ReclaimRail-Delayed-Approval-Regression-7e94dc3.zip` | `34b6edcca0d9cbc6ee8a1bb526b8e6b351327c57e58f177b07cbc0fe1178b5e2` | TEST. **27 of 39 failed, 12 passed** on `7e94dc3`, both on the separate link and on the original order | see below |
 
-**Two more archives are reported and missing here:** the investigation about EFF-05 and the tests about a delayed approval (39 stories). The 39 stories themselves are kept as tests (T-142); EFF-05 stays not run.
+The archive with all three: SHA-256 `ac478f68c34fc73e1303caca67d7c96b2423103838216e364817b0e5dd717510`.
+
+#### The nine corrections (T-81 to T-83, T-104 to T-106 and T-109 to T-111)
+
+**All nine: "independently verified" at `7e94dc3`.** "Before" is the number of matching tests that fail on the code before the correction. "Later" compares the functions that the review names with `2648bbd`. All named tests ran again in [52535425807](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52535425807).
+
+| Correction | Before | Function the review names | Later | Does the evidence still stand? |
+| --- | --- | --- | --- | --- |
+| T-81 | 8 | `missing_payment_service.py`: `_claim`, `_ask` | the same | yes |
+| T-82 | 1 | `recovery_decision_service.py`: `record_changed_cases` | the same | yes |
+| T-83 | 12 | `integrations/razorpay/orders.py`: `only_a_bank`, `drop_the_customer`; `downtimes.py`: `rail_of_payment` | the same | yes |
+| T-104 | 2 | `collect_guard_service.py`: `_known`, `_sent_again` | the same | yes |
+| T-105 | 4 | `shop_delivery_service.py`: `_cases_with_news`, `_what_happened` | **both changed** (Batch 1: double payments) | the result yes, by its unchanged tests. **The reading of these two functions is about older code** |
+| T-106 | 2 | `link_withdrawal.py`: `lost_link_is_searched` | **changed** (Batch 1: steps that went back for an approval) | the same as T-105 |
+| T-109 | 1 | `purchase_ending_service.py`: `look_for_late_payments` | the same | yes |
+| T-110 | 2 | `promise_runtime.py`: `look_at_the_case_now`; `planner.py`: `wait_is_over` | the same | yes |
+| T-111 | 1 | `shop_side_jobs.py` | the same | yes |
+
+- T-81: 27 tests fail on the older code, most of them only because a parameter is new. 8 is the honest number.
+- The changes to T-105 and T-106 were read in Batch 1 by somebody who wrote none of them, but not under these two names. No change was found that contradicts the review.
+- **Two limits that stood nowhere:** UPI details inside a field `upi` are dropped too (T-83); a promise that a newer one replaces does not wake the case (T-110, read and not tested). Both are in the tracker now.
+- **Limits that stay for all nine:** see the first table. No status is raised by this: AR-09, AR-11, AR-13 and F-27 stay `PARTIAL`.
+
+#### What later changes made out of date
+
+Only these statements are no longer true of `main`. They stay true of `7e94dc3`.
+
+| Evidence | Statement | Out of date since |
+| --- | --- | --- |
+| Step 3 | T-107: amounts A, B, A without a try at B open no case | `30876ff` |
+| Step 3 | T-108: a dispute waits behind other holds | `055a96a`, `9e720ec` |
+| Step 3 | T-122: two old answers hide a double payment for good. Its trial patch was not taken as it was | `18d7015`, `84b5ba1` |
+| Step 3 | T-133: the worker that reads messages stops without the table of modes | `34a5442`, `ccd7728` |
+| Step 3 | T-134: the tracker said "all on the careful side" | text corrected and rule improved in Batch 1, `18d7015` |
+| EFF-05, section 2; delayed approval | a link can leave without the person it needs; the line numbers of the executor | `622f4d3`, `a56aeee` (T-142, T-143) |
+
+**Still true:** signed events with an old total count too much, 752 of 12,000 stories. Batch 1 ran the generators of the review again: [`refund-rule/`](../../apps/api/benchmarks/refund-rule/README.md). For the "24,000" of T-134 the review found no script or seed of its first author, and an earlier number of 12,000 stays unconfirmed.
+
+#### EFF-05: why the declared run cannot decide
+
+The kinds below are never added together. The declaration, the rule `exceptions.v1` and the study are the same in `2648bbd` as at `7e94dc3`.
+
+| Kind | What it shows |
+| --- | --- |
+| Made-up cases, TEST | nine kinds of unclear failure: today asks a person in all nine, `exceptions.v1` names none. That a link then leaves was shown with today's reason switched off, not with the new rule in the product |
+| Made-up cases, SIMULATION | 12 purchases built so that the first payment succeeds late: with the new rule 3 double payments by us, and the counters "without a person" of the study show 0. **3 of 12 is no rate** |
+| Saved simulation, 1,200 known purchases | without questions about small amounts 431 approvals become 41. **All 390 that vanish follow an unclear failure,** where invariant 30 asks for a person |
+| Projection, not measured | the goal of 60 tasks would very likely be missed (41 large amounts and 26 double payments are 67 already). A rule that keeps invariant 30 saves no approval |
+
+**Raw or copied:** the results of the two scripts about the late try and the twelve purchases, and of the 38 tests of the study, are raw files. The nine cases, the first script about the late try and the historical counts were **copied from the session**; no raw file was saved. Which three purchases paid twice is not known.
+**Its limit about the planner is replaced for this defect.** The report says itself that the clock of the test kept the planner from ever looking at the case. The third archive set the clock right and ran the planner at five moments: it leaves the step alone, because the case is `ready`. It also showed that no worker has to stand still: a lost answer and a person's "no link exists" were enough.
+
+#### The 39 tests about a delayed approval
+
+The test file of the archive and `apps/api/tests/test_unclear_failure_after_planning_integration.py` in `main` are **the same, byte for byte.** It came in with `622f4d3` ([50](https://github.com/dhanushgowdars/ReclaimRail/pull/50)) together with the correction: 27 failed → 39 pass. The patch must not be applied again.
+Limits of the archive: joined purchases, a failure at the very moment of the request and the message after the link were not covered. T-142 and T-143 covered them later. How often it happened is not known.
 
 ## Safety results
 
@@ -437,7 +488,7 @@ The crash of T-74 on an older version, for example `e30ee32`: `uv run pytest tes
 - What contact hours cost or bring.
 - **A real notice of Razorpay about an outage.** All of ours are made up. Nobody knows yet how early, how often and how exactly they come.
 - A commercial simulation that is large enough to compare approaches (T-35), and any answer of an AI Recovery Strategist: it is built since task B and was never asked.
-- **Reports that the owner has and the repository has not:** the independent read at `7e94dc3`, the investigation about EFF-05, the tests about a delayed approval.
+- **The three archives about `7e94dc3`** are with the owner; the repository holds their hashes and results only ("Three archives about `7e94dc3`"). Missing in them: raw files for two outputs of the EFF-05 investigation.
 - **A diagnosis by a real model,** and any use of a diagnosis or a learned choice in a plan.
 - **A real notice, a real report of a shop and a real question of an agent.** How often a stop of a real customer is missed (T-84): the measure exists, messages of other people do not. (The guard was simulated again with `collect-guard-v2` by B4, with the same result.)
 - **Speed** of the new queries of A3 with very many rows. C2 measured its own: from more than two minutes to 0.4 seconds with 50,000 purchases without payments; script not kept.

@@ -12,6 +12,7 @@ import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import cache
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, exists, func, or_, select, true
@@ -146,11 +147,13 @@ def _in_scope(only_orders_of: str | None) -> ColumnElement[bool]:
     )
 
 
+@cache
 def _no_case_stands_against_it() -> ColumnElement[bool]:
     """A purchase has one case. Each new amount of the shop allows one more, never two at once.
 
     The older ones must have ended because of the amount, and the payment must have failed after
     the ones they are about. The amount of the newest of them again needs the word of the shop.
+    Written once: putting it together takes longer than asking it, and it never changes.
     """
     earlier, about, newer = aliased(RecoveryCase), aliased(PaymentAttempt), aliased(RecoveryCase)
     stands = (

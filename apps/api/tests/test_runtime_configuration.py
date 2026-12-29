@@ -316,11 +316,16 @@ def test_no_part_of_the_tests_takes_much_longer_than_the_others() -> None:
     """By the measured times. In alphabetical turns one part took 12 minutes and another 5."""
     files = {path.name for path in Path(__file__).parent.glob("test_*.py")}
     assert set(SECONDS_OF_FILES) <= files, "a file that is gone keeps no time"
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    tests = jobs["backend-tests"]
+    parts = len(tests["strategy"]["matrix"]["part"])
     seconds = [
         sum(SECONDS_OF_FILES.get(name, SECONDS_OF_A_NEW_FILE) for name in part)
-        for part in (files_of_part(files, f"{number}/4") for number in range(1, 5))
+        for part in (files_of_part(files, f"{number}/{parts}") for number in range(1, parts + 1))
     ]
-    assert max(seconds) <= 1.05 * sum(seconds) / 4, seconds
+    assert max(seconds) <= 1.05 * sum(seconds) / parts, seconds
+    # GitHub's computers differ by a third, and what stands around the tests takes a minute.
+    assert max(seconds) * 4 / 3 + 60 < tests["timeout-minutes"] * 60, seconds
 
 
 def test_the_required_backend_check_fails_unless_every_other_job_passed() -> None:

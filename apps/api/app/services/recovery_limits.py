@@ -6,6 +6,7 @@ place and be missed in another. Callers that act on them hold the purchase lock.
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import cache
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, exists, func, or_, select, union
@@ -340,6 +341,7 @@ async def dispute_is_reported(session: AsyncSession, purchase_id: UUID | None) -
     )
 
 
+@cache
 def purchase_is_disputed() -> ColumnElement[bool]:
     """For a question about many cases: the disputed purchases are found once, from the events."""
     event, payment = aliased(WebhookEvent), aliased(PaymentAttempt)
@@ -365,6 +367,7 @@ def purchase_is_disputed() -> ColumnElement[bool]:
     )
 
 
+@cache
 def waits_with_a_dispute() -> ColumnElement[bool]:
     """A sleeping case that a person has to see now, whatever its next look was set to.
 

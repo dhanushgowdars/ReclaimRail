@@ -2821,6 +2821,11 @@ AR-12, AR-19, DEMO-01 to DEMO-07, F-24, F-25; T-153, T-157, T-158; `DEC-265`, `D
 
 All five lanes joined, `971e97c`. The approval, refund, whole-way and whole-runtime tests ran at the same time on three databases: 203 passed (approvals, messages, monitor, ended plans), 331 (refunds, third payment, joins, second calculation, disputes, unread messages), 57 (whole ways and shop with real processes, start, migrations, random stories), and the whole runtime with the shadow reader afterwards. `alembic check`: no difference. ruff, format, mypy, `tsc` and eslint clean. The full suite ran on GitHub, see the pull request.
 
+**On GitHub, `971e97c`, both runs failed** ([52502129701](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52502129701), [52502134037](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52502134037)): no test failed, but part 2 of the backend tests was stopped at its limit of 15 minutes, at 98%. Every other job passed, also the simulated demo, there for the first time from a plain `up --build`. Two causes:
+
+- **Lane C had made each round of the intake slower,** about 10 ms, because large conditions were put together anew each time. In a simulation with thousands of rounds that was half a minute: 62 s on the base, 94 s here, 68 s now. The conditions never change and are put together once.
+- **The batch brings 700 to 1,000 seconds of new tests.** Five parts instead of four, with the times measured on GitHub. The limit stays 15 minutes, and a test now says when a part comes near it.
+
 **The setup was checked** (`DEC-160`): three new settings and the value `shadow` stand in `apps/api/.env.example` with the defaults of the code; no new worker; no change of the database; no new package; the demo uses the same images as `compose.yaml`; the new job "Simulated demo" runs in GitHub Actions and is needed by "Backend quality".
 
 **Not run:** Razorpay, a model, e-mail, drand, EFF-05, the second pilot, Stage 2.6, a benchmark. Nothing was switched on.

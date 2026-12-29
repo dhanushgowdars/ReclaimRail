@@ -16,6 +16,8 @@ from app.services.recovery_approval_service import (
     RecoveryApprovalDecisionDisposition,
     RecoveryApprovalNotFoundError,
     RecoveryApprovalStateError,
+    WithoutAYes,
+    approval_subject,
     decide_recovery_approval,
     list_recovery_approvals,
 )
@@ -54,6 +56,11 @@ class RecoveryApprovalResponse(BaseModel):
     invalidation_reason: str | None = None
     invalidation_changes: list[dict[str, object]] | None = None
     version: int = Field(ge=0)
+    # What the person decides about: a link, an address or a message about an open link. Both are
+    # empty for an approval from before its facts were stored.
+    action_type: str | None = None
+    # What a no does, and also no answer in time.
+    without_a_yes: WithoutAYes | None = None
 
 
 class RecoveryApprovalListResponse(BaseModel):
@@ -91,7 +98,10 @@ def require_operator_access(settings: Settings, provided_token: str | None) -> N
 
 
 def build_approval_response(approval: RecoveryApproval) -> RecoveryApprovalResponse:
-    return RecoveryApprovalResponse.model_validate(approval)
+    subject = approval_subject(approval)
+    return RecoveryApprovalResponse.model_validate(approval).model_copy(
+        update={"action_type": subject.action_type, "without_a_yes": subject.without_a_yes}
+    )
 
 
 @router.get(

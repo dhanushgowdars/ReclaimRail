@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Final, Protocol
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.customer_message import CustomerMessage
@@ -33,7 +33,7 @@ from app.domain.exceptions.rules import (
     exception_reasons,
     in_order,
 )
-from app.domain.recovery import MONEY_REQUEST_ACTIONS
+from app.domain.recovery import MONEY_REQUEST_ACTIONS, RecoveryActionType
 from app.services.order_registration_facts import load_registered_orders
 from app.services.payment_truth_reconciliation import UNDECIDED_TRUTH
 from app.services.payment_truth_service import canonical_sha256
@@ -109,13 +109,13 @@ class CurrentStep:
 async def load_current_step(
     session: AsyncSession, *, action_id: UUID, as_of: datetime
 ) -> CurrentStep | None:
-    """None: no such step, or it does not ask for money."""
+    """None: no such step, or nobody has to decide about its kind.
+
+    A message counts only when a person is asked about it: most messages follow a link that was
+    decided about already.
+    """
     action = await session.get(RecoveryAction, action_id)
-    if (
-        action is None
-        or action.action_type not in MONEY_REQUEST_ACTIONS
-        or action.amount_minor is None
-    ):
+    if action is None:
         return None
     recovery_case = await session.get_one(RecoveryCase, action.recovery_case_id)
     attempt = await session.get_one(PaymentAttempt, recovery_case.payment_attempt_id)
@@ -123,6 +123,15 @@ async def load_current_step(
         select(RecoveryApproval).where(RecoveryApproval.recovery_action_id == action.id)
     )
     amount_minor, currency = action.amount_minor, action.currency or recovery_case.currency
+    if action.action_type == RecoveryActionType.SEND_RECOVERY_MESSAGE and (
+        approval is not None or action.status == RecoveryActionStatus.APPROVAL_REQUIRED.value
+    ):
+        # It names no amount. It asks for the money of its link, which is that of the case.
+        amount_minor = recovery_case.amount_minor
+    elif action.action_type not in MONEY_REQUEST_ACTIONS:
+        return None
+    if amount_minor is None:
+        return None
     purchase = (
         await session.get(Purchase, recovery_case.purchase_id)
         if recovery_case.purchase_id is not None
@@ -288,8 +297,15 @@ async def look_at_waiting_steps(
         await session.scalars(
             select(RecoveryAction.id)
             .where(
-                RecoveryAction.action_type.in_([item.value for item in MONEY_REQUEST_ACTIONS]),
                 RecoveryAction.status.in_(WAITING),
+                or_(
+                    RecoveryAction.action_type.in_([item.value for item in MONEY_REQUEST_ACTIONS]),
+                    and_(
+                        RecoveryAction.action_type
+                        == RecoveryActionType.SEND_RECOVERY_MESSAGE.value,
+                        exists().where(RecoveryApproval.recovery_action_id == RecoveryAction.id),
+                    ),
+                ),
             )
             .order_by(RecoveryAction.created_at, RecoveryAction.id)
             .limit(at_most + 1)

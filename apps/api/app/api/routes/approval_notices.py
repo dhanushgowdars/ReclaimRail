@@ -34,6 +34,7 @@ from app.services.recovery_approval_service import (
     RecoveryApprovalDecisionDisposition,
     RecoveryApprovalNotFoundError,
     RecoveryApprovalStateError,
+    WithoutAYes,
     decide_recovery_approval,
 )
 
@@ -60,6 +61,9 @@ class QuestionResponse(BaseModel):
     today_reasons: tuple[str, ...]
     exception_reasons: tuple[str, ...]
     expires_at: datetime
+    # A link, an address or a message, and what a no or no answer does.
+    action_type: str | None = None
+    without_a_yes: WithoutAYes | None = None
 
 
 class LinkResponse(BaseModel):
@@ -79,6 +83,8 @@ def _response(opened: OpenedLink) -> LinkResponse:
             today_reasons=found.today_reasons,
             exception_reasons=tuple(item.value for item in found.exception_reasons),
             expires_at=found.expires_at,
+            action_type=found.subject.action_type,
+            without_a_yes=found.subject.without_a_yes,
         )
         if found is not None
         else None,

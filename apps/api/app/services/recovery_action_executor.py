@@ -49,6 +49,7 @@ from app.services.recovery_approval_service import (
     RecoveryApprovalReason,
     approval_boundary_check,
     approval_refusal,
+    cancel_rest_of_plan,
     invalidate_recovery_approval,
     load_approval_facts,
     lock_action_approval,
@@ -338,7 +339,18 @@ def _why_a_person_is_needed(
     return (RecoveryApprovalReason.POLICY_REQUIRES_REVIEW,)
 
 
-async def _approval_still_holds(
+async def lock_approval_and_action(
+    session: AsyncSession, action_id: UUID
+) -> tuple[RecoveryApproval | None, RecoveryAction | None]:
+    """In this order everywhere, so that nobody waits for each other."""
+    approval = await lock_action_approval(session, action_id=action_id)
+    action = await session.execute(
+        select(RecoveryAction).where(RecoveryAction.id == action_id).with_for_update(),
+    )
+    return approval, action.scalar_one_or_none()
+
+
+async def approval_still_holds(
     session: AsyncSession,
     *,
     approval: RecoveryApproval,
@@ -348,7 +360,10 @@ async def _approval_still_holds(
     snapshot: RecoveryCaseSnapshot,
     executed_at: datetime,
 ) -> bool:
-    """Compare the facts the person approved with the facts at the moment of sending."""
+    """Compare the facts the person approved with the facts at the moment of sending.
+
+    A link, an address and a message are bound to them alike (invariants 12 and 13).
+    """
     if approval.status != RecoveryApprovalStatus.APPROVED.value:
         raise RecoveryActionNotExecutableError(
             f"Recovery action {action.id} has an approval that is {approval.status}",
@@ -607,6 +622,11 @@ async def recheck_locked_action(
                 ],
                 invalidated_at=executed_at,
             )
+        if decision.outcome is RecoveryPolicyOutcome.BLOCK:
+            # The case is planned again when the hold is over, with a message of its own.
+            await cancel_rest_of_plan(
+                session, action=action, recovery_case=recovery_case, at=executed_at
+            )
 
         await append_recovery_audit_event(
             session,
@@ -658,7 +678,7 @@ async def recheck_locked_action(
             disposition=RecoveryActionExecutionDisposition.NEEDS_PERSON,
         )
 
-    if approval is not None and not await _approval_still_holds(
+    if approval is not None and not await approval_still_holds(
         session,
         approval=approval,
         action=action,
@@ -725,11 +745,7 @@ async def prepare_recovery_payment_link_action(
     if payment_link_lifetime <= timedelta(0):
         raise ValueError("Payment-link lifetime must be positive")
 
-    approval = await lock_action_approval(session, action_id=action_id)
-    action_result = await session.execute(
-        select(RecoveryAction).where(RecoveryAction.id == action_id).with_for_update(),
-    )
-    action = action_result.scalar_one_or_none()
+    approval, action = await lock_approval_and_action(session, action_id)
 
     if action is None:
         raise RecoveryActionNotFoundError(

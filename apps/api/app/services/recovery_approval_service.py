@@ -34,7 +34,12 @@ from app.domain.recovery import (
     RecoveryPolicyOutcome,
     evaluate_recovery_proposal,
 )
-from app.services.link_withdrawal import may_have_unrecorded_link, stop_case
+from app.services.link_withdrawal import (
+    APPROVAL_INVALIDATED,
+    RETURNED_FOR_APPROVAL,
+    may_have_unrecorded_link,
+    stop_case,
+)
 from app.services.order_registration_facts import load_registered_orders
 from app.services.payment_truth_service import canonical_sha256
 from app.services.purchase_report_store import load_shop_standing
@@ -54,10 +59,9 @@ DEFAULT_APPROVAL_THRESHOLD_MINOR = 1_000_000
 # The approved rule (OPEN-007), the same as the setting. The workers always pass the setting.
 DEFAULT_APPROVAL_WINDOW = timedelta(hours=24)
 APPROVAL_BOUNDARY_CHECK = "human_approval_boundary"
-# A step that was sent back starts its ``last_error`` with this. It is the lasting count too.
-RETURNED_FOR_APPROVAL = "returned_for_approval"
-# Planning asks for a person by the same rule, so a step comes back once. When it comes back this
-# often in one case, both sides disagree, and a person takes the case instead of a new plan.
+# Counted by RETURNED_FOR_APPROVAL at the beginning of ``last_error``. Planning asks for a person
+# by the same rule, so a step comes back once. When it comes back this often in one case, both
+# sides disagree, and a person takes the case instead of a new plan.
 MAXIMUM_RETURNS_FOR_APPROVAL = 3
 
 
@@ -621,6 +625,60 @@ def mark_approval_invalidated(
     approval.version += 1
 
 
+async def cancel_rest_of_plan(
+    session: AsyncSession, *, action: RecoveryAction, recovery_case: RecoveryCase, at: datetime
+) -> list[str]:
+    """End the other waiting steps of a plan whose step ended. The next plan brings its own.
+
+    Otherwise the message of the old plan would stay beside that of the new one, and the customer
+    could get both (invariant 28). A message that may be on its way keeps its record. The caller
+    holds the case, so a step that another worker holds is left out instead of waited for: that
+    worker gets the case afterwards and sees that the step may not run.
+    """
+    steps = list(
+        await session.scalars(
+            select(RecoveryAction)
+            .where(
+                RecoveryAction.recovery_case_id == recovery_case.id,
+                RecoveryAction.id != action.id,
+                RecoveryAction.status.in_(
+                    (
+                        RecoveryActionStatus.ALLOWED.value,
+                        RecoveryActionStatus.APPROVAL_REQUIRED.value,
+                        RecoveryActionStatus.SCHEDULED.value,
+                    )
+                ),
+                RecoveryAction.delivery_started_at.is_(None),
+            )
+            .order_by(RecoveryAction.id)
+            .with_for_update(skip_locked=True),
+        )
+    )
+    if not steps:
+        return []
+    for step in steps:
+        step.status = RecoveryActionStatus.CANCELLED.value
+        step.completed_at = at
+        step.last_error = f"plan_ended_with: {action.id}"
+    for approval in await session.scalars(
+        select(RecoveryApproval)
+        .where(
+            RecoveryApproval.recovery_action_id.in_([step.id for step in steps]),
+            RecoveryApproval.status.in_(
+                (RecoveryApprovalStatus.PENDING.value, RecoveryApprovalStatus.APPROVED.value)
+            ),
+        )
+        .with_for_update(skip_locked=True),
+    ):
+        mark_approval_invalidated(
+            approval,
+            reason=RecoveryApprovalInvalidation.FACTS_CHANGED,
+            changes=[{"fact": "plan", "before": "current", "after": "ended"}],
+            invalidated_at=at,
+        )
+    return [str(step.id) for step in steps]
+
+
 async def invalidate_recovery_approval(
     session: AsyncSession,
     *,
@@ -640,7 +698,10 @@ async def invalidate_recovery_approval(
     )
     action.status = RecoveryActionStatus.CANCELLED.value
     action.completed_at = invalidated_at
-    action.last_error = f"approval_invalidated: {reason.value}"
+    action.last_error = f"{APPROVAL_INVALIDATED}: {reason.value}"
+    cancelled_with_it = await cancel_rest_of_plan(
+        session, action=action, recovery_case=recovery_case, at=invalidated_at
+    )
     if recovery_case.status not in TERMINAL_CASE_STATUS_VALUES:
         recovery_case.status = RecoveryCaseStatus.WAITING.value
         recovery_case.next_action_at = invalidated_at
@@ -659,6 +720,7 @@ async def invalidate_recovery_approval(
                 "reason": reason.value,
                 "changes": changes,
                 "approved_facts_sha256": approval.facts_sha256,
+                "cancelled_with_it": cancelled_with_it,
             },
             occurred_at=invalidated_at,
         ),
@@ -702,6 +764,9 @@ async def return_action_for_approval(
     action.last_error = f"{RETURNED_FOR_APPROVAL}: {', '.join(reasons)}"
     action.execute_after = None
     action.rate_limited_since = None
+    cancelled_with_it = await cancel_rest_of_plan(
+        session, action=action, recovery_case=recovery_case, at=returned_at
+    )
     recovery_case.status = (
         RecoveryCaseStatus.WAITING.value if planned_again else RecoveryCaseStatus.ESCALATED.value
     )
@@ -728,6 +793,7 @@ async def return_action_for_approval(
                 "earlier_requests": action.execution_attempt_count,
                 "a_link_may_exist": may_have_unrecorded_link(action),
                 "planned_again": planned_again,
+                "cancelled_with_it": cancelled_with_it,
             },
             occurred_at=returned_at,
         ),
@@ -1085,6 +1151,35 @@ async def expire_pending_recovery_approvals(
             expired_at=reference_time,
         )
     return len(approval_ids)
+
+
+class WithoutAYes(StrEnum):
+    """What a no does, and also no answer in time."""
+
+    LINK_IS_WITHDRAWN = "open_link_is_withdrawn"
+    NOTHING_IS_ASKED = "nothing_is_asked"
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalSubject:
+    """What the person decides about. It comes from the facts the approval is bound to."""
+
+    action_type: str | None = None
+    without_a_yes: WithoutAYes | None = None
+
+
+def approval_subject(approval: RecoveryApproval) -> ApprovalSubject:
+    facts = approval.approved_facts
+    if not facts or not isinstance(facts.get("action.type"), str):
+        return ApprovalSubject()
+    return ApprovalSubject(
+        action_type=str(facts["action.type"]),
+        without_a_yes=(
+            WithoutAYes.LINK_IS_WITHDRAWN
+            if facts.get("case.active_payment_link") is not None
+            else WithoutAYes.NOTHING_IS_ASKED
+        ),
+    )
 
 
 async def list_recovery_approvals(

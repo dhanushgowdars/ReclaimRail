@@ -120,6 +120,8 @@ async def test_a_returned_step_says_why_and_its_case_asks_one_person(recovery: R
     case = await recovery.shop.case(await recovery.case_id())
     assert (case.status, case.next_action_at) == ("waiting", at(DAY + 10))
     (event,) = await events(recovery, "action.returned_for_approval")
+    # The message of the plan ends with its link. An address has no message step.
+    assert len(event.pop("cancelled_with_it")) == int(recovery.route == LINK)
     assert event == {
         "action_type": step.action_type,
         "reasons": ["uncertain_failure"],

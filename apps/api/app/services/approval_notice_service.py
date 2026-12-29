@@ -33,8 +33,10 @@ from app.domain.exceptions.rules import ExceptionReason, exception_reasons
 from app.services.exception_queue_service import load_current_step, today_reasons
 from app.services.recovery_approval_service import (
     DEFAULT_APPROVAL_THRESHOLD_MINOR,
+    ApprovalSubject,
     RecoveryApprovalDecision,
     RecoveryApprovalDecisionDisposition,
+    approval_subject,
 )
 
 _PURPOSE: Final = b"reclaimrail.approval-notice.v1."
@@ -80,6 +82,7 @@ class Question:
     today_reasons: tuple[str, ...]
     exception_reasons: tuple[ExceptionReason, ...]
     expires_at: datetime
+    subject: ApprovalSubject = ApprovalSubject()
 
     def can_be_answered(self, now: datetime) -> bool:
         return (
@@ -116,6 +119,7 @@ async def load_question(
         today_reasons=today_reasons(approval),
         exception_reasons=exception_reasons(step.facts, limit_minor=limit_minor),
         expires_at=approval.expires_at,
+        subject=approval_subject(approval),
     )
 
 

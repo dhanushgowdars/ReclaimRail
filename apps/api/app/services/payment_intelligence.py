@@ -161,8 +161,12 @@ def _recorded_reader() -> SequenceReader:
 
 
 def reader_of(settings: Settings) -> SequenceReader | None:
-    """None: the rules alone speak. A broken recording is no reason to lose their answer."""
-    if settings.payment_diagnosis_model == "off":
+    """None: the rules alone speak. A broken recording is no reason to lose their answer.
+
+    Only saved answers. A provider is never asked from here, where a transaction is open: that is
+    `shadow_diagnosis.OpenQuestions`.
+    """
+    if settings.payment_diagnosis_model != "recorded":
         return None
     try:
         return _recorded_reader()
@@ -221,7 +225,7 @@ async def diagnose_and_store(
             continue
         assert added is not None
         if found.model is not None:
-            await _store_hypothesis(session, added, found.model, at=as_of)
+            await store_hypothesis(session, added, found.model, at=as_of)
         return True
     raise ChangedMeanwhileError("Another look at this purchase was faster")
 
@@ -284,17 +288,18 @@ def _columns(found: PaymentDiagnosis) -> dict[str, object]:
     }
 
 
-async def _store_hypothesis(
+async def store_hypothesis(
     session: AsyncSession, diagnosis_id: UUID, reading: ModelReading, *, at: datetime
-) -> None:
+) -> UUID | None:
     """Beside the diagnosis. If it cannot be stored, the answer of the rules stays."""
     if reading.outcome in {ReadingOutcome.NOT_NEEDED, ReadingOutcome.NOT_SENT}:
-        return
+        return None
     guess = reading.hypothesis
     try:
         async with session.begin_nested():
-            await session.execute(
-                insert(FailureHypothesis).values(
+            return await session.scalar(
+                insert(FailureHypothesis)
+                .values(
                     diagnosis_id=diagnosis_id,
                     outcome=reading.outcome.value,
                     cause=guess.cause.value if guess and guess.cause else None,
@@ -308,9 +313,11 @@ async def _store_hypothesis(
                     output_tokens=reading.output_tokens,
                     answered_at=at,
                 )
+                .returning(FailureHypothesis.id)
             )
     except DBAPIError as error:
         LOGGER.error("An answer of a model was not stored: %s", type(error.orig).__name__)
+        return None
 
 
 # --- Look again. ----------------------------------------------------------------------------------

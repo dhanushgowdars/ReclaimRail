@@ -6,6 +6,7 @@ from app.integrations.groq import create_groq_evidence_investigator
 from app.integrations.investigator import EvidenceInvestigatorProvider
 from app.services import payment_intelligence, shadow_diagnosis
 from app.services.customer_message_ai_service import reader_from
+from app.services.payment_ai import asked_version
 from app.services.requested_investigation_service import (
     investigator_ceiling,
     investigator_version,
@@ -27,9 +28,13 @@ def installed_reader(part: AIPart, settings: Settings) -> str | None:
     if part is AIPart.PURCHASE_INVESTIGATOR:
         investigator = _investigator(settings)
         return investigator_version(investigator) if investigator is not None else None
+    if part is AIPart.RECOVERY_STRATEGIST:
+        return asked_version(settings, part)
     if part is AIPart.FAILURE_EXPLANATION:
         explaining = payment_intelligence.reader_of(settings)
-        return shadow_diagnosis.version_of(explaining) if explaining is not None else None
+        if explaining is not None:
+            return shadow_diagnosis.version_of(explaining)
+        return asked_version(settings, part)
     # Both work with the same reading of a message, and each has its own mode.
     reader = reader_from(settings)
     return reader.version if reader is not None else None
@@ -40,6 +45,8 @@ def ceiling_of(part: AIPart, settings: Settings) -> AIMode:
         return investigator_ceiling(settings, _investigator(settings))
     if part is AIPart.FAILURE_EXPLANATION:
         return shadow_diagnosis.explanation_ceiling(settings)
+    if part is AIPart.RECOVERY_STRATEGIST:
+        return AIMode(settings.recovery_strategist_mode)
     return AIMode(settings.customer_message_ai_mode)
 
 

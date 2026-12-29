@@ -30,13 +30,11 @@ from uuid import UUID, uuid4
 
 import httpx2
 from sqlalchemy import func, select, update
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.db.models.customer_message import (
-    AIProviderCircuit,
     CustomerMessage,
     CustomerMessageAIAttempt,
     CustomerMessageAIJob,
@@ -68,11 +66,7 @@ from app.domain.customer_messages.privacy import (
 )
 from app.domain.customer_messages.shadow import ShadowAnswer, shadow_answer
 from app.integrations.recorded_answers import RecordedTransport
-from app.integrations.structured_output import (
-    GeminiTransport,
-    StructuredTransport,
-    groq_transport,
-)
+from app.integrations.structured_output import StructuredTransport
 from app.services.customer_message_ai_modes import (
     AIModes,
     AnswerRecord,
@@ -87,7 +81,6 @@ from app.services.customer_message_limits import (
     take,
 )
 from app.services.customer_message_readers import (
-    NotAskedError,
     ReadingAttempt,
     SingleCallReader,
     attempt_reading,
@@ -100,6 +93,16 @@ from app.services.customer_message_service import (
     save_reading,
 )
 from app.services.payment_promise_store import StoredModes, without_long_waits
+from app.services.provider_requests import (
+    FailureClass,
+    PausePolicy,
+    classify_failure,
+    connection_to,
+    provider_answered,
+    provider_failed,
+    refuse_without_gate,
+    resting,
+)
 
 LOGGER = logging.getLogger("reclaimrail.customer-message-ai")
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -111,16 +114,10 @@ LEASE_MARGIN: Final = timedelta(seconds=60)
 
 
 @dataclass(frozen=True, slots=True)
-class AIReadingPolicy:
+class AIReadingPolicy(PausePolicy):
     limits: MessageLimits = field(default_factory=MessageLimits)
     max_attempts: int = 3
     timeout: timedelta = timedelta(seconds=20)
-    retry_base: timedelta = timedelta(seconds=30)
-    retry_max: timedelta = timedelta(minutes=15)
-    # So many failures in a row, and nobody asks this provider for a while.
-    failures_until_pause: int = 3
-    # The provider says "no quota" and names no time, or refuses the key.
-    long_pause: timedelta = timedelta(hours=1)
     max_output_tokens: int = 2_048
 
 
@@ -166,14 +163,7 @@ class GatedReader:
         self._inner, self._gates = inner, gates
 
     async def read(self, request: ReadingRequest) -> MessageReading:
-        missing = missing_gates(
-            AIMode.SHADOW,
-            part=AIPart.MESSAGE_READER,
-            reader_version=f"{self.name}/{self.version}",
-            passed=self._gates(AIPart.MESSAGE_READER),
-        )
-        if missing:
-            raise NotAskedError(missing[0].value)
+        refuse_without_gate(AIPart.MESSAGE_READER, f"{self.name}/{self.version}", self._gates)
         return await self._inner.read(request)
 
 
@@ -203,34 +193,19 @@ def outside_reader(
     )
 
 
-# As it was measured (docs/product/MESSAGE-EVALUATION.md). Other models may not know the field.
-MEASURED_EFFORT: Final = {"openai/gpt-oss-120b": "medium"}
-
-
 def shadow_transport(
     settings: Settings, *, http: httpx2.AsyncBaseTransport | None = None
 ) -> StructuredTransport:
     """The connection to the chosen provider. Building it asks nobody. ``http`` is for tests."""
     if problems := settings.message_shadow_problems():
         raise ValueError("; ".join(problems))
-    provider, model = settings.customer_message_ai_provider, settings.customer_message_ai_model
-    secret = settings.groq_api_key if provider == "groq" else settings.gemini_api_key
-    if provider is None or model is None or secret is None:
-        raise ValueError("A provider, its model and its key are needed")
-    if provider == "gemini":
-        return GeminiTransport(
-            api_key=secret.get_secret_value(),
-            model_name=model,
-            max_output_tokens=settings.customer_message_ai_max_output_tokens,
-            timeout_seconds=settings.customer_message_ai_timeout_seconds,
-        )
-    return groq_transport(
-        api_key=secret.get_secret_value(),
-        model_name=model,
+    return connection_to(
+        settings.customer_message_ai_provider,
+        settings.customer_message_ai_model,
+        settings.ai_provider_keys(),
         max_output_tokens=settings.customer_message_ai_max_output_tokens,
         timeout_seconds=settings.customer_message_ai_timeout_seconds,
-        reasoning_effort=MEASURED_EFFORT.get(model),
-        transport=http,
+        http=http,
     )
 
 
@@ -260,34 +235,6 @@ class JobResult(StrEnum):
     POSTPONED = "postponed"
     # Somebody else took the job over. This answer was counted and not used.
     TOO_LATE = "too_late"
-
-
-# --- What a failure means. ---------------------------------------------------------------------
-
-
-class FailureClass(StrEnum):
-    # It may work a little later.
-    PASSING = "passing"
-    # The provider wants us to wait.
-    QUOTA = "quota"
-    # Waiting does not help; an operator has to do something.
-    OPERATOR = "operator"
-    # The provider works, but this answer cannot be used. Asking again only costs money.
-    ANSWER = "answer"
-
-
-_FAILURES: Final = {
-    "provider_timeout": FailureClass.PASSING,
-    "reader_failed:TimeoutError": FailureClass.PASSING,
-    "provider_transient_provider": FailureClass.PASSING,
-    "provider_quota_exhausted": FailureClass.QUOTA,
-    "provider_access_denied": FailureClass.OPERATOR,
-    "provider_configuration": FailureClass.OPERATOR,
-}
-
-
-def classify_failure(failure: str) -> FailureClass:
-    return _FAILURES.get(failure, FailureClass.ANSWER)
 
 
 def wait_before_retry(policy: AIReadingPolicy, attempt: int, *, jitter: float) -> timedelta:
@@ -377,10 +324,9 @@ async def _claim(
             return fall_back(job.reason or "no_attempts_left")
         if message.text is None or message.text_expires_at <= now:
             return fall_back("text_deleted")
-        circuit = await session.get(AIProviderCircuit, outside.provider)
-        if circuit is not None and circuit.open_until is not None and circuit.open_until > now:
-            job.reason = f"provider_resting:{circuit.reason}"[:200]
-            job.next_attempt_at = min(circuit.open_until, job.give_up_at)
+        if (rest := await resting(session, outside.provider, at=now)) is not None:
+            until, job.reason = rest
+            job.next_attempt_at = min(until, job.give_up_at)
             return JobResult.POSTPONED
         try:
             prepared = prepare_for_model(message.text)
@@ -504,57 +450,6 @@ def compare(
     }
 
 
-async def _provider_answered(session: AsyncSession, provider: str, *, at: datetime) -> None:
-    await session.execute(
-        update(AIProviderCircuit)
-        .where(AIProviderCircuit.provider == provider)
-        .values(failures=0, open_until=None, reason=None, needs_operator=False, updated_at=at),
-    )
-
-
-async def _provider_failed(
-    session: AsyncSession,
-    provider: str,
-    *,
-    failure: str,
-    retry_after: float | None,
-    policy: AIReadingPolicy,
-    at: datetime,
-) -> None:
-    kind = classify_failure(failure)
-    circuit = AIProviderCircuit
-    failures = await session.scalar(
-        insert(circuit)
-        .values(provider=provider, failures=1, needs_operator=False, updated_at=at)
-        .on_conflict_do_update(
-            index_elements=[circuit.provider],
-            set_={"failures": circuit.failures + 1, "updated_at": at},
-        )
-        .returning(circuit.failures),
-    )
-    assert failures is not None
-    rest: timedelta | None = None
-    if kind is FailureClass.OPERATOR:
-        rest = policy.long_pause
-    elif kind is FailureClass.QUOTA:
-        rest = timedelta(seconds=retry_after) if retry_after is not None else policy.long_pause
-    elif failures >= policy.failures_until_pause:
-        # A cap on the exponent as well: after days of failures the number would be huge.
-        doubled = min(failures - policy.failures_until_pause, 10)
-        rest = min(policy.retry_max, policy.retry_base * 2.0**doubled)
-    if rest is not None:
-        await session.execute(
-            update(circuit)
-            .where(circuit.provider == provider)
-            .values(
-                # Never shorter than another worker found out in the meantime.
-                open_until=func.greatest(func.coalesce(circuit.open_until, at), at + rest),
-                reason=failure,
-                needs_operator=kind is FailureClass.OPERATOR,
-            ),
-        )
-
-
 async def _note_the_answer(
     session: AsyncSession,
     *,
@@ -620,10 +515,10 @@ async def _finish(
         if not meter.calls:
             pass  # Nothing left, so nobody knows more about the provider than before.
         elif kind in {None, FailureClass.ANSWER}:
-            await _provider_answered(session, outside.provider, at=now)
+            await provider_answered(session, outside.provider, at=now)
         else:
             assert attempt.failure is not None
-            await _provider_failed(
+            await provider_failed(
                 session,
                 outside.provider,
                 failure=attempt.failure,

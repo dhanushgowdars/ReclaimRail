@@ -14,7 +14,21 @@ It must never cost a payment or a plan:
 - Each part has a transaction of its own. If it fails or is late, that is stored, and the next one
   goes on with less: without a fresh diagnosis the cause is "unclear", never an older guess.
 - A look has three seconds, and all looks of one round have ten. After that plans go on without it.
-- It asks no provider. Recorded answers are played only for a shop that has that mode.
+- Recorded explanations are played only for a shop that has that mode.
+
+**The strategist** (AR-03) is a model that may name one of the allowed steps. No request of it can
+leave today: its gate has not passed (`provider_requests.py`), and no table can keep its mode for a
+shop yet. While that is so, a look is exactly what it was. With both, a look goes like this:
+
+1. draw and work out the choice of the rules, exactly as without a strategist. The draw is kept at
+   once, so that both groups are treated alike. The finished choice waits in memory;
+2. ask, with nothing open and nothing held;
+3. store that choice. An answer goes through the existing adjudicator and adds only what was said
+   and what became of it. Nothing is worked out again.
+
+It has its own time beside that of the looks. No answer in time means the choice of the rules. If
+the process is killed during a question, the draw stands without a choice; the measurement counts
+such draws (`without_choice`). In the state `learned` nobody is asked.
 """
 
 import asyncio
@@ -33,17 +47,21 @@ from app.core.config import Settings, get_settings
 from app.db.models.intelligence import DecisionLook, ExperimentAssignment
 from app.db.models.payment import PaymentAttempt
 from app.db.models.recovery import RecoveryCase
+from app.domain.customer_messages.ai_modes import AIPart
 from app.domain.incidents.downtime import NOTICE_LABELS
 from app.domain.incidents.lifecycle import EVIDENCE_LABELS
-from app.domain.strategy.strategist import Evidence
+from app.domain.strategy.strategist import Evidence, Packet
+from app.integrations.strategist_task import AskingStrategist
 from app.services.assigned_purchases import purchase_groups
 from app.services.original_order_service import original_order_rules
+from app.services.payment_ai import desk_of
 from app.services.payment_intelligence import (
     ChangedMeanwhileError,
     diagnose_and_store,
     load_diagnosis_evidence,
 )
 from app.services.payment_outage_notices import load_payment_notices
+from app.services.provider_requests import OFF_HERE, Desk
 from app.services.recovery_incident_context import (
     load_active_recovery_incident_context,
     load_own_incident_context,
@@ -52,10 +70,13 @@ from app.services.recovery_options import PermittedOptions, options_of_case
 from app.services.shadow_diagnosis import explaining
 from app.services.shadow_learning import (
     KnownCause,
+    Opinion,
     ToChoose,
+    WaitingChoice,
     cause_of,
     choose_before_the_plan,
     learning_is_ready,
+    store_waiting,
 )
 from app.services.shadow_parts import watched
 
@@ -64,6 +85,12 @@ SessionFactory = async_sessionmaker[AsyncSession]
 SECONDS_FOR_A_LOOK: Final = 3.0
 SECONDS_FOR_A_ROUND: Final = 10.0
 SECONDS_TO_STORE: Final = 1.0
+# Beside the time of the looks. Start values: a plan waits so much longer, at most once for each
+# purchase, and all plans of one round together not longer than the second.
+SECONDS_FOR_A_QUESTION: Final = 5.0
+SECONDS_FOR_ALL_QUESTIONS: Final = 10.0
+# To count the question and to correct the count.
+SECONDS_AROUND_A_QUESTION: Final = 1.0
 
 
 def utc_now() -> datetime:
@@ -89,15 +116,22 @@ class _Look:
     strategy: str = "off"
     permitted: PermittedOptions | None = None
     problems: list[str] = field(default_factory=list)
+    # Spent on a question to the strategist. Not part of the time of the looks.
+    asked_seconds: float = 0.0
 
 
 class DecisionIntelligence:
     """One for each round of a worker. It holds the time that is left for all looks together."""
 
-    def __init__(self, session_factory: SessionFactory, settings: Settings) -> None:
+    def __init__(
+        self, session_factory: SessionFactory, settings: Settings, *, strategist: Desk | None = None
+    ) -> None:
         self._sessions = session_factory
         self._settings = settings
         self._left = SECONDS_FOR_A_ROUND
+        # Without the gate it is not there at all.
+        self._desk = strategist if strategist is not None and not strategist.missing() else None
+        self._left_to_ask = SECONDS_FOR_ALL_QUESTIONS
 
     async def look(self, recovery_case_id: UUID, *, planned_at: datetime) -> UUID:
         """The ID for the plan that comes next, also if this look could not be stored."""
@@ -107,13 +141,17 @@ class DecisionIntelligence:
         except Exception:
             LOGGER.exception("No look is stored for the plan of recovery case %s", recovery_case_id)
         finally:
-            self._left -= monotonic() - started
+            self._left -= monotonic() - started - found.asked_seconds
+            self._left_to_ask -= found.asked_seconds
         return found.plan_id
 
     async def _look(self, found: _Look, started: float) -> None:
         case_id, planned_at = found.recovery_case_id, found.decided_for
         until = started + min(SECONDS_FOR_A_LOOK, max(self._left, 0.0))
         looked_at = utc_now()
+        # None: every choice is stored at once, as without a strategist.
+        waiting: list[WaitingChoice] | None = [] if self._desk is not None else None
+        opinion: Opinion | None = None
 
         async def run(part: Callable[[AsyncSession], Awaitable[str]], isolation: str) -> str:
             name = part.__name__.strip("_")
@@ -243,6 +281,7 @@ class DecisionIntelligence:
                     claims=found.permitted.claims if found.permitted is not None else (),
                     permitted=found.permitted,
                 ),
+                waiting=waiting,
             )
             if drawn:
                 return "drawn"
@@ -250,6 +289,11 @@ class DecisionIntelligence:
                 select(exists().where(ExperimentAssignment.purchase_id == found.purchase_id))
             )
             return "drawn_before" if before else "not_eligible"
+
+        async def _choice(session: AsyncSession) -> str:
+            assert waiting
+            await store_waiting(session, waiting[0], opinion)
+            return "stored"
 
         await run(_purchase, "READ COMMITTED")
         if self._settings.shadow_diagnosis_enabled:
@@ -262,7 +306,49 @@ class DecisionIntelligence:
             found.outages, found.outage_evidence, found.outage_pauses = [], (), False
         if self._settings.shadow_learning_enabled:
             found.strategy = await run(_strategy, "READ COMMITTED")
+            if found.strategy == "drawn" and waiting:
+                # As long as it would have had without the question.
+                to_store = max(until - monotonic(), SECONDS_TO_STORE)
+                try:
+                    opinion = await self._ask(found, waiting[0].question.packet)
+                finally:
+                    # Also when this worker is told to stop during the question.
+                    until = monotonic() + to_store
+                    if await run(_choice, "READ COMMITTED") != "stored" and opinion is not None:
+                        # Whatever was wrong with the opinion, the choice of the rules is kept.
+                        opinion, until = None, monotonic() + to_store
+                        await run(_choice, "READ COMMITTED")
         await self._store(found, looked_at, started)
+
+    async def _ask(self, found: _Look, packet: Packet) -> Opinion | None:
+        """None: nobody was asked, so the choice is what it would be without a strategist."""
+        desk = self._desk
+        seconds = min(SECONDS_FOR_A_QUESTION, self._left_to_ask)
+        if desk is None or found.account_id is None or found.purchase_id is None:
+            return None
+        if seconds <= SECONDS_AROUND_A_QUESTION:
+            found.problems.append("strategist: no time left")
+            return None
+        began, text = monotonic(), None
+        question = desk.question(
+            self._sessions,
+            account_id=found.account_id,
+            purchase_id=found.purchase_id,
+            about=found.purchase_id,
+            clock=utc_now,
+            seconds=seconds - SECONDS_AROUND_A_QUESTION,
+        )
+        try:
+            async with asyncio.timeout(seconds):
+                text = await AskingStrategist(question).propose(packet)
+        except Exception as error:  # noqa: BLE001 - the rules have their answer already
+            why = question.refused or question.failure or type(error).__name__
+            if question.refused != OFF_HERE:
+                LOGGER.warning("The strategist gave no answer: %s", why)
+                found.problems.append(f"strategist: {why}")
+        finally:
+            found.asked_seconds = monotonic() - began
+        return Opinion(text, desk.version) if question.sent else None
 
     async def _run(
         self, part: Callable[[AsyncSession], Awaitable[str]], isolation: str, seconds: float
@@ -316,4 +402,6 @@ def decision_intelligence(session_factory: SessionFactory) -> DecisionIntelligen
     settings = get_settings()
     if not (settings.shadow_diagnosis_enabled or settings.shadow_learning_enabled):
         return None
-    return DecisionIntelligence(session_factory, settings)
+    return DecisionIntelligence(
+        session_factory, settings, strategist=desk_of(settings, AIPart.RECOVERY_STRATEGIST)
+    )

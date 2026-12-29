@@ -1,0 +1,306 @@
+{
+ "what": "Upper limits from saved results. No forecast, no new run, no model",
+ "strategist": {
+  "source": "saved smoke run of M2, 3 sets of 40 invented purchases. SIMULATION",
+  "allowed_arms": [
+   "no_outreach",
+   "historical_reclaimrail",
+   "rules_order_today",
+   "value_today"
+  ],
+  "perfect_chooser_against_todays_product": {
+   "purchases": 120,
+   "purchases_with_a_better_arm": 34,
+   "of_these_by_a_sale": 1,
+   "gain_minor": 71830,
+   "gain_per_set_minor": [
+    12950,
+    47430,
+    11450
+   ],
+   "range_per_set_minor": {
+    "average_per_set": 23943,
+    "low": -26623,
+    "high": 74509
+   },
+   "three_largest_gains_minor": [
+    40105,
+    3550,
+    1050
+   ],
+   "without_the_three_largest": {
+    "gain_minor": 27125,
+    "range_per_set_minor": {
+     "average_per_set": 9042,
+     "low": 3706,
+     "high": 14377
+    }
+   },
+   "sets": 3,
+   "sets_better": 3,
+   "rule_of_eff_03": {
+    "whole_range_above_zero": false,
+    "whole_range_above_zero_without_the_three_largest": true,
+    "enough_sets": false,
+    "better_in_enough_sets": false
+   }
+  },
+  "perfect_chooser_against_simple_rules": {
+   "purchases": 120,
+   "purchases_with_a_better_arm": 37,
+   "of_these_by_a_sale": 0,
+   "gain_minor": 22825,
+   "gain_per_set_minor": [
+    8600,
+    4675,
+    9550
+   ],
+   "range_per_set_minor": {
+    "average_per_set": 7608,
+    "low": 1188,
+    "high": 14029
+   },
+   "three_largest_gains_minor": [
+    1050,
+    1050,
+    1050
+   ],
+   "without_the_three_largest": {
+    "gain_minor": 19675,
+    "range_per_set_minor": {
+     "average_per_set": 6558,
+     "low": 50,
+     "high": 13066
+    }
+   },
+   "sets": 3,
+   "sets_better": 3,
+   "rule_of_eff_03": {
+    "whole_range_above_zero": true,
+    "whole_range_above_zero_without_the_three_largest": true,
+    "enough_sets": false,
+    "better_in_enough_sets": false
+   }
+  },
+  "perfect_chooser_with_only_the_list_of_today_against_todays_product": {
+   "purchases": 120,
+   "purchases_with_a_better_arm": 33,
+   "of_these_by_a_sale": 0,
+   "gain_minor": 31725,
+   "gain_per_set_minor": [
+    12950,
+    7325,
+    11450
+   ],
+   "range_per_set_minor": {
+    "average_per_set": 10575,
+    "low": 3339,
+    "high": 17811
+   },
+   "three_largest_gains_minor": [
+    3550,
+    1050,
+    1050
+   ],
+   "without_the_three_largest": {
+    "gain_minor": 26075,
+    "range_per_set_minor": {
+     "average_per_set": 8692,
+     "low": 2757,
+     "high": 14626
+    }
+   },
+   "sets": 3,
+   "sets_better": 3,
+   "rule_of_eff_03": {
+    "whole_range_above_zero": true,
+    "whole_range_above_zero_without_the_three_largest": true,
+    "enough_sets": false,
+    "better_in_enough_sets": false
+   }
+  },
+  "best_arm_for_each_hidden_cause_against_todays_product": {
+   "purchases": 120,
+   "purchases_with_a_better_arm": 31,
+   "of_these_by_a_sale": 1,
+   "gain_minor": 69405,
+   "gain_per_set_minor": [
+    10775,
+    47230,
+    11400
+   ],
+   "range_per_set_minor": {
+    "average_per_set": 23135,
+    "low": -28711,
+    "high": 74981
+   },
+   "three_largest_gains_minor": [
+    40105,
+    3550,
+    1050
+   ],
+   "without_the_three_largest": {
+    "gain_minor": 24700,
+    "range_per_set_minor": {
+     "average_per_set": 8233,
+     "low": 1319,
+     "high": 15148
+    }
+   },
+   "sets": 3,
+   "sets_better": 3,
+   "rule_of_eff_03": {
+    "whole_range_above_zero": false,
+    "whole_range_above_zero_without_the_three_largest": true,
+    "enough_sets": false,
+    "better_in_enough_sets": false
+   }
+  },
+  "best_arm_for_each_hidden_cause_against_simple_rules": {
+   "purchases": 120,
+   "purchases_with_a_better_arm": 35,
+   "of_these_by_a_sale": 0,
+   "gain_minor": 20400,
+   "gain_per_set_minor": [
+    6425,
+    4475,
+    9500
+   ],
+   "range_per_set_minor": {
+    "average_per_set": 6800,
+    "low": 506,
+    "high": 13094
+   },
+   "three_largest_gains_minor": [
+    1050,
+    1050,
+    1050
+   ],
+   "without_the_three_largest": {
+    "gain_minor": 17250,
+    "range_per_set_minor": {
+     "average_per_set": 5750,
+     "low": -2455,
+     "high": 13955
+    }
+   },
+   "sets": 3,
+   "sets_better": 3,
+   "rule_of_eff_03": {
+    "whole_range_above_zero": true,
+    "whole_range_above_zero_without_the_three_largest": false,
+    "enough_sets": false,
+    "better_in_enough_sets": false
+   }
+  },
+  "learning_study_per_purchase_minor": {
+   "source": "saved study C1. SIMULATION. 'best' knows the true chances",
+   "learner/causes_differ": {
+    "runs": 40,
+    "fixed": 42748,
+    "fitting_hint": 63524,
+    "learner": 60328,
+    "best": 71198,
+    "best_over_fitting_hint": 7674,
+    "best_over_learner": 10870
+   },
+   "learner/no_effect": {
+    "runs": 400,
+    "fixed": 43559,
+    "fitting_hint": 43559,
+    "learner": 43565,
+    "best": 43584,
+    "best_over_fitting_hint": 25,
+    "best_over_learner": 19
+   },
+   "learner/wrong_starting_belief": {
+    "runs": 40,
+    "fixed": 25321,
+    "fitting_hint": 55375,
+    "learner": 67598,
+    "best": 77624,
+    "best_over_fitting_hint": 22249,
+    "best_over_learner": 10026
+   },
+   "small_shop/causes_differ": {
+    "runs": 20,
+    "fixed": 41910,
+    "fitting_hint": 62280,
+    "learner": 45407,
+    "best": 70338,
+    "best_over_fitting_hint": 8058,
+    "best_over_learner": 24931
+   },
+   "small_shop/no_effect": {
+    "runs": 20,
+    "fixed": 43799,
+    "fitting_hint": 43799,
+    "learner": 43801,
+    "best": 43824,
+    "best_over_fitting_hint": 25,
+    "best_over_learner": 23
+   },
+   "small_shop/wrong_starting_belief": {
+    "runs": 20,
+    "fixed": 25887,
+    "fitting_hint": 55843,
+    "learner": 47032,
+    "best": 79190,
+    "best_over_fitting_hint": 23347,
+    "best_over_learner": 32158
+   }
+  }
+ },
+ "diagnosis": {
+  "source": "saved run 2 of the rules. TEST, invented cases and published texts",
+  "eff_01": {
+   "cases": 24,
+   "wrong": [],
+   "cannot_be_known_and_rightly_so": [
+    "late-2",
+    "approval-3",
+    "vague-1",
+    "vague-2",
+    "outage-3",
+    "silent-3"
+   ],
+   "evidence_missing": [
+    "refund-3",
+    "missing-order-1",
+    "missing-order-2",
+    "silent-1"
+   ],
+   "more_than_one_cause": [
+    "conflicting-2",
+    "conflicting-3",
+    "late-1",
+    "refund-2",
+    "vague-3"
+   ],
+   "of_these_with_an_agreed_best_cause": {
+    "conflicting-2": "rules_right",
+    "late-1": "rules_wrong"
+   }
+  },
+  "documented_reasons": {
+   "of": 93,
+   "right": 85,
+   "wrong": [
+    "emi_greater_than_max_amount",
+    "emi_plan_unavailable",
+    "invalid_email",
+    "mandate_creation_timeout",
+    "mcc_amount_limit_exceeded",
+    "refund_limit_crossed",
+    "reqauth_mandate_not_acknowledged",
+    "request_timed_out"
+   ],
+   "text_names_no_cause_and_the_table_does": [
+    "capture_failed",
+    "card_declined",
+    "duplicate_rrn_found",
+    "verification_failed"
+   ]
+  }
+ }
+}

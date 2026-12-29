@@ -12,19 +12,23 @@ from app.core.database import (
     close_database,
     get_session_factory,
 )
+from app.domain.customer_messages.ai_modes import AIPart
 from app.domain.incidents import IncidentDetectorPolicy
+from app.services.customer_message_ai_modes import Gates, no_gate_has_passed
 from app.services.customer_message_service import forget_expired_message_texts
 from app.services.incident_detection_batch import (
     IncidentDetectionBatchResult,
     run_incident_detection_batch,
 )
 from app.services.outage_resumption import lifecycle_policy_of
+from app.services.payment_ai import desk_of
 from app.services.payment_intelligence import (
     DiagnosisSweep,
     count_outages,
     reconcile_downtimes,
 )
-from app.services.shadow_diagnosis import explaining, note_explanations
+from app.services.provider_requests import Desk
+from app.services.shadow_diagnosis import OpenQuestions, explaining, note_explanations
 from app.services.worker_supervision_service import (
     WorkerName,
     create_worker_heartbeat_reporter,
@@ -62,7 +66,8 @@ def log_batch_result(
 
 
 class IntelligenceSteps:
-    """In the shadow, and only with its switch: look at failed purchases again, and keep the
+    """In the shadow, and only with its switch: look at failed purchases again, ask a model where
+    the rules leave more than one cause open (no gate lets a question leave today), and keep the
     downtimes right. This is the frequent look; the one of each hour is only a safety net. What
     became of each explanation by a model is noted here for every look, also the one before a plan.
 
@@ -71,9 +76,18 @@ class IntelligenceSteps:
     """
 
     def __init__(
-        self, session_factory: async_sessionmaker[AsyncSession], settings: Settings
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        settings: Settings,
+        *,
+        desk: Desk | None = None,
     ) -> None:
         self._sessions, self._settings = session_factory, settings
+        self._questions = (
+            OpenQuestions(session_factory, desk, clock=lambda: utc_now())
+            if desk is not None
+            else None
+        )
         self._sweep = DiagnosisSweep(session_factory, reader_for=explaining(settings))
         self._problems_in_a_row = 0
 
@@ -81,6 +95,15 @@ class IntelligenceSteps:
         result = await self._sweep.run(now=utc_now())
         found = {"diagnoses_stored": result.stored, "diagnoses_failed": result.failed}
         return found, result.failed > 0
+
+    async def ask_what_is_open(self) -> tuple[dict[str, int], bool]:
+        assert self._questions is not None
+        counts = await self._questions.run()
+        names = ("asked", "gate_missing", "citations_exist", "discarded", "failed", "not_stored")
+        return (
+            {f"explanations_{name}": counts[name] for name in names},
+            counts["failed"] + counts["not_stored"] > 0,
+        )
 
     async def read_list(self) -> tuple[dict[str, int], bool]:
         report = await reconcile_downtimes(self._sessions, self._settings, now=utc_now())
@@ -98,7 +121,10 @@ class IntelligenceSteps:
     async def run(self) -> dict[str, int]:
         steps: list[Callable[[], Awaitable[tuple[dict[str, int], bool]]]] = []
         if self._settings.shadow_diagnosis_enabled:
-            steps += self.look_again, self.read_list, self.compare
+            steps.append(self.look_again)
+            if self._questions is not None:
+                steps.append(self.ask_what_is_open)
+            steps += self.read_list, self.compare
         if self._settings.payment_diagnosis_model != "off":
             steps.append(self.note_answers)
         if not steps:
@@ -124,7 +150,9 @@ class IntelligenceSteps:
 async def run_incident_detection_worker(
     *,
     run_once: bool = False,
+    gates: Gates = no_gate_has_passed,
 ) -> None:
+    """``gates`` is for tests. No setting reaches it."""
     settings = get_settings()
     session_factory = get_session_factory()
     heartbeat = create_worker_heartbeat_reporter(
@@ -149,7 +177,9 @@ async def run_incident_detection_worker(
         "once" if run_once else "continuous",
     )
 
-    intelligence = IntelligenceSteps(session_factory, settings)
+    intelligence = IntelligenceSteps(
+        session_factory, settings, desk=desk_of(settings, AIPart.FAILURE_EXPLANATION, gates=gates)
+    )
 
     await heartbeat.start()
     try:

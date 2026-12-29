@@ -26,7 +26,8 @@ CLOSE: Final = 0.2
 
 class StrategistMode(StrEnum):
     OFF = "off"
-    # Saved answers or a stand-in. There is no mode that calls a model (DEC-209).
+    # Saved answers or a stand-in. No choice asks a model: that happens beside a finished choice
+    # (services/decision_intelligence.py).
     RECORDED = "recorded"
 
 

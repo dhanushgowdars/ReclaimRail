@@ -782,6 +782,8 @@ async def test_eight_workers_ask_once_for_one_message(shop: Shop) -> None:  # no
     provider = FakeProvider()
     outside = allowed(provider)
     await say(shop, UNCLEAR, ai=True)
+    # The helper stores the mode each time. Eight first times at once would be its own collision.
+    await choose(shop, outside)
     results = await asyncio.gather(*(work(shop, outside, 5) for _ in range(8)))
     assert results.count(JobResult.COMPARED) == 1 and results.count(None) == 7
     assert len(provider.prompts) == 1

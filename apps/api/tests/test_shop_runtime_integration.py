@@ -813,6 +813,7 @@ async def test_no_request_puts_a_part_of_the_ai_into_shadow_or_live(runtime: Run
         "promise_reader": "recorded",
         "failure_explanation": "off",
         "purchase_investigator": "off",
+        "recovery_strategist": "off",
     }
     runtime.settings.customer_message_ai_mode = "off"
     assert (await of_the_shop())["promise_reader"] == "off"

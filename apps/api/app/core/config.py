@@ -320,8 +320,19 @@ class Settings(BaseSettings):
     # Whether a day that a customer names for paying is put before a person (section 43). A person
     # confirms every day, and a promise can only hold contact back.
     payment_promises_enabled: bool = False
-    # Who may guess where the rules leave a cause open. No live model without an approval.
-    payment_diagnosis_model: Literal["off", "recorded"] = "off"
+    # Who may guess where the rules leave more than one cause open. "recorded" plays saved answers.
+    # "shadow" is built and may ask nobody, like the reader of messages below: the budget gate has
+    # not passed, and no setting passes it. Its answer would be stored beside the rules.
+    payment_diagnosis_model: Literal["off", "recorded", "shadow"] = "off"
+    # Whether a model may say, before a plan, which of the steps that the policy allows it would
+    # take. Built, and it may ask nobody either. The fixed rule carries out every step.
+    recovery_strategist_mode: Literal["off", "shadow"] = "off"
+    # For these two alone. Without a default, so that nobody asks a model that was not chosen.
+    # Calls and tokens count against the limits "customer_message_ai_daily_..." for all parts.
+    payment_ai_provider: Literal["groq", "gemini"] | None = None
+    payment_ai_model: str | None = Field(default=None, min_length=1, max_length=128)
+    payment_ai_max_output_tokens: int = Field(default=2_048, ge=256, le=4_096)
+    payment_ai_timeout_seconds: float = Field(default=20.0, ge=1.0, le=60.0)
     # Makes the draws of control group and choice repeatable. A new one changes every later draw.
     learning_draw_key: SecretStr | None = Field(default=None, min_length=32)
 
@@ -589,6 +600,10 @@ class Settings(BaseSettings):
             raise ValueError("Recorded answers are for invented messages, not for production")
         if problems := self.message_shadow_problems():
             raise ValueError(f"The shadow reader of messages cannot start: {'; '.join(problems)}")
+        if problems := self.payment_ai_problems():
+            raise ValueError(
+                f"A model beside the payment rules cannot start: {'; '.join(problems)}"
+            )
         if self.payment_diagnosis_model == "recorded" and self.app_env == "production":
             raise ValueError("Recorded answers are for invented payments, not for production")
         if self.worker_heartbeat_ttl_seconds <= self.worker_heartbeat_interval_seconds * 2:
@@ -640,6 +655,8 @@ class Settings(BaseSettings):
         "approval_notice_email_key",
         "customer_message_ai_provider",
         "customer_message_ai_model",
+        "payment_ai_provider",
+        "payment_ai_model",
         mode="before",
     )
     @classmethod
@@ -647,31 +664,49 @@ class Settings(BaseSettings):
         """The example file lists every key without a value. A copy of it must start."""
         return None if value == "" else value
 
-    def message_shadow_problems(self) -> list[str]:
-        """Why the shadow reader may not start. It names settings, never values. Passing here is
-        not enough: whether a request may leave is decided by the gates of the part."""
-        if self.customer_message_ai_mode != "shadow":
-            return []
-        key = self.razorpay_key_id
-        own = {"groq": self.groq_api_key, "gemini": self.gemini_api_key}.get(
-            self.customer_message_ai_provider or ""
-        )
+    def ai_provider_keys(self) -> dict[str, SecretStr | None]:
+        return {"groq": self.groq_api_key, "gemini": self.gemini_api_key}
+
+    def _asking_problems(self, prefix: str, provider: str | None, model: str | None) -> list[str]:
+        """What every part that would ask a provider needs. It names settings, never values."""
+        key, own = self.razorpay_key_id, self.ai_provider_keys().get(provider or "")
         rules = {
             "it is not for production": self.app_env != "production",
             "razorpay_key_id must be a Test Mode key": (
                 key is not None and key.get_secret_value().strip().startswith("rzp_test_")
             ),
-            "customer_message_ai_provider is missing": (
-                self.customer_message_ai_provider is not None
-            ),
-            "customer_message_ai_model is missing": bool(
-                (self.customer_message_ai_model or "").strip()
-            ),
-            "the API key of customer_message_ai_provider is missing": (
+            f"{prefix}_provider is missing": provider is not None,
+            f"{prefix}_model is missing": bool((model or "").strip()),
+            f"the API key of {prefix}_provider is missing": (
                 own is not None and bool(own.get_secret_value().strip())
             ),
         }
         return [problem for problem, fulfilled in rules.items() if not fulfilled]
+
+    def message_shadow_problems(self) -> list[str]:
+        """Why the shadow reader may not start. Passing here is not enough: whether a request may
+        leave is decided by the gates of the part."""
+        if self.customer_message_ai_mode != "shadow":
+            return []
+        return self._asking_problems(
+            "customer_message_ai", self.customer_message_ai_provider, self.customer_message_ai_model
+        )
+
+    def payment_ai_problems(self) -> list[str]:
+        """The same for the two parts beside the rules for payments. Each one needs the switch
+        under which its rules are worked out, or it would look switched on and do nothing."""
+        explains = self.payment_diagnosis_model == "shadow"
+        chooses = self.recovery_strategist_mode == "shadow"
+        if not (explains or chooses):
+            return []
+        problems = self._asking_problems(
+            "payment_ai", self.payment_ai_provider, self.payment_ai_model
+        )
+        if explains and not self.shadow_diagnosis_enabled:
+            problems.append("payment_diagnosis_model needs shadow_diagnosis_enabled")
+        if chooses and not self.shadow_learning_enabled:
+            problems.append("recovery_strategist_mode needs shadow_learning_enabled")
+        return problems
 
     def original_order_problems(self) -> list[str]:
         """Why these settings may not start. It names settings, never their values."""

@@ -353,8 +353,8 @@ async def test_a_payment_beside_the_look_does_not_wait_for_it(
     looking, paid = asyncio.Event(), asyncio.Event()
     real = decision_intelligence.choose_before_the_plan
 
-    async def slow(*given: Any) -> bool:
-        drawn = await real(*given)
+    async def slow(*given: Any, **named: Any) -> bool:
+        drawn = await real(*given, **named)
         looking.set()
         await paid.wait()
         return drawn

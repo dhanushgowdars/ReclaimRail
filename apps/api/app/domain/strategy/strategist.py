@@ -26,7 +26,8 @@ CLOSE: Final = 0.2
 
 class StrategistMode(StrEnum):
     OFF = "off"
-    # Saved answers or a stand-in. There is no mode that calls a model (DEC-209).
+    # An answer that exists already: a saved one, a stand-in, or one that was asked for before the
+    # choice began (services/decision_intelligence.py). No choice asks anybody itself.
     RECORDED = "recorded"
 
 
@@ -155,6 +156,8 @@ class RecordedStrategist:
     """Plays saved answers. A packet without one has no answer; nothing is ever asked."""
 
     answers: dict[Packet, str]
+    # Whose answers these are, to be stored with the choice.
+    version: str | None = None
 
     async def propose(self, packet: Packet) -> str:
         return self.answers[packet]

@@ -280,11 +280,13 @@ class ToChoose:
     permitted: PermittedOptions | None = None
 
 
-async def choose_before_the_plan(session: AsyncSession, about: ToChoose) -> bool:
+async def choose_before_the_plan(
+    session: AsyncSession, about: ToChoose, *, strategist: Strategist | None = None
+) -> bool:
     """True: it was drawn now. Only for a purchase to which today's rules would send a way to pay.
 
     Whoever is drawn here stays drawn, also if the plan fails or a payment arrives in between. Both
-    groups are treated alike in this.
+    groups are treated alike in this. `strategist` has its answer already and asks nobody.
     """
     if (
         about.permitted is None
@@ -292,7 +294,7 @@ async def choose_before_the_plan(session: AsyncSession, about: ToChoose) -> bool
         or not learning_is_ready()
     ):
         return False
-    return await _draw_and_choose(session, about)
+    return await _draw_and_choose(session, about, strategist=strategist)
 
 
 def learning_is_ready() -> bool:
@@ -490,6 +492,10 @@ async def _prepare_choice(
             "version": settings_version,
             "floor_ppm": learning.floor_ppm,
             "costs": asdict(settings.costs),
+            # Provider, model and instructions, when an answer of a model was looked at.
+            **(
+                {"strategist": version} if (version := getattr(strategist, "version", None)) else {}
+            ),
         },
         "fixed_option": fixed.key if choice else None,
         "drawn": record["drawn"],

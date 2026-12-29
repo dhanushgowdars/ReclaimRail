@@ -285,6 +285,22 @@ async def test_two_settled_doubles_become_one_open_double_when_they_are_joined(
     assert await kept(shop, 60) == 2
 
 
+async def test_an_order_with_two_payments_counts_once_after_it_was_joined(shop: Shop) -> None:
+    """The row of the order keeps its own mark. Its payments now count for the purchase alone."""
+    await shop.webhook("a", "failed", 1)
+    await shop.webhook("c", "captured", 4, order_id=second_order(shop))
+    await shop.webhook("d", "captured", 5, order_id=second_order(shop))
+    assert await ledger(shop) == TWICE
+    await learn_shop_number(shop, "a", 11)
+    await learn_shop_number(shop, "c", 11)
+    await settle(shop, 12)
+    await settle(shop, 13)
+    assert (await root_of(shop, "c")).id == (await root_of(shop, "a")).id
+    assert await ledger(shop) == TWICE
+    await refund(shop, "d", "processed", 20, order_id=second_order(shop), refund_id="rd", made=20)
+    assert await ledger(shop) == {}
+
+
 # --- The shop and the receipt. ------------------------------------------------------------------
 
 
@@ -396,6 +412,25 @@ async def test_a_third_payment_that_only_an_answer_about_a_link_names(shop: Shop
     assert await ledger(shop) == TWICE
     await refund(shop, "c", "processed", 50, made=50, refund_id="rc")
     assert await ledger(shop) == RECOVERED
+
+
+async def test_a_kept_payment_never_loses_its_name_to_a_newer_one(shop: Shop) -> None:
+    """The event of a payment on our link named an order that we did not know, so its row stands
+    in a purchase of its own (T-137). Only its name says that it was made for this purchase."""
+    case_id, action_id = await shop.case_with_link()
+    await shop.webhook("b", "captured", 4)
+    shop.links.pay(shop.payment_id("link"))
+    await shop.reconcile(case_id, action_id, 5)
+    await shop.webhook("link", "captured", 5, order_id=link_order(shop))
+    assert (await root_of(shop, "link")).id != (await root_of(shop, "b")).id
+    assert await ledger(shop) == TWICE
+    await refund(shop, "b", "processed", 6)
+    await one_round(shop, 7)
+    assert "possible_double_payment" not in await ledger(shop)
+    await shop.webhook("c", "captured", 30)
+    await one_round(shop, 31)
+    assert await ledger(shop) == TWICE
+    assert await named(shop, case_id) == both("link", "c")
 
 
 @pytest.mark.parametrize("who_asks", ["outcome worker", "withdrawal"])

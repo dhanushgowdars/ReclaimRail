@@ -172,7 +172,8 @@ def double_payment_is_open() -> ColumnElement[bool]:
     """Two payments or more succeeded, and more than one of them is still with the shop.
 
     The purchase names two payments and there may be more, so the payments are counted. One that is
-    named and not stored yet counts too: nobody knows that it was returned.
+    named and not stored yet counts too: nobody knows that it was returned. An order that was joined
+    keeps its mark, but its payments count for the purchase that it joined.
     """
     stored = select(func.count()).select_from(PaymentAttempt).where(is_kept_payment())
     not_stored = [
@@ -190,6 +191,7 @@ def double_payment_is_open() -> ColumnElement[bool]:
     ]
     return and_(
         Purchase.possible_double_payment_at.is_not(None),
+        Purchase.joined_at.is_(None),
         stored.correlate(Purchase).scalar_subquery() + not_stored[0] + not_stored[1] > 1,
     )
 
@@ -268,6 +270,13 @@ async def name_double_payment(
     numbers = {payment.provider_payment_id for payment in kept}
     paid_id = purchase.paid_provider_payment_id
     if {paid_id, purchase.possible_double_payment_id} <= numbers:
+        return False
+    if any(
+        payment.provider_payment_id == purchase.possible_double_payment_id
+        and payment.purchase_id != purchase.id
+        for payment in kept
+    ):
+        # Its row stands in another purchase. Only this name says that it was made for this one.
         return False
     new = sorted({*told_payment_ids} - stored - {paid_id})
     if new and told_at is not None:

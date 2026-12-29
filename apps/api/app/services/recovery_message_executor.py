@@ -90,6 +90,7 @@ from app.services.recovery_approval_service import (
     RecoveryApprovalInvalidation,
     RecoveryApprovalReason,
     approval_boundary_check,
+    cancel_rest_of_plan,
     mark_approval_invalidated,
     return_action_for_approval,
     unclear_failure_without_a_yes,
@@ -305,6 +306,11 @@ async def _apply_message_rules(
             outcome=decision.outcome,
             executed_at=evaluated_at,
             recheck_at=temporary_refusal_recheck_at(decision, snapshot),
+        )
+        # A message that an older version left beside this one could not start any more, and would
+        # hide that the case needs a new plan.
+        await cancel_rest_of_plan(
+            session, action=action, recovery_case=recovery_case, at=evaluated_at
         )
         if approval is not None and approval.status == RecoveryApprovalStatus.APPROVED.value:
             mark_approval_invalidated(

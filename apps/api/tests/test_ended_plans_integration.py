@@ -60,6 +60,21 @@ async def link_after_a_return(recovery: LongLink) -> None:
     assert len(recovery.shop.links.links) == 1
 
 
+async def two_plans_of_an_older_version(recovery: LongLink) -> None:
+    """Rows from before this correction: both plans have a message that is allowed."""
+    await link_after_a_return(recovery)
+    async with recovery.shop.sessions.begin() as session:
+        await session.execute(
+            update(RecoveryAction)
+            .where(
+                RecoveryAction.recovery_case_id == await recovery.case_id(),
+                RecoveryAction.action_type == "send_recovery_message",
+            )
+            .values(status="allowed", completed_at=None, last_error=None)
+        )
+    assert len(await waiting_messages(recovery)) == 2
+
+
 async def waiting_messages(recovery: LongLink) -> list[RecoveryAction]:
     return [step for step in await recovery.message_steps() if step.status in WAITS]
 
@@ -87,23 +102,28 @@ async def test_after_a_return_the_customer_gets_one_first_message(
 async def test_a_leftover_message_of_an_older_version_never_runs_beside_another(
     long_link: LongLink, workers: int
 ) -> None:
-    """Rows from before this correction: both plans have a message that is allowed."""
-    await link_after_a_return(long_link)
-    async with long_link.shop.sessions.begin() as session:
-        await session.execute(
-            update(RecoveryAction)
-            .where(
-                RecoveryAction.recovery_case_id == await long_link.case_id(),
-                RecoveryAction.action_type == "send_recovery_message",
-            )
-            .values(status="allowed", completed_at=None, last_error=None)
-        )
-    assert len(await waiting_messages(long_link)) == 2
+    await two_plans_of_an_older_version(long_link)
 
     await asyncio.gather(*(long_link.messages(DAY + 10) for _ in range(workers)))
     await long_link.messages(DAY + 11)
 
     assert len(long_link.razorpay.sent) == 1
+
+
+async def test_a_leftover_message_does_not_keep_a_held_case_from_its_question(
+    long_link: LongLink,
+) -> None:
+    """The hold ends one message. The other could never start, and hid that a plan is missing."""
+    await two_plans_of_an_older_version(long_link)
+    await long_link.fails_again("c", DAY + 9.5, UNCERTAIN)
+    await long_link.messages(DAY + 10)
+    assert await waiting_messages(long_link) == []
+
+    for minute in range(DAY + 30, 3 * DAY, 60):
+        await long_link.every_worker(minute)
+
+    assert long_link.razorpay.sent == []
+    await long_link.question()
 
 
 async def test_a_lost_answer_about_the_message_is_not_repaired_with_a_second_one(

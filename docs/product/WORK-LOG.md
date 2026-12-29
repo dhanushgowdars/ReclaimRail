@@ -2716,11 +2716,11 @@ F-22, F-29, AR-06, AR-15; T-142 to T-146; `DEC-260`, `DEC-261`.
 | `test_approval_enforcement_integration.py`: threshold, joined orders, failure during the request, repeats after an error, two workers | 23 failed, 3 passed | 26 passed |
 | `test_unclear_failure_after_the_link_integration.py`: message, reminder, shop message, address | 34 failed, 4 passed | 38 passed |
 | `test_monitor_missing_approval_integration.py` | 35 failed, 18 passed; the ten later tests about messages: 4 failed | 63 passed |
-| `test_ended_plans_integration.py`: against the first form of this lane | 25 failed, 11 passed | 36 passed |
+| `test_ended_plans_integration.py`: against the first form of this lane | 25 failed, 11 passed | 36 passed, later 37 |
 
 Four of the 23 fail before only because an argument did not exist, and two of the 25 because a field did not.
 
-**3. The independent read** of the first form found two errors that stopped it: two workers could send two first messages after a returned step (T-145), and a yes about a message was not bound to its facts. It also found: the page did not say what the person decides about; no notice for a question about a message; a returned message could be left without a question; a false alarm of the monitor after an upgrade; the cost of the monitor; T-146. All corrected.
+**3. The independent read** of the first form found two errors that stopped it: two workers could send two first messages after a returned step (T-145), and a yes about a message was not bound to its facts. It also found: the page did not say what the person decides about; no notice for a question about a message; a returned message could be left without a question; a false alarm of the monitor after an upgrade; the cost of the monitor; T-146. All corrected. **The same reader looked at these corrections again:** all hold, with 14 random runs of up to four message workers and a file of the owner's 39 stories that is byte for byte the original. One new small error, a message left by an older version that kept a held case silent, was corrected with a test (1 failed → passes); nobody else read this last one.
 
 **4. Changed old tests.** `test_recovery_action_worker.py` expects the new argument. No assertion about money, contact or approval was changed.
 

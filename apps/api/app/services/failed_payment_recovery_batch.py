@@ -64,7 +64,11 @@ from app.services.recovery_case_service import (
 )
 from app.services.recovery_decision_service import keep_unchanged_hold
 from app.services.recovery_incident_context import load_active_recovery_incident_context
-from app.services.recovery_limits import link_needs_new_message_plan
+from app.services.recovery_limits import (
+    dispute_is_reported,
+    link_needs_new_message_plan,
+    waits_with_a_dispute,
+)
 
 LOGGER = logging.getLogger("reclaimrail.failed-payment-recovery")
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -216,7 +220,7 @@ async def discover_plannable_case_ids(
     claim_timeout: timedelta = DEFAULT_CLAIM_TIMEOUT,
     only_orders_of: str | None = None,
 ) -> tuple[UUID, ...]:
-    """Cases never planned after a crash, and waits that are now due."""
+    """Cases never planned after a crash, waits that are now due, and waits with a dispute."""
     result = await session.execute(
         select(RecoveryCase.id)
         .join(PaymentAttempt, PaymentAttempt.id == RecoveryCase.payment_attempt_id)
@@ -225,7 +229,8 @@ async def discover_plannable_case_ids(
             ~_belongs_to_payment_lab(),
             _in_scope(only_orders_of),
         )
-        .order_by(RecoveryCase.updated_at, RecoveryCase.id)
+        # A dispute first, so that a busy round cannot keep it from a person.
+        .order_by(waits_with_a_dispute().desc(), RecoveryCase.updated_at, RecoveryCase.id)
         .limit(batch_size),
     )
     return tuple(result.scalars())
@@ -234,19 +239,25 @@ async def discover_plannable_case_ids(
 def _is_plannable(reference_time: datetime, claim_timeout: timedelta) -> ColumnElement[bool]:
     return and_(
         RecoveryCase.purchase_id.is_not(None),
-        or_(
-            RecoveryCase.active_payment_link_id.is_(None),
-            link_needs_new_message_plan(),
-        ),
         RecoveryCase.link_withdrawal_reason.is_(None),
         RecoveryCase.updated_at <= reference_time - claim_timeout,
         or_(
-            RecoveryCase.status == RecoveryCaseStatus.OPEN.value,
+            # Also while a link is open: it asks nobody again, and a person gets the case.
+            waits_with_a_dispute(),
             and_(
-                RecoveryCase.status == RecoveryCaseStatus.WAITING.value,
-                RecoveryCase.next_action_at <= reference_time,
+                or_(
+                    RecoveryCase.active_payment_link_id.is_(None),
+                    link_needs_new_message_plan(),
+                ),
+                or_(
+                    RecoveryCase.status == RecoveryCaseStatus.OPEN.value,
+                    and_(
+                        RecoveryCase.status == RecoveryCaseStatus.WAITING.value,
+                        RecoveryCase.next_action_at <= reference_time,
+                    ),
+                    and_(waits_for_permission(), permission_was_given()),
+                ),
             ),
-            and_(waits_for_permission(), permission_was_given()),
         ),
     )
 
@@ -357,7 +368,10 @@ async def _claim_case(
     if recovery_case is None:
         return False
 
-    if recovery_case.status == RecoveryCaseStatus.WAITING.value:
+    # A wait is only made longer while it is the answer. A dispute has to reach the planner.
+    if recovery_case.status == RecoveryCaseStatus.WAITING.value and not await dispute_is_reported(
+        session, recovery_case.purchase_id
+    ):
         if await keep_unchanged_hold(
             session,
             recovery_case,
@@ -435,7 +449,8 @@ async def run_failed_payment_recovery_batch(
     """Open and plan recovery, for everyone or only for the reported orders of one shop.
 
     Only a customer with a stored yes gets a link. For everyone else the case waits up to
-    a day, in case the shop or an operator records one, and then ends.
+    a day, in case the shop or an operator records one, and then ends. A dispute goes to a person
+    either way.
     """
     _require_timezone_aware(reference_time)
     if not 1 <= batch_size <= 100:
@@ -535,14 +550,18 @@ async def run_failed_payment_recovery_batch(
                     purchase_id=claimed_case.purchase_id if claimed_case is not None else None,
                     key=contact_key,
                 )
-                if claimed_case is not None and channels:
-                    claimed_case.customer_contact_allowed = True
+                # Then a person gets the case. Nobody is contacted, so no permission is missing.
+                disputed = claimed_case is not None and await dispute_is_reported(
+                    session, claimed_case.purchase_id
+                )
+                if claimed_case is not None and (channels or disputed):
+                    claimed_case.customer_contact_allowed = bool(channels)
                 elif claimed_case is not None:
                     await _wait_for_permission(
                         session, recovery_case_id=recovery_case_id, noticed_at=reference_time
                     )
                 purchase_id = claimed_case.purchase_id if claimed_case is not None else None
-            if purchase_id is None or not channels:
+            if purchase_id is None or not (channels or disputed):
                 waiting_for_permission.append(recovery_case_id)
                 continue
             async with session_factory.begin() as session:

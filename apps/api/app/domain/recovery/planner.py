@@ -203,15 +203,18 @@ def _bounded_plan(
     )
 
 
-def _escalation(context: RecoveryPlanningContext, policy: RecoveryPlannerPolicy) -> RecoveryPlan:
+def _escalation(
+    context: RecoveryPlanningContext,
+    policy: RecoveryPlannerPolicy,
+    *,
+    summary: str = "Automation boundary reached; require human review",
+    reason: str = "Escalate because bounded automation limits were reached",
+) -> RecoveryPlan:
     return _bounded_plan(
         decision=RecoveryPlanDecision.ESCALATE,
-        reasoning_summary="Automation boundary reached; require human review",
+        reasoning_summary=summary,
         proposals=(
-            RecoveryActionProposal(
-                action_type=RecoveryActionType.ESCALATE_HUMAN,
-                reason="Escalate because bounded automation limits were reached",
-            ),
+            RecoveryActionProposal(action_type=RecoveryActionType.ESCALATE_HUMAN, reason=reason),
         ),
         context=context,
         policy=policy,
@@ -247,11 +250,10 @@ def wait_is_over(before: RecoveryPlanningContext, now: RecoveryPlanningContext) 
     return held is not None and holds is None
 
 
-def _a_person_instead(context: RecoveryPlanningContext) -> bool:
-    """What must reach a person although the case is held back anyway."""
+def _nobody_answers_for_a_charge(context: RecoveryPlanningContext) -> bool:
+    """Razorpay never answered about that charge. Nobody but a person would ever notice."""
     case = context.case
-    return case.dispute_reported or (
-        # Razorpay never answered about that charge. Nobody else would ever notice.
+    return (
         case.another_agent_charge_open
         and case.another_agent_until is not None
         and context.planned_at >= case.another_agent_until + CHARGE_WITHOUT_ANSWER
@@ -297,6 +299,15 @@ def build_deterministic_recovery_plan(
         or case.recovery_attempt_count >= policy.maximum_recovery_attempts
     ):
         return _escalation(context, policy)
+
+    if case.dispute_reported:
+        # Before every wait. Nothing that we wait for settles a dispute, and nobody is asked to pay.
+        return _escalation(
+            context,
+            policy,
+            summary="A payment of this purchase is disputed; require human review",
+            reason="Escalate because a dispute is settled between people",
+        )
 
     if case.active_incident_severity in CIRCUIT_BREAKER_SEVERITIES:
         return _bounded_plan(
@@ -373,7 +384,7 @@ def build_deterministic_recovery_plan(
         or new_order_active
     )
     held = _held_back(context, policy)
-    if (held is not None or paused) and _a_person_instead(context):
+    if (held is not None or paused) and _nobody_answers_for_a_charge(context):
         return _escalation(context, policy)
     if held is not None:
         reason, look_again = held

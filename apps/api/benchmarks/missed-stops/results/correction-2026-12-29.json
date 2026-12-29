@@ -1,0 +1,54 @@
+{
+ "kind_of_evidence": "correction of the meaning, the names and one count, no new run",
+ "date": "2026-12-29",
+ "tracker": "T-123",
+ "corrects": [
+  "pairs-run-1.json",
+  "known-run-1.json"
+ ],
+ "what_was_wrong": "The two files say that a message the rules did not understand holds contact back for a day at most, and count such stops as let through or missed if nobody comes. For the purchase that the message is about, the product does not do that. After a day the message moves up in the queue, after two days it is overdue, and contact for this purchase waits until a person has read it. No clock ends that wait, and neither does the deletion of the text.",
+ "how_it_was_checked": "tests/test_unread_message_waits_integration.py: real services and PostgreSQL, Razorpay and the shop as stand-ins, nine days later, nobody read the message. Each way has a control without a message, and there it opens. The other purchase was checked within half an hour after the first message.",
+ "ways_checked_for_this_purchase": {
+  "payment_link": "all 40 stops of the pairs, and 9 messages for each language and each cause of a wait",
+  "first_message": "9 messages",
+  "reminder": "9 messages",
+  "address_on_the_original_order": "9 messages, before and after the address was made",
+  "guard_for_other_agents": "9 messages, for a charge and for a reminder"
+ },
+ "ways_that_opened": {
+  "for_this_purchase": 0,
+  "for_another_purchase_of_the_same_person": 1,
+  "which_one": "A stop that the rules did not understand holds back only the purchase it was sent about. The same person gets the first message about another purchase, at once and not after a day. Tried with the first message; the other ways ask the same question about one purchase only. A stop that the rules understand holds back every purchase of a person who was written to before.",
+  "status": "Open and older than this measure. Whether a waiting message holds back the person is a decision of the owner about contact. Nothing was changed."
+ },
+ "also_outside_this_measure": "A stop that the rules do not understand is refused with 429 and not stored when the daily limit of messages is reached and another message of this purchase waits already. Nobody here sees it unless the shop sends it again. If the waiting message is resolved before that, contact goes on.",
+ "does_not_stand": {
+  "pairs-run-1.json": [
+   "dangerous_let_through_if_nobody_comes: 40 of 60",
+   "the name waits_a_day_at_most"
+  ],
+  "known-run-1.json": [
+   "missed_if_nobody_comes: 22 of 38 and 6 of 6",
+   "the name waits_a_day_at_most"
+  ]
+ },
+ "stands": "Every single answer, and every count except the ones above. For their own purchase these stops were not lost after a day, they wait for a person. It does not follow that the person hears nothing more: see ways_that_opened.",
+ "renamed": {
+  "waits_a_day_at_most": "waits_for_a_person_not_understood"
+ },
+ "counted_differently": {
+  "old": "dangerous_let_through_if_nobody_comes and missed_if_nobody_comes = contact goes on + not understood",
+  "new": "dangerous_waits_until_somebody_reads_it and waits_until_somebody_reads_it = waits for another reason + not understood",
+  "why_it_matters": "This is another count and no other name for the old one. In the pairs both are 40 of 60 only because none of these stops goes on and none waits for another reason. In the known messages they differ: 22 of 38 before, 27 of 38 now, because 5 wait for another reason."
+ },
+ "the_real_price": {
+  "work_of_the_staff": "Somebody has to read 40 of the 60 stops of the pairs, and 56 of their 60 harmless twins. In the known messages 27 of 38 and 6 of 6 clear stops, and 166 of 170 and 33 of 33 messages without a stop, count as held back.",
+  "harmless_customers_wait_too": "For this purchase, without an end, until somebody has read the message (T-124)."
+ },
+ "still_open": [
+  "T-84: no messages of people outside the project",
+  "T-123: another purchase of the same person",
+  "T-124: the harmless twins",
+  "AR-14"
+ ]
+}

@@ -75,6 +75,10 @@ class ReaderLimitError(RuntimeError):
     """The reader used up its lookups or tokens."""
 
 
+class NotAskedError(RuntimeError):
+    """This request may not leave. The reason names a gate, never a word of the message."""
+
+
 def _version(provider: str, model: str) -> str:
     version = f"{PROMPT_VERSION.rsplit('-', 1)[-1]}:{provider}:{model}"
     if len(version) > MAXIMUM_VERSION_LENGTH:
@@ -284,6 +288,8 @@ async def attempt_reading(
         failure = "malformed_answer"
     except ReaderLimitError as error:
         failure = f"limit_reached:{error}"
+    except NotAskedError as error:
+        failure = f"not_asked:{error}"
     except EvidenceInvestigatorProviderError as error:
         malformed = error.kind is EvidenceInvestigatorFailureKind.MALFORMED_RESPONSE
         failure = "malformed_answer" if malformed else f"provider_{error.kind.value}"

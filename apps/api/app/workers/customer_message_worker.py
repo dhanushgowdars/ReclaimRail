@@ -1,15 +1,16 @@
 """Move up customer messages that waited too long, and compare AI and rules when that is on.
 
 The first part always runs and needs no provider. The second is off unless
-``RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE`` says otherwise, and never changes a decision. Beside them
-it looks after promised days and what the guard for other agents leaves to do.
+``RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE`` says otherwise, and never changes a decision. Whatever the
+settings say, no provider is asked while its gate has not passed. Beside them it looks after
+promised days and what the guard for other agents leaves to do.
 """
 
 import argparse
 import asyncio
 import logging
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Final
 
@@ -21,6 +22,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import close_database, get_session_factory
 from app.db.models.customer_message import AIProviderCircuit, CustomerMessage
 from app.domain.customer_messages.claims import PauseState
+from app.services.customer_message_ai_modes import Gates, no_gate_has_passed
 from app.services.customer_message_ai_service import (
     OutsideReader,
     close_waiting_jobs,
@@ -42,6 +44,15 @@ LOGGER = logging.getLogger("reclaimrail.customer-message-worker")
 READINGS_PER_PASS: Final = 20
 
 Metrics = dict[str, int | float | str | bool | None]
+
+
+class PartsFailedError(RuntimeError):
+    """The round went on to its end, and these parts of it failed. The names of parts only."""
+
+
+def parts_that_failed(metrics: Metrics) -> list[str]:
+    ending = "_round_failed"
+    return [name.removesuffix(ending) for name in metrics if name.endswith(ending)]
 
 
 def utc_now() -> datetime:
@@ -69,20 +80,9 @@ async def run_customer_message_pass(
             # One broken message must not hold up the others. It stays due.
             failed += 1
             LOGGER.error("Could not move message %s up: %s", message_id, type(error).__name__)
-    results: Counter[str] = Counter()
-    if outside is None:
-        results["switched_off"] = await close_waiting_jobs(session_factory, now=clock())
-    else:
-        policy = policy_from(settings)
-        for _ in range(READINGS_PER_PASS):
-            result = await run_next_reading(
-                session_factory, outside=outside, policy=policy, clock=clock
-            )
-            if result is None:
-                break
-            results[result.value] += 1
-    beside = await _beside_the_messages(session_factory, settings=settings, clock=clock)
-    await forget_old_usage(session_factory, clock())
+    beside = await _beside_the_rules(
+        session_factory, settings=settings, outside=outside, clock=clock
+    ) | await _beside_the_messages(session_factory, settings=settings, clock=clock)
     async with session_factory() as session:
         states: dict[str, int] = {
             state: count
@@ -106,10 +106,49 @@ async def run_customer_message_pass(
         "overdue_messages": states.get(PauseState.OVERDUE.value, 0),
         "could_not_move_up": failed,
         "ai_mode": settings.customer_message_ai_mode,
+        # Switched on, and still nobody may be asked.
+        "ai_gate_missing": outside is not None and bool(outside.missing()),
         "ai_provider_needs_operator": circuit is not None and circuit.needs_operator,
-        **{f"ai_{name}": count for name, count in results.items()},
         **beside,
     }
+
+
+async def _alone(name: str, part: Callable[[], Awaitable[Metrics]]) -> Metrics:
+    """An error ends this part of the round and nothing else."""
+    try:
+        return await part()
+    except Exception as error:
+        LOGGER.error("The round for %s failed: %s", name, type(error).__name__)
+        return {f"{name}_round_failed": True}
+
+
+async def _beside_the_rules(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    settings: Settings,
+    outside: OutsideReader | None,
+    clock: Callable[[], datetime],
+) -> Metrics:
+    """The comparison with an AI. The rules have acted long before."""
+    results: Counter[str] = Counter()
+
+    async def readings() -> Metrics:
+        if outside is None:
+            results["switched_off"] = await close_waiting_jobs(session_factory, now=clock())
+            return {}
+        policy = policy_from(settings)
+        for _ in range(READINGS_PER_PASS):
+            result = await run_next_reading(
+                session_factory, outside=outside, policy=policy, clock=clock
+            )
+            if result is None:
+                break
+            results[result.value] += 1
+        return {}
+
+    failed = await _alone("readings", readings)
+    # What was done before an error still counts.
+    return failed | {f"ai_{name}": count for name, count in results.items()}
 
 
 async def _beside_the_messages(
@@ -118,35 +157,38 @@ async def _beside_the_messages(
     settings: Settings,
     clock: Callable[[], datetime],
 ) -> Metrics:
-    """Promised days, and what questions of other agents leave to do. Each part fails alone."""
-    metrics: Metrics = {}
+    """Promised days, what questions of other agents leave to do, and old counters."""
 
-    async def promises() -> None:
+    async def promises() -> Metrics:
         looked = await look_after_promises(session_factory, settings=settings, clock=clock)
-        metrics.update({f"promises_{name}": count for name, count in looked.items()})
+        return {f"promises_{name}": count for name, count in looked.items()}
 
-    async def charges() -> None:
-        metrics["guard_payment_checks"] = await check_payments_after_charges(
-            session_factory, now=clock()
-        )
+    async def charges() -> Metrics:
+        return {
+            "guard_payment_checks": await check_payments_after_charges(session_factory, now=clock())
+        }
 
-    async def questions() -> None:
+    async def questions() -> Metrics:
         async with session_factory.begin() as session:
-            metrics["guard_questions_forgotten"] = await forget_old_questions(session, now=clock())
+            return {"guard_questions_forgotten": await forget_old_questions(session, now=clock())}
 
-    for name, part in (("promises", promises), ("charges", charges), ("questions", questions)):
-        try:
-            await part()
-        except Exception as error:
-            metrics[f"{name}_round_failed"] = True
-            LOGGER.error("The round for %s failed: %s", name, type(error).__name__)
+    async def clean_up() -> Metrics:
+        await forget_old_usage(session_factory, clock())
+        return {}
+
+    metrics: Metrics = {}
+    for part in (promises, charges, questions, clean_up):
+        metrics |= await _alone(part.__name__, part)
     return metrics
 
 
-async def run_customer_message_worker(*, run_once: bool = False) -> None:
+async def run_customer_message_worker(
+    *, run_once: bool = False, gates: Gates = no_gate_has_passed
+) -> None:
+    """``gates`` is for tests. No process hands one over, so the ones of the code hold."""
     settings = get_settings()
     session_factory = get_session_factory()
-    outside = reader_from(settings)
+    outside = reader_from(settings, gates=gates)
     heartbeat = create_worker_heartbeat_reporter(settings, worker_name=WorkerName.CUSTOMER_MESSAGE)
     LOGGER.info("Customer message worker started: ai_mode=%s", settings.customer_message_ai_mode)
     await heartbeat.start()
@@ -163,7 +205,14 @@ async def run_customer_message_worker(*, run_once: bool = False) -> None:
                 if run_once:
                     raise
             else:
-                await heartbeat.record_success(metrics)
+                if parts := parts_that_failed(metrics):
+                    # Every other part has done its work. The worker is still not healthy.
+                    failure = PartsFailedError(", ".join(parts))
+                    await heartbeat.record_failure(failure, metrics)
+                    if run_once:
+                        raise failure
+                else:
+                    await heartbeat.record_success(metrics)
             if run_once:
                 return
             await asyncio.sleep(settings.customer_message_worker_poll_seconds)

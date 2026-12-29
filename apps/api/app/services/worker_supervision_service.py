@@ -132,7 +132,11 @@ class NoopWorkerHeartbeatReporter:
     ) -> None:
         return None
 
-    async def record_failure(self, error: BaseException) -> None:
+    async def record_failure(
+        self,
+        error: BaseException,
+        metrics: Mapping[str, int | float | str | bool | None] | None = None,
+    ) -> None:
         return None
 
 
@@ -213,8 +217,15 @@ class WorkerHeartbeatReporter:
             self._metrics = dict(metrics or {})
             await self._safe_publish()
 
-    async def record_failure(self, error: BaseException) -> None:
+    async def record_failure(
+        self,
+        error: BaseException,
+        metrics: Mapping[str, int | float | str | bool | None] | None = None,
+    ) -> None:
+        """``metrics``: what a round that failed in part still did. None keeps the last ones."""
         async with self._lock:
+            if metrics is not None:
+                self._metrics = dict(metrics)
             self._last_failure_at = self._now()
             self._last_error_type = type(error).__name__
             self._consecutive_failures += 1

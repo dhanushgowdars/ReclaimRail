@@ -24,6 +24,7 @@ from app.db.models.customer_message import (
     CustomerMessageReading,
 )
 from app.db.models.payment import PaymentAttempt
+from app.db.models.payment_promise import NoticedStopReview, PaymentPromiseRecord
 from app.db.models.payment_truth import (
     PaymentEvidenceRecord,
     PaymentTruthReconciliationState,
@@ -31,12 +32,14 @@ from app.db.models.payment_truth import (
 )
 from app.db.models.purchase import Purchase, PurchaseReferenceType
 from app.db.models.recovery import RecoveryAuditActor, RecoveryCase
+from app.domain.customer_messages.ai_modes import outcome_of
 from app.domain.customer_messages.baseline import RuleReader, read_by_rules
 from app.domain.customer_messages.claims import (
     REFUSED_FINDINGS,
     AssessmentFinding,
     Caution,
     CheckedClaim,
+    ClaimKind,
     CustomerClaim,
     MessageReader,
     MessageReading,
@@ -54,6 +57,7 @@ from app.domain.customer_messages.claims import (
 )
 from app.domain.customer_messages.redaction import MAXIMUM_MESSAGE_LENGTH, redact_message
 from app.domain.investigation import InvestigationToolObservation
+from app.domain.promises.promise import HOLDING, PromiseReason, PromiseState
 from app.domain.recovery.contracts import PaymentTruthState
 from app.services.contact_permission_service import record_customer_stop
 from app.services.customer_message_limits import MessageLimits, message_uses, next_utc_day, take
@@ -74,6 +78,7 @@ MAXIMUM_CLOCK_DIFFERENCE: Final = timedelta(minutes=5)
 DEFAULT_READER_TIMEOUT: Final = timedelta(seconds=20)
 DEFAULT_PAUSE_LIMIT: Final = timedelta(hours=24)
 DEFAULT_AI_JOB_LIFETIME: Final = timedelta(hours=1)
+_DAY_IS_OPEN: Final = frozenset({PromiseState.NEEDS_PERSON.value, PromiseState.PROPOSED.value})
 PURCHASE_REFERENCE: Final = r"^[^\x00-\x1f]{1,200}$"
 
 
@@ -855,10 +860,18 @@ class ClaimView:
 
 @dataclass(frozen=True, slots=True)
 class ReadingView:
-    """Who read the message, and whether that changed anything."""
+    """Who read the message, what it saw, and whether that changed anything."""
 
     source: DecisionSource
+    # Its name and version, as a gate or a review names it.
+    reader: str
     outcome: str
+    # Why there is no reading, or why it abstained. Never a word of the message or of a provider.
+    reason: str | None
+    understood: bool
+    languages: tuple[str, ...]
+    # Its quoted words as they stand in our text, and our verdict on them. It gives none itself.
+    claims: tuple[ClaimView, ...]
     # Recorded for comparison only.
     shadow: bool
     # Conclusions about the payment that the evidence does not carry. They were not used.
@@ -874,6 +887,15 @@ class AIComparisonView:
     reason: str | None
     attempts: int
     receipt: dict[str, object] | None
+
+
+@dataclass(frozen=True, slots=True)
+class OpenDecisionView:
+    """Something about this message that only a person decides."""
+
+    # "read_the_message", "is_it_a_stop" or "which_day".
+    question: str
+    because: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -903,7 +925,12 @@ class CustomerMessageView:
     pause_escalated_at: datetime | None
     ai_review_reasons: tuple[str, ...]
     ai_comparison: AIComparisonView | None
+    # What came of asking an AI, in one word. The reasons stand in the comparison and the reading.
+    ai_outcome: str
     needs_person: bool
+    person_decides: tuple[OpenDecisionView, ...]
+    # As far as this message goes: "ended", "waits" or "goes_on".
+    contact: str
     resolved_at: datetime | None
     resolved_by: str | None
     resolution: str | None
@@ -916,9 +943,15 @@ async def list_customer_messages(
     open_only: bool = True,
     escalated_only: bool = False,
     recovery_case_id: UUID | None = None,
+    message_id: UUID | None = None,
+    account_id: str | None = None,
     limit: int = 50,
 ) -> list[CustomerMessageView]:
-    """Messages for a person: those moved up first, then the longest waiting."""
+    """Messages for a person: those moved up first, then the longest waiting.
+
+    ``message_id`` names one message, whether it still waits or not. ``account_id`` leaves out
+    every other shop.
+    """
     _require_aware(viewed_at)
     moved_up = CustomerMessage.pause_state.in_(
         [PauseState.ESCALATED.value, PauseState.OVERDUE.value]
@@ -926,6 +959,11 @@ async def list_customer_messages(
     query = select(CustomerMessage).order_by(
         moved_up.desc(), CustomerMessage.received_at, CustomerMessage.id
     )
+    if account_id is not None:
+        query = query.where(CustomerMessage.account_id == account_id)
+    if message_id is not None:
+        query = query.where(CustomerMessage.id == message_id)
+        open_only = escalated_only = False
     if escalated_only:
         query = query.where(moved_up)
     if open_only:
@@ -948,33 +986,35 @@ async def list_customer_messages(
     ]
 
 
-async def _view(
-    session: AsyncSession, stored: CustomerMessage, *, viewed_at: datetime
-) -> CustomerMessageView:
-    purchase_ids = await _whole_purchase(session, stored.purchase_id)
-    readings = (
-        await session.scalars(
-            select(CustomerMessageReading)
-            .where(CustomerMessageReading.message_id == stored.id)
-            .order_by(CustomerMessageReading.read_at, CustomerMessageReading.id),
-        )
-    ).all()
-    # The claims shown are always those of the rules.
-    reading = next((item for item in readings if item.reader == RuleReader.name), None)
-    job = await session.scalar(
-        select(CustomerMessageAIJob).where(CustomerMessageAIJob.message_id == stored.id),
-    )
-    text = stored.text if stored.text_expires_at > viewed_at else None
-    facts = await load_payment_facts(session, purchase_ids=purchase_ids)
+def _needs_person(stored: CustomerMessage) -> bool:
+    return bool(stored.review_reasons) and stored.resolved_at is None
+
+
+def _claim_views(
+    reading: CustomerMessageReading,
+    text: str | None,
+    *,
+    stored: CustomerMessage,
+    facts: Sequence[PaymentFact],
+    purchase_ids: frozenset[UUID],
+    viewed_at: datetime,
+) -> tuple[ClaimView, ...]:
+    """The places a reader named, with the words that stand there and the verdict of now.
+
+    The words always come from our text. They are shown only while it is the text that was read.
+    """
+    if text is not None and hashlib.sha256(text.encode()).hexdigest() != stored.text_sha256:
+        text = None
     views = []
-    for item in reading.claims if reading is not None else []:
+    for item in reading.claims:
         start, end = int(str(item["start"])), int(str(item["end"]))
+        words = text[start:end] if text is not None and end <= len(text) else None
         claim = CustomerClaim.model_validate(
             {
                 "kind": item["kind"],
                 "certainty": item["certainty"],
                 "start": start,
-                "quote": text[start:end] if text is not None else "·" * (end - start),
+                "quote": words if words is not None else "·" * (end - start),
                 "amount_minor": item["amount_minor"],
                 "payment_reference": item["payment_reference"],
             },
@@ -991,7 +1031,7 @@ async def _view(
             ClaimView(
                 kind=claim.kind.value,
                 certainty=claim.certainty.value,
-                quote=claim.quote if text is not None else None,
+                quote=words,
                 amount_minor=claim.amount_minor,
                 payment_reference=claim.payment_reference,
                 verdict=checked.verdict.value,
@@ -999,6 +1039,67 @@ async def _view(
                 evidence_ids=checked.evidence_ids,
             ),
         )
+    return tuple(views)
+
+
+async def _left_for_a_person(
+    session: AsyncSession, stored: CustomerMessage, others: Sequence[CustomerMessageReading]
+) -> tuple[tuple[OpenDecisionView, ...], str]:
+    """What is still open about this message, and whether contact goes on meanwhile."""
+    promise = await session.scalar(
+        select(PaymentPromiseRecord).where(PaymentPromiseRecord.message_id == stored.id)
+    )
+    reviewed = await session.get(NoticedStopReview, stored.id)
+    decisions = []
+    if _needs_person(stored):
+        decisions.append(OpenDecisionView("read_the_message", tuple(stored.review_reasons)))
+    seen_by = [
+        f"{item.reader}/{item.reader_version}"
+        for item in others
+        if item.shadow
+        and any(claim.get("kind") == ClaimKind.STOP_CONTACT.value for claim in item.claims)
+    ]
+    if promise is not None and promise.noticed == PromiseReason.STOP_FIRST.value:
+        seen_by = seen_by or ["promise"]
+    if seen_by and reviewed is None and not stored.contact_stopped:
+        decisions.append(OpenDecisionView("is_it_a_stop", tuple(seen_by)))
+    if promise is not None and promise.state in _DAY_IS_OPEN:
+        decisions.append(OpenDecisionView("which_day", (promise.reason,)))
+    if stored.contact_stopped:
+        contact = "ended"
+    elif _needs_person(stored) or (promise is not None and PromiseState(promise.state) in HOLDING):
+        contact = "waits"
+    else:
+        contact = "goes_on"
+    return tuple(decisions), contact
+
+
+async def _view(
+    session: AsyncSession, stored: CustomerMessage, *, viewed_at: datetime
+) -> CustomerMessageView:
+    purchase_ids = await _whole_purchase(session, stored.purchase_id)
+    found = await session.scalars(
+        select(CustomerMessageReading)
+        .where(CustomerMessageReading.message_id == stored.id)
+        .order_by(CustomerMessageReading.read_at, CustomerMessageReading.id),
+    )
+    # The rules come first, also when both were stored in the same moment.
+    readings = sorted(found, key=lambda item: item.reader != RuleReader.name)
+    # The claims shown are always those of the rules.
+    reading = next((item for item in readings if item.reader == RuleReader.name), None)
+    job = await session.scalar(
+        select(CustomerMessageAIJob).where(CustomerMessageAIJob.message_id == stored.id),
+    )
+    text = stored.text if stored.text_expires_at > viewed_at else None
+    facts = await load_payment_facts(session, purchase_ids=purchase_ids)
+
+    def claims_of(item: CustomerMessageReading) -> tuple[ClaimView, ...]:
+        return _claim_views(
+            item, text, stored=stored, facts=facts, purchase_ids=purchase_ids, viewed_at=viewed_at
+        )
+
+    others = [item for item in readings if item.reader != RuleReader.name]
+    decisions, contact = await _left_for_a_person(session, stored, others)
     return CustomerMessageView(
         message_id=stored.id,
         account_id=stored.account_id,
@@ -1017,7 +1118,7 @@ async def _view(
         received_at=stored.received_at,
         languages=tuple(reading.languages) if reading is not None else (),
         understood=reading.complete if reading is not None else False,
-        claims=tuple(views),
+        claims=claims_of(reading) if reading is not None else (),
         readings=tuple(
             ReadingView(
                 source=reading_source(
@@ -1025,7 +1126,12 @@ async def _view(
                     receipt=item.receipt,
                     failure=item.reason if item.outcome == "failed" else None,
                 ),
+                reader=f"{item.reader}/{item.reader_version}",
                 outcome=item.outcome,
+                reason=item.reason,
+                understood=item.complete,
+                languages=tuple(item.languages),
+                claims=claims_of(item),
                 shadow=item.shadow,
                 refused_conclusions=sum(
                     claim.get("assessment_finding") in REFUSED_FINDINGS for claim in item.claims
@@ -1050,7 +1156,13 @@ async def _view(
             if job is not None
             else None
         ),
-        needs_person=bool(stored.review_reasons) and stored.resolved_at is None,
+        ai_outcome=outcome_of(
+            reading=(others[-1].outcome, others[-1].reason) if others else None,
+            job=(job.state, job.reason, job.attempt_count) if job is not None else None,
+        ),
+        needs_person=_needs_person(stored),
+        person_decides=decisions,
+        contact=contact,
         resolved_at=stored.resolved_at,
         resolved_by=stored.resolved_by,
         resolution=stored.resolution,

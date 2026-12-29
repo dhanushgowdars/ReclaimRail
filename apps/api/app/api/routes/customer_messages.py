@@ -15,6 +15,7 @@ from app.api.reviewer_access import require_reviewer_access
 from app.api.routes.recovery_approvals import OperatorTokenHeader, require_operator_access
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session, get_session_factory
+from app.domain.customer_messages.ai_modes import ReaderOutcome
 from app.services.customer_message_limits import limits_from
 from app.services.customer_message_service import (
     IncomingCustomerMessage,
@@ -194,8 +195,16 @@ class ReadingSourceResponse(_View):
 
 
 class ReadingResponse(_View):
+    """What one reader saw: the rules, or an AI whose reading has no effect (``shadow``)."""
+
     source: ReadingSourceResponse
+    reader: str
     outcome: str
+    reason: str | None
+    understood: bool
+    languages: list[str]
+    # The quoted words stand in the stored text. The verdict is ours, from stored evidence.
+    claims: list[ClaimResponse]
     shadow: bool
     refused_conclusions: int
     read_at: datetime
@@ -208,6 +217,11 @@ class AIComparisonResponse(_View):
     reason: str | None
     attempts: int
     receipt: dict[str, object] | None
+
+
+class OpenDecisionResponse(_View):
+    question: Literal["read_the_message", "is_it_a_stop", "which_day"]
+    because: list[str]
 
 
 class CustomerMessageResponse(_View):
@@ -234,7 +248,11 @@ class CustomerMessageResponse(_View):
     pause_escalated_at: datetime | None
     ai_review_reasons: list[str]
     ai_comparison: AIComparisonResponse | None
+    ai_outcome: ReaderOutcome
     needs_person: bool
+    person_decides: list[OpenDecisionResponse]
+    # As far as this message goes. Every other rule about contact still counts.
+    contact: Literal["ended", "waits", "goes_on"]
     resolved_at: datetime | None
     resolved_by: str | None
     resolution: str | None
@@ -247,7 +265,7 @@ class CustomerMessageListResponse(BaseModel):
 @operator_router.get(
     "",
     response_model=CustomerMessageListResponse,
-    summary="List customer messages, by default those waiting for a person",
+    summary="List customer messages, by default those waiting for a person, or show one",
     dependencies=[Depends(require_reviewer_access)],
 )
 async def get_customer_messages(
@@ -255,6 +273,8 @@ async def get_customer_messages(
     open_only: bool = True,
     escalated_only: bool = False,
     recovery_case_id: UUID | None = None,
+    message_id: UUID | None = None,
+    account_id: Annotated[str | None, Query(min_length=1, max_length=128)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> CustomerMessageListResponse:
     return CustomerMessageListResponse(
@@ -266,6 +286,8 @@ async def get_customer_messages(
                 open_only=open_only,
                 escalated_only=escalated_only,
                 recovery_case_id=recovery_case_id,
+                message_id=message_id,
+                account_id=account_id,
                 limit=limit,
             )
         ],

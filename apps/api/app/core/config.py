@@ -354,9 +354,14 @@ class Settings(BaseSettings):
     customer_message_daily_limit_per_purchase: int = Field(default=20, ge=1, le=1_000)
     customer_message_daily_limit_per_shop: int = Field(default=5_000, ge=1, le=1_000_000)
     # "recorded" compares the rules with saved answers to invented messages, without a network.
-    # There is deliberately no value that calls a provider: DEC-108 and the protected evaluation
-    # come first.
-    customer_message_ai_mode: Literal["off", "recorded"] = "off"
+    # "shadow" is built and may not ask anybody: the budget gate has not passed, and no setting
+    # passes it. Then nothing leaves, whatever key and model stand here. There is no "live".
+    customer_message_ai_mode: Literal["off", "recorded", "shadow"] = "off"
+    # Only for shadow. Without a default, so that nobody asks a model that was not chosen.
+    customer_message_ai_provider: Literal["groq", "gemini"] | None = None
+    # Longer names do not fit the version that is stored with each reading.
+    customer_message_ai_model: str | None = Field(default=None, min_length=1, max_length=51)
+    customer_message_ai_max_output_tokens: int = Field(default=2_048, ge=256, le=4_096)
     customer_message_ai_daily_calls_per_purchase: int = Field(default=6, ge=1, le=100)
     customer_message_ai_daily_calls_per_shop: int = Field(default=60, ge=1, le=100_000)
     customer_message_ai_daily_tokens_per_shop: int = Field(default=120_000, ge=1_000)
@@ -582,6 +587,8 @@ class Settings(BaseSettings):
             raise ValueError("The first step after an outage must not be the largest")
         if self.customer_message_ai_mode == "recorded" and self.app_env == "production":
             raise ValueError("Recorded answers are for invented messages, not for production")
+        if problems := self.message_shadow_problems():
+            raise ValueError(f"The shadow reader of messages cannot start: {'; '.join(problems)}")
         if self.payment_diagnosis_model == "recorded" and self.app_env == "production":
             raise ValueError("Recorded answers are for invented payments, not for production")
         if self.worker_heartbeat_ttl_seconds <= self.worker_heartbeat_interval_seconds * 2:
@@ -631,12 +638,40 @@ class Settings(BaseSettings):
         "learning_draw_key",
         "approval_notice_key",
         "approval_notice_email_key",
+        "customer_message_ai_provider",
+        "customer_message_ai_model",
         mode="before",
     )
     @classmethod
     def _an_empty_line_is_no_key(cls, value: object) -> object:
         """The example file lists every key without a value. A copy of it must start."""
         return None if value == "" else value
+
+    def message_shadow_problems(self) -> list[str]:
+        """Why the shadow reader may not start. It names settings, never values. Passing here is
+        not enough: whether a request may leave is decided by the gates of the part."""
+        if self.customer_message_ai_mode != "shadow":
+            return []
+        key = self.razorpay_key_id
+        own = {"groq": self.groq_api_key, "gemini": self.gemini_api_key}.get(
+            self.customer_message_ai_provider or ""
+        )
+        rules = {
+            "it is not for production": self.app_env != "production",
+            "razorpay_key_id must be a Test Mode key": (
+                key is not None and key.get_secret_value().strip().startswith("rzp_test_")
+            ),
+            "customer_message_ai_provider is missing": (
+                self.customer_message_ai_provider is not None
+            ),
+            "customer_message_ai_model is missing": bool(
+                (self.customer_message_ai_model or "").strip()
+            ),
+            "the API key of customer_message_ai_provider is missing": (
+                own is not None and bool(own.get_secret_value().strip())
+            ),
+        }
+        return [problem for problem, fulfilled in rules.items() if not fulfilled]
 
     def original_order_problems(self) -> list[str]:
         """Why these settings may not start. It names settings, never their values."""

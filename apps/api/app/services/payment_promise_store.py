@@ -1,7 +1,9 @@
 """Keeps the days customers named, and the mode and answers of each AI part, in PostgreSQL."""
 
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from datetime import datetime
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy import Select, func, select, update
@@ -195,6 +197,24 @@ async def _lock_purchase_of_all_orders(session: AsyncSession, purchase_id: UUID)
 
 
 # --- Modes of the AI parts. ---------------------------------------------------------------------
+
+
+LONGEST_WAIT_FOR_A_LOCK_MS: Final = 500
+
+
+@asynccontextmanager
+async def without_long_waits(session: AsyncSession) -> AsyncIterator[None]:
+    """A savepoint that gives up on a lock soon. An error ends the savepoint and its limit only.
+
+    Whoever holds a table of the modes, such as a migration, must not stop the rounds of the
+    message worker with it. The parts in the shadow have a limit of their own and may set none.
+    """
+    async with session.begin_nested():
+        before = await session.scalar(select(func.current_setting("lock_timeout")))
+        limit = f"{LONGEST_WAIT_FOR_A_LOCK_MS}"
+        await session.execute(select(func.set_config("lock_timeout", limit, True)))
+        yield
+        await session.execute(select(func.set_config("lock_timeout", before, True)))
 
 
 class StoredModes:

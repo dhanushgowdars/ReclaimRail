@@ -1086,7 +1086,7 @@ Each claim is compared with the stored evidence of the same purchase, again at e
 | --- | --- |
 | Clear stop | contact ends at once for the purchase, and for the person if they already got a message. Payments are still checked |
 | Any claim about money, or a dispute | Razorpay is asked again soon |
-| Says paid without support, dispute, contradiction, unsure stop, not understood | no new link or message until a person has read it |
+| Says paid without support, dispute, contradiction, unsure stop, not understood | no new link or message **for this purchase** until a person has read it, without a time limit. Another purchase of the same person is not held back (T-154) |
 | Promise to pay | recorded only |
 | "You may write to me" | grants nothing; a person reads it |
 

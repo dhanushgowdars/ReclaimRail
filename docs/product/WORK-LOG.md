@@ -2776,3 +2776,25 @@ F-27, F-34, EFF-10; T-122, T-134 to T-137, T-147 to T-150; `DEC-263`.
 **The page of the totals became slow:** 0.03 → 0.52 seconds beside 20,000 purchases, because PostgreSQL compiled the new query each time. Switched off for these queries alone: 0.04 seconds. `test_recovery_dashboard_service.py` counted five statements and now expects six, the first by its exact words.
 
 **Neighbours here:** 2,637 without a database; with one 103, 62, 23, 164, 104, 54, 85, 28, 5 and 5 passed. After joining with A and C: 61, 77 and 101.
+
+### Lane D: the reader of messages, ready for a shadow that asks nobody
+
+AR-14, AR-17, F-15, F-36; T-84, T-123, T-124, T-133, T-154 to T-156; `DEC-264`.
+
+| What | File | Before | After |
+| --- | --- | --- | --- |
+| Modes that cannot be read; failed parts; health | `test_message_worker_goes_on_integration.py` | 4 of 4 failed; later 8 of 13 | 13 passed |
+| Shadow: with Test Mode key, provider key, provider, model and a stored `shadow`, no gate | `test_message_shadow_integration.py`, also as a real process | the way did not exist | **0 attempts to leave** |
+| The same with a gate handed in by the test and a stand-in | the same | - | asks once, stores the use, changes no other table |
+| Both readings of one message, our verdict, what a person decides | `test_message_reading_entry_integration.py` | fields did not exist | 14 passed |
+| Is every way closed while nobody has read a message? | `test_unread_message_waits_integration.py`, 112 stories | - | yes for this purchase, no for another one of the same person |
+
+**The measure of T-123 was wrong.** The probe of the coordinator showed it; it is now a test for the first message, the reminder, the address and the guard. The old result files are unchanged; `correction-2026-12-29.json` stands beside them.
+
+**The independent read** found no way for a request to leave and no leak. It found the open way of T-154, which this lane had first denied, a broken reader that looked healthy (T-155), a promise whose version went up without a change, a table that was locked for long, and that the new sum is not only a new name. All corrected but T-154, and looked at again: all hold.
+
+**A failed attempt:** the limit for a locked table first stood inside `StoredModes.get` and broke nine tests of `test_ai_parts_in_use_integration.py`, because parts in the shadow may change no setting. It moved to the callers; those tests are unchanged.
+
+**Changed old tests:** `test_customer_message_ai_integration.py`, the setup only; `test_missed_stop_measure.py` and `test_missed_stop_product_integration.py`, the new names, and `missed_if_nobody_comes == 3` became `waits_until_somebody_reads_it == 1`, because two of the three wait for another reason.
+
+**Neighbours here:** 234, 587, 136 and 160 passed, all workers 5. **No model was called.**

@@ -2665,3 +2665,31 @@ The five new test cases fail on the first form `2001ab8`. The reader tried and c
 **Changed tests of others:** the random stories, the replays and the whole way ask the new check at their end. No test was removed or loosened.
 
 **Setup** (`DEC-160`): no setting, table, migration, dependency, image, worker or CI job changed. `docs/operations/local-control-plane.md` and `README.md` name the command and the entry. The times of the new test files stand in `seconds_of_test_files.json`.
+
+## 29 December 2026: a difference of the money pauses nobody
+
+`DEC-257`, `DEC-258`; F-27, F-34, AR-15, EFF-10; T-139, T-140. Same branch and pull request, [49](https://github.com/dhanushgowdars/ReclaimRail/pull/49), on top of `563919c`; `main` is still `7e94dc3`. Simulated Razorpay. Not run: Razorpay, outside AI, real e-mail, EFF-05, any study, drand, protected data, step 2.
+
+**1. Why.** An independent read, handed over by the owner, found three pauses that were wrong or too wide. All three were run again on `563919c` before anything was changed:
+
+| Story | On `563919c` | Now |
+| --- | --- | --- |
+| B1: a refund event waits 20 minutes, then the ledger is a moment late | shop paused, and still paused after all matched | told as a difference, gone after the ledger followed, no pause |
+| B2: Razorpay's answer before the first event, no account stored, then a wrong amount | **every shop paused** | told, "shop unknown", no pause |
+| B3: an old fault, looked at and released three times | three stops, one after another | told in each round, no pause |
+
+**2. Changed.** `recovery_invariant_monitor.py` is again the file of `main`, byte for byte. The watching of the money has its own file, `money_difference_monitor.py`; its result is no impossible state and it cannot load the stop. The worker calls one after the other and counts them apart. `app/reconciliation`, the entry and the command did not change.
+
+**3. Who else could pause?** Looked at every place that makes a stop: the impossible states, and a person through the API. Nothing reads the log, the heartbeat numbers or the verdicts to pause anything.
+
+**4. Tests.** `test_money_monitor_integration.py`, 39 tests: B1 to B3; told and not corrected; every planted fault behind a link by itself; two shops that go on recovering, one with a difference; a match and missing evidence; a difference while a stop is active and after its release; the five impossible states with a known and an unknown account, each with its return after a release. Also: neither file can load the other's side; a failing money check does not hold back the impossible states; the worker counts both apart. `test_whole_way_integration.py` now expects no pause for the planted fault, then plants an impossible state and expects one.
+
+**Changed because the decision changed:** two tests of 28 December that expected the pause. One moved and now expects none; the other moved unchanged in what it asks. The whole way expected a pause and now expects none.
+
+**5. From the read, not run again here:** the new calculation finds the counterexample to T-122. The read also reported a defect of a delayed approval. Their details are not in the repository. No older finding was corrected (`DEC-258`).
+
+**6. Checks here:** 39 new and changed tests of the monitor; 107 of the calculation, its independence and the worker; 80 of the safe core; the whole way with real processes, 125 seconds. `ruff check`, `ruff format --check`, `mypy app` (400 files): clean. GitHub Actions: `3e119a1`: push [52458377006](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52458377006), all ten jobs passed. Pull request [52458383013](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52458383013), the same commit: **one of 4,577 backend tests failed**, a race in an older test (T-141); 4,577 backend tests (2,091, 922, 757 and 807), 94 in `studies`, 27 browser tests, 40 more than before.
+
+**7. The failed test.** `test_3_a_payment_on_another_order_of_the_purchase_ends_the_request` found two rows of `purchases` with the payment instead of one. Run again here with both orders of arrival: if the payment of the second order is worked on before that order is joined, the joined row keeps the number of the payment as history, so there are two rows; if the order is joined first, there is one. Both times the payment belongs to the one purchase, the money is counted once and the new check says `matches`. No file of the join was changed by this branch. The test was not changed either, because it is outside this task (T-141).
+
+**Setup** (`DEC-160`): no setting, table, migration, dependency, image, worker or CI job changed. `README.md` and `docs/operations/local-control-plane.md` say that a difference pauses nobody. The time of the new test file stands in `seconds_of_test_files.json`.

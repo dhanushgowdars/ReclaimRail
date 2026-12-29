@@ -2099,7 +2099,9 @@ One difference makes the purchase a `difference`; else one open point makes it `
 
 **Not enough evidence:** no event of a claimed payment; an event that cannot be read, was refused or contradicts another; refunds that contradict each other; a payment said to be made on our link while no event names the link or its order; work that is not finished. During the first 15 minutes after an event, while an event waits, or while two orders are being joined, a difference is shown as `cannot_be_checked`, because the workers may still be on their way.
 
-**A difference goes to a person.** The worker `recovery-compensation` checks the next 200 purchases every 30 seconds together with the impossible states, which stay as they were. A difference `money_<code>` pauses new links and messages of that shop with the same emergency stop, until a person releases it. It comes back while the difference stays. Nothing is corrected. A purchase without an account pauses every shop, as the impossible states do. After an update of a database with old data, run the command below first: it shows what the worker would pause for. `cannot_be_checked` stops nobody; it is counted: the heartbeat has `money_matches`, `money_differences` and `money_cannot_be_checked` of the last whole round.
+**A difference is told to a person and pauses nobody** (`DEC-257`). `app/services/money_difference_monitor.py` runs in the worker `recovery-compensation`, every 30 seconds, for the next 200 purchases. For each difference it writes one error line to the log, `Money difference for a person to look at`, with code, purchase, shop, calculated and stored value and events. Nothing is paused and nothing is corrected. The heartbeat (`GET /health/workers`) has `money_matches`, `money_differences` and `money_cannot_be_checked` of the last whole round, apart from `impossible_states`. All this goes on while a stop is active.
+
+**The impossible states keep their stop.** `recovery_invariant_monitor.py` is the file as it was before this section: the same five checks, and each pauses its shop, or every shop when nobody knows whose purchase it is. It knows nothing of the money check, and the money check cannot reach the stop; `test_reconciliation_independence.py` enforces both. One fault can be both: then the old check pauses for its own reason.
 
 **Evidence to read:** `GET /recovery/money-check?account_id=…` (`purchase_id`, `after`, `limit`), only with the reviewer's token; the purchase of another shop is "not found". Or `python -m app.reconciliation [--account …] [--purchase …] [--all]`, which ends with 1 if there is a difference. The same events give the same `evidence_sha256`. No name, number or address of a customer is in it. The page is Stage 4.
 
@@ -2110,3 +2112,12 @@ One difference makes the purchase a `difference`; else one open point makes it `
 - Which orders are one purchase is taken from `purchases`. A wrong join is not found.
 - An answer of Razorpay about a link is not kept as a raw event. So a credit that rests only on such an answer cannot be checked.
 - 200 purchases took 0.25 seconds beside 100,000 stored events (simulation, one computer). The time grows with the events; an index was not needed.
+
+**Limits of the watching:**
+
+- **A difference is not always a fault.** The 15 minutes count from the arrival of an event, not from its processing. If an event waited longer than that, the purchase is a `difference` from its processing until the ledger follows.
+- A difference stays and is told again in each round, until the money is right. Nobody can mark it as known.
+- The place in the round stands only in memory. A restart begins at the first purchase again, so with many restarts the last ones are reached late or never.
+- If a page cannot be read, the worker shows a failure and tries the same page again after 30 seconds. The round stands still until it works. The impossible states are looked at before it, so they are not held back.
+- 200 purchases every 30 seconds are 24,000 in an hour. A new difference is seen when its turn comes, and it is in the heartbeat only after the round has ended.
+- A purchase without an account is in the log and in the command without `--account`. The entry of a shop cannot show it.

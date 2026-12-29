@@ -237,6 +237,14 @@ async def test_rejects_naive_time_before_claiming(
     claim.assert_not_awaited()
 
 
+@pytest.fixture(autouse=True)
+def nobody_disputes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The sessions here are stand-ins that would answer every question with yes."""
+    monkeypatch.setattr(
+        payment_lab_recovery_service, "dispute_is_reported", AsyncMock(return_value=False)
+    )
+
+
 def optional_scalar_result(value: object | None) -> MagicMock:
     result = MagicMock()
     result.scalar_one_or_none.return_value = value

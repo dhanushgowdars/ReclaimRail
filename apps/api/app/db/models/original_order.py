@@ -1,7 +1,7 @@
 """Finishing a purchase on its original order: addresses, credits and messages to the shop.
 
 Contract: docs/contracts.md, section 36. Checks that compare the old with the new row, or look
-at another table, are triggers in the migrations 5b2e7c9a4d13 and 8e41d0b7c2f6.
+at another table, are triggers in the migrations 5b2e7c9a4d13, 8e41d0b7c2f6 and f7c2b9e4a815.
 """
 
 from datetime import datetime
@@ -113,7 +113,7 @@ class ResumeSession(Base):
         CheckConstraint(
             "close_reason IS NULL OR close_reason IN ('purchase_paid', 'customer_stopped', "
             "'dispute', 'newer_order', 'purchase_joined', 'needs_person', 'recovery_ended', "
-            "'purchase_ended', 'amount_changed')",
+            "'purchase_ended', 'amount_changed', 'too_little_time', 'not_written')",
             name="ck_resume_sessions_close_reason",
         ),
         CheckConstraint(
@@ -325,6 +325,23 @@ class MerchantDelivery(Base):
             "AND (status NOT IN ('sending', 'confirmed') OR attempt_count >= 1)",
             name="ck_merchant_deliveries_attempts",
         ),
+        CheckConstraint(
+            "outcome IS NULL OR (outcome IN ('written', 'not_written', 'unclear') "
+            "AND kind = 'recovery.intent' AND attempt_count >= 1)",
+            name="ck_merchant_deliveries_outcome",
+        ),
+        CheckConstraint(
+            "(outcome IS NULL) = (outcome_at IS NULL) "
+            "AND (outcome IS NOT DISTINCT FROM 'not_written') = (outcome_reason IS NOT NULL) "
+            "AND (outcome_conflict_at IS NULL OR outcome IS NOT NULL)",
+            name="ck_merchant_deliveries_outcome_parts",
+        ),
+        # Only a letter that was certainly never written gives the contact back.
+        CheckConstraint(
+            "returned_contact_at IS NULL "
+            "OR (outcome IS NOT DISTINCT FROM 'not_written' AND outcome_conflict_at IS NULL)",
+            name="ck_merchant_deliveries_returned_contact",
+        ),
     )
 
     # The event_id of the message. The same for every try.
@@ -364,6 +381,18 @@ class MerchantDelivery(Base):
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # A short word of ours, never the answer of the shop.
     problem: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # What the shop said about its letter for this message. The first word stays. Another one later
+    # only marks the contradiction. No word at all counts like a letter that may have arrived.
+    outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    outcome_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    outcome_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    outcome_conflict_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # When the contact was counted that does not count any more. Empty: it counts.
+    returned_contact_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )

@@ -250,6 +250,9 @@ class Settings(BaseSettings):
     original_order_link_fallback_enabled: bool = True
     # How long a customer can use an address. A start value that nobody has measured.
     original_order_address_minutes: int = Field(default=60, ge=5, le=24 * 60)
+    # So much of that time must be left when a customer is written to (the owner, DEC-279). Not
+    # less than 15 minutes, and always shorter than the time above.
+    original_order_minimum_minutes_left: int = Field(default=15, ge=15, le=12 * 60)
     # Four start values for Test Mode that nobody has measured (DEC-218). One address asks Razorpay
     # at most this often, and not faster than this pause.
     original_order_reads_per_address: int = Field(default=30, ge=1, le=100)
@@ -754,6 +757,9 @@ class Settings(BaseSettings):
             ),
             "original_order_shop_url must be an HTTPS address": is_web_address(
                 self.original_order_shop_url, path_allowed=True
+            ),
+            "original_order_minimum_minutes_left must be shorter than the time of an address": (
+                self.original_order_minimum_minutes_left < self.original_order_address_minutes
             ),
         }
         return waiting + [problem for problem, fulfilled in rules.items() if not fulfilled]

@@ -363,7 +363,13 @@ async def _claim_intent(
         found = await lock_address(session, address_id, now=now)
         assert found is not None
         way = await _in_the_way(
-            session, found, answer=answer, recipient=recipient, tools=tools, clock=clock
+            session,
+            found,
+            delivery_id=delivery_id,
+            answer=answer,
+            recipient=recipient,
+            tools=tools,
+            clock=clock,
         )
         if isinstance(way, datetime):
             await _put_off(session, delivery_id, again_at=way)
@@ -381,6 +387,7 @@ async def _in_the_way(
     session: AsyncSession,
     found: LockedAddress,
     *,
+    delivery_id: UUID,
     answer: FreshAnswer,
     recipient: Recipient | None,
     tools: ShopDeliveryTools,
@@ -401,6 +408,9 @@ async def _in_the_way(
         return later
     hold = await _held_by_a_message(session, found, recipient=recipient, tools=tools, now=now)
     if hold is None:
+        return later
+    if address.expires_at - now < tools.rules.minimum_left:
+        await _too_late_to_write(session, found, delivery_id=delivery_id, now=now)
         return later
     if (
         judge_answer(answer, await known_facts(session, address, found.purchase.id), now=clock())
@@ -430,6 +440,25 @@ async def _in_the_way(
         if not hours.is_open(now):
             return hours.next_open(now)
     return hold
+
+
+async def _too_late_to_write(
+    session: AsyncSession, found: LockedAddress, *, delivery_id: UUID, now: datetime
+) -> None:
+    """Too little of the address is left for a customer who has to read a letter first."""
+    delivery = await session.get_one(
+        MerchantDelivery, delivery_id, with_for_update=True, populate_existing=True
+    )
+    if delivery.attempt_count == 0:
+        # The shop never heard of it. The case is judged anew, and no contact was used.
+        await end_address(session, found, reason=CloseReason.TOO_LITTLE_TIME, now=now)
+    elif delivery.status == DeliveryStatus.WAITING.value or (
+        # A try that is still running began in time. Its own worker stores the answer.
+        delivery.claim_expires_at is not None and delivery.claim_expires_at <= now
+    ):
+        # The customer may have the letter already. So the address stays until its own end, and as
+        # long as it is open no second one is made.
+        _give_up(delivery, problem="too_little_time")
 
 
 async def _held_by_a_message(

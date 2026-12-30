@@ -31,6 +31,7 @@ from app.api.routes.recovery_receipts import merchant_receipts_router
 from app.api.routes.recovery_receipts import router as recovery_receipts_router
 from app.api.routes.recovery_safety import router as recovery_safety_router
 from app.api.routes.shop_events import router as shop_events_router
+from app.api.routes.shop_letters import merchant_letters_router
 from app.api.routes.two_futures import router as two_futures_router
 from app.api.routes.webhooks import router as webhook_router
 from app.core.cache import close_redis
@@ -92,6 +93,7 @@ def create_app() -> FastAPI:
     application.include_router(merchant_orders_router)
     application.include_router(merchant_receipts_router)
     application.include_router(merchant_status_router)
+    application.include_router(merchant_letters_router)
     application.include_router(collect_guard_router)
     application.include_router(approval_notices_router)
     application.include_router(shop_events_router)

@@ -204,7 +204,7 @@ async def cancel_unsent_intent(
 
 
 def _next_step_of_case(
-    found: LockedAddress, *, reason: CloseReason | None, now: datetime
+    found: LockedAddress, *, reason: CloseReason | None, now: datetime, not_before: datetime
 ) -> dict[str, object]:
     """Without a next step the case would wait for ever. The waiting times stay the policy's."""
     recovery_case, limits = found.recovery_case, found.limits
@@ -236,10 +236,10 @@ def _next_step_of_case(
         recovery_case.next_action_at = None
         recovery_case.version += 1
         return {"case": "ended", "case_close_reason": ended[1]}
-    again = now
+    again = not_before
     if limits.last_customer_contact_at is not None:
         again = max(
-            now, limits.last_customer_contact_at + DEFAULT_RECOVERY_POLICY.customer_quiet_period
+            again, limits.last_customer_contact_at + DEFAULT_RECOVERY_POLICY.customer_quiet_period
         )
     recovery_case.next_action_at = again
     recovery_case.version += 1
@@ -247,9 +247,16 @@ def _next_step_of_case(
 
 
 async def end_address(
-    session: AsyncSession, found: LockedAddress, *, reason: CloseReason | None, now: datetime
+    session: AsyncSession,
+    found: LockedAddress,
+    *,
+    reason: CloseReason | None,
+    now: datetime,
+    not_before: datetime | None = None,
 ) -> None:
-    """Close the address, or let it expire when there is no reason. The purchase stays as it is."""
+    """Close the address, or let it expire when there is no reason. The purchase stays as it is.
+
+    ``not_before``: the case is not looked at again earlier than this."""
     address = found.address
     address.state = (AddressState.CLOSED if reason is not None else AddressState.EXPIRED).value
     address.ended_at = now
@@ -258,7 +265,7 @@ async def end_address(
     await cancel_unsent_intent(
         session, address, problem=reason.value if reason is not None else "address_expired"
     )
-    step = _next_step_of_case(found, reason=reason, now=now)
+    step = _next_step_of_case(found, reason=reason, now=now, not_before=not_before or now)
     await append_recovery_audit_event(
         session,
         recovery_case_id=found.recovery_case.id,

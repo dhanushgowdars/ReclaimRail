@@ -39,6 +39,10 @@ class CloseReason(StrEnum):
     # The shop said so in a signed report.
     PURCHASE_ENDED = "purchase_ended"
     AMOUNT_CHANGED = "amount_changed"
+    # Too little time was left to write to the customer, so nobody was written to.
+    TOO_LITTLE_TIME = "too_little_time"
+    # The shop said for certain that its letter was never written.
+    NOT_WRITTEN = "not_written"
 
 
 _NEXT: dict[AddressState, frozenset[AddressState]] = {

@@ -263,12 +263,12 @@ async def test_it_leaves_only_within_the_hours_of_the_shop(
 ) -> None:
     message_id = await held(world, razorpay)
     await read_by_a_person(razorpay.shop, message_id, 6, HARMLESS)
-    # The day of these tests begins at 15:00 UTC. So the shop opens at minute 60.
-    hours = ContactHoursPolicy(ContactHours("UTC", 16, 24))
-    for minute in (8, 59.9):
+    # The day of these tests begins at 15:00 UTC, 20:30 in India. So the shop opens at minute 30.
+    hours = ContactHoursPolicy(ContactHours("Asia/Kolkata", 21, 24))
+    for minute in (8, 29.9):
         await world.deliver(minute, contact_hours=hours)
         assert (kinds(world), await names(world)) == ([], [WAITS])
-    assert (await world.deliver(60, contact_hours=hours)).confirmed == 1
+    assert (await world.deliver(30, contact_hours=hours)).confirmed == 1
 
 
 # --- Once. ----------------------------------------------------------------------------------------
@@ -306,12 +306,12 @@ async def test_a_word_that_did_not_arrive_is_repeated_as_the_same_word(
     assert await names(world) == [WAITS, GOES_ON]
 
 
-@pytest.mark.parametrize(("minute", "leaves"), [(62.9, True), (63, False), (90, False)])
-async def test_the_end_of_the_address_is_not_moved(
+@pytest.mark.parametrize(("minute", "leaves"), [(48, True), (48.1, False), (90, False)])
+async def test_neither_the_end_of_the_address_nor_the_last_15_minutes_are_moved(
     world: World, razorpay: Razorpay, minute: float, leaves: bool
 ) -> None:
     message_id = await held(world, razorpay)
-    await read_by_a_person(razorpay.shop, message_id, 60, HARMLESS)
+    await read_by_a_person(razorpay.shop, message_id, 46, HARMLESS)
     await world.deliver(minute)
     assert kinds(world) == (["recovery.intent"] if leaves else [])
 

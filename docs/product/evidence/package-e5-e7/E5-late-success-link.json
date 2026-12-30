@@ -1,0 +1,89 @@
+{
+ "label": "SIMULATED: no real money, bank, Razorpay, customer or mail service",
+ "scenario": "E5-late-success-link",
+ "kept_at": "2026-12-30T18:39:58+00:00",
+ "order_id": "order_2c696fe55e414dfb8723",
+ "amount_minor": 349900,
+ "paid_by": "the first payment itself, late. No second payment stands in for it",
+ "withdrawn_link": {
+  "id": "plink_bce8f5142a6743a1b4fd",
+  "status": "cancelled",
+  "amount": 349900,
+  "amount_paid": 0,
+  "payments": null
+ },
+ "credits": {
+  "recovered": [],
+  "paid_while_address_open": []
+ },
+ "calculated_again_from_the_events": {
+  "verdict": "matches",
+  "paid_minor": 349900,
+  "returned_minor": 0,
+  "credited_minor": 0,
+  "kept_payments": 1,
+  "findings": []
+ },
+ "case": {
+  "id": "fca210e2-c817-40a9-829b-90845eeb4327",
+  "status": "cancelled",
+  "closed_because": "duplicate_collection_prevented",
+  "history": [
+   {
+    "at": "2026-12-30T18:38:36.258819Z",
+    "what": "case.opened"
+   },
+   {
+    "at": "2026-12-30T18:38:36.258819Z",
+    "what": "agent.plan.persisted"
+   },
+   {
+    "at": "2026-12-30T18:38:37.171056Z",
+    "what": "action.payment_link.started"
+   },
+   {
+    "at": "2026-12-30T18:38:37.171056Z",
+    "what": "action.payment_link.succeeded"
+   },
+   {
+    "at": "2026-12-30T18:38:36.523028Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T18:38:37.795788Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T18:38:38.811904Z",
+    "what": "recovery.late_authorization.detected"
+   },
+   {
+    "at": "2026-12-30T18:38:38.811904Z",
+    "what": "action.payment_link.cancelled"
+   },
+   {
+    "at": "2026-12-30T18:38:38Z",
+    "what": "outcome.payment_link.reconciled"
+   },
+   {
+    "at": "2026-12-30T18:38:40.485093Z",
+    "what": "recovery.receipt.issued"
+   }
+  ],
+  "credits": [],
+  "receipts": [
+   {
+    "kind": "already_paid",
+    "sha256": "23fbe9aa6179e2b433db73358f028031effa1c42ba73b9376d432d8eaa9a0378"
+   },
+   {
+    "kind": "waiting",
+    "sha256": "bfe8e8f9d5854c98db0abe6de9f9d1974862ee247203d18f55c3f0e8bd407fe4"
+   },
+   {
+    "kind": "recovery_in_progress",
+    "sha256": "490b7a56cc344beb04cbac11476721636bd11c2c80c8c8387e36cb5537ea3428"
+   }
+  ]
+ }
+}

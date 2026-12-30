@@ -420,12 +420,15 @@ def test_a_reset_waits_until_the_demo_has_ended(
 
 
 class Finished(play.Demo):
-    """The demo after the seven stories. A test plants what must not happen."""
+    """The demo after the nine stories. A test plants what must not happen."""
 
     def __init__(self) -> None:
         super().__init__(**vars(demo()))
         self.asked = ["GET x", *play.WHOLE_PLAY, "POST /v1/payment_links/plink_1/cancel"][1:]
-        self.credits = [{"recovery_case_id": "one", "amount_minor": 49900}]
+        self.credits = [
+            {"recovery_case_id": "one", "amount_minor": 49900},
+            {"recovery_case_id": "link", "amount_minor": 349900},
+        ]
         self.open = {"high": ["q1"], "day": ["q2"], "held": []}
         self.ended: list[dict[str, Any]] = []
         self.decided: list[dict[str, Any]] = []
@@ -493,6 +496,14 @@ def credit_of_another_case(after: Finished) -> None:
     after.credits.append({"recovery_case_id": "high", "amount_minor": 49900})
 
 
+def link_without_its_credit(after: Finished) -> None:
+    after.credits.pop()
+
+
+def late_change_of_an_earlier_story(after: Finished) -> None:
+    after.later.append(lambda: after.checked(False, "it still says the same"))
+
+
 def step_without_an_answer(after: Finished) -> None:
     after.steps["high"] = [{"action_type": "create_payment_link", "status": "scheduled"}]
 
@@ -555,7 +566,9 @@ def difference_on_the_second_page(after: Finished) -> None:
         (later_link, "no more"),
         (later_order, "no more"),
         (second_credit, "exactly one credit"),
-        (credit_of_another_case, "one credit more than before"),
+        (credit_of_another_case, "two credits more than before"),
+        (link_without_its_credit, "two credits more than before"),
+        (late_change_of_an_earlier_story, "it still says the same"),
         (step_without_an_answer, "began no step"),
         (address_for_the_held, "got no address"),
         (second_letter, "another number of letters"),
@@ -606,9 +619,18 @@ def test_what_happens_after_the_last_story_ends_the_play_with_1(
         play, "clear_failure", lambda _: play.Recovered(play.Customer(after, "one"), "one")
     )
     monkeypatch.setattr(play, "already_paid", lambda _: lambda: None)
-    for story in ("stop", "harmless", "unclear_failure", "late_success"):
+    for story in (
+        "stop",
+        "harmless",
+        "unclear_failure",
+        "late_success",
+        "paid_another_way",
+        "paid_link_and_refunds",
+    ):
         monkeypatch.setattr(play, story, lambda *_: None)
     monkeypatch.setattr(play, "high_value", high_value)
+    looks: list[str] = []
+    after.later.append(lambda: looks.append("again"))
     monkeypatch.setattr(play.Customer, "order_id", property(lambda _: "order"))
 
     right = plant in (None, asked_again)
@@ -616,4 +638,257 @@ def test_what_happens_after_the_last_story_ends_the_play_with_1(
     heard = capsys.readouterr()
     assert ("NOT AS TOLD" in heard.err) != right and said in heard.err
     if right:
-        assert "all 207 purchases match" in heard.out
+        assert "all 207 purchases match" in heard.out and looks == ["again"]
+
+
+def once(what: str, look: Any, _: float = 0) -> Any:
+    """Looks once where the demo would wait."""
+    if found := look():
+        return found
+    raise play.NotAsTold(what)
+
+
+class Returning(play.Demo):
+    """A paid link of Rs 3,499 whose money is given back. ``wrong`` names one fault."""
+
+    whole = 349_900
+
+    def __init__(self, wrong: str = "") -> None:
+        super().__init__(**vars(demo()))
+        self.wrong = wrong
+        self.refunds: dict[str, list[str]] = {}
+        self.sizes: dict[str, int] = {}
+
+    def sums(self) -> tuple[int, int, int]:
+        """Returned, started and unclear, as the product has to tell them apart."""
+        found = dict.fromkeys(("processed", "created", "unclear", "failed"), 0)
+        for name, words in self.refunds.items():
+            last = "unclear" if words[-2:] == ["failed", "processed"] else words[-1]
+            if last == "created" and self.wrong == "started is returned":
+                last = "processed"
+            if last == "unclear" and self.wrong == "unclear is returned":
+                last = "processed"
+            if last == "failed" and self.wrong == "failed is returned":
+                last = "processed"
+            found[last] += self.sizes[name]
+        return found["processed"], found["created"], found["unclear"]
+
+    def send(self, url: str, sent: Any = None, **_: str) -> Any:
+        assert url.endswith("/simulate/refunds")
+        name = sent.get("refund_id") or f"rfnd_{len(self.refunds) + 1}"
+        self.refunds.setdefault(name, []).append(sent["status"])
+        self.sizes[name] = sent["amount"]
+        return {"id": name}
+
+    def purchase(self, case_id: str) -> dict[str, Any]:
+        returned, started, unclear = self.sums()
+        attempt = {
+            "provider_payment_id": "pay_1",
+            "refunded_minor": returned,
+            "refund_started_minor": started,
+            "refund_unclear_minor": unclear,
+        }
+        written = int(self.wrong == "a letter" and bool(self.refunds))
+        return {"attempts": [attempt], "contact": {"messages_sent": written}}
+
+    def case(self, case_id: str) -> dict[str, Any]:
+        asked = [{}] if self.wrong == "a question" and self.refunds else []
+        link = "again" if self.wrong == "an open link" and self.refunds else None
+        return {
+            "actions": [],
+            "approvals": asked,
+            "recovery_case": {"status": "recovered", "active_payment_link_id": link},
+        }
+
+    def ledger(self, entry: str, case_id: str | None = None) -> list[dict[str, Any]]:
+        returned, _, unclear = self.sums()
+        if entry == "at_risk":
+            return [{}] if self.wrong == "at risk again" and self.refunds else []
+        kept = self.whole - returned - unclear
+        if self.wrong == "the ledger stays":
+            kept = self.whole
+        return [{"amount_minor": kept}] if kept else []
+
+    def calculated_again(self, case_id: str) -> dict[str, Any]:
+        returned, _, unclear = self.sums()
+        doubt = unclear and self.wrong != "unclear is called right"
+        return {
+            "verdict": "cannot_be_checked" if doubt else "matches",
+            "paid_minor": self.whole,
+            "returned_minor": returned,
+            "credited_minor": self.whole,
+            "kept_payments": 1,
+            "findings": ["refund_events_contradict_each_other"] if doubt else [],
+        }
+
+    def receipts(self, case_id: str) -> list[dict[str, Any]]:
+        returned, _, unclear = self.sums()
+        words = sum(map(len, self.refunds.values())) if self.wrong != "an old receipt" else 0
+        return [{"id": words, "kind": "recovery_reversed" if returned + unclear else "recovered"}]
+
+    def totals(self) -> dict[str, int]:
+        kept = sum(item["amount_minor"] for item in self.ledger("recovered"))
+        twice = int(self.wrong == "a double payment" and bool(self.refunds))
+        return dict.fromkeys(play.TOTALS, 0) | {
+            "verified_recovered_minor": kept,
+            "recovered_case_count": int(kept > 0),
+            "possible_double_payment_count": twice,
+        }
+
+    def money_requests(self) -> list[str]:
+        return [play.LINK] * int(self.wrong == "a new link" and bool(self.refunds))
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        "",
+        "started is returned",
+        "failed is returned",
+        "unclear is returned",
+        "unclear is called right",
+        "the ledger stays",
+        "an old receipt",
+        "a double payment",
+        "at risk again",
+        "a question",
+        "a letter",
+        "an open link",
+        "a new link",
+    ],
+)
+def test_a_refund_that_is_told_wrongly_or_asks_for_money_is_noticed(
+    wrong: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found = Returning(wrong)
+    monkeypatch.setattr(play, "wait_for", once)
+    monkeypatch.setattr(play.time, "sleep", lambda _: None)
+    payment = json.dumps({"amount_refunded": 0, "status": "captured"}).encode()
+    monkeypatch.setattr(play, "ask", lambda *_, **__: (200, {}, payment))
+    before = dict.fromkeys(play.TOTALS, 0)
+    paid = {"id": "pay_1", "amount": found.whole}
+    story = play.Refunded(found, "case", "plink_1", paid, before)
+    story.asking = story.asks()
+
+    def all_refunds() -> None:
+        first = story.refund("", "created", 100_000, returned=0, started=100_000)
+        story.refund("", "processed", 100_000, first, returned=100_000)
+        rest = story.refund("", "created", 249_900, returned=100_000, started=249_900)
+        story.refund("", "failed", 249_900, rest, returned=100_000)
+        story.refund("", "processed", 249_900, rest, returned=100_000, unclear=249_900)
+        story.refund("", "failed", 249_900, rest, returned=100_000)
+
+    if wrong:
+        with pytest.raises(play.NotAsTold):
+            all_refunds()
+        return
+    all_refunds()
+    kept = [step["the_product_says"]["recovered_in_the_ledger_minor"] for step in story.steps]
+    assert kept == [349_900, 249_900, 249_900, 249_900, 0, 249_900]
+    assert {step["links_and_orders_asked_for_since_the_payment"] for step in story.steps} == {0}
+
+
+class AnotherWay(play.Demo):
+    """The product after a customer paid another way. ``wrong`` names one fault."""
+
+    def __init__(self, wrong: str = "") -> None:
+        super().__init__(**vars(demo()))
+        self.wrong = wrong
+        self.paid = False
+
+    def totals(self) -> dict[str, int]:
+        risk = 49_900 * (self.paid and self.wrong == "still at risk")
+        return dict.fromkeys(play.TOTALS, 0) | {"revenue_at_risk_minor": risk}
+
+    def send(self, url: str, sent: Any = None, **_: str) -> Any:
+        assert url.endswith("/pay-addresses/open")
+        opened = self.wrong == "the address still takes money"
+        return {"answer": "open", "checkout": {}} if opened else {"answer": "already_paid"}
+
+    def case(self, case_id: str) -> dict[str, Any]:
+        what = [] if self.wrong == "no word about the address" else ["action.pay_address.closed"]
+        if self.wrong == "the address was opened":
+            what.append("action.pay_address.opened")
+        return {
+            "recovery_case": {
+                "status": "monitoring" if self.wrong == "the case is open" else "cancelled"
+            },
+            "audit_chain": {"events": [{"event_type": each} for each in what]},
+        }
+
+    def ledger(self, entry: str, case_id: str | None = None) -> list[dict[str, Any]]:
+        return [{"amount_minor": 49_900}] if self.wrong == f"credit: {entry}" else []
+
+    def calculated_again(self, case_id: str) -> dict[str, Any]:
+        return {
+            "verdict": "difference" if self.wrong == "the money differs" else "matches",
+            "paid_minor": 49_900,
+            "returned_minor": 0,
+            "credited_minor": 0,
+            "kept_payments": 1,
+            "findings": [],
+        }
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        "",
+        "still at risk",
+        "the address still takes money",
+        "no word about the address",
+        "the address was opened",
+        "the case is open",
+        "credit: recovered",
+        "credit: paid_while_address_open",
+        "the money differs",
+        "called recovered",
+        "delivered twice",
+        "a second letter",
+        "one more word to the shop",
+    ],
+)
+def test_whoever_pays_another_way_is_left_alone_and_gives_us_no_credit(
+    wrong: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    found = AnotherWay(wrong)
+    letter = "Pay here: http://localhost:3300/r/" + "t" * 43
+    result = {"type": "purchase.result", "result": "stopped", "reason": "paid_without_us"}
+    if wrong == "called recovered":
+        result = {"type": "purchase.result", "result": "recovered"}
+    words = [{"type": "recovery.intent"}, result]
+    if wrong == "one more word to the shop":
+        words.append({"type": "recovery.intent"})
+    shown: dict[str, Any] = {
+        "number": "A-1",
+        "order": {"amount_minor": 49_900, "pay_url": None, "razorpay_order_id": "order_1"},
+        "inbox": [letter] * (2 if wrong == "a second letter" else 1),
+        "messages": [{"body": json.dumps(word)} for word in words],
+        "deliveries": [{"payment_id": "pay_2"}] * (2 if wrong == "delivered twice" else 1),
+    }
+
+    def pays(_: play.Customer, status: str, **__: Any) -> dict[str, Any]:
+        found.paid = status == "captured"
+        return {"id": "pay_2" if found.paid else "pay_1", "signature": "s"}
+
+    monkeypatch.setattr(play, "wait_for", once)
+    monkeypatch.setattr(play.Customer, "buys", classmethod(lambda cls, d, _: cls(d, "key")))
+    monkeypatch.setattr(play.Customer, "shown", property(lambda _: shown))
+    monkeypatch.setattr(play.Customer, "pays", pays)
+    monkeypatch.setattr(play.Customer, "case_id", lambda _: "case")
+    monkeypatch.setattr(play.Customer, "told", lambda *_: True)
+    monkeypatch.setattr(play.Customer, "message", lambda *_: result)
+    monkeypatch.setattr(play.Customer, "comes_back_from_checkout", lambda *_: None)
+    monkeypatch.setattr(play.Customer, "letter", lambda _: letter)
+    if wrong:
+        with pytest.raises(play.NotAsTold):
+            play.paid_another_way(found)
+        return
+    play.paid_another_way(found)
+    assert "SECOND PAYMENT" in capsys.readouterr().out, "the stand-in is called what it is"
+    # It is looked at again at the end, and a letter that comes late is noticed there.
+    (look_again,) = found.later
+    look_again()
+    shown["inbox"].append(letter)
+    with pytest.raises(play.NotAsTold):
+        look_again()

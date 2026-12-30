@@ -12,7 +12,7 @@ You need Docker with Compose. Run these from the root of the repository.
 | Play and check | `docker compose --env-file demo/ports.env -f compose.demo.yaml run --rm play` |
 | Reset | `docker compose --env-file demo/ports.env -f compose.demo.yaml down --volumes` |
 
-Playing takes about four minutes, can be repeated without a reset, and ends with 1 when a story did not end as told.
+Playing takes about six minutes, can be repeated without a reset, and ends with 1 when a story did not end as told.
 At the end `play` waits 20 seconds and looks at everything again, because a wrong step may come late.
 Leave `--volumes` away to stop the demo and keep its data. After a reset, start it again.
 
@@ -35,12 +35,21 @@ Letters are counted where they lie: in the test inbox of the shop. A message to 
    finds it harmless, everything is checked again, and one letter leaves.
 5. **An unclear failure is held (E2).** No link, no address, no letter. After 24 hours a person is asked. After the yes
    one letter leaves.
-6. **A late success.** The first payment succeeds after all, and the open Payment Link is withdrawn. ReclaimRail takes
+6. **A late success (E5).** The first payment succeeds after all, and the open Payment Link is withdrawn. ReclaimRail takes
    no credit.
-7. **A high amount.** From Rs 10,000 on a person is asked first, and nothing is sent.
+7. **Paid another way (E5).** The customer has a letter with an open address, and pays in the first payment window instead.
+   This is a second payment on the first order, and it stands in for a late success. The address ends, nobody writes again,
+   the shop hears "paid without us", and there is no credit of either kind.
+8. **A paid link, then refunds (E6).** One credit for one purchase. Then Razorpay says that a refund has started, is done, has
+   failed, and contradicts itself. After each word the ledger, the totals, the receipt and the second calculation are
+   right, and nobody is asked for money. The link belongs to the Payment Lab, so the shop hears nothing of it.
+9. **A high amount.** From Rs 10,000 on a person is asked first, and nothing is sent.
 
-With `DEMO_TRACE_FOLDER` set, `play` keeps one file for each of E1 to E4, without any secret. Those of one play are in
-`docs/product/evidence/package-1/`.
+Stories 6 to 8 are looked at once more at the end.
+
+With `DEMO_TRACE_FOLDER` set, `play` keeps one file for each of E1 to E6 (two for E4 and for E5), without any secret. Those of
+one play are in `docs/product/evidence/package-1/` and `docs/product/evidence/package-e5-e7/`. E7 is not played: it reads saved
+simulations.
 
 ## How it is made
 
@@ -88,7 +97,7 @@ proof.
 ## The rehearsal of the Test Mode run
 
 `docs/product/TEST-MODE-RUN.md` is the runbook for one real run in Razorpay Test Mode. Its rehearsal uses this demo: the same
-stand-in for Razorpay, the same start without Docker, and one more process, the door that keeps redacted copies. For it alone
-`razorpay.py` can also pay a link (`/simulate/links/pay`), give money back or fail to (`/simulate/refunds`), and tell the shop
-through a second webhook. **Which names a link payment carries, and when the returned total of a payment changes, is made up
+stand-in for Razorpay, the same start without Docker, and one more process, the door that keeps redacted copies. For it
+`razorpay.py` can also tell the shop through a second webhook. Like story 8 it lets a link be paid (`/simulate/links/pay`) and
+money be given back or not (`/simulate/refunds`). **Which names a link payment carries, and when the returned total of a payment changes, is made up
 there.** Razorpay documents neither, and the real run is made to find it out.

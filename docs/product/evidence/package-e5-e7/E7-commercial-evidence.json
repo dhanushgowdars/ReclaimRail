@@ -1,0 +1,517 @@
+{
+ "label": "SIMULATION, saved results of c41ef8f782d5 (ten known sets) and 7730ab69b52a (small run), nothing was run",
+ "scenario": "E7-commercial-evidence",
+ "how_to_read_it": [
+  "The parts below come from different simulations. They must not be added or averaged.",
+  "All money is invented, in paise. None of it is income of a shop.",
+  "A difference is ReclaimRail minus the other approach, for the same purchases and the same luck, set by set; its range is a paired Student t range of 95%."
+ ],
+ "ten_known_sets": {
+  "kind": "SIMULATION, invented customers, sets that were known before",
+  "its_own_label": "Simulation on development purchases. Not the final result, not income.",
+  "sources": [
+   {
+    "file": "apps/api/app/simulation/results/classification/results.json",
+    "sha256": "af5fa09b434e5d908532122ac376ed19388d467c8b7d61f64f96eed8bc6cb57a"
+   },
+   {
+    "file": "apps/api/app/simulation/results/classification/declared.json",
+    "sha256": "2fb551c98ddf802dab0a64a19f498d5897e017cb7a1aef2785f447af27e92813"
+   },
+   {
+    "file": "apps/api/app/simulation/results/timing/results.json",
+    "sha256": "ad6586f27fb31eed770a704d60de965ba0bc14de6d246b1cd2de0d94f95425f5"
+   }
+  ],
+  "version": {
+   "product_sha256": "c41ef8f782d5f93864d3f7b31bab8ad975c6bb0be7f75762ce36824f10abdc72",
+   "declaration_sha256": "6022572e65309e59f327ec1d27c97587541e96b189516f5105337404722415bb",
+   "is_todays_product": false
+  },
+  "purchases": 1200,
+  "sets": 10,
+  "approaches": {
+   "doing nothing": "Do nothing",
+   "simple reminders": "Simple rules, 180 min",
+   "ReclaimRail of that day": "B. Caution: 24 h, then a person"
+  },
+  "results": {
+   "Do nothing": {
+    "sales": 396,
+    "gross_recovery_minor": 0,
+    "money_after_costs_minor": 99526366,
+    "customers": {
+     "messages": 0,
+     "messages_without_permission": 0,
+     "messages_after_a_payment": 0,
+     "of_these_when_the_payment_was_known": 0,
+     "complaints": 26,
+     "customers_annoyed": 0,
+     "double_payments_by_recovery": 0,
+     "refunds": "not measured"
+    },
+    "people": {
+     "tasks": 26,
+     "cost_minor": 130000
+    }
+   },
+   "Simple rules, 180 min": {
+    "sales": 517,
+    "gross_recovery_minor": 37499300,
+    "money_after_costs_minor": 135982299,
+    "customers": {
+     "messages": 1285,
+     "messages_without_permission": 0,
+     "messages_after_a_payment": 136,
+     "of_these_when_the_payment_was_known": 134,
+     "complaints": 31,
+     "customers_annoyed": 55,
+     "double_payments_by_recovery": 5,
+     "refunds": "not measured"
+    },
+    "people": {
+     "tasks": 31,
+     "cost_minor": 155000
+    }
+   },
+   "B. Caution: 24 h, then a person": {
+    "sales": 477,
+    "gross_recovery_minor": "not measured",
+    "money_after_costs_minor": 123546293,
+    "customers": {
+     "messages": 1171,
+     "messages_without_permission": 0,
+     "messages_after_a_payment": 2,
+     "of_these_when_the_payment_was_known": 0,
+     "complaints": 0,
+     "customers_annoyed": 53,
+     "double_payments_by_recovery": 1,
+     "refunds": "not measured"
+    },
+    "people": {
+     "tasks": 499,
+     "cost_minor": 664000
+    }
+   }
+  },
+  "difference_of_reclaimrail_against": {
+   "doing_nothing": {
+    "per_set_minor": [
+     1410063,
+     3955343,
+     1770688,
+     2539699,
+     2725426,
+     3496791,
+     2353983,
+     2084799,
+     1141370,
+     2541765
+    ],
+    "average_per_set_minor": 2401993,
+    "range_95_percent_minor": [
+     1778897,
+     3025088
+    ],
+    "sets": 10,
+    "sets_better": 10,
+    "sets_worse": 0,
+    "said": "more simulated money in this simulation"
+   },
+   "simple_reminders": {
+    "per_set_minor": [
+     -4385618,
+     -3716690,
+     -1108646,
+     411139,
+     -2805544,
+     2584104,
+     -2311215,
+     -605400,
+     -401707,
+     -96429
+    ],
+    "average_per_set_minor": -1243601,
+    "range_95_percent_minor": [
+     -2740394,
+     253193
+    ],
+    "sets": 10,
+    "sets_better": 2,
+    "sets_worse": 8,
+    "said": "no clear difference shown"
+   }
+  },
+  "assumptions": {
+   "where": "apps/api/app/simulation/assumptions.py; docs/product/MEASUREMENT-PLAN.md",
+   "money_after_costs_at_the_highest_saved_prices_of_harm_minor": {
+    "Simple rules, 180 min": 124182299,
+    "B. Caution: 24 h, then a person": 122446293
+   },
+   "these_prices": [
+    "double payment Rs 10000",
+    "message Rs 500 after a payment"
+   ]
+  },
+  "against_us": {
+   "less_than_simple_reminders_in_all_sets_minor": -12436006,
+   "sets_worse_than_simple_reminders": 8,
+   "second_method_drawing_sets_again_minor": [
+    -2429022,
+    -35152
+   ],
+   "messages_after_a_payment": 2,
+   "tasks_for_a_person": 499,
+   "tasks_for_a_person_with_simple_reminders": 31
+  },
+  "limits": [
+   "The sets were known before. They prove nothing about new customers.",
+   "This product sent Payment Links. The way back to the original order was not played.",
+   "Customers, chances and prices are invented."
+  ]
+ },
+ "small_run": {
+  "kind": "SIMULATION, invented customers, small run",
+  "its_own_label": "SIMULATION, small smoke run. It decides nothing.",
+  "sources": [
+   {
+    "file": "apps/api/app/simulation/commercial/results/results.json",
+    "sha256": "c120af536d5f1b57b4eaf7a76a05193df3f59e568e6ce0a0c971d868fd886b70"
+   },
+   {
+    "file": "apps/api/app/simulation/commercial/results/declared.json",
+    "sha256": "e50b5c2b54fe9a9d49c5f45b70d71336667f44796790f45d5b3f87387dbc5e87"
+   },
+   {
+    "file": "apps/api/app/simulation/commercial/results/sensitivity.json",
+    "sha256": "ff2756593cbbc6bd75cc411e929d079f9a826b06da4c30c985e751f60d2a85f9"
+   }
+  ],
+  "version": {
+   "product_sha256": "7730ab69b52ae09230b8580fa8788e88a686c7630447fe439d6d31dc6e364f26",
+   "assumptions_sha256": "a10fe3e6e53339f702299a224cdc7d3c0a24b6ae3b8d50ce0d894620c47de5d2",
+   "is_todays_product": false
+  },
+  "purchases": 120,
+  "sets": 3,
+  "approaches": {
+   "doing nothing": "no_outreach",
+   "simple reminders": "rules_links_basic",
+   "same waiting and approvals, fixed rules": "rules_order_today",
+   "ReclaimRail of that day": "historical_reclaimrail"
+  },
+  "results": {
+   "no_outreach": {
+    "sales": 52,
+    "gross_recovery_minor": 0,
+    "sales_won": 0,
+    "sales_lost": 0,
+    "costs_minor": {
+     "fees": 334190,
+     "message_cost": 0,
+     "person_cost": 0,
+     "complaint_cost": 0
+    },
+    "money_after_costs_minor": 13826410,
+    "customers": {
+     "messages": 0,
+     "messages_without_permission": 0,
+     "messages_after_a_payment": 0,
+     "messages_after_the_end_of_the_purchase": 0,
+     "customers_annoyed": 0,
+     "complaints": 0,
+     "double_payments_by_recovery": 0,
+     "refunds": "not measured"
+    },
+    "people": {
+     "tasks": 0,
+     "minutes": 0,
+     "approvals_asked": 0,
+     "answered_after_the_customer_had_left": 0
+    }
+   },
+   "rules_links_basic": {
+    "sales": 55,
+    "gross_recovery_minor": 617600,
+    "sales_won": 3,
+    "sales_lost": 0,
+    "costs_minor": {
+     "fees": 348765,
+     "message_cost": 2125,
+     "person_cost": 0,
+     "complaint_cost": 0
+    },
+    "money_after_costs_minor": 14427310,
+    "customers": {
+     "messages": 85,
+     "messages_without_permission": 0,
+     "messages_after_a_payment": 0,
+     "messages_after_the_end_of_the_purchase": 0,
+     "customers_annoyed": 2,
+     "complaints": 0,
+     "double_payments_by_recovery": 0,
+     "refunds": "not measured"
+    },
+    "people": {
+     "tasks": 0,
+     "minutes": 0,
+     "approvals_asked": 0,
+     "answered_after_the_customer_had_left": 0
+    }
+   },
+   "rules_order_today": {
+    "sales": 56,
+    "gross_recovery_minor": 1124000,
+    "sales_won": 4,
+    "sales_lost": 0,
+    "costs_minor": {
+     "fees": 360717,
+     "message_cost": 1925,
+     "person_cost": 22000,
+     "complaint_cost": 0
+    },
+    "money_after_costs_minor": 14899958,
+    "customers": {
+     "messages": 77,
+     "messages_without_permission": 0,
+     "messages_after_a_payment": 0,
+     "messages_after_the_end_of_the_purchase": 0,
+     "customers_annoyed": 2,
+     "complaints": 0,
+     "double_payments_by_recovery": 0,
+     "refunds": "not measured"
+    },
+    "people": {
+     "tasks": 22,
+     "minutes": 44,
+     "approvals_asked": 23,
+     "answered_after_the_customer_had_left": 16
+    }
+   },
+   "historical_reclaimrail": {
+    "sales": 55,
+    "gross_recovery_minor": 1082900,
+    "sales_won": 3,
+    "sales_lost": 0,
+    "costs_minor": {
+     "fees": 359747,
+     "message_cost": 1300,
+     "person_cost": 31500,
+     "complaint_cost": 0
+    },
+    "money_after_costs_minor": 14850953,
+    "customers": {
+     "messages": 52,
+     "messages_without_permission": 0,
+     "messages_after_a_payment": 0,
+     "messages_after_the_end_of_the_purchase": 3,
+     "customers_annoyed": 1,
+     "complaints": 0,
+     "double_payments_by_recovery": 0,
+     "refunds": "not measured"
+    },
+    "people": {
+     "tasks": 30,
+     "minutes": 63,
+     "approvals_asked": 30,
+     "answered_after_the_customer_had_left": 23
+    }
+   }
+  },
+  "difference_of_reclaimrail_against": {
+   "doing_nothing": {
+    "per_set_minor": [
+     -12950,
+     418825,
+     618668
+    ],
+    "average_per_set_minor": 341514,
+    "range_95_percent_minor": [
+     -460500,
+     1143529
+    ],
+    "sets": 3,
+    "sets_better": 2,
+    "sets_worse": 1,
+    "said": "too few sets to decide anything"
+   },
+   "simple_reminders": {
+    "per_set_minor": [
+     -12275,
+     -47705,
+     483623
+    ],
+    "average_per_set_minor": 141214,
+    "range_95_percent_minor": [
+     -596791,
+     879220
+    ],
+    "sets": 3,
+    "sets_better": 1,
+    "sets_worse": 2,
+    "said": "too few sets to decide anything"
+   },
+   "same_waiting_and_approvals_with_fixed_rules": {
+    "per_set_minor": [
+     -4350,
+     -42755,
+     -1900
+    ],
+    "average_per_set_minor": -16335,
+    "range_95_percent_minor": [
+     -73259,
+     40589
+    ],
+    "sets": 3,
+    "sets_better": 0,
+    "sets_worse": 3,
+    "said": "too few sets to decide anything"
+   }
+  },
+  "every_saved_approach_against_doing_nothing": {
+   "historical_reclaimrail": {
+    "average_per_set_minor": 341514,
+    "range_95_percent_minor": [
+     -460500,
+     1143529
+    ]
+   },
+   "rules_links_basic": {
+    "average_per_set_minor": 200300,
+    "range_95_percent_minor": [
+     -396788,
+     797388
+    ]
+   },
+   "rules_order_basic": {
+    "average_per_set_minor": 200300,
+    "range_95_percent_minor": [
+     -396788,
+     797388
+    ]
+   },
+   "rules_order_proposed": {
+    "average_per_set_minor": 409689,
+    "range_95_percent_minor": [
+     -552027,
+     1371405
+    ]
+   },
+   "rules_order_today": {
+    "average_per_set_minor": 357849,
+    "range_95_percent_minor": [
+     -454925,
+     1170623
+    ]
+   },
+   "value_basic": {
+    "average_per_set_minor": 58067,
+    "range_95_percent_minor": [
+     -115167,
+     231300
+    ]
+   },
+   "value_proposed": {
+    "average_per_set_minor": 409989,
+    "range_95_percent_minor": [
+     -551703,
+     1371681
+    ]
+   },
+   "value_today": {
+    "average_per_set_minor": 358049,
+    "range_95_percent_minor": [
+     -454695,
+     1170793
+    ]
+   }
+  },
+  "assumptions": {
+   "where": "docs/product/MEASUREMENT-PLAN.md, 'Every assumption'",
+   "changed_one_by_one_in_saved_worlds": 50,
+   "worlds_where_another_approach_led": 5,
+   "reclaimrail_was_played_in_these_worlds": false
+  },
+  "against_us": {
+   "comparisons_whose_range_holds_zero": 3,
+   "comparisons": 3,
+   "messages_after_the_end_of_the_purchase": 3,
+   "approvals_answered_after_the_customer_had_left": 23,
+   "approvals_asked": 30,
+   "tasks_for_a_person": 30,
+   "tasks_for_a_person_with_simple_reminders": 0
+  },
+  "not_played": {
+   "ai_recovery_strategist": "NOT RUN: the strategist does not exist yet. No result is shown for it."
+  },
+  "limits": [
+   "Three sets are too few to decide anything.",
+   "Customers, chances and prices are invented.",
+   "Money after costs is no profit: the margin of a shop is unknown."
+  ]
+ },
+ "choice_of_the_step": {
+  "kind": "SIMULATION, the same small run read again. Not a further proof",
+  "sources": [
+   {
+    "file": "apps/api/app/simulation/commercial/learning/results/eff-03-04.json",
+    "sha256": "91d5d54eee683a0f8c70de0ba22e69363b4d174a5da50fa72d0c59a2c5f78d54"
+   }
+  ],
+  "EFF-03": {
+   "met": false,
+   "whole_range_above_zero": false,
+   "why": "3 of 10 sets, and the declared run on today's product with outages does not exist. It needs the owner's approval"
+  },
+  "EFF-04": {
+   "answer": "no",
+   "why": "EFF-03 is not met. Halving and doubling every assumed chance was not played either; the saved worlds use other ends"
+  },
+  "choice_by_value_against_reclaimrail": {
+   "per_set_minor": [
+    4550,
+    43005,
+    2050
+   ],
+   "average_per_set_minor": 16535,
+   "range_95_percent_minor": [
+    -40500,
+    73570
+   ],
+   "sets": 3,
+   "sets_better": 3,
+   "sets_worse": 0,
+   "said": "too few sets to decide anything"
+  },
+  "choice_by_value_against_fixed_rules": {
+   "per_set_minor": [
+    200,
+    250,
+    150
+   ],
+   "average_per_set_minor": 200,
+   "range_95_percent_minor": [
+    76,
+    324
+   ],
+   "sets": 3,
+   "sets_better": 3,
+   "sets_worse": 0,
+   "said": "too few sets to decide anything"
+  }
+ },
+ "left_out": {
+  "apps/api/app/simulation/results/final/": "a locked plan. It was never played, so it holds no result",
+  "apps/api/app/simulation/results/v2/": "an older version, before vague failures waited",
+  "apps/api/app/simulation/results/timing/": "used for the rivals above only. Its ReclaimRail is older",
+  "apps/api/studies/ai_headroom/": "upper limits of a chooser who knows the future. No approach that exists"
+ },
+ "unproven": {
+  "more money for a shop than simple reminders": "not shown; the ten known sets say less or no clear difference",
+  "today's product, also with the way back to the original order": "not measured",
+  "purchases nobody has seen": "not measured",
+  "refunds after a recovered payment": "not measured",
+  "an AI that chooses the step": "not measured",
+  "real customers, real money": "not measured"
+ }
+}

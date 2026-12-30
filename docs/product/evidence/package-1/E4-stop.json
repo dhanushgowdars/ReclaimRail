@@ -1,0 +1,65 @@
+{
+ "label": "SIMULATED: no real money, bank, Razorpay, customer or mail service",
+ "scenario": "E4-stop",
+ "kept_at": "2026-12-30T17:18:01+00:00",
+ "purchase": "A-1005",
+ "order_id": "order_31473ca5044047f8bf0b",
+ "amount_minor": 49900,
+ "letters_in_the_test_inbox": [],
+ "what_the_shop_did_with_each_message": [],
+ "messages_to_the_shop": [],
+ "reports_of_the_shop": [],
+ "deliveries": [],
+ "messages_of_the_customer": [
+  {
+   "text": "Please stop messaging me.",
+   "sent_at": "2026-12-30T17:17:59.240823Z",
+   "what_the_rules_read": [
+    {
+     "kind": "stop_contact",
+     "certainty": "stated",
+     "verdict": "own_word",
+     "reason": "only_the_customer_knows"
+    }
+   ],
+   "contact_stopped": true,
+   "payment_checked_again": false,
+   "a_person_reads_it_because": []
+  }
+ ],
+ "questions_to_a_person": [],
+ "case": {
+  "id": "f9a9f09b-d365-44f6-9d35-92973346dedd",
+  "status": "cancelled",
+  "closed_because": "customer_stopped",
+  "history": [
+   {
+    "at": "2026-12-30T17:18:00.130554Z",
+    "what": "case.opened"
+   },
+   {
+    "at": "2026-12-30T17:18:00.130554Z",
+    "what": "agent.plan.persisted"
+   },
+   {
+    "at": "2026-12-30T17:18:00.458748Z",
+    "what": "action.pay_address.made"
+   },
+   {
+    "at": "2026-12-30T17:18:00.423077Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T17:18:01.159878Z",
+    "what": "action.pay_address.closed"
+   }
+  ],
+  "credits": [],
+  "receipts": [
+   {
+    "kind": "recovery_in_progress",
+    "sha256": "0a275b533b8329ea5e04f5834e218e330033bb919379c0f4eb7d57099a4a9467"
+   }
+  ]
+ }
+}

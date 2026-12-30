@@ -1,0 +1,129 @@
+{
+ "label": "SIMULATED: no real money, bank, Razorpay, customer or mail service",
+ "scenario": "E2-unclear-failure",
+ "kept_at": "2026-12-30T17:20:23+00:00",
+ "purchase": "A-1001",
+ "order_id": "order_09991d63bf5d41478516",
+ "amount_minor": 49900,
+ "letters_in_the_test_inbox": [
+  "Sample Shop (SIMULATED)\r\n\r\nYour order A-1001 is not confirmed as paid yet\r\n\r\nSo far we see no confirmed payment for this order.\r\n\r\nOrder:   A-1001\r\nAmount:  INR 499.00\r\n\r\nYOU WANT TO FINISH THE ORDER\r\nComplete your payment here:\r\nhttp://localhost:3300/r/[secret]\r\nYou can pay there until 30 December 2026, 23:50 India time (UTC+05:30).\r\n\r\nYOU HAVE ALREADY PAID, OR MONEY HAS LEFT YOUR ACCOUNT\r\nPlease do not pay again. Tell us, and we will check it:\r\nhttp://localhost:8310/orders/[secret]/already-paid\r\n\r\nYOU DO NOT WANT THESE MESSAGES\r\nhttp://localhost:8310/orders/[secret]/stop\r\n\r\nYou do not have to do anything. We never take a payment by ourselves.\r\n\r\nWe never ask for a card number, PIN or one-time password in a message. Nobody reads answers to this e-mail, so please use the links above.\r\n\r\nTest Mode: this is a test. No real money moves.\r\n"
+ ],
+ "what_the_shop_did_with_each_message": [
+  {
+   "sequence": 1,
+   "state": "sent",
+   "reason": null,
+   "changed_at": 1798651220
+  }
+ ],
+ "messages_to_the_shop": [
+  {
+   "amount_minor": 49900,
+   "created_at": "2026-12-30T17:20:18.860156Z",
+   "currency": "INR",
+   "event_id": "6ffc79e9-147a-4529-b16e-cda53b216f4c",
+   "order_id": "order_09991d63bf5d41478516",
+   "pay_until": "2026-12-30T18:20:18.860156Z",
+   "pay_url": "http://localhost:3300/r/[secret]",
+   "purchase_number": "A-1001",
+   "sequence": 1,
+   "test_mode": true,
+   "type": "recovery.intent",
+   "version": 1
+  }
+ ],
+ "reports_of_the_shop": [
+  {
+   "path": "/merchant/delivery-outcome",
+   "body": {
+    "event_id": "6ffc79e9-147a-4529-b16e-cda53b216f4c",
+    "outcome": "written",
+    "reason": null
+   },
+   "answer": 202
+  }
+ ],
+ "deliveries": [],
+ "messages_of_the_customer": [],
+ "questions_to_a_person": [
+  {
+   "status": "approved",
+   "requested_at": "2026-12-30T17:19:32.877234Z",
+   "decided_at": "2026-12-30T17:20:18.438543Z"
+  }
+ ],
+ "case": {
+  "id": "9a3b9c5b-fb4a-46c2-bc9f-61dcddd68f11",
+  "status": "waiting",
+  "closed_because": null,
+  "history": [
+   {
+    "at": "2026-12-30T17:16:33.478545Z",
+    "what": "case.opened"
+   },
+   {
+    "at": "2026-12-30T17:16:33.478545Z",
+    "what": "agent.plan.persisted"
+   },
+   {
+    "at": "2026-12-30T17:16:33.876613Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T17:18:33.159534Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T17:19:32.877234Z",
+    "what": "agent.plan.persisted"
+   },
+   {
+    "at": "2026-12-30T17:19:32.877234Z",
+    "what": "approval.requested"
+   },
+   {
+    "at": "2026-12-30T17:19:33.153255Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T17:20:18.438543Z",
+    "what": "approval.approved"
+   },
+   {
+    "at": "2026-12-30T17:20:18.860156Z",
+    "what": "action.pay_address.made"
+   },
+   {
+    "at": "2026-12-30T17:20:19.704039Z",
+    "what": "action.pay_address.shop_told"
+   },
+   {
+    "at": "2026-12-30T17:20:19.952724Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T17:20:23.421537Z",
+    "what": "action.pay_address.letter_written"
+   }
+  ],
+  "credits": [],
+  "receipts": [
+   {
+    "kind": "waiting",
+    "sha256": "61e7ee936e7e7b972400bf1f3c7935849638989f28a53365ad567ae5132e11a6"
+   },
+   {
+    "kind": "recovery_in_progress",
+    "sha256": "27a03bd31f4725c97f6a8833bddeb31434b659cb0cc83957404b30c113010232"
+   },
+   {
+    "kind": "recovery_in_progress",
+    "sha256": "24ddaf29507ae8177da878291b83829b8a6e1bd6268cb132f088f8667f221a84"
+   },
+   {
+    "kind": "waiting",
+    "sha256": "749f32a33f5805d667d0841eda1f5becdbe4340088130716776dccfbe827012e"
+   }
+  ]
+ }
+}

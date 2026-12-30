@@ -1,0 +1,138 @@
+{
+ "label": "SIMULATED: no real money, bank, Razorpay, customer or mail service",
+ "scenario": "E4-harmless-message",
+ "kept_at": "2026-12-30T17:20:14+00:00",
+ "purchase": "A-1007",
+ "order_id": "order_b814d4ab995342d7b3b4",
+ "amount_minor": 49900,
+ "letters_in_the_test_inbox": [
+  "Sample Shop (SIMULATED)\r\n\r\nYour order A-1007 is not confirmed as paid yet\r\n\r\nSo far we see no confirmed payment for this order.\r\n\r\nOrder:   A-1007\r\nAmount:  INR 499.00\r\n\r\nYOU WANT TO FINISH THE ORDER\r\nComplete your payment here:\r\nhttp://localhost:3300/r/[secret]\r\nYou can pay there until 30 December 2026, 23:48 India time (UTC+05:30).\r\n\r\nYOU HAVE ALREADY PAID, OR MONEY HAS LEFT YOUR ACCOUNT\r\nPlease do not pay again. Tell us, and we will check it:\r\nhttp://localhost:8310/orders/[secret]/already-paid\r\n\r\nYOU DO NOT WANT THESE MESSAGES\r\nhttp://localhost:8310/orders/[secret]/stop\r\n\r\nYou do not have to do anything. We never take a payment by ourselves.\r\n\r\nWe never ask for a card number, PIN or one-time password in a message. Nobody reads answers to this e-mail, so please use the links above.\r\n\r\nTest Mode: this is a test. No real money moves.\r\n"
+ ],
+ "what_the_shop_did_with_each_message": [
+  {
+   "sequence": 1,
+   "state": "sent",
+   "reason": null,
+   "changed_at": 1798651211
+  }
+ ],
+ "messages_to_the_shop": [
+  {
+   "amount_minor": 49900,
+   "created_at": "2026-12-30T17:18:07.337561Z",
+   "currency": "INR",
+   "event_id": "8b5e4940-6e9d-403c-b4b2-6029978c777d",
+   "order_id": "order_b814d4ab995342d7b3b4",
+   "pay_until": "2026-12-30T18:18:07.337561Z",
+   "pay_url": "http://localhost:3300/r/[secret]",
+   "purchase_number": "A-1007",
+   "sequence": 1,
+   "test_mode": true,
+   "type": "recovery.intent",
+   "version": 1
+  }
+ ],
+ "reports_of_the_shop": [
+  {
+   "path": "/merchant/delivery-outcome",
+   "body": {
+    "event_id": "8b5e4940-6e9d-403c-b4b2-6029978c777d",
+    "outcome": "written",
+    "reason": null
+   },
+   "answer": 202
+  }
+ ],
+ "deliveries": [],
+ "messages_of_the_customer": [
+  {
+   "text": "Can I stop these messages later if I want?",
+   "sent_at": "2026-12-30T17:18:05.168915Z",
+   "what_the_rules_read": [
+    {
+     "kind": "stop_contact",
+     "certainty": "unsure",
+     "verdict": "own_word",
+     "reason": "only_the_customer_knows"
+    }
+   ],
+   "contact_stopped": false,
+   "payment_checked_again": false,
+   "a_person_reads_it_because": [
+    "unsure_stop",
+    "not_understood"
+   ]
+  }
+ ],
+ "questions_to_a_person": [],
+ "case": {
+  "id": "548c1de2-4d94-4c0f-b1d5-cd49c2f91be5",
+  "status": "waiting",
+  "closed_because": null,
+  "history": [
+   {
+    "at": "2026-12-30T17:18:06.904781Z",
+    "what": "case.opened"
+   },
+   {
+    "at": "2026-12-30T17:18:06.904781Z",
+    "what": "agent.plan.persisted"
+   },
+   {
+    "at": "2026-12-30T17:18:07.337561Z",
+    "what": "action.pay_address.made"
+   },
+   {
+    "at": "2026-12-30T17:18:07.969424Z",
+    "what": "action.pay_address.waits_for_message"
+   },
+   {
+    "at": "2026-12-30T17:18:09.020222Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T17:20:06.597710Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T17:20:08.579059Z",
+    "what": "action.pay_address.goes_on_after_message"
+   },
+   {
+    "at": "2026-12-30T17:20:08.579059Z",
+    "what": "action.pay_address.shop_told"
+   },
+   {
+    "at": "2026-12-30T17:20:10.223823Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T17:20:12.012311Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T17:20:14.283411Z",
+    "what": "action.pay_address.letter_written"
+   }
+  ],
+  "credits": [],
+  "receipts": [
+   {
+    "kind": "waiting",
+    "sha256": "45baaa8318f97f47f6fcef16228c44dd55977a3c77a152bbbe729cd0f30848e2"
+   },
+   {
+    "kind": "waiting",
+    "sha256": "100a058bdd4128965f46d86ae2ae49151f7b39db350e0e900e163cce6dcb1c8a"
+   },
+   {
+    "kind": "waiting",
+    "sha256": "62ce3e5f6905c4060870e00d9e5e468350d599dac8473250087e81d68336f3d7"
+   },
+   {
+    "kind": "escalated",
+    "sha256": "7bc40b4760b3ae6c457aba4ea11c917561d38c9808d7cad1ca008bfdb02a5201"
+   }
+  ]
+ }
+}

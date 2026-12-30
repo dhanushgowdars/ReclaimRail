@@ -171,6 +171,11 @@ RECLAIMRAIL_CONTACT_FINGERPRINT_KEY=
 RECLAIMRAIL_RECOVERY_GENERAL_INTAKE_ENABLED=false      must stay off
 ```
 
+At least 15 minutes must be left when a customer is written to (`RECLAIMRAIL_ORIGINAL_ORDER_MINIMUM_MINUTES_LEFT`), and the address must
+live longer than that. The letter itself is written by the shop. The sample shop does it only with its three settings for the
+test inbox (`apps/sample-shop/README.md`, "Writing to the customer"), and only while it can ask this backend for permission:
+the service that takes Razorpay's events also answers `/merchant/delivery-permission` and `/merchant/delivery-outcome`.
+
 No new process is needed. `payment-lab-recovery` opens cases for reported orders of this shop only, the action worker
 makes the address, and the `recovery-message` worker sends the messages and ends addresses. It also ends old
 addresses after the switch is turned off.

@@ -1199,11 +1199,36 @@ attempt is written; **the gate is asked a second time**. The code has no passed 
 | Worker disappeared after sending | attempt `unknown`, still counted; asked again. A late answer is counted and not used |
 | Anything at the end | `fell_back`, with the reason. The rules decided long before |
 
+### Assist: a model may ask for more care
+
+Built and off. **Not switched on anywhere, and it cannot be today** (`DEC-284`). Test Mode only; refused in production. Mode `assist` stands between `shadow` and `live`, for `message_reader` only.
+
+| An accepted answer | Effect |
+| --- | --- |
+| a stop, clear or not, that the rules did not see | recovery of this purchase waits, and that of the person's other purchases as with every possible stop. **Contact is not ended:** a person decides (`DEC-241`) |
+| paid, money taken, paid another way, without support in our records | waits for a person, and Razorpay is asked again. The purchase is not called paid |
+| dispute, contradiction, not all understood | waits for a person |
+| a promise | nothing here. Every day needs a person (`DEC-238`) |
+| nothing more than the rules saw | nothing |
+
+- **It only adds.** No answer ends a hold, a stop or a check, and none reaches a payment, approval, amount, link, refund or message. There is no code for it.
+- **Gates:** the same five as `live`, for exactly this reader. None has passed. It follows on `shadow` only, and `live` follows on `shadow` only, so `assist` is no way around it. Gates and mode are asked before the request and **again in the transaction of the effect**; if they changed or cannot be read, the answer is only compared.
+- The pause of an answer has the clock of 24 hours (table above), and never ends by itself. If a person has read the message already, nothing is added.
+- No answer, a refused one, or a quote that is not in the text: the rules apply alone. Many refused answers send the part back to `shadow` and leave a notice.
+- **Limit:** contact is not held while the model is still reading. What the rules let go on can go on until the answer is there, normally some seconds.
+- The receipt says `mode` and what was `changed`, for example `["payment_check", "held:says_paid"]`. `shadow: false` on a reading means "could add care"; **who** read stands in `reader`.
+
+### One message in plain words
+
+`GET /recovery/customer-messages` has `explanation` for each message: `detected` (what, by whom, the exact words, what our records say), `uncertain`, `done`, `why_a_person`, `next_step`, `ai` and `acknowledgement`. Code chooses fixed sentences (`explanation.py`); a model writes none of them.
+`acknowledgement` is a short answer that a shop may show where the customer wrote. It confirms no payment and promises no refund, and nobody sends it.
+What no rule and no kind of claim covers (a question about delivery, another way to pay, a part payment, a cancellation, another language) is "not understood": it waits for a person, and nothing is guessed.
+
 ### AI readers
 
 `MessageReader` is one interface for the rules and for two AI readers: `single_call` asks a model once, with the message alone; `step_by_step` is the
 investigator, which also gets our records and read-only tools with at most six lookups. Answer format: v2. Both are built and were tried with a real model on 50 invented messages. The single call with
-GPT-OSS 120B is the selected candidate (`DEC-117`), connected in shadow only. Comparison: `docs/product/MESSAGE-EVALUATION.md`.
+GPT-OSS 120B is the selected candidate (`DEC-117`), connected behind closed gates only. Comparison: `docs/product/MESSAGE-EVALUATION.md`.
 
 | Step | Rule |
 | --- | --- |
@@ -1215,7 +1240,7 @@ GPT-OSS 120B is the selected candidate (`DEC-117`), connected in shadow only. Co
 | Our check | the verdict always comes from our own claim check. The model's own conclusion is stored beside it and changes nothing |
 | Conclusion | only `step_by_step`, only about its own claims on money. It must cite evidence IDs it was shown, of the payment in question, and may not say more than our verdict. Otherwise it is marked as refused, with the reason |
 | Failure | timeout, quota, outage, malformed answer or limit reached: the rules alone decide. One retry, only for a short outage |
-| Effect | recorded only ("shadow") unless switched on; then it can only add care. A stop seen only by an AI pauses contact until a person decides |
+| Effect | recorded only ("shadow") unless "assist" is switched on; then it can only add care. A stop seen only by an AI pauses contact until a person decides |
 | Receipt | provider, model asked for, model that answered, calls, lookups, tokens and time, with the reading. No words of the message |
 
 The API gives each reading with who made it: rules, a named AI, or rules after an AI failed.
@@ -2147,13 +2172,13 @@ After a signed message was stored the entry looks at once; the worker `recovery-
 
 **"Stop" that only a reading saw:** it stops nothing by itself (`DEC-241`). `GET /recovery/noticed-stops` shows the words; `POST /recovery/noticed-stops/{message_id}/review` with `stop` or `no_stop` is stored once in `noticed_stop_reviews`. `stop` has the same effect as a stop that the rules found. The reviews are also the evidence that AR-14 lacks.
 
-**Modes:** tables `ai_part_modes` and `ai_part_answers`. Parts: `message_reader`, `promise_reader`, `failure_explanation`, `purchase_investigator`, `recovery_strategist`. Modes: `off`, `recorded`, `shadow`, `live`.
+**Modes:** tables `ai_part_modes` and `ai_part_answers`. Parts: `message_reader`, `promise_reader`, `failure_explanation`, `purchase_investigator`, `recovery_strategist`. Modes: `off`, `recorded`, `shadow`, `assist` (reader of messages only, section 28), `live`.
 A setting is the ceiling for each part; a shop can only be set lower:
 
 | Part | Ceiling | Without a choice for the shop | Where it asks for its mode |
 | --- | --- | --- | --- |
-| `message_reader` | `RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE`. **`shadow` is still refused:** its gate has not passed | follows `recorded`; under `shadow` it is off | the worker that reads messages |
-| `promise_reader` | the same setting | off | the worker that reads messages |
+| `message_reader` | `RECLAIMRAIL_CUSTOMER_MESSAGE_AI_MODE`. **`shadow` and `assist` are still refused:** their gates have not passed | follows `recorded`; under `shadow` and `assist` it is off | the worker that reads messages |
+| `promise_reader` | the same setting, `shadow` at most | off | the worker that reads messages |
 | `failure_explanation` | `recorded` with `RECLAIMRAIL_PAYMENT_DIAGNOSIS_MODEL=recorded`; `shadow` with `=shadow`. **`shadow` is still refused:** its gate has not passed. Else `off` | off | every look: after a payment, in the frequent and hourly rounds, before a plan. If the mode cannot be read, the rules answer alone |
 | `purchase_investigator` | `shadow` with `RECLAIMRAIL_RECOVERY_INVESTIGATOR_ON_REQUEST_ENABLED`, a key and a reviewed model, else `off`. **`shadow` is still refused:** its gate has not passed. Saved answers exist in tests only | off | before it starts and before each turn |
 | `recovery_strategist` | `RECLAIMRAIL_RECOVERY_STRATEGIST_MODE`. **Every choice is refused** with 409 (`modes_of_this_part_are_not_stored_yet`) until the tables know the word | off | right before a plan |

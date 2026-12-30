@@ -2927,3 +2927,28 @@ From empty on the corrected code: 17:16:31 to 17:20:56 UTC, ended with 0; letter
 **Setup lines checked** (`AGENTS.md`): the setting in `apps/api/.env.example`, the contracts and `docs/operations/local-control-plane.md`; the root and web examples need nothing; the shop's three settings existed; no new worker, dependency or image; the migration up, down and up again, also with data; new tests run in the backend parts of CI by themselves.
 
 **Not run:** the whole suite on this computer, Razorpay, a model, e-mail or SMS, EFF-05, Stage 2.6, a pilot, a benchmark. E5 to E7 are open.
+
+## 30 December 2026: Package 2, a model may ask for more care, and the tools to compare models
+
+`DEC-283`, `DEC-284`; AR-14, AR-17; T-170 to T-172. Base `b82457f`, branch `claude/focused-meitner-wjawu8`. Before the first change `main` was compared with the merge of [57](https://github.com/dhanushgowdars/ReclaimRail/pull/57). Its run [52805848226](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52805848226) was still going; one test failed in it later (below). Own PostgreSQL and Redis for each part of the work.
+
+**A. The mode `assist`.** Between `shadow` and `live`, for the reader of messages. The way that adds care existed (`add_caution`) and is used as it was. New: the mode with the five gates of `live`; the gates and the mode asked again in the transaction of the effect; too many refused answers take it back; the setting, refused in production and without a Test Mode key; one migration, `a4d7e1c95b38`, that lets the word be stored for this one part.
+Six places told a model from the rules by "shadow". With `assist` that would have mixed the words of a model with those of the rules, in the facts of a purchase among others. They look at the reader now.
+
+**B. One message in plain words,** in the API that exists: what was said, by whom it was seen, what our records say, what is open, what was done, why a person, what next, and a short answer for the customer that confirms nothing. Fixed sentences, no page.
+
+**C. Shown with eleven messages** ([`evidence/package-2/`](evidence/package-2/README.md)). The answers were written by hand. **No model was asked.** The same possible stop is let through in `shadow` and without a gate, and held in `assist`. While reading them, two faults of the first form were seen and corrected: "This order is paid" looked like our own word, and in `shadow` the reason for asking a person was missing. And T-170 was found.
+
+**D. Comparing models** (`d6bb92f`, by a second session on its own branch): `python -m app.evaluation.messages.compare` with `estimate`, `rehearse`, `run` (ended with `LiveCallsLockedError`) and `report`. An audit hook saw no contacted host, and in its control it saw and stopped both providers. T-171 was found and corrected.
+
+**The failed test on `main`** (T-172): the time for one look was used up on a slow computer. With the time used up on purpose it fails with the same message. Only the test and the number of parts changed.
+
+**Checked for "would fail":** six deliberate errors in a copy: effect without asking again, facts told apart by "shadow", one gate instead of five, noticed stops told apart by "shadow", a person overruled, an open notice ignored. Five were caught; the last has a test now. For D eleven of its own were caught. **Not tried there:** taking out the check of the approval and the replaced connection, because such a copy could have reached a real provider. Direct tests cover both.
+
+**Mistakes of this session:** the first form of the migration rewrote stored answers when going back, which the database forbids; found by the test with data. The older rule now holds for new rows only, and the history stays.
+
+**Checks here,** in parallel parts, all passed: ruff, mypy, `alembic check`; assist and its examples (50), modes (45), explanation (15), readers, shadow and limits of messages (209), promises, noticed stops, receipts and contribution (250), migrations up, down and up with data (17), comparison and its neighbours (228 and 486). GitHub Actions: on the page of the pull request.
+
+**Setup lines checked** (`AGENTS.md`): the setting in `apps/api/.env.example`, contracts 28 and 43 and `docs/operations/local-control-plane.md`; root and web examples need nothing; no new worker, dependency or image; six test parts instead of five in `ci.yml`, and the times of the new files.
+
+**Not run:** the whole suite on this computer, a model, Razorpay, e-mail or SMS, EFF-05, Stage 2.6, T-116, a pilot, a benchmark.

@@ -74,13 +74,13 @@ jobs:
 
   # Every test file runs in exactly one part, each part with its own databases (T-44).
   backend-tests:
-    name: Backend tests (${{ matrix.part }} of 5)
+    name: Backend tests (${{ matrix.part }} of 6)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6]
 
     env:
       RECLAIMRAIL_APP_ENV: test
@@ -149,7 +149,7 @@ jobs:
         run: uv run --frozen alembic upgrade head
 
       - name: Run tests
-        run: uv run --frozen pytest -v --part ${{ matrix.part }}/5
+        run: uv run --frozen pytest -v --part ${{ matrix.part }}/6
 
       - name: Check migration state
         run: uv run --frozen alembic check

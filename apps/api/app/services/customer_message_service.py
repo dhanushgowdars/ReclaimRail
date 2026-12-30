@@ -1232,6 +1232,19 @@ async def _view(
     )
 
 
+async def _stop_seen_with_an_effect(session: AsyncSession, message_id: UUID) -> list[str]:
+    """The models that saw a stop and may add care ("assist"). A compared reading asks nobody."""
+    rows = await session.execute(
+        select(CustomerMessageReading.reader, CustomerMessageReading.reader_version).where(
+            CustomerMessageReading.message_id == message_id,
+            CustomerMessageReading.reader != RuleReader.name,
+            CustomerMessageReading.shadow.is_(False),
+            CustomerMessageReading.claims.contains([{"kind": ClaimKind.STOP_CONTACT.value}]),
+        )
+    )
+    return [f"{name}/{version}" for name, version in rows.tuples()]
+
+
 async def resolve_customer_message(
     session: AsyncSession,
     *,
@@ -1245,7 +1258,7 @@ async def resolve_customer_message(
 
     ``finding`` is what they say about a message that may be a stop. Without it the message was
     read and nothing more, and a word about an address that waited for it does not leave.
-    A stop that only a model saw needs an answer here or before (``review_noticed_stop``):
+    A stop that a model with an effect saw needs an answer here or before (``review_noticed_stop``):
     whether that model was right must not stay open while recovery goes on.
     """
     _require_aware(resolved_at)
@@ -1263,38 +1276,24 @@ async def resolve_customer_message(
         raise MessageConflictError("This message is not waiting for a person")
     if finding is not None and not set(stored.review_reasons) & set(MAY_BE_A_STOP):
         raise ValueError("Only a message that may be a stop can be found harmless")
-    if ReviewReason.UNSURE_STOP.value in stored.ai_review_reasons and not stored.contact_stopped:
-        if finding is not None:
-            await session.execute(
-                insert(NoticedStopReview)
-                .values(
-                    message_id=stored.id,
-                    account_id=stored.account_id,
-                    seen_by=[
-                        f"{name}/{version}"
-                        for name, version in (
-                            await session.execute(
-                                select(
-                                    CustomerMessageReading.reader,
-                                    CustomerMessageReading.reader_version,
-                                ).where(
-                                    CustomerMessageReading.message_id == stored.id,
-                                    CustomerMessageReading.reader != RuleReader.name,
-                                )
-                            )
-                        ).tuples()
-                    ],
-                    decision="no_stop",
-                    reviewed_by=operator,
-                    note=explanation,
-                    reviewed_at=resolved_at,
-                )
-                .on_conflict_do_nothing()
+    seen_by = [] if stored.contact_stopped else await _stop_seen_with_an_effect(session, stored.id)
+    if seen_by and finding is None:
+        if await session.get(NoticedStopReview, stored.id) is None:
+            raise MessageConflictError("A model saw a possible stop here. Say whether it is a stop")
+    elif seen_by:
+        await session.execute(
+            insert(NoticedStopReview)
+            .values(
+                message_id=stored.id,
+                account_id=stored.account_id,
+                seen_by=seen_by,
+                decision="no_stop",
+                reviewed_by=operator,
+                note=explanation,
+                reviewed_at=resolved_at,
             )
-        elif await session.get(NoticedStopReview, stored.id) is None:
-            raise MessageConflictError(
-                "Only a model saw a possible stop here. Say whether it is a stop"
-            )
+            .on_conflict_do_nothing()
+        )
     stored.resolved_at = resolved_at
     stored.resolved_by = operator
     stored.resolution = explanation

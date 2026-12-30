@@ -249,8 +249,12 @@ async def _messages(
                 "sent_at": message.sent_at,
                 "asked_to_stop": message.contact_stopped,
                 "review_reasons": list(message.review_reasons),
-                # Those of them that only a model saw, and only in "assist".
-                "asked_for_by_a_model": list(message.ai_review_reasons),
+                # Those of them that only a model saw. Named only if there are some ("assist").
+                **(
+                    {"asked_for_by_a_model": list(message.ai_review_reasons)}
+                    if message.ai_review_reasons
+                    else {}
+                ),
                 "answered_by_a_person": message.resolved_at is not None,
                 "read_by": None,
                 "claims": [],

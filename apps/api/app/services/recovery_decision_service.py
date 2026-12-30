@@ -147,7 +147,15 @@ async def _rules_hold(
     own = CustomerMessage.purchase_id.in_(orders)
     theirs = written_by_one_of(
         account_id=await session.scalar(
-            select(Purchase.account_id).where(Purchase.id == purchase_id)
+            select(
+                func.coalesce(
+                    Purchase.account_id,
+                    # Sometimes only the payment knows its shop.
+                    select(func.max(PaymentAttempt.account_id))
+                    .where(PaymentAttempt.purchase_id == purchase_id)
+                    .scalar_subquery(),
+                )
+            ).where(Purchase.id == purchase_id)
         ),
         people=await known_people(session, purchase_id),
     )

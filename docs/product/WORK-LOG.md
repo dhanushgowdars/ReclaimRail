@@ -2957,6 +2957,8 @@ Six places told a model from the rules by "shadow". With `assist` that would hav
 - After going back a version the older code would have taken a model's words for those of the rules.
 - The minutes in `MESSAGE-EVALUATION.md` were not those that `estimate` prints.
 
+The same reader looked at the corrections once: six hold completely. Left was the first one when the rules were unsure themselves and the model saw a clear stop; "read" was still enough there. Corrected, with a test that failed before. Two small ones: a payment that alone knows its shop, and the new field of the receipt now appears only when it says something.
+
 **Checks here,** in parallel parts, all passed: ruff, mypy, `alembic check`; assist and its examples (57), modes (45), explanation (20), readers, shadow and limits of messages (209), promises, noticed stops, receipts and contribution (250), migrations up, down and up with data (17), comparison and its neighbours (228 and 486). GitHub Actions: on the page of the pull request.
 
 **Setup lines checked** (`AGENTS.md`): the setting in `apps/api/.env.example`, contracts 28 and 43 and `docs/operations/local-control-plane.md`; root and web examples need nothing; no new worker, dependency or image; six test parts instead of five in `ci.yml`, and the times of the new files.

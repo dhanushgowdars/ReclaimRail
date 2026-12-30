@@ -618,6 +618,20 @@ async def test_reading_alone_does_not_decide_about_a_stop_that_only_a_model_saw(
 
 
 @pytest.mark.asyncio
+async def test_reading_alone_does_not_decide_either_if_the_rules_were_unsure_too(
+    shop: Shop,  # noqa: F811
+) -> None:
+    await shop.failed_case()
+    words = "Can I stop these messages later if I want?"
+    message_id, _, _ = await heard(shop, words, quoting(("stop_contact", "stop these messages")))
+    message = await stored(shop, message_id)
+    # The rules asked first, so the model added nothing. Its clear stop is still not decided.
+    assert "unsure_stop" in message.review_reasons and message.ai_review_reasons == []
+    with pytest.raises(MessageConflictError, match="whether it is a stop"):
+        await resolve(shop, message_id, 5)
+
+
+@pytest.mark.asyncio
 async def test_the_decision_says_when_only_a_model_holds_the_purchase(shop: Shop) -> None:  # noqa: F811
     case_id = await shop.failed_case()
     await shop.allow_contact(1)
@@ -653,7 +667,8 @@ async def test_the_receipt_says_what_the_model_really_added(shop: Shop) -> None:
         said, by_model = await _messages(session, [purchase.id], at(10), [], [])
     entries: Any = said["messages"]
     assert [item["used"] for item in cast("list[dict[str, object]]", by_model)] == [False, True]
-    assert [item["asked_for_by_a_model"] for item in entries] == [[], ["unsure_stop"]]
+    asked_for = [item.get("asked_for_by_a_model") for item in entries]
+    assert asked_for == [None, ["unsure_stop"]]
 
 
 @pytest.mark.asyncio

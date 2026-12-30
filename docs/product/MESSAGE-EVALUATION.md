@@ -353,3 +353,63 @@ The owner accepted the principle on 24 December 2026 (`DEC-107`); the final text
 4. It notices at least as many clear stops as the rules, as a stop or as a pause.
 5. At most 5% of messages fail.
 6. `step_by_step` is chosen only if it is clearly better than `single_call` by point 2. Otherwise the simpler and cheaper one is.
+
+## Comparing candidates: ready, not run
+
+**No model was asked for this section, and nothing here says which model is better.** `APPROVED_PLAN` is `None`, so a real run is refused.
+Code: `app/evaluation/messages/compare*.py` and `side_by_side.py`. Draft of a plan: `apps/api/benchmarks/message-comparison/draft-1.json`.
+
+| Candidate | State |
+| --- | --- |
+| written rules | always worked out on the same messages |
+| Groq `openai/gpt-oss-120b` | the selected candidate (`DEC-117`). Measured once, without the privacy step |
+| Gemini `gemini-3.6-flash` | the model in our settings, never asked to read a message. The owner may name another one in the plan |
+
+**The same for every candidate:** the text after the privacy step and the day, one request, no repeat by us, the same instructions, structure, limit of the
+answer and claim check. This is the reader of the product (`p1+v2:…`), so a result belongs to the version that a gate is passed for.
+The report puts beside each other: exactly right, also for each language and in pairs; precision, recall and F1 for each intention; missed stops, by the reader alone
+and in the product; unsafe readings; messages kept here or not understood; needless pauses; quotes that are not in the message; time, tokens, failures. A cost appears only for a price in the plan.
+
+```bash
+cd apps/api
+uv run python -m app.evaluation.messages.compare estimate            # what it would need. No key, no network
+uv run python -m app.evaluation.messages.compare rehearse            # the whole way, with invented answers of both providers
+uv run python -m app.evaluation.messages.compare run PLAN FOLDER     # refused today
+uv run python -m app.evaluation.messages.compare report PLAN FOLDER
+```
+
+**What it would need, for each candidate** (from `estimate`):
+
+| Messages | Requests | Tokens expected (GPT-OSS) | Tokens at most | Cost for GPT-OSS, expected / at most | Free plan of Groq |
+| --- | --- | --- | --- | --- | --- |
+| `development-v1`, 212 | 208; 4 stay here | 307,000 | 700,000 | $0.09 / $0.30 | 3 days, about 90 minutes in all |
+| `development-v2`, 40 | 40 | 59,000 | 135,000 | $0.02 / $0.06 | 1 day, about 20 minutes |
+| 120 independent | up to 120 | 177,000 | 412,000 | $0.05 / $0.17 | 2 days, about 50 minutes in all |
+
+- Cost = (input tokens × input price + output tokens × output price) / 1,000,000. The prices are $0.15 and $0.60, from third-party sites on 24 December 2026.
+- "Expected" uses the second run: 1,019 tokens in and 457 out for one message. "At most" is our careful count of the input and the full 2,048 tokens of every answer.
+- Limits of Groq as seen on 24 December 2026: 100 requests and 200,000 tokens a day, 8,000 tokens a minute. The minutes follow the pace of the second run.
+- **For Gemini this repository holds no price, no limit of a free plan and no measured use.** Requests are the same. "At most" is an assumption for the input, because its tokens are cut elsewhere.
+
+**What needs whose approval, in this order:**
+
+| | Step | Who |
+| --- | --- | --- |
+| 1 | Name the Gemini model. Write its price, its limits and their source into a copy of the draft. Check the price of Groq again | owner |
+| 2 | Only for independent messages: people outside the project write and label them (`benchmarks/missed-stops/README.md`), then `missed_stops seal`. Commit the seal. `estimate --seal seal.json` prints its hash for the plan, with `dataset` "external" | owner, writers, two labellers, a third person |
+| 3 | Commit the plan with its decision number, before any answer exists | session |
+| 4 | Approve exactly this plan: requests, tokens, cost, and that these texts go to these providers | owner, in `DECISIONS.md` |
+| 5 | Set `APPROVED_PLAN` in `live.py` to the `plan_sha256` that `estimate` prints | commit that names the decision |
+| 6 | Put `RECLAIMRAIL_GROQ_API_KEY` and `RECLAIMRAIL_GEMINI_API_KEY` into the settings. Nothing else is switched on, and the settings of the product stay off | owner |
+| 7 | `run`, again on the next day if it stopped at a limit, then `report`. For independent messages both also get `--external THEIR_FOLDER --seal seal.json`, and FOLDER must be outside every repository | session |
+| 8 | Set `APPROVED_PLAN` back to `None`. Keep raw answers and report, also if they speak against a candidate | session |
+
+A result switches nothing on. A gate of the product is a separate decision. The rule for "good enough" above is still a proposal and must be final before step 7.
+
+**Limits**
+
+- Both development sets are known, and one author wrote them. They can find mistakes and choose nothing. GPT-OSS already answered `development-v2`, so asking again needs its own reason (`AGENTS.md`, workflow 6).
+- The labels of independent messages say only whether contact must end. How well a candidate understands other intentions needs the protected set, and that needs 300 messages.
+- **The two connections do not think alike:** Groq is asked with temperature 0 and medium effort. Gemini gets a fixed seed and its own defaults, and its thinking counts against the 2,048 tokens. If that cuts answers off, the run ends after two in a row.
+- Groq also passes the gate of the earlier runs, which ends a run when the limits do not look like the free plan. For Gemini nobody checks that, so only the limits of the plan bound its cost.
+- The answers of a rehearsal repeat the written rules. They test our code and say **nothing about AI quality**.

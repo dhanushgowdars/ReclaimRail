@@ -66,6 +66,7 @@
   "test_learning_shadow_integration.py": 46.3,
   "test_learning_study.py": 13.9,
   "test_local_process_manifest.py": 0.0,
+  "test_message_comparison.py": 9.0,
   "test_message_evaluation.py": 5.3,
   "test_message_format.py": 0.9,
   "test_message_pilot.py": 0.7,

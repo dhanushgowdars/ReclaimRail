@@ -34,6 +34,9 @@ AUTOMATED_INTERVENTION_ACTIONS: Final = frozenset(
     },
 )
 
+# A link that is ready is not sent either while another way to pay for the purchase is open.
+ONE_WAY_TO_PAY_ACTIONS: Final = MONEY_REQUEST_ACTIONS | {RecoveryActionType.SEND_RECOVERY_MESSAGE}
+
 
 @dataclass(frozen=True, slots=True)
 class RecoveryPolicy:
@@ -298,6 +301,9 @@ def evaluate_recovery_proposal(
         if _another_agent_collects(case, evaluated_at):
             block_guardrails.append(RecoveryGuardrail.ANOTHER_AGENT_COLLECTS)
 
+    if proposal.action_type in ONE_WAY_TO_PAY_ACTIONS and case.pay_address_live:
+        block_guardrails.append(RecoveryGuardrail.PAY_ADDRESS_LIVE)
+
     if proposal.action_type in MONEY_REQUEST_ACTIONS:
         if case.customer_asked_to_stop:
             # The link was planned before the stop. Nobody could send it any more.
@@ -307,9 +313,6 @@ def evaluate_recovery_proposal(
             block_guardrails.append(
                 RecoveryGuardrail.DUPLICATE_PAYMENT_LINK,
             )
-
-        if case.pay_address_live:
-            block_guardrails.append(RecoveryGuardrail.PAY_ADDRESS_LIVE)
 
         if proposal.amount_minor != case.amount_minor:
             block_guardrails.append(
@@ -416,6 +419,15 @@ def build_recovery_policy_checks(
                 rule=rule,
                 result="not_applicable",
             ),
+        )
+
+    def one_way_to_pay() -> None:
+        append(
+            "no_live_pay_address",
+            "No other open way to pay",
+            "One is still open" if case.pay_address_live else "None open",
+            "The customer never gets two ways to pay for one purchase at the same time",
+            not case.pay_address_live,
         )
 
     append(
@@ -632,13 +644,7 @@ def build_recovery_policy_checks(
             "Only one active recovery payment link is permitted",
             case.active_payment_link_id is None,
         )
-        append(
-            "no_live_pay_address",
-            "No open address on the original order",
-            "One is still open" if case.pay_address_live else "None open",
-            "The customer never gets two ways to pay for one purchase at the same time",
-            not case.pay_address_live,
-        )
+        one_way_to_pay()
         append(
             "amount_matches_original",
             "Recovery amount matches original payment",
@@ -672,11 +678,14 @@ def build_recovery_policy_checks(
             "No existing payment link",
             "Applies only when asking for the money",
         )
-        not_applicable(
-            "no_live_pay_address",
-            "No open address on the original order",
-            "Applies only when asking for the money",
-        )
+        if proposal.action_type in ONE_WAY_TO_PAY_ACTIONS:
+            one_way_to_pay()
+        else:
+            not_applicable(
+                "no_live_pay_address",
+                "No other open way to pay",
+                "Applies only when asking for the money",
+            )
         not_applicable(
             "amount_matches_original",
             "Recovery amount matches original payment",

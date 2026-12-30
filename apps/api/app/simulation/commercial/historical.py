@@ -7,6 +7,7 @@ Runs of this approach must follow one another in one process: the hours are set 
 """
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from functools import partial
 from typing import Any, cast
 from unittest.mock import patch
@@ -22,6 +23,7 @@ from app.services.recovery_approval_service import (
 from app.services.recovery_message_batch import run_recovery_message_batch
 from app.services.recovery_reminder_service import run_recovery_reminder_batch
 from app.simulation import reclaimrail as adapter
+from app.simulation.commercial.link_ends import links_that_end
 from app.simulation.commercial.tools import Answer, CommercialTools
 from app.simulation.tools import ShopTools
 from app.simulation.world import moment
@@ -43,6 +45,7 @@ class _WorkIsCountedByTheTicket:
 @dataclass(slots=True)
 class HistoricalReclaimRail(adapter.ReclaimRail):
     tickets: dict[UUID, str] = field(default_factory=dict)
+    link_ends: dict[str, datetime | None] = field(default_factory=dict)
 
     async def start(self, tools: ShopTools) -> None:
         self._tools = cast(ShopTools, _WorkIsCountedByTheTicket(cast(CommercialTools, tools)))
@@ -50,6 +53,7 @@ class HistoricalReclaimRail(adapter.ReclaimRail):
     async def tick(self, now: float) -> None:
         hours = ContactHoursPolicy()
         with (
+            links_that_end(self.link_ends),
             patch.object(
                 adapter,
                 "run_recovery_message_batch",

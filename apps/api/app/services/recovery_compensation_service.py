@@ -1,9 +1,10 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import Final
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.payment import PaymentAttempt
@@ -14,6 +15,7 @@ from app.db.models.recovery import (
     RecoveryApproval,
     RecoveryApprovalStatus,
     RecoveryAuditActor,
+    RecoveryAuditEvent,
     RecoveryCase,
 )
 from app.domain.payments import STOP_RECOVERY_STATES, PaymentState
@@ -31,6 +33,7 @@ from app.services.link_withdrawal import (
     lost_link_is_searched,
 )
 from app.services.purchase_service import (
+    DEADLINE_REASONS,
     attach_recovery_link_order,
     lock_purchase_for_attempt,
     name_double_payment,
@@ -49,12 +52,14 @@ from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
 )
+from app.services.recovery_limits import dispute_is_reported
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
 DEFAULT_COMPENSATION_RETRY_DELAY = timedelta(minutes=1)
 # After the quick searches, an unconfirmed link is looked for until it would have expired.
 UNCONFIRMED_LINK_SEARCH_INTERVAL = timedelta(hours=1)
+CANCELLATION_FAILED_EVENT: Final = "action.payment_link.cancellation_failed"
 POSSIBLE_DOUBLE_PAYMENT_REASON = "possible_duplicate_payment_requires_review"
 
 PENDING_RECOVERY_ACTION_STATUSES = frozenset(
@@ -412,6 +417,14 @@ async def prepare_late_authorization_compensation(
         "withdrawal_reason": recovery_case.link_withdrawal_reason,
     }
 
+    stays_with_person = (
+        recovery_case.link_withdrawal_reason in DEADLINE_REASONS
+        and recovery_case.status == RecoveryCaseStatus.ESCALATED.value
+    )
+    if payment_link_action is None and stays_with_person and not payment_succeeded:
+        raise RecoveryCompensationNotRequiredError(
+            f"The link of case {recovery_case.id} is over, and a person has the case",
+        )
     if payment_link_action is None:
         recovery_case.status = RecoveryCaseStatus.CANCELLED.value
         recovery_case.closed_at = detected_at
@@ -459,7 +472,8 @@ async def prepare_late_authorization_compensation(
             ),
         )
 
-    recovery_case.status = RecoveryCaseStatus.EXECUTING.value
+    if not stays_with_person:
+        recovery_case.status = RecoveryCaseStatus.EXECUTING.value
     recovery_case.closed_at = None
     recovery_case.close_reason = None
     recovery_case.version += 1
@@ -666,6 +680,7 @@ async def complete_late_authorization_compensation(
         # Store the link the lost answer was about, so the ledger can follow it.
         payment_link_action.provider_action_id = payment_link.payment_link_id
         payment_link_action.provider_action_url = payment_link.short_url
+        payment_link_action.provider_action_expires_at = payment_link.provider_expires_at
         payment_link_action.status = RecoveryActionStatus.SUCCEEDED.value
         payment_link_action.completed_at = completed_at
         payment_link_action.unconfirmed_since = None
@@ -789,16 +804,25 @@ async def complete_late_authorization_compensation(
     payment_link_action.provider_action_status = payment_link.status.value
     payment_link_action.last_error = None
 
-    recovery_case.status = RecoveryCaseStatus.CANCELLED.value
     recovery_case.active_payment_link_id = None
     recovery_case.next_action_at = None
-    recovery_case.closed_at = completed_at
-    recovery_case.close_reason = (
-        recovery_case.link_withdrawal_reason
-        if recovery_case.late_authorization_detected_at is None
-        and recovery_case.link_withdrawal_reason is not None
-        else "late_authorization_payment_link_cancelled"
-    )
+    if (
+        recovery_case.late_authorization_detected_at is None
+        and recovery_case.status == RecoveryCaseStatus.ESCALATED.value
+        and await dispute_is_reported(session, recovery_case.purchase_id)
+    ):
+        # The link is over. The dispute that a person has to decide is not.
+        recovery_case.closed_at = None
+        recovery_case.close_reason = None
+    else:
+        recovery_case.status = RecoveryCaseStatus.CANCELLED.value
+        recovery_case.closed_at = completed_at
+        recovery_case.close_reason = (
+            recovery_case.link_withdrawal_reason
+            if recovery_case.late_authorization_detected_at is None
+            and recovery_case.link_withdrawal_reason is not None
+            else "late_authorization_payment_link_cancelled"
+        )
     recovery_case.version += 1
 
     await append_recovery_audit_event(
@@ -883,7 +907,28 @@ async def record_late_authorization_compensation_failure(
     )
 
     payment_link_action.last_error = safe_error
-    recovery_case.status = RecoveryCaseStatus.EXECUTING.value
+    if recovery_case.link_withdrawal_reason in DEADLINE_REASONS:
+        # Such a link never ends by itself, so trying again must not go on unseen for ever.
+        failures = await session.scalar(
+            select(func.count())
+            .select_from(RecoveryAuditEvent)
+            .where(
+                RecoveryAuditEvent.recovery_action_id == payment_link_action.id,
+                RecoveryAuditEvent.event_type == CANCELLATION_FAILED_EVENT,
+            )
+        )
+        soon = (failures or 0) < len(LINK_SEARCH_DELAYS)
+        if recovery_case.late_authorization_detected_at is None:
+            # Once the purchase is paid, the link could take a second payment: no slowing down.
+            retry_delay = (
+                LINK_SEARCH_DELAYS[failures or 0] if soon else UNCONFIRMED_LINK_SEARCH_INTERVAL
+            )
+        if not soon:
+            recovery_case.status = RecoveryCaseStatus.ESCALATED.value
+        elif recovery_case.status != RecoveryCaseStatus.ESCALATED.value:
+            recovery_case.status = RecoveryCaseStatus.EXECUTING.value
+    else:
+        recovery_case.status = RecoveryCaseStatus.EXECUTING.value
     recovery_case.next_action_at = failed_at + retry_delay
     recovery_case.version += 1
 
@@ -891,7 +936,7 @@ async def record_late_authorization_compensation_failure(
         session,
         recovery_case_id=recovery_case.id,
         request=RecoveryAuditAppendRequest(
-            event_type=("action.payment_link.cancellation_failed"),
+            event_type=CANCELLATION_FAILED_EVENT,
             actor_type=RecoveryAuditActor.RAZORPAY,
             recovery_action_id=(payment_link_action.id),
             agent_run_id=(payment_link_action.agent_run_id),

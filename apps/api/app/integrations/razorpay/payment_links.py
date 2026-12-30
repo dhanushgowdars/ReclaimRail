@@ -345,6 +345,12 @@ class RazorpayPaymentLink(BaseModel):
             )
         return value
 
+    @field_validator("provider_expires_at", mode="before")
+    @classmethod
+    def zero_is_no_deadline(cls, value: object) -> object:
+        """Not the first second of 1970: that would read as a link that is over."""
+        return None if value == 0 else value
+
     @field_validator("provider_expires_at")
     @classmethod
     def require_aware_provider_expiry(
@@ -375,6 +381,14 @@ class RazorpayPaymentLink(BaseModel):
             )
 
         return self
+
+    def ends_by(self, deadline: datetime | None) -> bool:
+        """Razorpay itself says that it takes no money after this moment. Silence says nothing."""
+        return (
+            deadline is not None
+            and self.provider_expires_at is not None
+            and self.provider_expires_at <= deadline
+        )
 
 
 class RazorpayPaymentLinkCollection(BaseModel):

@@ -10,6 +10,7 @@ import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from enum import StrEnum
 from typing import Final, Literal, Self
 from uuid import UUID, uuid4
 
@@ -59,7 +60,7 @@ from app.domain.customer_messages.redaction import MAXIMUM_MESSAGE_LENGTH, redac
 from app.domain.investigation import InvestigationToolObservation
 from app.domain.promises.promise import HOLDING, PromiseReason, PromiseState
 from app.domain.recovery.contracts import PaymentTruthState
-from app.services.contact_permission_service import record_customer_stop
+from app.services.contact_permission_service import MAY_BE_A_STOP, record_customer_stop
 from app.services.customer_message_limits import MessageLimits, message_uses, next_utc_day, take
 from app.services.customer_message_readers import BoundedLookup, attempt_reading
 from app.services.decision_source import DecisionSource, reading_source
@@ -102,8 +103,17 @@ class IncomingCustomerMessage(BaseModel):
         return self
 
 
+MESSAGE_RESOLVED_EVENT: Final = "customer.message.resolved"
+
+
 class UnknownPurchaseError(LookupError):
     """No such purchase at this shop. Another shop's purchase looks exactly the same."""
+
+
+class MessageFinding(StrEnum):
+    """What a person found in a message that may be a stop."""
+
+    HARMLESS = "harmless"
 
 
 class MessageConflictError(ValueError):
@@ -1176,8 +1186,13 @@ async def resolve_customer_message(
     operator_id: str,
     reason: str,
     resolved_at: datetime,
+    finding: MessageFinding | None = None,
 ) -> None:
-    """A person has read the message. Only the pause ends: a stop and every other rule stay."""
+    """A person has read the message. Only the pause ends: a stop and every other rule stay.
+
+    ``finding`` is what they say about a message that may be a stop. Without it the message was
+    read and nothing more, and a word about an address that waited for it does not leave.
+    """
     _require_aware(resolved_at)
     operator, explanation = " ".join(operator_id.split()), " ".join(reason.split())
     if not 1 <= len(operator) <= 128 or not 3 <= len(explanation) <= 1000:
@@ -1191,6 +1206,8 @@ async def resolve_customer_message(
     stored = await session.get_one(CustomerMessage, message_id, with_for_update=True)
     if not stored.review_reasons or stored.resolved_at is not None:
         raise MessageConflictError("This message is not waiting for a person")
+    if finding is not None and not set(stored.review_reasons) & set(MAY_BE_A_STOP):
+        raise ValueError("Only a message that may be a stop can be found harmless")
     stored.resolved_at = resolved_at
     stored.resolved_by = operator
     stored.resolution = explanation
@@ -1198,13 +1215,14 @@ async def resolve_customer_message(
     await audit_message(
         session,
         cases=subject.cases,
-        event_type="customer.message.resolved",
+        event_type=MESSAGE_RESOLVED_EVENT,
         actor=RecoveryAuditActor.OPERATOR,
         data={
             "message_id": str(message_id),
             "operator_id": operator,
             "reason": explanation,
             "review_reasons": list(stored.review_reasons),
+            "finding": finding.value if finding is not None else None,
         },
         occurred_at=resolved_at,
     )

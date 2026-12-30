@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 from contextlib import nullcontext
 from dataclasses import replace
 
@@ -11,6 +11,7 @@ import pytest
 from app.domain.payments.failures import VagueFailures
 from app.simulation import reclaimrail, world
 from app.simulation.breakdown import HIGH_AMOUNT_MINOR, failure_is_uncertain
+from app.simulation.commercial.link_ends import links_that_end
 from app.simulation.database import SimulationDatabases
 from app.simulation.experiments import CAUTION, CLASSIFICATION, LOCKED_SEEDS
 from app.simulation.purchases import FailureKind, PurchaseSet, build_purchases
@@ -27,6 +28,12 @@ needs_database = pytest.mark.skipif(
 )
 LARGE, LARGE_WRONG, NIGHT, UNCLEAR = range(4)
 SMALL_AMOUNT = 50_000
+
+
+@pytest.fixture(autouse=True)
+def simulated_links_name_their_end() -> Iterator[None]:
+    with links_that_end():
+        yield
 
 
 def four() -> PurchaseSet:

@@ -181,6 +181,7 @@ def test_terminal_provider_outcome_closes_case_without_recovery(
         closed_at=None,
         close_reason=None,
         active_payment_link_id="plink_reconciliation_001",
+        link_withdrawal_reason=None,
         next_action_at=RECONCILED_AT,
         version=3,
     )

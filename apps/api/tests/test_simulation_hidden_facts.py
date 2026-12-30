@@ -8,7 +8,7 @@ nothing that is done before that future begins.
 import ast
 import asyncio
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import fields, replace
 from pathlib import Path
 from typing import Any, cast
@@ -17,6 +17,7 @@ import pytest
 
 from app.simulation import world
 from app.simulation.approaches import BasicAgent, SimpleRules
+from app.simulation.commercial.link_ends import links_that_end
 from app.simulation.database import SimulationDatabases
 from app.simulation.experiments import TIMING, play
 from app.simulation.purchases import Checkout, HiddenFacts, PurchaseSet, build_purchases
@@ -44,6 +45,12 @@ HIDDEN_NAMES = {item.name for item in fields(HiddenFacts)} - {"kind"} | {
     "_owner",
 }
 TOOLS = tuple(name for name in vars(ShopTools) if not name.startswith("_"))
+
+
+@pytest.fixture(autouse=True)
+def simulated_links_name_their_end() -> Iterator[None]:
+    with links_that_end():
+        yield
 
 
 def _names(tree: ast.AST) -> set[str]:

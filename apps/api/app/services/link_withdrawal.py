@@ -12,8 +12,23 @@ from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.db.models.recovery import RecoveryAction, RecoveryActionStatus, RecoveryCase
+from app.db.models.recovery import (
+    RecoveryAction,
+    RecoveryActionStatus,
+    RecoveryAuditActor,
+    RecoveryCase,
+)
 from app.domain.recovery import RecoveryActionType, RecoveryCaseStatus
+from app.services.purchase_service import (
+    AFTER_DEADLINE_REASON,
+    NO_DEADLINE_REASON,
+    TERMINAL_CASE_STATUS_VALUES,
+)
+from app.services.recovery_audit_store import (
+    RecoveryAuditAppendRequest,
+    append_recovery_audit_event,
+)
+from app.services.recovery_limits import dispute_is_reported
 
 # The shop ended the purchase or changed its amount, so our link may not take the money.
 ENDED_BY_SHOP_REASON: Final = "purchase_ended_by_shop"
@@ -21,6 +36,7 @@ AMOUNT_CHANGED_REASON: Final = "purchase_amount_changed_by_shop"
 SAID_BY_THE_SHOP: Final = frozenset({ENDED_BY_SHOP_REASON, AMOUNT_CHANGED_REASON})
 # Our own rules ended the recovery while its link was open.
 RECOVERY_STOPPED_REASON: Final = "recovery_stopped"
+DEADLINE_EVENT: Final = "action.payment_link.deadline_not_kept"
 # How long after each empty search for a link whose answer was lost the next one follows.
 LINK_SEARCH_DELAYS: Final = (timedelta(seconds=30), timedelta(minutes=2), timedelta(minutes=10))
 # The beginning of ``last_error`` of a step that needed a person and had none.
@@ -123,6 +139,59 @@ def link_may_exist(recovery_case: RecoveryCase, actions: Iterable[RecoveryAction
         recovery_case.active_payment_link_id is not None
         or action_of_unrecorded_link(actions) is not None
     )
+
+
+async def withdraw_link_past_deadline(
+    session: AsyncSession,
+    recovery_case: RecoveryCase,
+    action: RecoveryAction,
+    *,
+    provider_says: datetime | None,
+    must_end_by: datetime | None,
+    at: datetime,
+) -> bool:
+    """Take back a link that Razorpay would keep open for longer than we allowed.
+
+    Until Razorpay confirms the end, the case stays open with its reason, nobody is written to and
+    no other way to pay is made. The caller holds the case and has seen that the link is payable.
+    """
+    if (
+        recovery_case.link_withdrawal_reason is not None
+        or recovery_case.status in TERMINAL_CASE_STATUS_VALUES
+        or recovery_case.active_payment_link_id != action.provider_action_id
+    ):
+        return False
+    kept = provider_says is not None and must_end_by is not None and provider_says <= must_end_by
+    recovery_case.link_withdrawal_reason = AFTER_DEADLINE_REASON if kept else NO_DEADLINE_REASON
+    # A dispute stays with its person. It does not end with the link.
+    with_a_person = (
+        recovery_case.status == RecoveryCaseStatus.ESCALATED.value
+        and await dispute_is_reported(session, recovery_case.purchase_id)
+    )
+    if not with_a_person:
+        recovery_case.status = RecoveryCaseStatus.WAITING.value
+    recovery_case.next_action_at = None
+    recovery_case.version += 1
+    await append_recovery_audit_event(
+        session,
+        recovery_case_id=recovery_case.id,
+        request=RecoveryAuditAppendRequest(
+            event_type=DEADLINE_EVENT,
+            actor_type=RecoveryAuditActor.POLICY,
+            recovery_action_id=action.id,
+            agent_run_id=action.agent_run_id,
+            event_data={
+                "reason": recovery_case.link_withdrawal_reason,
+                "payment_link_id": action.provider_action_id,
+                "must_end_by": must_end_by.isoformat() if must_end_by is not None else None,
+                "razorpay_says": provider_says.isoformat() if provider_says is not None else None,
+                "next_step": "cancel_the_link_at_razorpay",
+                "with_a_person": with_a_person,
+            },
+            occurred_at=at,
+        ),
+    )
+    return True
 
 
 async def stop_case(

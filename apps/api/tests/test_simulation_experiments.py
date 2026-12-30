@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -13,6 +13,7 @@ import pytest
 from app.domain.payments import DEFAULT_FAILURE_POLICY, VagueFailures
 from app.simulation import amendments, breakdown, experiments, fingerprints, resumable
 from app.simulation.breakdown import LostBecause, gap_lines, person_tasks, summarize
+from app.simulation.commercial.link_ends import links_that_end
 from app.simulation.experiments import (
     ACCEPTED_LATE_CHANCE,
     AS_BEFORE,
@@ -41,6 +42,12 @@ PRIMARY = {"hold_hours": 24.0, "settle_minutes": 1.0, "reminder": 1.0}
 
 
 # --- The breakdown adds up. --------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def simulated_links_name_their_end() -> Iterator[None]:
+    with links_that_end():
+        yield
 
 
 @pytest.fixture(scope="module")

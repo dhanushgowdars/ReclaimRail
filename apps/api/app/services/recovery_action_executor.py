@@ -35,8 +35,13 @@ from app.integrations.razorpay.payment_links import (
     RazorpayPaymentLinkProvider,
     RazorpayPaymentLinkProviderError,
     RazorpayPaymentLinkRequest,
+    RazorpayPaymentLinkStatus,
 )
-from app.services.link_withdrawal import LINK_SEARCH_DELAYS, stop_case
+from app.services.link_withdrawal import (
+    LINK_SEARCH_DELAYS,
+    stop_case,
+    withdraw_link_past_deadline,
+)
 from app.services.outside_collection import lock_against_other_agents
 from app.services.purchase_service import (
     attach_recovery_link_order,
@@ -981,9 +986,8 @@ async def complete_recovery_payment_link_action(
     action.provider_action_id = payment_link.payment_link_id
     action.provider_action_status = payment_link.status.value
     action.provider_action_url = payment_link.short_url
-    action.provider_action_expires_at = (
-        payment_link.provider_expires_at or prepared.request.expire_by
-    )
+    # What Razorpay says, also when it says nothing. Our own request is no proof of an end.
+    action.provider_action_expires_at = payment_link.provider_expires_at
     action.completed_at = completed_at
     action.rate_limited_since = None
     action.last_error = None
@@ -1014,6 +1018,11 @@ async def complete_recovery_payment_link_action(
                 ),
                 "reference_id": (payment_link.reference_id),
                 "recovered_existing_link": (recovered_existing_link),
+                "must_end_by": (
+                    prepared.request.expire_by.isoformat()
+                    if prepared.request.expire_by is not None
+                    else None
+                ),
             },
             occurred_at=completed_at,
         ),
@@ -1026,7 +1035,20 @@ async def complete_recovery_payment_link_action(
         order_id=payment_link.order_id,
         observed_at=completed_at,
     )
-    await plan_message_again_if_lost(session, recovery_case, noticed_at=completed_at)
+    withdrawn = (
+        payment_link.status is RazorpayPaymentLinkStatus.CREATED
+        and not payment_link.ends_by(prepared.request.expire_by)
+        and await withdraw_link_past_deadline(
+            session,
+            recovery_case,
+            action,
+            provider_says=payment_link.provider_expires_at,
+            must_end_by=prepared.request.expire_by,
+            at=completed_at,
+        )
+    )
+    if not withdrawn:
+        await plan_message_again_if_lost(session, recovery_case, noticed_at=completed_at)
 
     return RecoveryActionExecutionResult(
         action_id=action.id,

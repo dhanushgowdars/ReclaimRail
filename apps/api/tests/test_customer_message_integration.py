@@ -650,6 +650,50 @@ async def test_people_need_the_right_token_to_read_and_to_answer(
     assert (await stored(shop, UUID(message_id))).resolution == answer["reason"]
 
 
+@pytest.mark.asyncio
+async def test_only_an_operator_can_find_a_message_harmless(
+    shop: Shop,  # noqa: F811
+    client: TestClient,
+) -> None:
+    """Reading and finding harmless are two answers, and the history says which one it was."""
+    case_id = await shop.failed_case()
+    message_id, refund = (
+        client.post(**request(shop.account_id, shop.order_id, text=text, message_id=name)).json()[
+            "message_id"
+        ]
+        for name, text in (("m-1", "How many times will you people message me"), ("m-2", "refund"))
+    )
+    base = app.dependency_overrides[get_settings]()
+    app.dependency_overrides[get_settings] = lambda: base.model_copy(
+        update={"recovery_operator_access_token": SecretStr("operator-secret")}
+    )
+
+    def resolve(message: str, finding: object, token: str = "operator-secret") -> int:
+        return client.post(
+            f"/recovery/customer-messages/{message}/resolve",
+            json={"operator_id": "asha", "reason": "Only a complaint", "finding": finding},
+            headers={"X-ReclaimRail-Operator-Token": token},
+        ).status_code
+
+    assert resolve(message_id, "harmless", token="somebody else") in {401, 403}
+    assert resolve(message_id, "no stop, I think") == 422
+    assert resolve(refund, "harmless") == 422
+    assert resolve(message_id, "harmless") == 204
+    assert resolve(message_id, "harmless") == 409
+    assert resolve(refund, None) == 204
+    async with shop.sessions() as session:
+        events = await session.scalars(
+            select(RecoveryAuditEvent.event_data)
+            .where(
+                RecoveryAuditEvent.recovery_case_id == case_id,
+                RecoveryAuditEvent.event_type == "customer.message.resolved",
+            )
+            .order_by(RecoveryAuditEvent.sequence_number)
+        )
+        found = [(data["message_id"], data["operator_id"], data["finding"]) for data in events]
+    assert found == [(message_id, "asha", "harmless"), (refund, "asha", None)]
+
+
 # --- AI readers with stored evidence. Their answers are written by us. --------------------------
 
 

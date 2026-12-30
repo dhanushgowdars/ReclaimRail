@@ -65,6 +65,7 @@ from app.services.contact_permission_service import (
 from app.services.outside_collection import lock_against_other_agents
 from app.services.payment_check_service import check_purchase_payments_now
 from app.services.pre_contact_check import (
+    LINK_IS_NO_USE,
     VISIBILITY,
     Clock,
     FreshAnswer,
@@ -308,7 +309,7 @@ def _never(reason: ReminderReason) -> ReminderDecision:
 
 def _problem_decision(problem: PreContactProblem, *, now: datetime) -> ReminderDecision:
     """Anything unclear postpones the reminder. Only a link that is over ends it."""
-    if problem is PreContactProblem.LINK_NOT_ACTIVE:
+    if problem in LINK_IS_NO_USE:
         return _never(ReminderReason.LINK_NOT_ACTIVE)
     moved = {PreContactProblem.PAYMENT_BEING_CHECKED, PreContactProblem.FACTS_CHANGED}
     return later(

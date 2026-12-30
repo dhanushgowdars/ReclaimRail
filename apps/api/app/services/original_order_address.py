@@ -34,6 +34,7 @@ from app.domain.recovery import (
     TEMPORARY_GUARDRAILS,
     RecoveryActionProposal,
     RecoveryActionType,
+    RecoveryCaseSnapshot,
     RecoveryCaseStatus,
     RecoveryGuardrail,
     evaluate_recovery_proposal,
@@ -534,6 +535,27 @@ async def known_facts(
     )
 
 
+async def snapshot_now(
+    session: AsyncSession, found: LockedAddress, *, now: datetime
+) -> RecoveryCaseSnapshot:
+    recovery_case = found.recovery_case
+    incident = await load_active_recovery_incident_context(
+        session,
+        source_incident_id=recovery_case.source_incident_id,
+        currency=recovery_case.currency,
+        payment_method=recovery_case.payment_method,
+        payment_attempt_id=recovery_case.payment_attempt_id,
+        as_of=now,
+    )
+    return build_recovery_case_snapshot(
+        recovery_case,
+        found.attempt,
+        incident_severity=incident.severity if incident is not None else None,
+        purchase_paid=found.purchase.status == PurchaseStatus.PAID.value,
+        limits=found.limits,
+    )
+
+
 async def refusal_now(
     session: AsyncSession, found: LockedAddress, *, now: datetime, we_ask: bool = False
 ) -> PageAnswer | None:
@@ -546,27 +568,12 @@ async def refusal_now(
     pause between messages, the open address itself, and the amount above which a person must
     have agreed before the address was made.
     """
-    recovery_case = found.recovery_case
-    incident = await load_active_recovery_incident_context(
-        session,
-        source_incident_id=recovery_case.source_incident_id,
-        currency=recovery_case.currency,
-        payment_method=recovery_case.payment_method,
-        payment_attempt_id=recovery_case.payment_attempt_id,
-        as_of=now,
-    )
     snapshot = replace(
-        build_recovery_case_snapshot(
-            recovery_case,
-            found.attempt,
-            incident_severity=incident.severity if incident is not None else None,
-            purchase_paid=found.purchase.status == PurchaseStatus.PAID.value,
-            limits=found.limits,
-        ),
+        await snapshot_now(session, found, now=now),
         recovery_attempt_count=0,
         customer_message_count=0,
         last_customer_contact_at=None,
-        pay_address_live=False,
+        pay_address_live=found.limits.link_without_end,
     )
     if not we_ask:
         snapshot = replace(

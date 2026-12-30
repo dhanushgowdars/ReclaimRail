@@ -57,6 +57,7 @@ from app.services.outside_collection import (
 )
 from app.services.payment_promise_store import load_promise_hold
 from app.services.purchase_report_store import load_shop_standing
+from app.services.purchase_service import DEADLINE_REASONS, TERMINAL_CASE_STATUS_VALUES
 from app.services.recovery_stop_service import load_active_stop_scopes
 from app.services.shop_identity_service import shop_is_not_proven
 
@@ -143,6 +144,8 @@ class PurchaseRecoveryLimits:
     payment_evidence_conflict: bool = False
     outage_resume_at: datetime | None = None
     pay_address_live: bool = False
+    # Another case's link has no confirmed end, and Razorpay has not confirmed that it is over.
+    link_without_end: bool = False
     # What the shop reported about this purchase in signed messages.
     standing: Standing = NOTHING_REPORTED
     promise: ContactHold | None = None
@@ -263,6 +266,18 @@ async def load_purchase_recovery_limits(
                                 ResumeSession.state != "paid",
                             ),
                         ),
+                    ),
+                ),
+            ),
+        ),
+        link_without_end=bool(
+            await session.scalar(
+                select(
+                    exists().where(
+                        RecoveryCase.purchase_id == purchase_id,
+                        RecoveryCase.link_withdrawal_reason.in_(DEADLINE_REASONS),
+                        RecoveryCase.active_payment_link_id.is_not(None),
+                        RecoveryCase.status.not_in(TERMINAL_CASE_STATUS_VALUES),
                     ),
                 ),
             ),
@@ -457,7 +472,7 @@ def build_recovery_case_snapshot(
         new_order_until=limits.new_order_until,
         payment_evidence_conflict=limits.payment_evidence_conflict,
         outage_resume_at=limits.outage_resume_at,
-        pay_address_live=limits.pay_address_live,
+        pay_address_live=limits.pay_address_live or limits.link_without_end,
         purchase_ended=ended,
         purchase_amount_changed=not ended
         and why_not_to_ask(

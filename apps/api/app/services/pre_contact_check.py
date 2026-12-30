@@ -52,6 +52,8 @@ VISIBILITY: Final = "known_orders_only"
 
 class PreContactProblem(StrEnum):
     LINK_NOT_ACTIVE = "link_not_active"
+    # Razorpay does not say that the link ends when we allowed it to end at the latest.
+    LINK_DEADLINE_NOT_CONFIRMED = "link_deadline_not_confirmed"
     PAYMENT_BEING_CHECKED = "payment_being_checked"
     RAZORPAY_UNAVAILABLE = "razorpay_unavailable"
     ANSWER_INCOMPLETE = "answer_incomplete"
@@ -168,7 +170,7 @@ async def _ask_about_order(
 
 
 async def _ask_about_link(
-    provider: RazorpayPaymentLinkProvider | None, link_id: str
+    provider: RazorpayPaymentLinkProvider | None, link_id: str, *, must_end_by: datetime | None
 ) -> PreContactProblem | None:
     if provider is None:
         raise ValueError("A link can only be checked with its provider")
@@ -179,13 +181,21 @@ async def _ask_about_link(
         return PreContactProblem.LINK_NOT_ACTIVE
     if link.status is not RazorpayPaymentLinkStatus.CREATED:
         return PreContactProblem.PAYMENT_BEING_CHECKED
+    if not link.ends_by(must_end_by):
+        return PreContactProblem.LINK_DEADLINE_NOT_CONFIRMED
     return None
 
 
 async def _ask(providers: PreContactProviders, known: KnownFacts) -> PreContactProblem | None:
+    no_deadline = None
     if known.link_id is not None:
-        problem = await _ask_about_link(providers.links, known.link_id)
-        if problem is not None:
+        problem = await _ask_about_link(
+            providers.links, known.link_id, must_end_by=known.link_expires_at
+        )
+        if problem is PreContactProblem.LINK_DEADLINE_NOT_CONFIRMED:
+            # Said last: it must never hide a payment that has to be checked.
+            no_deadline = problem
+        elif problem is not None:
             return problem
     if known.to_pay is not None:
         problem = await _ask_about_order(providers.orders, known.to_pay)
@@ -209,7 +219,7 @@ async def _ask(providers: PreContactProviders, known: KnownFacts) -> PreContactP
     # The waiting time after a failure starts only when we know the failure (DEC-192).
     if unjudged and known.to_pay is not None:
         return PreContactProblem.ATTEMPT_NOT_JUDGED
-    return None
+    return no_deadline
 
 
 async def ask_razorpay(
@@ -233,9 +243,18 @@ def judge_answer(
         return answer.problem
     if answer.known != known_now:
         return PreContactProblem.FACTS_CHANGED
+    if known_now.link_expires_at is not None and now >= known_now.link_expires_at:
+        # Razorpay can be late in ending it. Nobody is sent to a link that is over for us.
+        return PreContactProblem.LINK_NOT_ACTIVE
     if not timedelta(0) <= now - answer.asked_at <= EVIDENCE_MAX_AGE:
         return PreContactProblem.ANSWER_TOO_OLD
     return None
+
+
+# The link will not become a good one by waiting.
+LINK_IS_NO_USE: Final = frozenset(
+    {PreContactProblem.LINK_NOT_ACTIVE, PreContactProblem.LINK_DEADLINE_NOT_CONFIRMED}
+)
 
 
 def next_try(known: KnownFacts, *, times_before: int, now: datetime) -> datetime | None:

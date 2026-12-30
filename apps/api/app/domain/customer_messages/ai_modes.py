@@ -1,15 +1,17 @@
-"""Off, recorded, shadow, live: what one part of the AI may do at one shop.
+"""Off, recorded, shadow, assist, live: what one part of the AI may do at one shop.
 
 | Mode | Asks a provider | Effect of an answer |
 | --- | --- | --- |
 | off | no | none. The product runs on its rules |
 | recorded | no, saved answers are played again | none. A person sees it |
 | shadow | yes | none. A person sees it |
+| assist | yes | it can add care, and nothing else: a pause for a person, a look at the payment |
 | live | yes | inside the limits of the part |
 
 Each part has its own mode. A shop or part without a stored mode is off; only saved answers to
-messages follow the setting. Shadow costs money, so it needs an approved budget. Live needs every
-gate, and today none has passed.
+messages follow the setting. Shadow costs money, so it needs an approved budget. Assist and live
+need every gate, and today none has passed. Assist exists for the reader of messages only, and only
+beside a Razorpay Test Mode key.
 """
 
 from collections.abc import Mapping, Sequence
@@ -36,11 +38,17 @@ class AIMode(StrEnum):
     OFF = "off"
     RECORDED = "recorded"
     SHADOW = "shadow"
+    ASSIST = "assist"
     LIVE = "live"
 
     @property
     def asks_a_provider(self) -> bool:
-        return self in {AIMode.SHADOW, AIMode.LIVE}
+        return self in {AIMode.SHADOW, AIMode.ASSIST, AIMode.LIVE}
+
+    @property
+    def adds_care(self) -> bool:
+        """May an answer make the product more careful? Never less, in no mode."""
+        return self in {AIMode.ASSIST, AIMode.LIVE}
 
     @property
     def answers_count(self) -> bool:
@@ -71,6 +79,8 @@ GATES: Final[Mapping[AIMode, tuple[Gate, ...]]] = {
     AIMode.OFF: (),
     AIMode.RECORDED: (),
     AIMode.SHADOW: (Gate.BUDGET,),
+    # The same as live. Whether fewer are enough beside Test Mode is for the owner to decide.
+    AIMode.ASSIST: tuple(Gate),
     AIMode.LIVE: tuple(Gate),
 }
 
@@ -102,10 +112,16 @@ def missing_gates(
     return tuple(gate for gate in GATES[mode] if gate not in have)
 
 
+# Only what a customer wrote can ask for more care. The other parts have nothing to add it to.
+MAY_ASSIST: Final = frozenset({AIPart.MESSAGE_READER})
+
+
 class ModeRefusal(StrEnum):
     GATES_MISSING = "gates_missing"
     # Live follows on shadow, never on off or recorded.
     NOT_FROM_SHADOW = "live_only_after_shadow"
+    ASSIST_NOT_FROM_SHADOW = "assist_only_after_shadow"
+    NO_ASSIST_FOR_THIS_PART = "this_part_cannot_assist"
     # The part was sent back to shadow and no person has looked at why.
     NOTICE_OPEN = "a_person_has_to_look_first"
     # No table can keep a mode of this part.
@@ -136,18 +152,23 @@ def refusal_of(
     """Why the mode may not be set. Going down is always possible."""
     if current.part in NOT_STORED_YET:
         return ModeRefusal.NOT_STORED_YET, ()
-    if to is not AIMode.LIVE and _ORDER.index(to) <= _ORDER.index(current.mode):
+    if to is AIMode.ASSIST and current.part not in MAY_ASSIST:
+        return ModeRefusal.NO_ASSIST_FOR_THIS_PART, ()
+    down = _ORDER.index(current.mode) - _ORDER.index(to)
+    if down > 0 or (down == 0 and not to.adds_care):
         return None
     missing = missing_gates(to, part=current.part, reader_version=reader_version, passed=passed)
     if missing:
         return ModeRefusal.GATES_MISSING, missing
-    if to is AIMode.LIVE:
+    if to.adds_care:
         if current.open_notice is not None:
             return ModeRefusal.NOTICE_OPEN, ()
-        if current.mode not in {AIMode.SHADOW, AIMode.LIVE} or (
-            current.reader_version != reader_version
-        ):
-            return ModeRefusal.NOT_FROM_SHADOW, ()
+        if current.mode not in {AIMode.SHADOW, to} or current.reader_version != reader_version:
+            return (
+                ModeRefusal.NOT_FROM_SHADOW
+                if to is AIMode.LIVE
+                else ModeRefusal.ASSIST_NOT_FROM_SHADOW
+            ), ()
     return None
 
 
@@ -175,7 +196,7 @@ class DemotionRule:
             raise ValueError("The window has answers and the share is between 0 and 1")
 
     def exceeded(self, latest: Sequence[AnswerFate]) -> bool:
-        """``latest``: the last answers in live, the newest first.
+        """``latest``: the last answers that could have an effect, the newest first.
 
         Counted against the whole window from the first answer on. So a bad start does not have to
         wait for 50 answers, and one bad answer out of two does not end it either.

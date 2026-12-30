@@ -71,21 +71,20 @@ async def count_in_product(
     open_ids = [item.message_id for item in noticed if item.message_id in messages]
     languages: dict[UUID, str] = {}
     read_by_a_model: set[UUID] = set()
-    for message_id, reader, shadow, outcome, spoken in await session.execute(
+    for message_id, reader, outcome, spoken in await session.execute(
         select(
             CustomerMessageReading.message_id,
             CustomerMessageReading.reader,
-            CustomerMessageReading.shadow,
             CustomerMessageReading.outcome,
             CustomerMessageReading.languages,
         )
         .join(CustomerMessage, CustomerMessage.id == CustomerMessageReading.message_id)
         .where(*of_the_time)
     ):
-        if shadow and outcome != "failed":
-            read_by_a_model.add(message_id)
-        elif not shadow and reader == RuleReader.name:
+        if reader == RuleReader.name:
             languages[message_id] = "+".join(sorted(spoken)) or "not_known"
+        elif outcome != "failed":
+            read_by_a_model.add(message_id)
 
     def part(ids: Sequence[UUID]) -> dict[str, Any]:
         said = Counter(reviews[i].decision for i in ids if i in reviews)

@@ -57,11 +57,11 @@ class ModeStore(Protocol):
         """False: this call is recorded already."""
         ...
 
-    async def latest_live(
+    async def latest_with_effect(
         self, account_id: str, part: AIPart, *, since_version: int, limit: int
     ) -> tuple[AnswerFate, ...]:
-        """Answers that came, no missing ones, of calls that began in live at this version of the
-        mode or later. The newest first."""
+        """Answers that came, no missing ones, of calls that began in a mode with an effect, at this
+        version of the mode or later. The newest first."""
         ...
 
 
@@ -87,13 +87,14 @@ class ModesInMemory:
         self.answers.append(answer)
         return True
 
-    async def latest_live(
+    async def latest_with_effect(
         self, account_id: str, part: AIPart, *, since_version: int, limit: int
     ) -> tuple[AnswerFate, ...]:
         found = [
             item
             for item in self.answers
-            if (item.account_id, item.part, item.mode) == (account_id, part, AIMode.LIVE)
+            if (item.account_id, item.part) == (account_id, part)
+            and item.mode.adds_care
             and item.mode_version >= since_version
             and item.fate is not AnswerFate.NO_ANSWER
         ]
@@ -114,6 +115,8 @@ class ReaderMode:
     mode: AIMode
     # Why it is off, for the person who asks. None while it runs.
     why_off: str | None = None
+    # Of the stored mode. 0: nobody chose one.
+    version: int = 0
 
 
 class ModeRefusedError(RuntimeError):
@@ -155,7 +158,7 @@ class AIModes:
             stored.reader_version != reader_version
             # Asked again each time: a gate that was taken back ends the mode with it.
             # What was sent back has no effect, in no mode, until a person has looked.
-            or (mode.answers_count and stored.open_notice is not None)
+            or (mode.adds_care and stored.open_notice is not None)
             or missing_gates(
                 mode,
                 part=stored.part,
@@ -192,7 +195,7 @@ class AIModes:
         held = self._in_force(stored, reader_version=reader_version)
         # Saved answers were allowed, and this reader would ask a provider.
         if held is not AIMode.OFF and held.asks_a_provider == self._ceiling.asks_a_provider:
-            return ReaderMode(held)
+            return ReaderMode(held, version=stored.version)
         wanted = lower_of(self._ceiling, stored.mode)
         missing = missing_gates(
             wanted,
@@ -264,14 +267,14 @@ class AIModes:
         """Keep what became of an answer. Returns the new mode when the part went back to shadow.
 
         The rule is looked at after every answer, also one that is recorded already: a crash after
-        the last refused one must not leave the part in live.
+        the last refused one must not leave the part in live or in assist.
         """
         await self._store.add_answer(answer)
         for _ in range(3):
             stored = await self._store.get(answer.account_id, answer.part)
-            if stored is None or stored.mode is not AIMode.LIVE:
+            if stored is None or not stored.mode.adds_care:
                 return None
-            latest = await self._store.latest_live(
+            latest = await self._store.latest_with_effect(
                 answer.account_id,
                 answer.part,
                 since_version=stored.version,
@@ -293,8 +296,13 @@ class AIModes:
         raise ModeConflictError("The mode keeps changing")
 
     async def may_count(
-        self, account_id: str, part: AIPart, *, reader_version: str, began: PartMode
+        self,
+        account_id: str,
+        part: AIPart,
+        *,
+        reader_version: str,
+        began: PartMode | ReaderMode,
     ) -> bool:
         """Asked again just before an answer has an effect: the part may have been moved since."""
         now = await self.current(account_id, part, reader_version=reader_version)
-        return now.mode.answers_count and (now.mode, now.version) == (began.mode, began.version)
+        return now.mode.adds_care and (now.mode, now.version) == (began.mode, began.version)

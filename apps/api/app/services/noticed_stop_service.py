@@ -1,7 +1,7 @@
-"""A "stop" that only a reading without effect saw, put before a person (AR-14, AR-17).
+"""A "stop" that only a model saw, put before a person (AR-14, AR-17).
 
 The written rules act on every clear stop at once. A saved or compared reading of a model may see
-one that they miss. It changes nothing by itself: a person reads the message and decides. "Stop"
+one that they miss. It ends no contact by itself: a person reads the message and decides. "Stop"
 then works like every other stop. Each answer is kept, because it is the evidence for the open
 question how many stops the rules miss.
 """
@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models.customer_message import CustomerMessage, CustomerMessageReading
 from app.db.models.payment_promise import NoticedStopReview, PaymentPromiseRecord
 from app.db.models.recovery import RecoveryAuditActor
+from app.domain.customer_messages.baseline import RuleReader
 from app.domain.customer_messages.claims import ClaimKind
 from app.domain.promises.promise import PromiseReason
 from app.services.contact_permission_service import record_customer_stop
@@ -26,7 +27,7 @@ from app.services.customer_message_service import audit_message, lock_subject
 
 _SEEN_BY_A_READING: Final = exists().where(
     CustomerMessageReading.message_id == CustomerMessage.id,
-    CustomerMessageReading.shadow.is_(True),
+    CustomerMessageReading.reader != RuleReader.name,
     CustomerMessageReading.claims.contains([{"kind": ClaimKind.STOP_CONTACT.value}]),
 )
 _SEEN_WITH_A_PROMISE: Final = exists().where(
@@ -63,7 +64,7 @@ async def _seen_by(session: AsyncSession, message_id: UUID) -> tuple[str, ...]:
         select(CustomerMessageReading.reader, CustomerMessageReading.reader_version)
         .where(
             CustomerMessageReading.message_id == message_id,
-            CustomerMessageReading.shadow.is_(True),
+            CustomerMessageReading.reader != RuleReader.name,
             CustomerMessageReading.claims.contains([{"kind": ClaimKind.STOP_CONTACT.value}]),
         )
         .order_by(CustomerMessageReading.read_at, CustomerMessageReading.id)

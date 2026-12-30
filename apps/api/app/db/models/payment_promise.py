@@ -95,7 +95,11 @@ class PaymentPromiseRecord(Base):
 
 
 class AIPartModeRecord(Base):
-    """The mode of one part at one shop. ``live`` is refused here: no gate has passed."""
+    """The mode of one part at one shop. ``live`` is refused here: no gate has passed.
+
+    ``assist`` can be kept for the reader of messages only. Whether it has an effect is decided by
+    its gates each time.
+    """
 
     __tablename__ = "ai_part_modes"
     __table_args__ = (
@@ -104,7 +108,11 @@ class AIPartModeRecord(Base):
             "'purchase_investigator')",
             name="ck_ai_part_modes_part",
         ),
-        CheckConstraint("mode IN ('off', 'recorded', 'shadow')", name="ck_ai_part_modes_not_live"),
+        CheckConstraint(
+            "mode IN ('off', 'recorded', 'shadow') "
+            "OR (mode = 'assist' AND part = 'message_reader')",
+            name="ck_ai_part_modes_not_live",
+        ),
         CheckConstraint("version >= 1", name="ck_ai_part_modes_version"),
     )
 
@@ -127,7 +135,8 @@ class AIPartAnswerRecord(Base):
         Index("ix_ai_part_answers_part", "account_id", "part", "answered_at"),
         CheckConstraint(
             "part IN ('message_reader', 'promise_reader', 'failure_explanation', "
-            "'purchase_investigator') AND mode IN ('off', 'recorded', 'shadow', 'live') "
+            "'purchase_investigator') AND mode IN ('off', 'recorded', 'shadow', "
+            "'assist', 'live') "
             "AND fate IN ('used', 'refused', 'no_answer') AND mode_version >= 0",
             name="ck_ai_part_answers_values",
         ),

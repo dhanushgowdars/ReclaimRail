@@ -31,6 +31,7 @@ from app.db.models.recovery import (
     RecoveryApprovalStatus,
     RecoveryCase,
 )
+from app.domain.customer_messages.baseline import RuleReader
 from app.domain.customer_messages.claims import ClaimKind
 from app.domain.incidents.downtime import Match
 from app.domain.incidents.lifecycle import counts_until
@@ -319,7 +320,7 @@ async def _statements(
         .where(
             CustomerMessage.purchase_id.in_(purchase_ids),
             CustomerMessage.received_at <= as_of,
-            CustomerMessageReading.shadow.is_(read_by_ai),
+            (CustomerMessageReading.reader != RuleReader.name).is_(read_by_ai),
         )
         .order_by(CustomerMessage.sent_at, CustomerMessage.id),
     )
@@ -346,7 +347,7 @@ async def _statements(
 async def load_ai_statements(
     session: AsyncSession, *, purchase_id: UUID, account_id: str | None, as_of: datetime
 ) -> tuple[StatementRecord, ...]:
-    """What a model read in the same messages. Nobody acted on it and it is not a fact.
+    """What a model read in the same messages. It is not a fact. In "assist" it may have added care.
 
     It is never part of ``PurchaseFacts``. A caller that shows it has to say where it comes from.
     """

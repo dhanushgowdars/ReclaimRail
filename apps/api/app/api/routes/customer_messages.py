@@ -196,7 +196,7 @@ class ReadingSourceResponse(_View):
 
 
 class ReadingResponse(_View):
-    """What one reader saw: the rules, or an AI whose reading has no effect (``shadow``)."""
+    """What one reader saw: the rules, or an AI. With ``shadow`` its reading has no effect."""
 
     source: ReadingSourceResponse
     reader: str
@@ -212,7 +212,7 @@ class ReadingResponse(_View):
 
 
 class AIComparisonResponse(_View):
-    """What the AI would have said. Nothing in it was applied."""
+    """What the AI said beside the rules. ``changed`` in the receipt names the care it added."""
 
     state: str
     reason: str | None
@@ -223,6 +223,30 @@ class AIComparisonResponse(_View):
 class OpenDecisionResponse(_View):
     question: Literal["read_the_message", "is_it_a_stop", "which_day"]
     because: list[str]
+
+
+class DetectedResponse(_View):
+    seen_by: Literal["rules", "model", "both"]
+    says: str
+    words: str | None
+    clear: bool
+    # Only our records confirm a claim about money. A model never does.
+    confirmed: bool
+    our_records: str
+    evidence_ids: list[str]
+
+
+class ExplanationResponse(_View):
+    """The message in plain words for a person. Fixed sentences, chosen by code."""
+
+    detected: list[DetectedResponse]
+    uncertain: list[str]
+    done: list[str]
+    why_a_person: list[str]
+    next_step: str
+    ai: str
+    # May be shown where the customer wrote. Nobody sends it.
+    acknowledgement: str
 
 
 class CustomerMessageResponse(_View):
@@ -254,6 +278,7 @@ class CustomerMessageResponse(_View):
     person_decides: list[OpenDecisionResponse]
     # As far as this message goes. Every other rule about contact still counts.
     contact: Literal["ended", "waits", "goes_on"]
+    explanation: ExplanationResponse
     resolved_at: datetime | None
     resolved_by: str | None
     resolution: str | None

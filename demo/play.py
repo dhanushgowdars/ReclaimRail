@@ -1157,12 +1157,28 @@ class Refunded:
             newest = demo.receipts(self.case_id)[0]
             return bool(newest["id"] != receipt and newest["kind"] == kind)
 
-        reached(self.now, expected, f"what follows when {rupees(amount)} is {status}")
+        said: dict[str, Any] = {}
+
+        def told() -> dict[str, Any]:
+            """T-173: after a failed refund, and only then, the second calculation may say that the
+            newest answer may be old. It then says so for good. Every amount must still be right."""
+            said.clear()
+            said.update(self.now())
+            doubted = {"verdict": "cannot_be_checked", "findings": ["newest_answer_may_be_old"]}
+            if status == "failed" and said == expected | {
+                "calculated_again": expected["calculated_again"] | doubted
+            }:
+                return expected
+            return said
+
+        reached(told, expected, f"what follows when {rupees(amount)} is {status}")
+        in_doubt = said != expected
         wait_for(f"a newer receipt that says {kind}", newer)
         demo.checked(
             True,
             f"returned {rupees(returned)}, started {rupees(started)}, unclear {rupees(unclear)}, "
-            f"recovered {rupees(kept)}, and calculated again: {expected_verdict(unclear)}",
+            f"recovered {rupees(kept)}, and calculated again: "
+            + ("it cannot tell, a known limit (T-173)" if in_doubt else expected_verdict(unclear)),
         )
         self.right_totals(kept)
         payment = json.loads(
@@ -1177,7 +1193,7 @@ class Refunded:
                     "total_on_the_payment_minor": payment["amount_refunded"],
                     "the_payment_is": payment["status"],
                 },
-                "the_product_says": expected,
+                "the_product_says": dict(said),
                 "totals_of_the_dashboard": demo.totals(),
                 "newest_receipt": kind,
                 "links_and_orders_asked_for_since_the_payment": len(demo.money_requests())

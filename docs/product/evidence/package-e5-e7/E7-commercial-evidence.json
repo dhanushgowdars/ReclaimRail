@@ -4,7 +4,8 @@
  "how_to_read_it": [
   "The parts below come from different simulations. They must not be added or averaged.",
   "All money is invented, in paise. None of it is income of a shop.",
-  "A difference is ReclaimRail minus the other approach, for the same purchases and the same luck, set by set; its range is a paired Student t range of 95%."
+  "A difference is the approach named first minus the other one, for the same purchases and the same luck, set by set; its range is a paired Student t range of 95%.",
+  "'gross_recovery_minor' is the value of the sales beyond doing nothing, before costs. It is not the money that ReclaimRail would call recovered."
  ],
  "ten_known_sets": {
   "kind": "SIMULATION, invented customers, sets that were known before",
@@ -504,6 +505,7 @@
   "apps/api/app/simulation/results/final/": "a locked plan. It was never played, so it holds no result",
   "apps/api/app/simulation/results/v2/": "an older version, before vague failures waited",
   "apps/api/app/simulation/results/timing/": "used for the rivals above only. Its ReclaimRail is older",
+  "apps/api/app/simulation/results/diagnosis/": "asks why the older version lost sales, with settings that were never offered as a product",
   "apps/api/studies/ai_headroom/": "upper limits of a chooser who knows the future. No approach that exists"
  },
  "unproven": {

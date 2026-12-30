@@ -712,6 +712,20 @@ class Returning(play.Demo):
     def calculated_again(self, case_id: str) -> dict[str, Any]:
         returned, _, unclear = self.sums()
         doubt = unclear and self.wrong != "unclear is called right"
+        last = [words[-1] for words in self.refunds.values()][-1:]
+        if (self.wrong, last) in (
+            ("an old answer", ["failed"]),
+            ("an old answer after a return", ["processed"]),
+            ("an old answer and a wrong sum", ["failed"]),
+        ):
+            return {
+                "verdict": "cannot_be_checked",
+                "paid_minor": self.whole,
+                "returned_minor": returned + int(self.wrong.endswith("wrong sum")),
+                "credited_minor": self.whole,
+                "kept_payments": 1,
+                "findings": ["newest_answer_may_be_old"],
+            }
         return {
             "verdict": "cannot_be_checked" if doubt else "matches",
             "paid_minor": self.whole,
@@ -743,6 +757,9 @@ class Returning(play.Demo):
     "wrong",
     [
         "",
+        "an old answer",
+        "an old answer after a return",
+        "an old answer and a wrong sum",
         "started is returned",
         "failed is returned",
         "unclear is returned",
@@ -758,7 +775,7 @@ class Returning(play.Demo):
     ],
 )
 def test_a_refund_that_is_told_wrongly_or_asks_for_money_is_noticed(
-    wrong: str, monkeypatch: pytest.MonkeyPatch
+    wrong: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     found = Returning(wrong)
     monkeypatch.setattr(play, "wait_for", once)
@@ -778,11 +795,19 @@ def test_a_refund_that_is_told_wrongly_or_asks_for_money_is_noticed(
         story.refund("", "processed", 249_900, rest, returned=100_000, unclear=249_900)
         story.refund("", "failed", 249_900, rest, returned=100_000)
 
-    if wrong:
+    if wrong and wrong != "an old answer":
         with pytest.raises(play.NotAsTold):
             all_refunds()
         return
     all_refunds()
+    # The one known limit is told, and the trace keeps what the product really said.
+    verdicts = [
+        step["the_product_says"]["calculated_again"]["findings"]
+        for step in story.steps
+        if step["razorpay_said"]["is"] == "failed"
+    ]
+    assert verdicts == [["newest_answer_may_be_old"] if wrong else []] * 2
+    assert ("(T-173)" in capsys.readouterr().out) is bool(wrong)
     kept = [step["the_product_says"]["recovered_in_the_ledger_minor"] for step in story.steps]
     assert kept == [349_900, 249_900, 249_900, 249_900, 0, 249_900]
     assert {step["links_and_orders_asked_for_since_the_payment"] for step in story.steps} == {0}

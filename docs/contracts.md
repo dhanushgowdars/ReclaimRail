@@ -2301,6 +2301,7 @@ Each check has `kept_payments`: how many payments of the purchase succeeded and 
 **Limits:**
 
 - **Both calculations read the same stored events. A lost event stays unseen by both.** In 43,213 invented refund stories with every event the true amount was always inside the answer; with 30% of the refund events lost it was outside in 9,312.
+- After a failed refund, our own look within five minutes can leave `cannot_be_checked` (`newest_answer_may_be_old`) for good, although every amount is right (T-173).
 - A stored refund whose event is missing is a `difference`, not `cannot_be_checked`, as long as other events of that payment exist: that is what an invented refund looks like too.
 - Which orders are one purchase is taken from `purchases`. A wrong join is not found.
 - An answer of Razorpay about a link is not kept as a raw event. So a credit that rests only on such an answer cannot be checked.

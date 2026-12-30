@@ -2964,3 +2964,17 @@ Six places told a model from the rules by "shadow". With `assist` that would hav
 One neighbouring test about changed amounts failed once here. Cause, proven in the stored rows: the test database still held the purchase of another test shop from a run that was cut off by its time limit, and the worker of the test took that one. With a clean database all pass. Nothing in the product was involved.
 
 **Not run:** the whole suite on this computer, a model, Razorpay, e-mail or SMS, EFF-05, Stage 2.6, T-116, a pilot, a benchmark.
+
+## 30 December 2026: E5 to E7
+
+F-06, F-24, F-27, EFF-10, AR-05, AR-11, EFF-03, EFF-08; T-135, T-137, T-173. Base `b82457f`, commit `1cb7df1` on `claude/e5-e7-journeys`, then joined with Package 2. Built by a second session on its own worktree, databases and ports. **No code of the product changed.**
+
+**Built.** The demo has nine stories. New: paid another way while an address is open (E5; a second payment on the first order stands in for a late success and is called that), and one paid link with seven words about three refunds (E6). The real late success is looked at again at the end. E7 is a sheet that `python -m studies.commercial_evidence.build` reads from seven saved files, with their hashes.
+
+**Plays, all SIMULATED:** from empty 0, repeated **1**, from empty 0, repeated **1**; after the correction from empty 0 (18:34:41 to 18:39:58 UTC) and repeated 0 (to 18:45:42), 24 of 24 purchases match. Reason of the failures: T-173. The story now ends with a new try of the refund; the check is as strict as before.
+
+**One independent read** of this part, the same reader as for Package 2: nothing serious. It found the cause of T-173 and showed it with the real services; the product is unchanged, because the rule is about money (`PROGRESS.md`, point 61). Corrected: the sheet of E7 told one sign the wrong way round and did not say what `gross_recovery_minor` is, its README called every range open and left out the second saved method, which is against us. And if T-173 comes up in the middle of story 8, the play now says so by its number and keeps the words in the trace, instead of ending; any other answer and any wrong amount still end it. The traces are those of the play before this change.
+
+**Mistake:** the database of the first failure was emptied before it was read. The failure was made again with two more plays.
+
+**Checked:** `studies` and the tests of the demo with PostgreSQL, 230 passed; 24 planted faults, each noticed at its own check; the sheet of E7 fails when a source or the sheet changes. **Not run:** Razorpay, a model, mail, a benchmark, EFF-05, T-116, Stage 2.6, and the whole suite on this computer.

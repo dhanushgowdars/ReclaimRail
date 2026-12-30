@@ -19,17 +19,20 @@ One file for each scenario of `MASTER-ROADMAP.md`, "End-to-end delivery". The fi
   sends is unknown.
 - The link of E6 belongs to the Payment Lab. The sample shop has no part in it, so no message to a shop about these refunds is shown here.
 
-**A limit that this play found.** At first story 8 ended with the failed refund. The play passed from empty, and failed twice when
+**A defect of the product that this play found** (T-173; it was there before). At first story 8 ended with the failed refund. The play passed from empty, and failed twice when
 it was repeated: "all 23 purchases match" was not true for 1 of 24. When the made-up total of a payment has fallen because a
 refund failed, and our own look at Razorpay names the lower total within five minutes, the second calculation says
-`cannot_be_checked` (`newest_answer_may_be_old`), and it still said so ten minutes later. No amount was wrong: Rs 1,000 returned, Rs 2,499
-recovered. The check was not loosened. The story now ends with a new try of the refund, which puts the total back up.
+`cannot_be_checked` (`newest_answer_may_be_old`). **It does not end by itself:** a later look with the same total is not stored again. No
+amount was wrong: Rs 1,000 returned, Rs 2,499 recovered. The product was not changed, because this is a rule about money. The story now
+ends with a new try of the refund, which puts the total back up. Should the same happen in the middle of the story, right after a failed
+refund, the play says "it cannot tell, a known limit (T-173)" and the trace keeps those words; every amount must still be right.
 
 **What E7 says**, in one line each. All of it is invented money, for older versions of the product:
 
-- Ten known sets: Rs 12,436 a set **less** than simple reminders, range -27,404 to +2,532, worse in 8 of 10 sets; Rs 24,020 a set more
+- Ten known sets: Rs 12,436 a set **less** than simple reminders, range -27,404 to +2,532, worse in 8 of 10 sets; a second saved
+  method gives -24,290 to -352, wholly below zero. Rs 24,020 a set more
   than doing nothing, range 17,789 to 30,251. 499 tasks for a person against 31. 2 messages after a payment against 136.
-- Small run: three sets, too few to decide anything. Every range holds zero.
+- Small run: three sets, too few to decide anything. Every range of ReclaimRail against another approach holds zero.
 - Not measured: today's product, purchases nobody has seen, refunds after a recovery, real customers.
 
 **How they are made.** `demo/play.py` writes the first three when `DEMO_TRACE_FOLDER` is set. Secrets of addresses, keys of order

@@ -2897,3 +2897,33 @@ One older test let a first message leave after nine days on a link of one day. I
 **Checks here,** in parallel parts: ruff, mypy (406 files), the three new files, their direct neighbours and `studies` (154 tests: the saved results come out again). GitHub Actions: on the page of the pull request.
 
 **Not run:** the whole suite on this computer, Razorpay, a model, e-mail or SMS, EFF-05, Stage 2.6, a pilot, a benchmark. T-164 stays as careful as it was, T-135 is not touched. **The joined journey with the sample shop is not accepted by this.**
+
+## 30 December 2026: Package 1, one joined journey with safe delivery
+
+`DEC-279` to `DEC-282`; AR-01, AR-12, AR-14; T-162, T-168, T-169; scenarios E1 to E4. Base `c960160`, branch `claude/focused-meitner-wjawu8`. Before the first change all twelve checks of `main` were green ([52791844467](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52791844467)). Own PostgreSQL 16 and Redis. One migration, `f7c2b9e4a815`: five columns on `merchant_deliveries` and two reasons for the end of an address. One setting, `RECLAIMRAIL_ORIGINAL_ORDER_MINIMUM_MINUTES_LEFT=15`. The form of `recovery.intent` and `purchase.result` is unchanged.
+
+**A. Fifteen minutes.** Before the first try the word is taken back, the address ends, no contact counts and the rules judge again. After a try without an answer the repeats end and the address stays. With the old code 3 of 4 tests at the limit failed; the fourth, exactly 15:00, was right before.
+
+**B. A permission right before each letter.** `POST /merchant/delivery-permission`: signed both ways, at most 60 seconds, shorter where the 15 minutes or the contact hours end first. The shop looks at the end again directly before it writes, keeps no permission, and writes nothing without one.
+
+**C. What became of the letter.** `POST /merchant/delivery-outcome`: `written`, `not_written`, `unclear`. Only `not_written` gives the contact back, only once, and only if nobody used the address and no payment was reported. The first word stays; a contradiction counts the contact again and asks a person. With the old way of counting, 2 of 2 tests about a returned contact failed.
+
+**The shop** (`apps/sample-shop/shop.py`): its new tests against the old file: 42 of 119 failed. With the tests of the independent read there are 123. Two older tests were changed on purpose. `test_unread_message_waits_integration.py` looked 13 minutes before the end of an address, now 16. And in the shop a letter whose check was too old could be taken up again by a repeat. Now that is the end of the letter and is reported.
+
+**D. The demo.** The shop's test inbox is switched on, and letters are counted as files in it. Seven stories: E1 to E4 (E4 in two), late success, high amount. The wait of 24 hours is not shorter. The first form took about 5½ minutes, too long for the three plays of the CI job, so the second look at E3 now happens after the two stories of E4.
+From empty on the corrected code: 17:16:31 to 17:20:56 UTC, ended with 0; letters for the nine customers 1, 1, 0, 1, 1, 0, 0, 1, 0, one credit, 10 of 10 purchases match. Repeated without a reset: 17:20:56 to 17:25:26, ended with 0, 20 of 20 purchases match. The traces are those of the first.
+
+**The independent read:** one reader (an AI helper) who wrote none of it, on a database of its own. It found no way to a second letter with an honest shop, and five errors, all corrected. Each has a test that failed before, 6 tests; the last point is a text.
+1. **A contact was given back although somebody used the address:** the customer pressed the button while Razorpay could not answer, so the address never "opened". A second letter could follow. Now each question to Razorpay for the address counts as somebody.
+2. The shop could write without a permission if the word was repeated between its two looks and its clock did not move.
+3. A clock of the shop that is set back made a permission longer. It is measured with a clock that nobody can set, too.
+4. A second worker could end a try that was still running, and the answer of the shop was then ignored.
+5. A word for an order that was over or replaced got no report; and the text of the 60-second limit did not name a payment.
+
+**Mistakes of this session:** the test of the whole way ran at first with the Redis database of the running demo, failed to start and emptied it; that play is not counted, and both were run again apart. The first look for "failed before" passed with 21 tests, because the filter had not chosen the tests that matter. Chosen by name they failed as they should.
+
+**Checks here,** in parallel parts, all passed: ruff, mypy (410 files), `alembic check`; the letters (60), the sample shop with its staff and the contract (232), acceptance of a shop (10), original order (47), races and storage (59), migrations, configuration, demo, purchase and money monitor (242), possible stops, hours, looks before a contact and harmless messages (205), two shops, disputes, amounts, outages and reminders (113), the whole way through the processes (1); types and lint of the one changed page. GitHub Actions: on the page of the pull request.
+
+**Setup lines checked** (`AGENTS.md`): the setting in `apps/api/.env.example`, the contracts and `docs/operations/local-control-plane.md`; the root and web examples need nothing; the shop's three settings existed; no new worker, dependency or image; the migration up, down and up again, also with data; new tests run in the backend parts of CI by themselves.
+
+**Not run:** the whole suite on this computer, Razorpay, a model, e-mail or SMS, EFF-05, Stage 2.6, a pilot, a benchmark. E5 to E7 are open.

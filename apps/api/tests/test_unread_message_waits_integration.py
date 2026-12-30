@@ -276,7 +276,8 @@ async def told_after_the_address(world: World, said: Said | None) -> None:
     await world.execute(3)
     if said is not None:
         message_id = await tell(world.shop, said, 3.5)
-    for minute in (60, 720, DAY - 10):
+    # The last look has 16 minutes of the address left. With less than 15 the word is taken back.
+    for minute in (60, 720, DAY - 13):
         await world.deliver(minute)
     assert (await world.address()).state == "ready", "its time is not over yet"
     if said is not None:

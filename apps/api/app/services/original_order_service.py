@@ -97,6 +97,8 @@ class OriginalOrderRules:
     address_key: str = field(repr=False)
     shop_secret: str = field(repr=False)
     limits: OriginalOrderLimits = OriginalOrderLimits()
+    # With less time left nobody is written to about an address (DEC-279).
+    minimum_left: timedelta = timedelta(minutes=15)
 
     def pay_url(self, session_id: UUID) -> str:
         return f"{self.page_url.rstrip('/')}/r/{address_token(self.address_key, session_id)}"
@@ -128,6 +130,7 @@ def original_order_rules(settings: Settings) -> OriginalOrderRules | None:
         address_key=key.get_secret_value(),
         shop_secret=settings.merchant_message_keys[account].get_secret_value(),
         limits=original_order_limits(settings),
+        minimum_left=timedelta(minutes=settings.original_order_minimum_minutes_left),
     )
 
 

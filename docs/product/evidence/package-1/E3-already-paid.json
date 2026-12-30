@@ -1,0 +1,79 @@
+{
+ "label": "SIMULATED: no real money, bank, Razorpay, customer or mail service",
+ "scenario": "E3-already-paid",
+ "kept_at": "2026-12-30T17:20:14+00:00",
+ "purchase": "A-1003",
+ "order_id": "order_f9c6df093d484aa88659",
+ "amount_minor": 49900,
+ "letters_in_the_test_inbox": [],
+ "what_the_shop_did_with_each_message": [],
+ "messages_to_the_shop": [],
+ "reports_of_the_shop": [
+  {
+   "path": "/merchant/customer-messages",
+   "body": {
+    "message_id": "shop-97673065-8004-44a8-8251-b96094271d35",
+    "purchase_number": "A-1003",
+    "channel": "chat",
+    "text": "I have already paid for this order.",
+    "sent_at": "2026-12-30T17:16:52.673116+00:00"
+   },
+   "answer": 202
+  }
+ ],
+ "deliveries": [],
+ "messages_of_the_customer": [
+  {
+   "text": "I have already paid for this order.",
+   "sent_at": "2026-12-30T17:16:52.673116Z",
+   "what_the_rules_read": [
+    {
+     "kind": "payment_made",
+     "certainty": "stated",
+     "verdict": "cannot_tell",
+     "reason": "payment_not_decided"
+    }
+   ],
+   "contact_stopped": false,
+   "payment_checked_again": true,
+   "a_person_reads_it_because": [
+    "says_paid"
+   ]
+  }
+ ],
+ "questions_to_a_person": [],
+ "case": {
+  "id": "c2fd4e00-4d15-48b5-a4c2-4cfc9d8a2e09",
+  "status": "waiting",
+  "closed_because": null,
+  "history": [
+   {
+    "at": "2026-12-30T17:17:52.012870Z",
+    "what": "case.opened"
+   },
+   {
+    "at": "2026-12-30T17:17:52.012870Z",
+    "what": "agent.plan.persisted"
+   },
+   {
+    "at": "2026-12-30T17:17:52.294397Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T17:18:54.398945Z",
+    "what": "recovery.receipt.issued"
+   }
+  ],
+  "credits": [],
+  "receipts": [
+   {
+    "kind": "escalated",
+    "sha256": "f20ca48b12a785f29d183e7510ecbb069cbf5f5950c8685bfbb55cb49432fb05"
+   },
+   {
+    "kind": "escalated",
+    "sha256": "f9e69d489fb3ae5c5ba59e7f06e6fd68cc21b365bc614ddbb67bf880cb13a2f0"
+   }
+  ]
+ }
+}

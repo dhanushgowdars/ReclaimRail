@@ -104,7 +104,7 @@ Detailed trust boundaries and failure handling are documented in
 |---|---|
 | **Recovery receipts** | One hashed document for a whole recovery: payments, claims, decision, approval, action, outcome, AI. An address checks it: valid, changed, or incomplete. It is not signed; its limits are written down |
 | **Two futures** | 1,200 **simulated** purchases with ReclaimRail and with a simpler approach. ReclaimRail earns less there and causes fewer double payments and late messages. No real income |
-| **Recovery on the original order** | A failed payment is finished on the same order instead of a second one, credited once, and the shop gets a signed result. **Off by default, tested with a simulated Razorpay only**, also through all running processes with a sample shop. The page for the customer works and is not designed yet. **It ends at the shop:** the shop has to write to its customer. The sample shop does not do that yet; it shows the address on its own page |
+| **Recovery on the original order** | A failed payment is finished on the same order instead of a second one, credited once, and the shop gets a signed result. **Off by default, tested with a simulated Razorpay only**, also through all running processes with a sample shop. The page for the customer works and is not designed yet. **The shop writes to its customer:** right before each letter it asks for a signed permission of at most 60 seconds, and then it reports what became of the letter. The sample shop writes into a test inbox on the same computer; no real letter was ever sent |
 | **A purchase that ended** | The shop reports "cancelled", "expired" or a new amount. Every open step stops, an open link is cancelled, and money that comes all the same goes to a person |
 | **"May I collect?"** | Other agents of a shop ask before they charge or write, over HTTP or MCP. The answer is allow, wait or deny, for two minutes. It only reads. **Off by default** |
 | **Promised days and waiting approvals** | A person confirms each day that a customer names; until then nobody writes. A waiting approval gets a notice with a link that works once. **Off by default; no notice was ever really sent.** An e-mail transport exists, tried with a stand-in server, and waits for a sender |
@@ -231,12 +231,15 @@ docker compose --env-file demo/ports.env -f compose.demo.yaml run --rm play
 ```
 
 The first command starts the databases, the API, the entry for events, all workers, the pages, the sample shop and a simulated Razorpay
-that remembers. The second plays and checks four stories in about three minutes, and ends with 1 when one does not end as told:
+that remembers. The second plays and checks seven stories in about four minutes, and ends with 1 when one does not end as told:
 
-1. a clear failure comes back: one credit, a signed result for the shop and a receipt;
-2. an unclear failure is held for 24 hours, then a person is asked. The demo dates one failure back so that you can see the end; the hold is not shorter;
-3. a late success, and the open link is withdrawn;
-4. a high amount waits for a person.
+1. a clear failure comes back: one letter in the shop's test inbox, one credit, a signed result for the shop and a receipt;
+2. "already paid" holds contact and is checked at Razorpay, and proves nothing by itself;
+3. "stop" ends contact for this customer, and others still get their letter;
+4. a message that may be a stop holds a first letter until a person finds it harmless;
+5. an unclear failure is held for 24 hours, then a person is asked, and after the yes one letter leaves. The demo dates one failure back so that you can see the end; the hold is not shorter;
+6. a late success, and the open link is withdrawn;
+7. a high amount waits for a person.
 
 Pages: <http://localhost:3300> (access code in `demo/web.env`), shop: <http://localhost:8310>. Empty it and begin again:
 
@@ -301,7 +304,7 @@ Every number, its raw file and how to rebuild it: [`ENGINEERING-EVIDENCE.md`](do
 | One ₹10,001 recovery with approval, on 2 September 2026 with an older version | Razorpay Test Mode, described in pull request 14 |
 
 Not shown yet: real customers or income, a Test Mode run with today's version (its tools and [runbook](docs/product/TEST-MODE-RUN.md) are ready),
-a message that reaches a customer on the original order, and any money that AI adds.
+a letter that reaches a real customer on the original order, and any money that AI adds.
 
 ## Verification
 

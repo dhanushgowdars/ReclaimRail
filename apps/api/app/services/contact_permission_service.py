@@ -269,6 +269,24 @@ async def person_stop(
     key: ContactKey | None,
 ) -> ContactRefusal | None:
     """Whether this person asked the shop to stop, on this purchase or any other."""
+    return await stop_of(
+        session,
+        fingerprints=recipient.fingerprints(key) if key is not None else (),
+        account_id=account_id,
+        channel=channel,
+        key=key,
+    )
+
+
+async def stop_of(
+    session: AsyncSession,
+    *,
+    fingerprints: Sequence[str],
+    account_id: str | None,
+    channel: RecoveryChannel,
+    key: ContactKey | None,
+) -> ContactRefusal | None:
+    """The same for somebody who is known only by the fingerprints of an earlier step."""
     people = ContactPermission.contact_fingerprint.is_not(None)
     other_key = ContactPermission.fingerprint_key_id != key.key_id if key is not None else people
     unmatched = await session.scalar(
@@ -286,7 +304,6 @@ async def person_stop(
         return ContactRefusal.CANNOT_CHECK
     if key is None:
         return None
-    fingerprints = recipient.fingerprints(key)
     if not fingerprints:
         return ContactRefusal.CANNOT_CHECK
     by_person: dict[str, list[ContactAnswer]] = defaultdict(list)

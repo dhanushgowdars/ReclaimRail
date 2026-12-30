@@ -206,9 +206,17 @@ function OutcomeProof({ detail, purchase }: { detail: RecoveryCaseDetail; purcha
   </DetailCard>;
 }
 
+// What the shop said about its letter. Nobody knows whether a letter arrived or was read.
+const LETTER_LABELS: Record<string, string> = {
+  "action.pay_address.letter_written": "Shop reported its letter as handed over. Arrival is not known",
+  "action.pay_address.letter_not_written": "Shop reported that no letter was written",
+  "action.pay_address.letter_unclear": "Shop does not know whether its letter left. It counts as a contact",
+  "action.pay_address.letter_reports_disagree": "Shop contradicted its report about the letter. It counts as a contact",
+};
+
 function AuditTimeline({ detail }: { detail: RecoveryCaseDetail }) {
   function eventLabel(event: RecoveryCaseDetail["audit_chain"]["events"][number]): string {
-    if (event.event_type !== "outcome.payment_link.reconciled") return titleCase(event.event_type);
+    if (event.event_type !== "outcome.payment_link.reconciled") return LETTER_LABELS[event.event_type] ?? titleCase(event.event_type);
     const providerStatus = event.provider_status;
     if (providerStatus === "paid") return "Recovery payment confirmed";
     if (providerStatus === "created") return "Payment link observed — awaiting payment";

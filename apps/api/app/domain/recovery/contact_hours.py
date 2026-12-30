@@ -33,6 +33,15 @@ class ContactHours:
         local = moment.astimezone(ZoneInfo(self.timezone))
         return self.earliest_hour <= local.hour < self.latest_hour
 
+    def closes_at(self, moment: datetime) -> datetime | None:
+        """The end of the hours that are open now. None: they never end. The end is outside."""
+        if self.earliest_hour == 0 and self.latest_hour == 24:
+            return None
+        zone = ZoneInfo(self.timezone)
+        day = moment.astimezone(zone).date() + timedelta(days=self.latest_hour // 24)
+        closing = datetime.combine(day, time(self.latest_hour % 24), tzinfo=zone)
+        return closing.astimezone(UTC).astimezone(moment.tzinfo)
+
     def next_open(self, moment: datetime) -> datetime:
         """The same moment when it is open, otherwise the next opening."""
         if self.is_open(moment):

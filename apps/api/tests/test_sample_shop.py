@@ -15,10 +15,10 @@ import sqlite3
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
-from datetime import UTC, datetime
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import pairwise
 from pathlib import Path
@@ -31,6 +31,11 @@ import pytest
 from app.api.routes.customer_messages import message_signature
 from app.domain.customer_messages.baseline import read_by_rules
 from app.domain.recovery import shop_messages
+from app.domain.recovery.shop_letters import (
+    OutcomeReport,
+    PermissionQuestion,
+    permission_signature,
+)
 from app.services.customer_message_service import IncomingCustomerMessage
 from app.services.purchase_ending_service import read_report
 from tests.simulated_razorpay import KEY_ID, KEY_SECRET, Razorpay, signature_of
@@ -481,6 +486,10 @@ class Listener:
     def __init__(self) -> None:
         self.heard: list[tuple[str, dict[str, str], bytes]] = []
         self.answers: list[int] = []
+        # What it says to "may I write now?". The changes are made before it signs.
+        self.permission: dict[str, Any] = {}
+        self.secret, self.clock = SECRET, time.time
+        self.before_it_answers: Callable[[], object] = lambda: None
         listener = self
 
         class Entry(BaseHTTPRequestHandler):
@@ -490,9 +499,39 @@ class Listener:
             def do_POST(self) -> None:
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 listener.heard.append((self.path, dict(self.headers.items()), body))
+                if self.path == PERMISSION:
+                    return self.permit(body)
                 self.send_response(listener.answers.pop(0) if listener.answers else 202)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
+
+            def permit(self, body: bytes) -> None:
+                listener.before_it_answers()
+                asked, now = PermissionQuestion.model_validate_json(body), listener.clock()
+                said = {
+                    "event_id": str(asked.event_id),
+                    "question_id": str(asked.question_id),
+                    "answer": "write",
+                    "reason": None,
+                    "answered_at": datetime.fromtimestamp(now, UTC).isoformat(),
+                    "valid_until": datetime.fromtimestamp(now + 60, UTC).isoformat(),
+                } | listener.permission
+                content, stamp = json.dumps(said).encode(), str(int(now))
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(content)))
+                self.send_header(shop_messages.TIMESTAMP_HEADER, stamp)
+                self.send_header(
+                    shop_messages.SIGNATURE_HEADER,
+                    permission_signature(
+                        listener.secret,
+                        account_id=ACCOUNT,
+                        question_id=asked.question_id,
+                        timestamp=stamp,
+                        body=content,
+                    ),
+                )
+                self.end_headers()
+                self.wfile.write(content)
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Entry)
         threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
@@ -500,6 +539,11 @@ class Listener:
 
     def bodies(self, path: str) -> list[bytes]:
         return [body for heard, _, body in self.heard if heard == path]
+
+    def outcomes(self) -> list[tuple[str, str | None]]:
+        """What the shop said about its letters, in the form of the contract."""
+        said = [OutcomeReport.model_validate_json(body) for body in self.bodies(OUTCOME)]
+        return [(report.outcome.value, report.reason and report.reason.value) for report in said]
 
 
 @pytest.fixture
@@ -518,6 +562,7 @@ def heard_shop(tmp_path: Path, razorpay: Razorpay, listener: Listener) -> Any:
 
 
 STATUS = "/merchant/purchase-status"
+PERMISSION, OUTCOME = "/merchant/delivery-permission", "/merchant/delivery-outcome"
 
 
 def page_of(shop: Any, key: str) -> str:
@@ -897,6 +942,7 @@ class Writing:
     inbox: Path
     # Every hand-over that began. The folder alone would hide a second one.
     handed_over: list[str]
+    reclaimrail: Listener
 
     def failed(self, *, may_be_contacted: bool = True) -> Any:
         order = self.shop.buy(may_be_contacted=may_be_contacted)
@@ -933,6 +979,10 @@ class Writing:
     def states(self) -> list[tuple[str, str | None]]:
         return [(row["state"], row["reason"]) for row in rows(self.shop, "letters")]
 
+    def outcomes(self) -> list[tuple[str, str | None]]:
+        self.shop.send_reports(self.clock.now)
+        return self.reclaimrail.outcomes()
+
     def starts_again(self) -> None:
         self.shop = shop_module.Shop(self.shop.config)
 
@@ -944,9 +994,11 @@ def writing(
     handed_over: list[str] = []
     whole = shop_module.Shop._hand_over
 
-    def noted(shop: Any, letter: Any, now: float) -> None:
-        handed_over.append(letter["file"])
-        whole(shop, letter, now)
+    def noted(shop: Any, letter: Any, *more: Any) -> bool:
+        left: bool = whole(shop, letter, *more)
+        if left:
+            handed_over.append(letter["file"])
+        return left
 
     monkeypatch.setattr(shop_module.Shop, "_hand_over", noted)
     inbox = tmp_path / "inbox"
@@ -960,7 +1012,9 @@ def writing(
             pay_page_url=PAY_PAGE,
         )
     )
-    return Writing(shop, razorpay, Clock(), inbox, handed_over)
+    clock = Clock()
+    listener.clock = clock
+    return Writing(shop, razorpay, clock, inbox, handed_over, listener)
 
 
 @contextmanager
@@ -1075,6 +1129,11 @@ def test_an_unclear_letter_is_shown_to_the_staff_and_never_sent_again(
     writing.hears(sent)
     assert writing.writes() == int(began) and len(writing.handed_over) == int(began)
     assert writing.states() == [("unclear", None)]
+    assert writing.outcomes() == [], "the letter could still be on its way"
+    writing.clock.now += 300
+    for _ in range(3):
+        assert writing.writes() == int(began)
+        assert writing.outcomes() == [("unclear", None)], "said once, and never 'not written'"
     with web(writing.shop) as client:
         staff = client.get("/staff", auth=("asha", "p" * 16)).text
     assert "Letters that may have arrived or not" in staff and "not sent again" in staff
@@ -1114,6 +1173,7 @@ def test_what_happens_before_the_letter_leaves_stops_it(
     writing.starts_again()
     assert writing.writes() == 0
     assert writing.states() == [("not_sent", why)]
+    assert writing.outcomes() == [("not_written", why)]
 
 
 def test_a_stop_while_razorpay_is_asked_still_counts(
@@ -1176,10 +1236,11 @@ def test_the_end_of_the_address_is_the_end_of_the_letter(
     assert writing.states() == [("sent", None) if letters else ("not_sent", "address_ended")]
 
 
-def test_an_old_check_counts_no_longer_and_a_new_one_does(
+def test_an_old_check_is_the_end_of_the_letter(
     writing: Writing, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Hours, limits and approvals are known only to ReclaimRail, at the time it signed."""
+    """Hours, limits and approvals are known only to ReclaimRail, at the time it signed. The end
+    is final: ReclaimRail is told of it, and may write about a newer address since."""
     sent = writing.told(writing.failed(), minutes=60)
     with monkeypatch.context() as silent:
         silent.setattr(shop_module, "RAZORPAY", "http://127.0.0.1:9")
@@ -1188,12 +1249,254 @@ def test_an_old_check_counts_no_longer_and_a_new_one_does(
     writing.clock.now += 301
     assert writing.writes() == 0
     assert writing.states() == [("not_sent", "too_old")]
-    # The same signed request once more proves nothing new. One that was signed later does.
-    writing.clock.now -= 2
-    writing.hears(sent, signed_ago=299)
-    assert writing.writes() == 0
+    assert writing.outcomes() == [("not_written", "too_old")]
     writing.hears(sent)
+    assert writing.writes() == 0 and writing.states() == [("not_sent", "too_old")]
+    assert writing.outcomes() == [("not_written", "too_old")]
+
+
+def test_a_newer_check_lets_a_waiting_letter_wait_longer(
+    writing: Writing, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent = writing.told(writing.failed())
+    with monkeypatch.context() as silent:
+        silent.setattr(shop_module, "RAZORPAY", "http://127.0.0.1:9")
+        assert writing.writes() == 0
+    writing.clock.now += 200
+    writing.hears(sent)
+    writing.clock.now += 200
     assert writing.writes() == 1
+
+
+# --- The last question before a letter, and what became of it (AR-12, AR-14). ---
+
+
+def test_each_letter_has_its_own_permission_and_is_reported_once(writing: Writing) -> None:
+    first, second = (writing.told(writing.failed()) for _ in range(2))
+    assert writing.writes() == 2
+    asked = [
+        PermissionQuestion.model_validate_json(body)
+        for body in writing.reclaimrail.bodies(PERMISSION)
+    ]
+    assert [str(question.event_id) for question in asked] == [first["event_id"], second["event_id"]]
+    assert len({question.question_id for question in asked}) == 2
+    for _ in range(3):
+        writing.writes()
+        assert writing.outcomes() == [("written", None)] * 2
+    assert len(writing.reclaimrail.bodies(PERMISSION)) == 2
+
+
+NO_TIME = {"answer": "write", "valid_until": None}
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"answer": "ask_again", "reason": "message_unread", "valid_until": None},
+        {"answer": "perhaps"},
+        {"event_id": str(uuid4())},
+        {"question_id": str(uuid4())},
+        NO_TIME,
+        {"valid_until": "2099-01-01T00:00:00+00:00"},
+        {"valid_until": "2020-01-01T00:00:00+00:00"},
+    ],
+)
+def test_without_a_clear_permission_nobody_is_written_to(
+    writing: Writing, answer: dict[str, Any]
+) -> None:
+    writing.reclaimrail.permission = answer
+    writing.told(writing.failed())
+    for _ in range(2):
+        assert writing.writes() == 0 and writing.states() == [("waiting", None)]
+    # A later clear answer counts. Without one the time of the letter ends as always.
+    writing.reclaimrail.permission = {}
+    assert writing.writes() == 1
+
+
+@pytest.mark.parametrize("why", ["another key", "an error", "nobody there"])
+def test_a_silent_or_foreign_reclaimrail_permits_nothing(writing: Writing, why: str) -> None:
+    writing.told(writing.failed())
+    config = writing.shop.config
+    if why == "another key":
+        writing.reclaimrail.secret = "x" * 32
+    elif why == "an error":
+        writing.shop.config = replace(config, reclaimrail_url=config.reclaimrail_url + "/wrong")
+    else:
+        writing.shop.config = replace(config, reclaimrail_url="http://127.0.0.1:9")
+    assert writing.writes() == 0 and writing.states() == [("waiting", None)]
+    writing.clock.now += 301
+    assert writing.writes() == 0 and writing.states() == [("not_sent", "too_old")]
+
+
+def test_do_not_write_is_the_end_of_the_letter(writing: Writing) -> None:
+    writing.reclaimrail.permission = {
+        "answer": "do_not_write",
+        "reason": "customer_stopped",
+        "valid_until": None,
+    }
+    writing.told(writing.failed())
+    assert writing.writes() == 0
+    writing.reclaimrail.permission = {}
+    assert writing.writes() == 0
+    assert writing.states() == [("not_sent", "not_allowed")]
+    assert writing.outcomes() == [("not_written", "not_allowed")]
+
+
+def test_what_the_shop_knows_itself_needs_no_question(writing: Writing) -> None:
+    order = writing.failed()
+    writing.told(order)
+    writing.razorpay.pay(order["razorpay_order_id"], "captured")
+    assert writing.writes() == 0
+    assert writing.reclaimrail.bodies(PERMISSION) == []
+
+
+def test_a_stop_during_the_question_still_counts(writing: Writing) -> None:
+    order = writing.failed()
+    writing.told(order)
+    writing.reclaimrail.before_it_answers = lambda: writing.shop.customer_presses(
+        order["page_key"], "stop"
+    )
+    assert writing.writes() == 0
+    assert writing.states() == [("not_sent", "customer_stopped")]
+
+
+@pytest.mark.parametrize(("seconds", "letters"), [(20, 1), (21, 0)])
+def test_the_end_of_a_permission_is_looked_at_when_the_folder_is_opened(
+    writing: Writing, monkeypatch: pytest.MonkeyPatch, seconds: int, letters: int
+) -> None:
+    """It can be shorter than a minute: then the last minutes of the address or the end of the
+    hours are near. Here the time passes while the letter is being written down."""
+    answered = datetime.fromtimestamp(writing.clock.now, UTC)
+    writing.reclaimrail.permission = {
+        "answered_at": answered.isoformat(),
+        "valid_until": (answered + timedelta(seconds=20)).isoformat(),
+    }
+    writing.told(writing.failed())
+    whole = shop_module.letter_to_customer
+
+    def slowly(*order: Any) -> Any:
+        writing.clock.now += seconds
+        return whole(*order)
+
+    with monkeypatch.context() as slow:
+        slow.setattr(shop_module, "letter_to_customer", slowly)
+        assert writing.writes() == letters
+    if letters:
+        return
+    assert writing.states() == [("waiting", None)] and writing.outcomes() == []
+    # The old permission is worth nothing. A new question gets its own.
+    writing.reclaimrail.permission = {}
+    assert writing.writes() == 1
+    assert len(writing.reclaimrail.bodies(PERMISSION)) == 2
+
+
+def test_a_slow_clock_of_the_shop_makes_no_permission_longer(
+    writing: Writing, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ReclaimRail's clock is two minutes ahead. The minute is counted from the question."""
+    ahead = writing.clock
+    writing.reclaimrail.clock = lambda: ahead.now + 120
+    writing.told(writing.failed())
+    whole = shop_module.letter_to_customer
+
+    def slowly(*order: Any) -> Any:
+        writing.clock.now += 61
+        return whole(*order)
+
+    monkeypatch.setattr(shop_module, "letter_to_customer", slowly)
+    assert writing.writes() == 0 and writing.states() == [("waiting", None)]
+
+
+def test_a_clock_that_is_set_back_makes_no_permission_longer(
+    writing: Writing, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The minute is measured with a clock that nobody can set, too."""
+    writing.told(writing.failed())
+    whole, steady = shop_module.letter_to_customer, time.monotonic
+    passed = 0.0
+    monkeypatch.setattr(shop_module.time, "monotonic", lambda: steady() + passed)
+
+    def slowly(*order: Any) -> Any:
+        nonlocal passed
+        passed += 61
+        writing.clock.now -= 30
+        return whole(*order)
+
+    monkeypatch.setattr(shop_module, "letter_to_customer", slowly)
+    assert writing.writes() == 0 and writing.states() == [("waiting", None)]
+
+
+def test_without_a_question_there_is_no_letter_even_when_the_clock_stands(
+    writing: Writing, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The word is repeated between the two looks, and the second look finds nothing any more."""
+    order = writing.failed()
+    sent = writing.told(order)
+    writing.clock.now += 100
+    writing.razorpay.pay(order["razorpay_order_id"], "failed", age=-60)
+    weigh = shop_module.Shop._why_not_after_asking
+    looks: list[Any] = []
+
+    def looks_and_hears(*given: Any) -> Any:
+        looks.append(weigh(*given))
+        if len(looks) == 1:
+            writing.hears(sent)
+        return looks[-1]
+
+    monkeypatch.setattr(shop_module.Shop, "_why_not_after_asking", staticmethod(looks_and_hears))
+    assert writing.writes() == 0 and looks == ["new_try", None]
+    assert writing.reclaimrail.bodies(PERMISSION) == []
+    # The next round asks as it should.
+    assert writing.writes() == 1 and len(writing.reclaimrail.bodies(PERMISSION)) == 1
+
+
+@pytest.mark.parametrize(("change", "reason"), [("end", "order_over"), ("order_again", "replaced")])
+def test_a_word_for_an_order_that_is_not_open_any_more_is_answered(
+    writing: Writing, change: str, reason: str
+) -> None:
+    order = writing.failed()
+    if change == "end":
+        writing.shop.end(order["page_key"])
+    else:
+        writing.shop.order_again(order["page_key"], gift_wrap=True)
+    writing.told(order)
+    assert writing.writes() == 0 and writing.states() == [("not_sent", reason)]
+    assert writing.outcomes() == [("not_written", reason)]
+    assert writing.shop.order(order["page_key"])["pay_url"] is None
+
+
+def test_a_lost_report_is_repeated_with_the_same_bytes_also_after_a_restart(
+    writing: Writing,
+) -> None:
+    writing.told(writing.failed())
+    assert writing.writes() == 1
+    writing.reclaimrail.answers = [202] * len(rows(writing.shop, "reports")[:-1]) + [503]
+    writing.outcomes()
+    writing.starts_again()
+    writing.clock.now += 60
+    assert writing.outcomes() == [("written", None)] * 2
+    first, again = writing.reclaimrail.bodies(OUTCOME)
+    assert first == again
+    writing.clock.now += 7_200
+    assert len(writing.outcomes()) == 2, "confirmed, so it is not repeated"
+
+
+def test_a_letter_that_ends_after_it_was_called_unclear_is_not_reported_again(
+    writing: Writing, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A very slow computer. "Unclear" and "written" count alike, so there is no contradiction."""
+    writing.told(writing.failed())
+    whole = writing.shop._hand_over
+
+    def slowly(*letter: Any) -> bool:
+        left: bool = whole(*letter)
+        writing.clock.now += 301
+        writing.shop._tell_of_unclear_letters(writing.clock.now)
+        return left
+
+    monkeypatch.setattr(writing.shop, "_hand_over", slowly)
+    assert writing.writes() == 1 and writing.states() == [("sent", None)]
+    assert writing.outcomes() == [("unclear", None)]
 
 
 def test_an_answer_without_the_failed_payment_is_no_answer(writing: Writing) -> None:
@@ -1233,6 +1536,7 @@ def test_an_address_elsewhere_or_without_a_certain_end_reaches_nobody(
     order = writing.failed()
     writing.told(order, **changes)
     assert writing.writes() == 0 and writing.states() == [("not_sent", "wrong_address")]
+    assert writing.outcomes() == [("not_written", "wrong_address")]
     assert writing.shop.order(order["page_key"])["pay_url"] is None
 
 

@@ -31,7 +31,7 @@ from email.utils import format_datetime, make_msgid
 from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -84,10 +84,14 @@ WEB_ADDRESS = (
 )
 # ReclaimRail looks first and signs then. What came this shortly before, it may not have seen.
 UNSEEN_SECONDS = 30
+# How long ReclaimRail's "you may write now" can count at most.
+LONGEST_PERMISSION_SECONDS = 60
+WRITE, DO_NOT_WRITE = "write", "do_not_write"
+PERMISSION, OUTCOME = "/merchant/delivery-permission", "/merchant/delivery-outcome"
 # India has one time zone and no summer time, so this needs no table of time zones.
 INDIA = timezone(timedelta(hours=5, minutes=30))
 STOP, ALREADY_PAID = "stop", "already-paid"
-# Why a letter was not written. For the staff only.
+# Why a letter was not written. For the staff, and for ReclaimRail as one of these words.
 NOT_WRITTEN = {
     "paid": "the order is paid",
     "order_over": "the order is over",
@@ -99,6 +103,7 @@ NOT_WRITTEN = {
     "replaced": "something newer took its place",
     "address_ended": "the time of the address was over",
     "too_old": "the check of ReclaimRail was too old, and no newer one came",
+    "not_allowed": "ReclaimRail said just before that it must not leave",
     "wrong_address": "the address is not on the page for payments that this shop knows",
 }
 
@@ -132,6 +137,8 @@ NEW_COLUMNS = {
         "said_paid": "INTEGER",
     },
     "replaced_orders": {"last_answer": "INTEGER"},
+    # 1: ReclaimRail is told what became of the letter. It is told once.
+    "letters": {"told": "INTEGER NOT NULL DEFAULT 0"},
     "reports": {"last_answer": "INTEGER", "confirmed_at": "INTEGER NOT NULL DEFAULT 0"},
 }
 TABLES = """
@@ -334,6 +341,13 @@ def number_of(order: sqlite3.Row | int) -> str:
     return f"A-{1000 + (order if isinstance(order, int) else order['id'])}"
 
 
+class Until(NamedTuple):
+    """An end by the clock of this computer, and by one that nobody can set."""
+
+    clock: float
+    steady: float
+
+
 class Shop:
     def __init__(self, config: Config) -> None:
         self.config = config
@@ -465,17 +479,20 @@ class Shop:
         return done
 
     def _tell(self, path: str, body: bytes) -> int | None:
+        return self._post(path, body)[0]
+
+    def _post(self, path: str, body: bytes) -> tuple[int | None, Mapping[str, str], bytes]:
         """One signed request. The status of the answer, or None without one."""
         request = Request(
             self.config.reclaimrail_url + path, data=body, headers=self.signed(body, time.time())
         )
         try:
             with _opener.open(request, timeout=5) as response:
-                return int(response.status)
+                return int(response.status), response.headers, response.read(MAXIMUM_BODY)
         except HTTPError as error:
-            return error.code
+            return error.code, {}, b""
         except NO_CONNECTION:
-            return None
+            return None, {}, b""
 
     def report_waiting_orders(self) -> None:
         with closing(self._connect()) as db:
@@ -810,6 +827,7 @@ class Shop:
         """Try every letter that waits. Each one leaves once, or never."""
         if self.config.test_inbox is None:
             return
+        self._tell_of_unclear_letters(clock())
         with closing(self._connect()) as db:
             waiting = db.execute(
                 "SELECT letters.id, page_key FROM letters JOIN orders"
@@ -824,7 +842,8 @@ class Shop:
                 print(f"A letter did not leave: {type(error).__name__}", file=sys.stderr)
 
     def _write_letter(self, letter_id: int, page_key: str, clock: Callable[[], float]) -> None:
-        if self._weigh(letter_id, clock) is None:
+        letter = self._weigh(letter_id, clock)
+        if letter is None:
             return
         order = self.order(page_key)
         assert order is not None
@@ -843,15 +862,109 @@ class Shop:
         found = self._judge(order, seen)
         if found == NOTHING_PAID and not nothing_came:
             return
-        letter = self._weigh(letter_id, clock, found, tuple(item for item, _ in seen))
+        payments = tuple(item for item, _ in seen)
+        until: Until | None = None  # Without a permission nothing leaves, whatever changes below.
+        if self._why_not_after_asking(letter, found, payments) is None:
+            # The last question before the letter. Its answer is for this one try only and is
+            # stored nowhere, so nothing can use it a second time.
+            permission = self._ask_permission(letter["event_id"], clock)
+            if permission is None:
+                return  # Without a clear answer nobody is written to. Asked again next time.
+            may, until = permission
+            if may == DO_NOT_WRITE:
+                return self._not_allowed(letter_id, int(clock()))
+        letter = self._weigh(letter_id, clock, found, payments)
         if letter is None:
             return
-        self._hand_over(letter, clock())
+        if not self._hand_over(letter, until, clock):
+            # The time ran out before the folder was touched, so nothing left. The next round has
+            # to ask for a new permission.
+            with self._write() as db:
+                db.execute(
+                    "UPDATE letters SET state = 'waiting' WHERE id = ? AND state = 'unclear'",
+                    (letter_id,),
+                )
+            return
         with self._write() as db:
             db.execute(
                 "UPDATE letters SET state = 'sent', changed_at = ? WHERE id = ?",
                 (int(clock()), letter_id),
             )
+            self._tell_outcome(db, letter_id, "written")
+
+    def _ask_permission(
+        self, event_id: str, clock: Callable[[], float]
+    ) -> tuple[str, Until] | None:
+        """May the letter leave now, and until when? None: no answer that counts."""
+        question, asked = str(uuid4()), Until(clock(), time.monotonic())
+        body = json.dumps({"event_id": event_id, "question_id": question}).encode()
+        status, headers, content = self._post(PERMISSION, body)
+        if status != 200:
+            return None
+        stamp = headers.get("X-ReclaimRail-Timestamp") or ""
+        text = f"reclaimrail-letter-permission.v1.{self.config.account_id}.{question}.{stamp}."
+        expected = hmac.new(
+            self.config.shared_secret.encode(), text.encode() + content, hashlib.sha256
+        ).hexdigest()
+        given = headers.get("X-ReclaimRail-Signature") or ""
+        if not hmac.compare_digest(expected.encode(), given.encode()):
+            return None
+        try:
+            said = json.loads(content)
+            if (said["event_id"], said["question_id"]) != (event_id, question):
+                return None
+            if said["answer"] == DO_NOT_WRITE:
+                return DO_NOT_WRITE, asked
+            if said["answer"] != WRITE:
+                return None
+            answered, ends = (
+                datetime.fromisoformat(said[name]).timestamp()
+                for name in ("answered_at", "valid_until")
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
+        if not 0 <= ends - answered <= LONGEST_PERMISSION_SECONDS:
+            return None
+        # Counted from our question as well: the clocks of two computers can differ, and ours can
+        # be set back meanwhile.
+        lasts = ends - answered
+        return WRITE, Until(min(ends, asked.clock + lasts), asked.steady + lasts)
+
+    def _not_allowed(self, letter_id: int, moment: int) -> None:
+        with self._write() as db:
+            if db.execute(
+                "UPDATE letters SET state = 'not_sent', reason = 'not_allowed', changed_at = ?"
+                " WHERE id = ? AND state = 'waiting'",
+                (moment, letter_id),
+            ).rowcount:
+                self._tell_outcome(db, letter_id, "not_written", "not_allowed")
+
+    @staticmethod
+    def _tell_outcome(
+        db: sqlite3.Connection, letter_id: int, outcome: str, reason: str | None = None
+    ) -> None:
+        """Kept together with the end of the letter, and repeated like every other report. Only the
+        first word counts there, so there is never a second one."""
+        letter = db.execute(
+            "UPDATE letters SET told = 1 WHERE id = ? AND told = 0 RETURNING event_id, order_id",
+            (letter_id,),
+        ).fetchone()
+        if letter is None:
+            return
+        report = {"event_id": letter["event_id"], "outcome": outcome, "reason": reason}
+        db.execute(
+            "INSERT INTO reports (order_id, path, body) VALUES (?, ?, ?)",
+            (letter["order_id"], OUTCOME, json.dumps(report)),
+        )
+
+    def _tell_of_unclear_letters(self, now: float) -> None:
+        """A letter that began to leave and has no end after five minutes. Nobody knows more."""
+        with self._write() as db:
+            for letter in db.execute(
+                "SELECT id FROM letters WHERE state = 'unclear' AND told = 0 AND changed_at <= ?",
+                (int(now) - SIGNATURE_LIFETIME_SECONDS,),
+            ).fetchall():
+                self._tell_outcome(db, letter["id"], "unclear")
 
     def _weigh(
         self,
@@ -868,7 +981,8 @@ class Shop:
         with self._write() as db:
             letter: sqlite3.Row | None = db.execute(
                 "SELECT orders.*, fulfilments.because, letters.sequence, letters.checked_at,"
-                " letters.file FROM letters JOIN orders ON orders.id = letters.order_id"
+                " letters.file, letters.event_id"
+                " FROM letters JOIN orders ON orders.id = letters.order_id"
                 " LEFT JOIN fulfilments ON fulfilments.order_id = orders.id"
                 " WHERE letters.id = ? AND state = 'waiting'",
                 (letter_id,),
@@ -884,6 +998,8 @@ class Shop:
                     "UPDATE letters SET state = ?, reason = ?, changed_at = ? WHERE id = ?",
                     ("unclear" if why is None else "not_sent", why, int(now), letter_id),
                 )
+            if why is not None:
+                self._tell_outcome(db, letter_id, "not_written", why)
         return letter if why is None else None
 
     @staticmethod
@@ -929,10 +1045,17 @@ class Shop:
             return "too_old"
         return None
 
-    def _hand_over(self, letter: sqlite3.Row, now: float) -> None:
-        """Into the folder. There is no other way out: this shop cannot send an e-mail."""
+    def _hand_over(
+        self, letter: sqlite3.Row, until: Until | None, clock: Callable[[], float]
+    ) -> bool:
+        """Into the folder. There is no other way out: this shop cannot send an e-mail.
+
+        False: there is no permission, or it was over. Nothing was touched."""
         assert self.config.test_inbox is not None
-        content = letter_to_customer(letter, self.own_url, now)
+        content = letter_to_customer(letter, self.own_url, clock())
+        # Looked at last. It ends before the last minutes of the address and before the hours do.
+        if until is None or clock() > until.clock or time.monotonic() > until.steady:
+            return False
         # "x": a letter that is there already is never written over.
         way = os.open(
             self.config.test_inbox / letter["file"], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
@@ -941,6 +1064,7 @@ class Shop:
             file.write(content)
             file.flush()
             os.fsync(file.fileno())
+        return True
 
     @property
     def own_url(self) -> str:
@@ -1471,12 +1595,12 @@ class Shop:
                     "UPDATE messages SET times_received = times_received + 1 WHERE event_id = ?",
                     (event,),
                 )
-                # A repeat was checked anew by ReclaimRail. A letter that left stays as it is.
+                # A repeat was checked anew by ReclaimRail. A letter that has its end keeps it:
+                # ReclaimRail was told, and may already have given the customer a newer address.
                 db.execute(
-                    "UPDATE letters SET state = 'waiting', reason = NULL,"
-                    " checked_at = MAX(checked_at, ?) WHERE event_id = ?"
-                    " AND (state = 'waiting' OR (reason = 'too_old' AND checked_at < ?))",
-                    (min(int(stamp), int(now)), event, min(int(stamp), int(now))),
+                    "UPDATE letters SET checked_at = MAX(checked_at, ?)"
+                    " WHERE event_id = ? AND state = 'waiting'",
+                    (min(int(stamp), int(now)), event),
                 )
                 return {"event_id": event}
             order = db.execute(
@@ -1542,32 +1666,39 @@ class Shop:
         order_id = order["id"]
         if message["type"] == "recovery.intent":
             # An address for an order that is over or was replaced is never shown to anybody.
-            if order["ended"] is None and order["closed"] is None and not order["replaced"]:
-                good = self._may_be_shown(message)
+            why = None if self._may_be_shown(message) else "wrong_address"
+            if order["ended"] is not None or order["closed"] is not None:
+                why = "order_over"
+            elif order["replaced"]:
+                why = "replaced"
+            else:
                 db.execute(
                     "UPDATE orders SET pay_url = ?, pay_until = ? WHERE id = ?",
                     (
-                        *((message["pay_url"], message["pay_until"]) if good else (None,) * 2),
+                        *((None,) * 2 if why else (message["pay_url"], message["pay_until"])),
                         order_id,
                     ),
                 )
-                # The page of the order shows it. A real shop also writes to its customer now, and
-                # this one does with a test inbox: soon, and not before ReclaimRail has its answer.
-                if self.config.test_inbox is not None:
-                    db.execute(
-                        "INSERT INTO letters (event_id, order_id, sequence, checked_at, state,"
-                        " reason, file, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                        (
-                            message["event_id"],
-                            order_id,
-                            message["sequence"],
-                            checked_at,
-                            "waiting" if good else "not_sent",
-                            None if good else "wrong_address",
-                            f"{number_of(order)}-{secrets.token_hex(6)}.eml",
-                            checked_at,
-                        ),
-                    )
+            # The page of the order shows it. A real shop also writes to its customer now, and this
+            # one does with a test inbox: soon, and not before ReclaimRail has its answer.
+            if self.config.test_inbox is not None:
+                new = db.execute(
+                    "INSERT INTO letters (event_id, order_id, sequence, checked_at, state,"
+                    " reason, file, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        message["event_id"],
+                        order_id,
+                        message["sequence"],
+                        checked_at,
+                        "not_sent" if why else "waiting",
+                        why,
+                        f"{number_of(order)}-{secrets.token_hex(6)}.eml",
+                        checked_at,
+                    ),
+                ).lastrowid
+                if why:
+                    assert new is not None
+                    self._tell_outcome(db, new, "not_written", why)
             return
         if message["type"] != "purchase.result":
             return
@@ -1954,6 +2085,7 @@ SAID = {
     "/merchant/orders": "a new order",
     "/merchant/purchase-status": "the order is over or costs something else",
     "/merchant/customer-messages": "a message of the customer",
+    OUTCOME: "what became of a letter",
 }
 
 

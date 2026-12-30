@@ -119,6 +119,12 @@ checkbox asks for permission to send **an e-mail**, and the order says `recovery
 `SAMPLE_SHOP_STAFF_PASSWORD`. Each letter is also one `.eml` file in the folder, which every mail program and every editor opens. Anybody
 who can read the folder can open the addresses in it.
 
+**A permission first.** As the last step before a letter the shop asks ReclaimRail whether it may write now. Only a signed
+"write" counts, for this one letter and at most 60 seconds, and the shop looks at that end again directly before the letter
+leaves. Without an answer it asks again within the five minutes, and then writes nothing. A stop that reaches ReclaimRail
+within those 60 seconds can come too late. Afterwards the shop reports, signed and until it is confirmed: `written`,
+`not_written` with the reason, or `unclear`. "Written" means that the letter lies in the folder, not that somebody read it.
+
 **One letter for each message of ReclaimRail,** also after repeats, a restart, or two tries at once. Just before it leaves, the shop asks Razorpay
 and looks at everything it knows. There is no letter if the order is paid, over, replaced or unclear; if the customer tried again, wrote,
 pressed "stop" or never agreed to an e-mail; after the end of the address; if the address is not on the page above; or if ReclaimRail's

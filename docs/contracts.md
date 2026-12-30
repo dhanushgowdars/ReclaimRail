@@ -769,7 +769,9 @@ Defaults of the code. Contact hours say when we may write; they never make a pay
 | Time | Setting and default | Starts | Checked by | When it is over |
 | --- | --- | --- | --- | --- |
 | Payment link | `RECLAIMRAIL_RECOVERY_PAYMENT_LINK_EXPIRY_HOURS`, 24 h (1 to 168) | when the link is asked for | Razorpay (`expire_by`, seconds, UTC), and we before each contact | case `cancelled`, `payment_link_expired_without_recovery`, nothing earned |
-| Address of the original order | `RECLAIMRAIL_ORIGINAL_ORDER_ADDRESS_MINUTES`, 60 min (5 min to 1 day) | when it is made, also if its message waits | our server at each opening, again before Checkout when the page stood open, and at each try to tell the shop | address `expired`. The order at Razorpay stays as it is (section 36) |
+| Address of the original order | `RECLAIMRAIL_ORIGINAL_ORDER_ADDRESS_MINUTES`, 60 min (more than the 15 minutes below, to 1 day) | when it is made, also if its message waits | our server at each opening, again before Checkout when the page stood open, and at each try to tell the shop | address `expired`. The order at Razorpay stays as it is (section 36) |
+| Shortest time for a customer who is written to | `RECLAIMRAIL_ORIGINAL_ORDER_MINIMUM_MINUTES_LEFT`, 15 min | before the word to the shop, and in each permission | our server; the shop looks at the end of the permission again when it writes | nobody is written to and no contact counts; after a try without an answer the address stays until its end (section 36) |
+| Permission for one letter | fixed: 60 s, or less | when the shop asks | our signature, and the shop's own look right before it writes | the shop asks again, or writes nothing (section 36) |
 | Contact hours | 9 to 21 h, `Asia/Kolkata`; per shop `RECLAIMRAIL_MERCHANT_CONTACT_HOURS` | each day | before each message, reminder and first word to the shop | it waits for the next opening. A link needs 2 more hours then, otherwise a person gets the case |
 | Reminder | 6 h after the first message (`DEC-066`), no setting | when the first message was accepted | message worker, looks again after 15 min | one at most, for links only, never in the last 2 h of the link. It never moves an end |
 | Unclear failure | 24 h (invariant 30) | the failed payment | policy, again before each step | recovery may ask, if a person agrees |
@@ -1605,7 +1607,8 @@ Code: `app/domain/payments/diagnosis.py` (neutral) and `app/integrations/razorpa
 
 Since 27 December 2026 (M3-01, `DEC-213`; tables M3-02, `DEC-216`; running backend M3-03 to M3-05, M3-07 to M3-11 and M3-14, `DEC-218`). **Off by default**, Test Mode and one shop only. The page of the
 customer, a sample shop and a test through the real processes since M3-06, M3-12 and M3-13 (`DEC-221`). No real call to Razorpay was made.
-Rules of form: `app/domain/recovery/original_order.py` (states, address, page) and `shop_messages.py` (messages, signature). Tables: `app/db/models/original_order.py`, migrations `5b2e7c9a4d13` and `8e41d0b7c2f6`.
+Rules of form: `app/domain/recovery/original_order.py` (states, address, page) and `shop_messages.py` (messages, signature). Tables: `app/db/models/original_order.py`, migrations `5b2e7c9a4d13`, `8e41d0b7c2f6` and `f7c2b9e4a815`.
+Since 30 December 2026: at least 15 minutes for the customer, a permission just before each letter, and its outcome (`DEC-279` to `DEC-281`).
 
 | What | Where |
 | --- | --- |
@@ -1613,6 +1616,7 @@ Rules of form: `app/domain/recovery/original_order.py` (states, address, page) a
 | Opening, answer of the browser, end of an address | `app/services/original_order_address.py`; entry `app/api/routes/pay_addresses.py`; the regular look runs in the message worker |
 | Credit | `app/services/original_order_credit.py`, in the transaction that marks the purchase as paid |
 | Messages to the shop | `app/services/shop_delivery_service.py`, run by the message worker |
+| Permission before a letter, and its outcome | `app/services/shop_letter_service.py`; form in `app/domain/recovery/shop_letters.py`; entry `app/api/routes/shop_letters.py` on the service that takes Razorpay's events |
 
 What stays as it is: the 24-hour wait, the approvals, every stop, the permission of the customer, and the payment link as fallback. An address is one more way to pay for a purchase
 that recovery may already touch. It allows nothing by itself.
@@ -1634,7 +1638,7 @@ One address belongs to one purchase and its original Razorpay order.
 - `closed` and `expired` can still become `paid`: a customer who already had Checkout open can finish. Whether the payment is credited to us is decided by the ledger (M3-08), not by the state.
 - A refund changes the ledger, not the state.
 
-**Why it was closed:** `purchase_paid`, `customer_stopped`, `dispute`, `newer_order`, `purchase_joined`, `needs_person`, `recovery_ended`, `purchase_ended` and `amount_changed` (the shop said so, section 38).
+**Why it was closed:** `purchase_paid`, `customer_stopped`, `dispute`, `newer_order`, `purchase_joined`, `needs_person`, `recovery_ended`, `purchase_ended` and `amount_changed` (the shop said so, section 38), `too_little_time` (nobody was written to) and `not_written` (the shop said so, see below).
 
 ### A possible stop before the first word to the shop
 
@@ -1645,7 +1649,7 @@ Since 29 December 2026 (`DEC-277`, T-154). Code: `possible_stop_hold.py`, called
 3. **Once for each purchase.** The step and the claim of the message are written together, so two workers cannot both do it. A repeat after an unclear answer of the shop is the same `event_id`.
 4. A person gets the case (`action.pay_address.does_not_go_on`) when a message was read without the finding, when it had gone on once before, or when a needed approval is missing, too old or about other facts.
 
-**Only a word that has waited needs the finding.** A message that was read before its address was made holds nothing any more, as for links (`DEC-267`). A word that goes on in the last minute of its address is still sent; no shortest time is set.
+**Only a word that has waited needs the finding.** A message that was read before its address was made holds nothing any more, as for links (`DEC-267`). A word that goes on needs the same 15 minutes as every other one (`DEC-279`).
 
 A real stop, a payment or the end of the address wins at any time. The wait never moves the end of the address.
 
@@ -1695,6 +1699,15 @@ Every opening gives exactly one answer. The words are fixed.
 One function gives the reason, and the opening, every try to send and the regular look use it: paid without this address, the customer's stop, a dispute, a newer order of the shop, joined purchase, a person has the case, recovery is over. The unsent message is taken back.
 After the end the case gets its next step: four hours after the last contact, or its end when the customer said stop or the limits of 3 tries or 2 messages are reached. A dispute goes to a person. A payment that the browser reported, or that was only authorised, and that Razorpay does not confirm within 60 minutes (a start value) goes to a person.
 The regular look also runs with the switch off, so an address made before still ends.
+
+### Fifteen minutes for the customer (`DEC-279`)
+
+Whoever gets a letter needs time to read it and to pay. When a customer is written to, at least `MINIMUM_MINUTES_LEFT` of the address must be left. Exactly 15:00 is enough, 14:59 is not. The address still lasts 60 minutes.
+
+| When it is too late | What happens |
+| --- | --- |
+| before the first try to reach the shop | nothing is sent, the message is taken back, the address closes (`too_little_time`), no contact is counted, and the rules judge the case again. A new address is one more of the 3 tries |
+| after a try without an answer | no more repeats, and a person sees the message. The customer may have the letter, so the address works until its own end, and no second one is made before that |
 
 ### Which payments count as ours
 
@@ -1748,7 +1761,59 @@ The first word is the direction. A shop signs without it, so our message cannot 
 1. Check the signature over the exact bytes, and that the time is at most 5 minutes old. Otherwise do nothing.
 2. Do each `event_id` once, and leave out a `sequence` that is not newer than the last one of this purchase.
 3. Fulfil **once per purchase**, and only on `recovered`. `stopped` never means "paid", also not with `paid_without_us`: then Razorpay's own event tells the shop.
-4. Answer with status 200 and `{"event_id": "…"}`. Only this confirms the message. Anything else, also another 2xx or a redirect, leads to a repeat (M3-10).
+4. Ask for the permission before a letter, and report what became of it. Both are described below.
+5. Answer with status 200 and `{"event_id": "…"}`. Only this confirms the message. Anything else, also another 2xx or a redirect, leads to a repeat (M3-10).
+
+### May the letter leave now? (`DEC-280`)
+
+`recovery.intent` says what was true when it was signed. The shop asks once more, as the last step before its letter: after its own checks and its question to Razorpay. `POST /merchant/delivery-permission`, signed as every request of a shop (section 28).
+
+```json
+{"event_id":"11111111-2222-4333-8444-555555555555","question_id":"a new UUID for each question"}
+```
+
+| Field of the answer | Meaning |
+| --- | --- |
+| `event_id`, `question_id` | the same as in the question |
+| `answer` | `write`, `do_not_write` (final for this letter) or `ask_again` (it may pass while the shop still waits) |
+| `reason` | only without `write`, see below |
+| `answered_at`, `valid_until` | our time, and the last moment at which the letter may leave. `valid_until` only with `write` |
+
+- **The end is the earliest of three:** 60 seconds after the answer, 15 minutes before the end of the address, and the last second of the contact hours. So a permission can be shorter than a minute.
+- **The answer is signed:** headers `X-ReclaimRail-Timestamp` and `X-ReclaimRail-Signature`, HMAC-SHA256 with the shop's secret over `reclaimrail-letter-permission.v1.` + account + `.` + question + `.` + time + `.` + exact body.
+- **One permission, one letter, one try.** The shop stores no permission. It looks at the end again directly before the letter leaves, and counts at most a minute from its own question, also with a clock that nobody can set, so a wrong clock makes nothing longer. If the time is over, nothing leaves and the shop has to ask again.
+- **No answer is no permission:** silence, an error, a wrong signature, an answer to another question. The shop waits within the five minutes of our message and then does not write.
+- **Asking changes nothing.** The rules are those of the first word to the shop, asked again under the same locks. Only numbers and pauses are left out, because the contact for this very message is counted already. We do not ask Razorpay again: the shop has just done so.
+- An unknown event, one of another shop and one that never left give the same 404. With the switch off the answer is 503, so nobody is written to.
+
+| `do_not_write` because | `ask_again` because |
+| --- | --- |
+| `paid`, `payment_on_its_way`, `address_over`, `too_little_time`, `replaced` (something newer took its place), `already_told` (the outcome is known), `customer_stopped`, `no_permission`, `outside_contact_hours`, `needs_person` (a person has the case, a needed yes is gone, or the customer cannot be recognised), `recovery_over`, `not_allowed` (another lasting rule) | `message_unread` (nobody has read a message that may be a stop), `on_hold` (a hold that can end: an emergency stop, an outage, an open message about money) |
+
+**A limit that stays:** a "stop" that reaches us after `write` can be missed for as long as that permission lasts, at most 60 seconds. So can a payment that began after the shop had asked Razorpay. What the shop itself hears of always counts, and the letter asks whoever has paid not to pay again.
+
+### What became of the letter? (`DEC-281`)
+
+`POST /merchant/delivery-outcome`, signed in the same way, repeated by the shop until it is confirmed.
+
+```json
+{"event_id":"11111111-2222-4333-8444-555555555555","outcome":"written","reason":null}
+```
+
+| `outcome` | Means | Contact |
+| --- | --- | --- |
+| `written` | handed over completely, here to the test inbox. **It does not say that it arrived or that somebody read it** | counts |
+| `unclear` | it began to leave, and nobody knows the end. The shop never tries it again | counts |
+| no report | nobody knows | counts |
+| `not_written`, with a `reason` | nothing left, and nothing ever will for this event | given back, if nobody used the address: nobody pressed its button, also not while Razorpay could not answer, and no payment was reported |
+
+Reasons: `paid`, `order_over`, `payment_unclear`, `new_try`, `customer_stopped`, `customer_wrote`, `no_permission`, `replaced`, `address_ended`, `too_old`, `wrong_address`, `not_allowed`.
+
+- **The first word stays.** The same report again gives 200 and changes nothing. Any other one gives 409, is noted once as a contradiction, and changes no outcome. If a contact had been given back, it counts again, a word that is waiting is taken back, and a person gets the case: a second letter never comes from two reports that disagree.
+- **A contact given back** leaves the numbers and pauses, and the address closes (`not_written`). The rules look at the case again after 15 minutes (a start value), so that a payment or a stop that kept the shop from writing can reach us first. The try stays counted, so the limit of 3 still ends it. The fingerprints of the customer stay, so a stop still finds them.
+- If somebody used the address, it stays as it is until its normal end, and the contact counts.
+- A report also proves that the shop has our message. It is not repeated any more.
+- Reports are taken with the switch off, too. The case history shows them: `action.pay_address.letter_written`, `…letter_not_written`, `…letter_unclear` and `…letter_reports_disagree`.
 
 **Example to test against.** Secret: 32 times `k`. Account `acc_shop`, event `11111111-2222-4333-8444-555555555555`, time `1798452000`. Body:
 
@@ -1789,7 +1854,7 @@ Three tables. The rules below are kept by PostgreSQL itself, so a mistake in the
 | --- | --- | --- |
 | `resume_sessions` | one address, with the SHA-256 of its token | a second address for the same action; a second live address for the same purchase or order; an order that the shop did not report, that is not confirmed and checked, or that has another amount; a purchase that is already paid; every change of state that is not in the table above; a later change of purchase, order, amount or end |
 | `recovery_credits` | one payment that came back by one of our routes | a second credit for the same purchase, payment or action; a payment that Razorpay has not captured, or with another amount; an address that was never opened; `reported_by_address` for a payment the browser did not report; any later change. Only two things may change: the purchase, when two are joined, and `paid_while_address_open` to `reported_by_address`, when the browser reported this payment |
-| `merchant_deliveries` | one message to the shop, with its tries | the same message twice, a second intent for an address, a used `sequence`; a stored address; a changed message; a try that is not counted; "confirmed" without a try |
+| `merchant_deliveries` | one message to the shop, with its tries | the same message twice, a second intent for an address, a used `sequence`; a stored address; a changed message; a try that is not counted; "confirmed" without a try; another outcome after the first one; a contact given back without `not_written`, later than that word, or beside a contradiction |
 
 **Three times that never decide for each other**
 
@@ -1806,10 +1871,10 @@ only if they give the same hash. A changed key or page address therefore stops a
 
 | State of a message | Means | Next |
 | --- | --- | --- |
-| `waiting` | due at `next_attempt_at` | `sending`, `needs_person`, `cancelled` |
+| `waiting` | due at `next_attempt_at` | `sending`, `needs_person`, `cancelled`; `confirmed` only through a report about its letter |
 | `sending` | one worker holds it for a limited time. The shop may have it already | `confirmed`, `waiting`, `needs_person`, `cancelled` |
-| `confirmed` | the shop answered as described above. Final | - |
-| `needs_person` | no confirmation after the last try | `waiting`, `cancelled` |
+| `confirmed` | the shop answered as described above, or reported what became of its letter. Final | - |
+| `needs_person` | no confirmation after the last try, or too little time for another one | `waiting`, `cancelled`; `confirmed` only through a report about its letter |
 | `cancelled` | no longer true, for example its address was closed. Final | - |
 
 If a worker dies, its time runs out and another one takes the message; the late answer of the first changes nothing.
@@ -1828,6 +1893,7 @@ All off or empty by default. With the switch on, one wrong or missing line stops
 | `FEWER_APPROVALS_ENABLED` | `false` | **cannot be switched on.** It waits for the owner (`DEC-200`, rule 2) |
 | `LINK_FALLBACK_ENABLED` | `true` | where the original order cannot be used: `true` makes a separate link as before, `false` gives the case to a person |
 | `ADDRESS_MINUTES` | `60` | 5 minutes to one day. Approved as first value for Test Mode, not as the best one (`DEC-215`) |
+| `MINIMUM_MINUTES_LEFT` | `15` | 15 minutes to 12 hours, and shorter than `ADDRESS_MINUTES`. So much must be left when a customer is written to (`DEC-279`) |
 | `READS_PER_ADDRESS` | `30` | 1 to 100. How often one address may ask Razorpay |
 | `READ_PAUSE_SECONDS` | `3` | 1 to 300. Between two of these reads |
 | `CONFIRMATION_WAIT_MINUTES` | `60` | 15 minutes to one day. After that a person looks at a payment that Razorpay does not confirm. It settles nothing and is not the wait after a failed payment |

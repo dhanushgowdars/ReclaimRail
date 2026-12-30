@@ -8,6 +8,7 @@ from app.api.routes.collect_guard import router as collect_guard_router
 from app.api.routes.customer_messages import merchant_router
 from app.api.routes.order_registrations import merchant_orders_router
 from app.api.routes.purchase_status import merchant_status_router
+from app.api.routes.shop_letters import merchant_letters_router
 from app.api.routes.webhooks import router as webhook_router
 from app.core.cache import close_redis
 from app.core.config import get_settings
@@ -42,6 +43,7 @@ def create_webhook_app() -> FastAPI:
     application.include_router(merchant_router)
     application.include_router(merchant_orders_router)
     application.include_router(merchant_status_router)
+    application.include_router(merchant_letters_router)
     application.include_router(collect_guard_router)
     application.state.guard_mcp = None
     if settings.collect_guard_mcp_enabled:

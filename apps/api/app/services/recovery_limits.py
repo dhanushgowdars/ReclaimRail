@@ -209,7 +209,7 @@ async def load_purchase_recovery_limits(
         ),
     )
     # The shop writes to its customer when it gets our message about an address. From the first
-    # try on it may have done so.
+    # try on it may have done so. Only its own certain "never written" takes that back.
     asked_the_shop = await session.scalar(
         select(func.count())
         .select_from(MerchantDelivery)
@@ -217,6 +217,7 @@ async def load_purchase_recovery_limits(
             MerchantDelivery.purchase_id == purchase_id,
             MerchantDelivery.kind == DeliveryKind.INTENT.value,
             MerchantDelivery.attempt_count > 0,
+            MerchantDelivery.returned_contact_at.is_(None),
         ),
     )
     policy = failure_policy_of(session)

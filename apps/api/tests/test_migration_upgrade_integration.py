@@ -604,6 +604,118 @@ async def test_what_a_shop_or_a_person_said_is_never_lost(copy: Copy, new: str) 
 
 
 @pytest.mark.asyncio
+async def test_what_a_shop_said_about_its_letter_is_never_lost(copy: Copy) -> None:
+    before = "e6a4c1d95b70"
+    copy.alembic("upgrade", before)
+    # A purchase with an address, and a message that the shop had confirmed before.
+    money = {"currency": "INR", "amount_minor": 500}
+    order = {"provider": "razorpay", "account_id": "acc", "provider_order_id": "order_1"}
+    purchase = await copy.add("purchases", status="unpaid", reference_type="order", **money)
+    event = await copy.add("webhook_events", processing_status="received")
+    attempt = await copy.add(
+        "payment_attempts", state_webhook_event_id=event, purchase_id=purchase, **money
+    )
+    case = await copy.add(
+        "recovery_cases", payment_attempt_id=attempt, purchase_id=purchase, **money
+    )
+    run = await copy.add(
+        "recovery_agent_runs",
+        recovery_case_id=case,
+        status="succeeded",
+        planner_provider="deterministic",
+        completed_at=NOW,
+    )
+    action = await copy.add(
+        "recovery_actions",
+        recovery_case_id=case,
+        agent_run_id=run,
+        action_type="resume_original_order",
+        status="allowed",
+        policy_outcome="allow",
+        **money,
+    )
+    await copy.add(
+        "merchant_order_registrations",
+        status="verified",
+        purchase_id=purchase,
+        verified_at=NOW,
+        payments_checked_at=NOW,
+        **order,
+        **money,
+    )
+    address = await copy.add(
+        "resume_sessions",
+        purchase_id=purchase,
+        recovery_case_id=case,
+        recovery_action_id=action,
+        **order,
+        token_sha256="b" * 64,
+        **money,
+        state="ready",
+        expires_at=NOW + timedelta(hours=1),
+    )
+    told = uuid4()
+    kind = "recovery.intent"
+    await copy.add(
+        "merchant_deliveries",
+        id=told,
+        kind=kind,
+        account_id="acc",
+        purchase_id=purchase,
+        resume_session_id=address,
+        sequence=1,
+        message={"type": kind, "event_id": str(told), "sequence": 1, "order_id": "order_1"},
+        body_sha256="c" * 64,
+        status="waiting",
+        next_attempt_at=NOW,
+    )
+    async with copy.engine.begin() as connection:
+        for change in (
+            "status = 'sending', attempt_count = 1, last_attempt_at = now(), "
+            "next_attempt_at = NULL, claim_token = gen_random_uuid(), "
+            "claim_expires_at = now() + INTERVAL '1 minute'",
+            "status = 'confirmed', confirmed_at = now(), claim_token = NULL, "
+            "claim_expires_at = NULL",
+        ):
+            await connection.execute(text(f"UPDATE merchant_deliveries SET {change}"))  # noqa: S608
+
+    # Up, down and up again: an older message says nothing about its letter, and nothing is guessed.
+    kept = "SELECT id, status FROM merchant_deliveries WHERE attempt_count = 1"
+    for command in (("upgrade", "head"), ("downgrade", before), ("upgrade", "head")):
+        copy.alembic(*command)
+        assert await copy.read(kept) == {told: "confirmed"}
+    nothing = "SELECT id, coalesce(outcome, 'unknown') FROM merchant_deliveries"
+    assert await copy.read(nothing) == {told: "unknown"}
+
+    async def change(what: str) -> None:
+        async with copy.engine.begin() as connection:
+            await connection.execute(text(what))
+
+    # An address that ended for a new reason cannot go back to the older form.
+    await change(
+        "UPDATE resume_sessions SET state = 'closed', close_reason = 'not_written', "
+        "ended_at = created_at + INTERVAL '1 minute'"
+    )
+    copy.alembic("downgrade", before, refused_with="resume_sessions WHERE close_reason")
+    # Neither can the word of the shop. It is still there, and it is not rewritten.
+    await change(
+        "UPDATE merchant_deliveries SET outcome = 'not_written', outcome_reason = 'paid', "
+        "outcome_at = now(), returned_contact_at = now()"
+    )
+    copy.alembic("downgrade", before, refused_with="merchant_deliveries WHERE outcome")
+    assert await copy.read("SELECT id, outcome FROM merchant_deliveries") == {told: "not_written"}
+    for wrong in ("outcome = 'written', outcome_reason = NULL", "outcome_reason = 'too_old'"):
+        with pytest.raises(IntegrityError):
+            await change(f"UPDATE merchant_deliveries SET {wrong}")  # noqa: S608
+    # A contradiction takes the contact back, and it never returns.
+    await change(
+        "UPDATE merchant_deliveries SET outcome_conflict_at = now(), returned_contact_at = NULL"
+    )
+    with pytest.raises(IntegrityError):
+        await change("UPDATE merchant_deliveries SET returned_contact_at = now()")
+
+
+@pytest.mark.asyncio
 async def test_a_new_database_goes_up_down_and_up(copy: Copy) -> None:
     copy.alembic("upgrade", "head")
     copy.alembic("check")

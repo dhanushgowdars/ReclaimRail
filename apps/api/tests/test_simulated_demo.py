@@ -283,7 +283,8 @@ def test_a_reset_empties_the_demo_and_a_late_sign_of_life_does_not_stop_the_next
         # The same run may start again, also when Redis forgot everything.
         FakeRedis.kept.clear()
         local.prepare(DATABASE, REDIS, folder)
-        for name in ("razorpay.json", "shop.sqlite3", "api.log", "mine.txt"):
+        (folder / local.INBOX).mkdir()
+        for name in ("razorpay.json", "shop.sqlite3", "api.log", "mine.txt", "inbox/A-1001-1.eml"):
             (folder / name).write_text("x", encoding="utf-8")
         monkeypatch.setattr(FakeRedis, "after_the_flush", "worker-heartbeat")
         assert local.reset(DATABASE, REDIS, folder) == 0
@@ -294,6 +295,63 @@ def test_a_reset_empties_the_demo_and_a_late_sign_of_life_does_not_stop_the_next
         assert local.reset(DATABASE, REDIS, folder) == 1, "a file of somebody else is left"
         folder = tmp_path / "next"
     assert local.reset(DATABASE, "redis://127.0.0.1:6379/15", tmp_path / "none") == 0
+
+
+def test_a_reset_leaves_a_strange_file_in_the_inbox(server: FakeServer, tmp_path: Path) -> None:
+    local.prepare(DATABASE, REDIS, tmp_path / "demo")
+    inbox = tmp_path / "demo" / local.INBOX
+    inbox.mkdir()
+    for name in ("A-1001-1.eml", "mine.eml"):
+        (inbox / name).write_text("x", encoding="utf-8")
+    assert local.reset(DATABASE, REDIS, tmp_path / "demo") == 0
+    assert [path.name for path in inbox.iterdir()] == ["mine.eml"]
+
+
+def test_a_customer_with_two_letters_is_noticed(monkeypatch: pytest.MonkeyPatch) -> None:
+    customer = play.Customer(demo(), "key")
+    letter = "Pay here: http://localhost:3300/r/" + "t" * 43
+    shown: dict[str, Any] = {"number": "A-1", "inbox": [letter]}
+    monkeypatch.setattr(play.Customer, "shown", property(lambda _: shown))
+    assert customer.letter() == letter and "t" * 43 in customer.demo.hidden
+    shown["inbox"].append(letter)
+    with pytest.raises(play.NotAsTold):
+        customer.letter()
+    # What the shop said about it counts only once, and only when the product confirmed it.
+    said = {"path": play.OUTCOME, "body": '{"outcome": "written"}', "confirmed_with": 202}
+    for reports, right in (
+        ([said], True),
+        ([said, said], False),
+        ([said | {"confirmed_with": None}], False),
+        ([said | {"body": '{"outcome": "unclear"}'}], False),
+        ([], False),
+    ):
+        shown["reports"] = reports
+        assert customer.told("written") is right
+
+
+def test_a_trace_is_simulated_and_holds_no_secret(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    found = demo()
+    token, key = "t" * 43, "k" * 32
+    found.hidden |= {token, key}
+    shown = {
+        "number": "A-1",
+        "order": {"razorpay_order_id": "order_1", "amount_minor": 49900},
+        "inbox": [f"http://localhost/r/{token} http://localhost/orders/{key}/stop"],
+        "letters": [{"sequence": 1, "state": "written", "reason": None, "changed_at": "now"}],
+        "messages": [{"body": json.dumps({"pay_url": f"http://localhost/r/{token}"})}],
+        "reports": [],
+        "deliveries": [],
+    }
+    monkeypatch.setattr(play.Customer, "shown", property(lambda _: shown))
+    found.keep_trace("E1", play.Customer(found, key), None)
+    assert list(tmp_path.iterdir()) == [], "nothing is written without a folder"
+    monkeypatch.setenv("DEMO_TRACE_FOLDER", str(tmp_path))
+    found.keep_trace("E1", play.Customer(found, key), None)
+    kept = (tmp_path / "E1.json").read_text(encoding="utf-8")
+    assert json.loads(kept)["label"].startswith("SIMULATED")
+    assert token not in kept and key not in kept and "[secret]" in kept
 
 
 def test_a_reset_names_what_it_left_alone_and_does_not_say_empty(
@@ -362,7 +420,7 @@ def test_a_reset_waits_until_the_demo_has_ended(
 
 
 class Finished(play.Demo):
-    """The demo after the four stories. A test plants what must not happen."""
+    """The demo after the seven stories. A test plants what must not happen."""
 
     def __init__(self) -> None:
         super().__init__(**vars(demo()))
@@ -378,9 +436,12 @@ class Finished(play.Demo):
                 "order": {"pay_url": None, "amount_minor": 49900},
                 "messages": [],
                 "deliveries": [],
+                "inbox": [],
             }
             for key in ("one", "high", "day", "held")
         }
+        self.orders["one"]["inbox"] = ["a letter"]
+        self.letters = [(play.Customer(self, "one"), 1), (play.Customer(self, "held"), 0)]
         self.pages: list[dict[str, Any]] = [
             {"verdicts": {"matches": 200, "difference": 0, "cannot_be_checked": 0}},
             {"verdicts": {"matches": 7, "difference": 0, "cannot_be_checked": 0}},
@@ -440,6 +501,14 @@ def address_for_the_held(after: Finished) -> None:
     after.orders["held"]["order"]["pay_url"] = "http://localhost/r/x"
 
 
+def second_letter(after: Finished) -> None:
+    after.orders["one"]["inbox"].append("the same letter")
+
+
+def letter_to_the_held(after: Finished) -> None:
+    after.orders["held"]["inbox"].append("a letter")
+
+
 def closed_question(after: Finished) -> None:
     after.open["day"].clear()
 
@@ -489,6 +558,8 @@ def difference_on_the_second_page(after: Finished) -> None:
         (credit_of_another_case, "one credit more than before"),
         (step_without_an_answer, "began no step"),
         (address_for_the_held, "got no address"),
+        (second_letter, "another number of letters"),
+        (letter_to_the_held, "got no address"),
         (asked_again, ""),
         (asked_again_for_another_reason, "was asked again"),
         (asked_again_without_a_trace, "was asked again"),
@@ -534,7 +605,8 @@ def test_what_happens_after_the_last_story_ends_the_play_with_1(
     monkeypatch.setattr(
         play, "clear_failure", lambda _: play.Recovered(play.Customer(after, "one"), "one")
     )
-    for story in ("unclear_failure", "late_success"):
+    monkeypatch.setattr(play, "already_paid", lambda _: lambda: None)
+    for story in ("stop", "harmless", "unclear_failure", "late_success"):
         monkeypatch.setattr(play, story, lambda *_: None)
     monkeypatch.setattr(play, "high_value", high_value)
     monkeypatch.setattr(play.Customer, "order_id", property(lambda _: "order"))

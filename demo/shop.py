@@ -1,12 +1,14 @@
 """Starts the sample shop with the simulated Razorpay. The shop itself has no setting for that.
 
 One address more than the real shop: `/demo/orders/<key of the page>` shows what the shop keeps
-about this order, and each message of ReclaimRail exactly as it came, with its signature. So whoever
-prints the demo can check the signature again.
+about this order, each message of ReclaimRail exactly as it came, with its signature, and every
+letter about it in the test inbox. So whoever prints the demo can check the signature again, and
+counts letters where they lie.
 
 Usage: python -m demo.shop
 """
 
+import email
 import json
 import os
 import re
@@ -14,6 +16,7 @@ import sqlite3
 import sys
 from collections.abc import Mapping
 from contextlib import closing
+from email import policy
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +28,13 @@ sys.path.insert(0, SHOP_FOLDER)
 import shop  # noqa: E402
 
 SIGNED = ("Account", "Event", "Timestamp", "Signature")
+
+
+def text_of(letter: Path) -> str:
+    """What the customer would read, taken out of the file itself."""
+    read = email.message_from_bytes(letter.read_bytes(), policy=policy.default)
+    body = read.get_body(("plain",))
+    return "" if body is None else str(body.get_content())
 
 
 class DemoShop(shop.Shop):
@@ -62,6 +72,8 @@ class DemoShop(shop.Shop):
                 ).fetchall()
             return found
 
+        inbox = self.config.test_inbox
+        letters = sorted(inbox.glob(f"{shop.number_of(order)}-*")) if inbox is not None else []
         told = "event_id IN (SELECT event_id FROM messages WHERE order_id = ?)"
         return {
             "number": shop.number_of(order),
@@ -71,6 +83,9 @@ class DemoShop(shop.Shop):
                 {"headers": json.loads(row["headers"]), "body": row["body"]}
                 for row in rows("demo_messages", told)
             ],
+            "letters": [dict(row) for row in rows("letters", "order_id = ?")],
+            "inbox": [text_of(letter) for letter in letters],
+            "reports": [dict(row) for row in rows("reports", "order_id = ?")],
         }
 
 
@@ -86,5 +101,7 @@ class DemoHandler(shop.Handler):
 if __name__ == "__main__":
     shop.RAZORPAY = os.environ["DEMO_RAZORPAY_URL"]
     shop.SHOP_NAME = "Sample Shop (SIMULATED)"
+    # Only faster looks, as in api.env. No limit and no lifetime is changed.
+    shop.REPORT_PAUSE_SECONDS = 3
     shop.Shop, shop.Handler = DemoShop, DemoHandler
     shop.serve(shop.Config.from_environment(os.environ))

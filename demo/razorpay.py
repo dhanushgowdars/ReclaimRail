@@ -136,7 +136,7 @@ class PersistentRazorpay(Razorpay):
         age, status = int(sent.get("age", 0)), str(sent["status"])
         with self.lock:
             payment = self.payments[answered["id"]]
-            payment |= {"method": sent.get("method", payment["method"])}
+            payment |= {name: sent.get(name, payment[name]) for name in ("method", "contact")}
             payment |= sent.get("reason", {}) if status == "failed" else dict.fromkeys(FAILED)
             # Nobody pays before the order exists.
             order = self.orders[payment["order_id"]]

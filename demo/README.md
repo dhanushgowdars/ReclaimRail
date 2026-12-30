@@ -12,7 +12,7 @@ You need Docker with Compose. Run these from the root of the repository.
 | Play and check | `docker compose --env-file demo/ports.env -f compose.demo.yaml run --rm play` |
 | Reset | `docker compose --env-file demo/ports.env -f compose.demo.yaml down --volumes` |
 
-Playing takes about three minutes, can be repeated without a reset, and ends with 1 when a story did not end as told.
+Playing takes about four minutes, can be repeated without a reset, and ends with 1 when a story did not end as told.
 At the end `play` waits 20 seconds and looks at everything again, because a wrong step may come late.
 Leave `--volumes` away to stop the demo and keep its data. After a reset, start it again.
 
@@ -21,12 +21,26 @@ The ports stand in `ports.env`.
 
 ## The stories
 
-1. **A clear failure comes back.** Razorpay reports each event more than once. There is one credit, one delivery, a
-   signed result for the shop and a receipt. The printing side calculates the signature and the hash again.
-2. **An unclear failure is held.** No link, no address, no message. After 24 hours a person is asked.
-3. **A late success.** The first payment succeeds after all, and the open Payment Link is withdrawn. ReclaimRail takes
+Letters are counted where they lie: in the test inbox of the shop. A message to the shop is not a letter.
+
+1. **A clear failure comes back (E1).** One letter. The customer pays from it, on the first order. Razorpay reports each
+   event more than once, and there is one credit, one delivery, a signed result for the shop and a receipt. The printing
+   side calculates the signature and the hash again.
+2. **"Already paid" (E3).** The customer says so before a letter left. Nobody writes, and ReclaimRail asks Razorpay again.
+   The order is not called paid: only Razorpay's word can do that.
+3. **"Stop" (E4).** The customer presses it in the first letter. Another purchase of the same customer fails, and no
+   letter leaves. Other customers still get theirs. That another *shop* is not affected is proved by the automated tests,
+   because this demo has one shop.
+4. **A message that may be a stop (E4).** It holds the first letter about another purchase of this customer. A person
+   finds it harmless, everything is checked again, and one letter leaves.
+5. **An unclear failure is held (E2).** No link, no address, no letter. After 24 hours a person is asked. After the yes
+   one letter leaves.
+6. **A late success.** The first payment succeeds after all, and the open Payment Link is withdrawn. ReclaimRail takes
    no credit.
-4. **A high amount.** From Rs 10,000 on a person is asked first, and nothing is sent.
+7. **A high amount.** From Rs 10,000 on a person is asked first, and nothing is sent.
+
+With `DEMO_TRACE_FOLDER` set, `play` keeps one file for each of E1 to E4, without any secret. Those of one play are in
+`docs/product/evidence/package-1/`.
 
 ## How it is made
 
@@ -38,15 +52,17 @@ The ports stand in `ports.env`.
   SIMULATED on every page, because the product itself says "Test Mode". It also tells the browser to load nothing from
   elsewhere. So Razorpay's own payment window does not open: `play` plays the customer.
 - **24 hours are 24 hours.** The hold is not shortened. So that you can see its end, the demo dates one failure back: in
-  story 2 the simulated Razorpay reports for a second customer a failure of 23 hours and 58 minutes ago. `play` then
+  story 5 the simulated Razorpay reports for a second customer a failure of 23 hours and 58 minutes ago. `play` then
   waits for the real end of the 24 hours. Most other failures are dated back by ten minutes, so that a story need not
   wait until a failure has settled.
 - **A question may be asked twice.** When ReclaimRail reads the payment at Razorpay again, an open question ends and is
   asked anew about a minute later, so that nobody decides on old evidence. `play` waits for that and says so.
+- **The letters** are files in the shop's folder `inbox`, inside its volume. Nothing sends them. See them on the staff page
+  of the shop, `/staff/inbox` (the password is in `shop.env`). Every customer has a made-up number that nobody can have.
 - **It also works at night.** The demo sets the two existing settings for contact hours to 0 and 24, as the main README
   describes for a demo. Nothing else about contact changes.
 - **What is switched on** stands in `api.env`: paying again on the order of the one sample shop, and the Payment Lab.
-  The intake for all shops stays off. Two other lines only make workers look more often.
+  The intake for all shops stays off. Two other lines only make workers look more often, and so does one in `shop.py`.
 - **It is apart from your data**: its own project name, images, volumes and ports. It reads no `.env`. Every key in this
   folder is made up and opens nothing.
 - The dashboard's total of withdrawn links follows up to some minutes later. The worker asks about one link every two

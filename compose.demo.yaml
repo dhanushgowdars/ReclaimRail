@@ -139,6 +139,10 @@ services:
       SAMPLE_SHOP_HOST: 0.0.0.0
       SAMPLE_SHOP_PORT: "8000"
       SAMPLE_SHOP_DATABASE: data/sample-shop.sqlite3
+      # A folder in the volume of the shop. No letter leaves it.
+      SAMPLE_SHOP_TEST_INBOX: data/inbox
+      SAMPLE_SHOP_PAY_PAGE_URL: http://localhost:${DEMO_WEB_PORT:?add --env-file demo/ports.env}
+      SAMPLE_SHOP_OWN_URL: http://localhost:${DEMO_SHOP_PORT:?add --env-file demo/ports.env}
     volumes:
       - ./demo:/srv/sample-shop/demo:ro
       - shop:/srv/sample-shop/data

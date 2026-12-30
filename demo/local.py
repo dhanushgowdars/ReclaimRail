@@ -39,6 +39,8 @@ MARK_STAYS_SECONDS = 300
 MARK_FILE = "made-by-the-simulated-demo.txt"
 LOGS = ("razorpay", "shop", "api", "webhook", "capture", "workers", "web", "door")
 KEPT = ("razorpay.json", "shop.sqlite3", *(f"{name}.log" for name in LOGS))
+# The letters of the sample shop. Nothing is sent from there.
+INBOX = "inbox"
 CLOSED = "http://127.0.0.1:9"
 # Ports of the processes behind the door. Only this computer sees them.
 INSIDE = {
@@ -226,6 +228,10 @@ def reset(database_url: str, redis_url: str, folder: Path) -> int:
     elif of_folder is not None:
         for name in (*KEPT, MARK_FILE):
             (folder / name).unlink(missing_ok=True)
+        for letter in (folder / INBOX).glob("A-*.eml"):
+            letter.unlink()
+        with contextlib.suppress(OSError):
+            (folder / INBOX).rmdir()  # Only when nothing else lies in it.
     if left:
         for each in left:
             print(f"SIMULATED | Not touched: {each}.")
@@ -272,6 +278,9 @@ def commands(database_url: str, redis_url: str, folder: Path) -> dict[str, tuple
                 "SAMPLE_SHOP_RECLAIMRAIL_URL": f"http://{webhook}",
                 "SAMPLE_SHOP_DATABASE": str(folder / "shop.sqlite3"),
                 "SAMPLE_SHOP_PORT": at["DEMO_SHOP_INSIDE_PORT"],
+                "SAMPLE_SHOP_TEST_INBOX": str(folder / INBOX),
+                "SAMPLE_SHOP_PAY_PAGE_URL": f"http://localhost:{at['DEMO_WEB_PORT']}",
+                "SAMPLE_SHOP_OWN_URL": f"http://localhost:{at['DEMO_SHOP_PORT']}",
             },
         ),
         "api": (

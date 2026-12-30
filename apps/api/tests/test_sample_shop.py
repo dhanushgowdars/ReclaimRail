@@ -4,15 +4,20 @@ Our own message code signs what it receives here. The shop itself shares no code
 """
 
 import ast
+import email
+import email.policy
 import hashlib
 import importlib.util
 import json
+import re
 import socket
 import sqlite3
 import sys
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import pairwise
@@ -24,6 +29,7 @@ import httpx2
 import pytest
 
 from app.api.routes.customer_messages import message_signature
+from app.domain.customer_messages.baseline import read_by_rules
 from app.domain.recovery import shop_messages
 from app.services.customer_message_service import IncomingCustomerMessage
 from app.services.purchase_ending_service import read_report
@@ -64,7 +70,7 @@ def config(folder: Path, **changes: Any) -> Any:
 def razorpay(monkeypatch: pytest.MonkeyPatch) -> Iterator[Razorpay]:
     found = Razorpay()
     server = found.serve()
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
     monkeypatch.setattr(shop_module, "RAZORPAY", f"http://127.0.0.1:{server.server_address[1]}")
     yield found
     server.shutdown()
@@ -376,7 +382,7 @@ def listening(tmp_path: Path, razorpay: Razorpay) -> Iterator[tuple[Any, httpx2.
     server = ThreadingHTTPServer(
         ("127.0.0.1", 0), type("Entry", (shop_module.Handler,), {"shop": shop})
     )
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
     address = f"http://127.0.0.1:{server.server_address[1]}"
     with httpx2.Client(base_url=address, trust_env=False) as client:
         yield shop, client
@@ -489,7 +495,7 @@ class Listener:
                 self.end_headers()
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Entry)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
         self.address = f"http://127.0.0.1:{self.server.server_address[1]}"
 
     def bodies(self, path: str) -> list[bytes]:
@@ -832,7 +838,7 @@ def test_its_entry_answers_as_the_contract_asks(shop: Any) -> None:
     server = ThreadingHTTPServer(
         ("127.0.0.1", 0), type("Handler", (shop_module.Handler,), {"shop": shop})
     )
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
     try:
         with httpx2.Client(
             base_url=f"http://127.0.0.1:{server.server_address[1]}", trust_env=False
@@ -864,3 +870,530 @@ def test_its_entry_answers_as_the_contract_asks(shop: Any) -> None:
         server.server_close()
     (stored,) = rows(shop, "messages")
     assert stored["body_sha256"] == hashlib.sha256(body).hexdigest()
+
+
+# --- Writing to the customer (T-162). ----------------------------------------------------------
+
+PAY_PAGE = "https://pay.example"
+
+
+class Clock:
+    """Starts with the real time, because the stand-in for Razorpay uses that."""
+
+    def __init__(self) -> None:
+        self.now = float(int(time.time()))
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@dataclass
+class Writing:
+    """A shop with a test inbox, and a customer whose payment failed ten minutes ago."""
+
+    shop: Any
+    razorpay: Razorpay
+    clock: Clock
+    inbox: Path
+    # Every hand-over that began. The folder alone would hide a second one.
+    handed_over: list[str]
+
+    def failed(self, *, may_be_contacted: bool = True) -> Any:
+        order = self.shop.buy(may_be_contacted=may_be_contacted)
+        self.razorpay.pay(order["razorpay_order_id"], "failed", age=600)
+        return order
+
+    def told(self, order: Any, sequence: int = 1, *, minutes: float = 60, **changes: Any) -> Any:
+        """ReclaimRail says that the customer may pay."""
+        end = datetime.fromtimestamp(self.clock.now + minutes * 60, UTC).isoformat()
+        sent = intent(order, sequence) | {"pay_until": end} | changes
+        self.hears(sent)
+        return sent
+
+    def hears(self, sent: dict[str, Any], *, signed_ago: float = 0) -> None:
+        body = json.dumps(sent).encode()
+        signed_at = datetime.fromtimestamp(self.clock.now - signed_ago, UTC)
+        headers = shop_messages.delivery_headers(
+            SECRET,
+            account_id=ACCOUNT,
+            event_id=UUID(sent["event_id"]),
+            sent_at=signed_at,
+            body=body,
+        )
+        self.shop.receive(headers, body, self.clock.now)
+
+    def writes(self) -> int:
+        """One round of the shop. How many letters lie in the inbox then."""
+        self.shop.write_to_customers(self.clock)
+        return len(self.files())
+
+    def files(self) -> list[Path]:
+        return sorted(self.inbox.iterdir())
+
+    def states(self) -> list[tuple[str, str | None]]:
+        return [(row["state"], row["reason"]) for row in rows(self.shop, "letters")]
+
+    def starts_again(self) -> None:
+        self.shop = shop_module.Shop(self.shop.config)
+
+
+@pytest.fixture
+def writing(
+    tmp_path: Path, razorpay: Razorpay, listener: Listener, monkeypatch: pytest.MonkeyPatch
+) -> Writing:
+    handed_over: list[str] = []
+    whole = shop_module.Shop._hand_over
+
+    def noted(shop: Any, letter: Any, now: float) -> None:
+        handed_over.append(letter["file"])
+        whole(shop, letter, now)
+
+    monkeypatch.setattr(shop_module.Shop, "_hand_over", noted)
+    inbox = tmp_path / "inbox"
+    shop = shop_module.Shop(
+        config(
+            tmp_path,
+            reclaimrail_url=listener.address,
+            webhook_secret=EVENTS,
+            staff_password="p" * 16,
+            test_inbox=inbox,
+            pay_page_url=PAY_PAGE,
+        )
+    )
+    return Writing(shop, razorpay, Clock(), inbox, handed_over)
+
+
+@contextmanager
+def web(shop: Any) -> Iterator[httpx2.Client]:
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), type("Entry", (shop_module.Handler,), {"shop": shop})
+    )
+    threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
+    address = f"http://127.0.0.1:{server.server_address[1]}"
+    with httpx2.Client(base_url=address, trust_env=False) as client:
+        yield client
+    server.shutdown()
+    server.server_close()
+
+
+def parts_of(file: Path) -> tuple[Any, str, str]:
+    letter = email.message_from_bytes(file.read_bytes(), policy=email.policy.default)
+    text, page = (letter.get_body((kind,)).get_content() for kind in ("plain", "html"))
+    return letter, text, page
+
+
+def test_without_a_test_inbox_nobody_is_written_to(shop: Any, razorpay: Razorpay) -> None:
+    order = shop.buy(may_be_contacted=True)
+    razorpay.pay(order["razorpay_order_id"], "failed", age=600)
+    send(shop, intent(order, 1))
+    shop.write_to_customers(lambda: float(NOW))
+    assert rows(shop, "letters") == []
+    assert "an e-mail" not in shop_module.product_page().decode()
+
+
+def test_the_letter_says_what_is_certain_and_nothing_else(writing: Writing) -> None:
+    order = writing.failed()
+    created = writing.razorpay.orders[order["razorpay_order_id"]]
+    assert created["notes"]["recovery_contact"] == "email", "the checkbox asks for an e-mail"
+    end = datetime(2099, 1, 1, 18, 45, tzinfo=UTC)
+    sent = writing.told(order, pay_until=end.isoformat())
+    assert writing.files() == [], "ReclaimRail gets its answer first"
+    assert writing.writes() == 1
+
+    (file,) = writing.files()
+    letter, text, page = parts_of(file)
+    assert letter["Subject"] == "Your order A-1001 at Sample Shop: payment not confirmed yet"
+    # Nobody can have an address that ends with ".invalid".
+    assert {letter[name].addresses[0].domain for name in ("From", "To")} == {"sample-shop.invalid"}
+    key = order["page_key"]
+    links = [
+        sent["pay_url"],
+        *(f"http://127.0.0.1:8100/orders/{key}/{name}" for name in ("already-paid", "stop")),
+    ]
+    assert re.findall(r"https?://\S+", text) == links
+    assert re.findall(r'(?:href|src)="([^"]*)"', page) == links
+    for part in (text, page):
+        for words in (
+            "Sample Shop",
+            "A-1001",
+            "INR 499.00",
+            "So far we see no confirmed payment for this order.",
+            # 18:45 in UTC is the next day in India.
+            "until 2 January 2099, 00:15 India time (UTC+05:30)",
+            "do not pay again",
+            "Test Mode",
+        ):
+            assert words in part
+    (payment,) = writing.razorpay.payments.values()
+    raw = file.read_text(encoding="utf-8")
+    for secret in (
+        *(order["razorpay_order_id"], payment["id"], payment["contact"], sent["event_id"]),
+        *(payment["error_reason"], payment["error_description"], ACCOUNT, "ReclaimRail", "<img"),
+    ):
+        assert secret not in raw
+    assert file.stat().st_mode & 0o077 == 0, "the address is a secret of the customer"
+
+
+def test_one_message_gives_one_letter_whatever_is_repeated(writing: Writing) -> None:
+    sent = writing.told(writing.failed())
+    together = [threading.Thread(target=writing.writes) for _ in range(6)]
+    for thread in together:
+        thread.start()
+    for thread in together:
+        thread.join()
+    assert writing.states() == [("sent", None)]
+    writing.clock.now += 60
+    writing.hears(sent)  # The answer of the shop was lost, and ReclaimRail repeats it.
+    assert writing.writes() == 1
+    writing.starts_again()
+    # Silence brings no second letter: not before the end, not at the end and not after it.
+    for later in (60, 3_600, 3_601, 90_000):
+        writing.clock.now += later
+        assert writing.writes() == 1
+    assert writing.states() == [("sent", None)] and len(writing.handed_over) == 1
+    assert len(writing.shop.order(rows(writing.shop, "orders")[0]["page_key"])["pay_url"]) > 43
+
+
+@pytest.mark.parametrize("began", [False, True])
+def test_an_unclear_letter_is_shown_to_the_staff_and_never_sent_again(
+    writing: Writing, monkeypatch: pytest.MonkeyPatch, began: bool
+) -> None:
+    sent = writing.told(writing.failed())
+    whole = writing.shop._hand_over
+
+    def breaks(*letter: Any) -> None:
+        if began:
+            whole(*letter)
+        raise OSError("the disk is gone")
+
+    monkeypatch.setattr(writing.shop, "_hand_over", breaks)
+    assert writing.writes() == int(began)
+    writing.starts_again()
+    assert writing.writes() == int(began)
+    # Not even when ReclaimRail repeats its message.
+    writing.clock.now += 60
+    writing.hears(sent)
+    assert writing.writes() == int(began) and len(writing.handed_over) == int(began)
+    assert writing.states() == [("unclear", None)]
+    with web(writing.shop) as client:
+        staff = client.get("/staff", auth=("asha", "p" * 16)).text
+    assert "Letters that may have arrived or not" in staff and "not sent again" in staff
+
+
+def result_of(order: Any, result: str, reason: str) -> dict[str, Any]:
+    return message(order, 2, result=result, reason=reason, credit=None, payment_id=None)
+
+
+@pytest.mark.parametrize(
+    ("meanwhile", "why"),
+    [
+        (lambda w, o: w.razorpay.pay(o["razorpay_order_id"], "captured"), "paid"),
+        (lambda w, o: w.razorpay.pay(o["razorpay_order_id"], "authorized"), "payment_unclear"),
+        (lambda w, o: w.razorpay.pay(o["razorpay_order_id"], "created"), "payment_unclear"),
+        (lambda w, o: w.razorpay.pay(o["razorpay_order_id"], "new word"), "payment_unclear"),
+        (lambda w, o: w.razorpay.pay(o["razorpay_order_id"], "failed"), "new_try"),
+        (lambda w, o: w.hears(message(o, 2)), "paid"),
+        (lambda w, o: w.hears(result_of(o, "stopped", "customer_stopped")), "replaced"),
+        (lambda w, o: w.hears(result_of(o, "stopped", "paid_without_us")), "payment_unclear"),
+        (lambda w, o: w.hears(result_of(o, "needs_attention", "dispute")), "payment_unclear"),
+        (lambda w, o: w.shop.end(o["page_key"]), "order_over"),
+        (lambda w, o: w.shop.order_again(o["page_key"]), "replaced"),
+        (lambda w, o: w.shop.order_again(o["page_key"], gift_wrap=True), "replaced"),
+        (lambda w, o: w.shop.customer_presses(o["page_key"], "stop"), "customer_stopped"),
+        (lambda w, o: w.shop.customer_presses(o["page_key"], "already-paid"), "customer_wrote"),
+        (lambda w, o: w.shop.customer_writes(o["page_key"], "bas karo"), "customer_wrote"),
+    ],
+)
+def test_what_happens_before_the_letter_leaves_stops_it(
+    writing: Writing, meanwhile: Any, why: str
+) -> None:
+    order = writing.failed()
+    writing.told(order)
+    meanwhile(writing, order)
+    assert writing.writes() == 0
+    writing.starts_again()
+    assert writing.writes() == 0
+    assert writing.states() == [("not_sent", why)]
+
+
+def test_a_stop_while_razorpay_is_asked_still_counts(
+    writing: Writing, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order = writing.failed()
+    writing.told(order)
+    whole = writing.shop._payments_seen
+
+    def meanwhile(asked: Any) -> Any:
+        seen = whole(asked)
+        writing.shop.customer_presses(order["page_key"], "stop")
+        return seen
+
+    monkeypatch.setattr(writing.shop, "_payments_seen", meanwhile)
+    assert writing.writes() == 0
+    assert writing.states() == [("not_sent", "customer_stopped")]
+
+
+@pytest.mark.parametrize(
+    ("minutes", "later", "why"), [(2, 120, "address_ended"), (60, 301, "too_old")]
+)
+def test_the_time_is_looked_at_again_after_razorpay_answered(
+    writing: Writing, monkeypatch: pytest.MonkeyPatch, minutes: int, later: int, why: str
+) -> None:
+    writing.told(writing.failed(), minutes=minutes)
+    whole = writing.shop._payments_seen
+
+    def slowly(asked: Any) -> Any:
+        writing.clock.now += later
+        return whole(asked)
+
+    monkeypatch.setattr(writing.shop, "_payments_seen", slowly)
+    assert writing.writes() == 0 and writing.states() == [("not_sent", why)]
+
+
+def test_a_failure_just_before_the_signature_may_be_unknown_there(writing: Writing) -> None:
+    """ReclaimRail asks Razorpay first and signs some seconds later."""
+    order = writing.failed()
+    writing.razorpay.pay(order["razorpay_order_id"], "failed", age=3)
+    writing.told(order)
+    assert writing.writes() == 0 and writing.states() == [("not_sent", "new_try")]
+
+
+def test_an_order_that_razorpay_calls_paid_gets_no_letter(writing: Writing) -> None:
+    """Its list of payments can be behind. The failed one stands on the older order."""
+    order = writing.shop.order_again(writing.failed()["page_key"])
+    writing.told(order)
+    writing.razorpay.orders[order["razorpay_order_id"]]["amount_paid"] = order["amount_minor"]
+    assert writing.writes() == 0 and writing.states() == [("waiting", None)]
+
+
+@pytest.mark.parametrize(("before_the_end", "letters"), [(1, 1), (0, 0), (-1, 0)])
+def test_the_end_of_the_address_is_the_end_of_the_letter(
+    writing: Writing, before_the_end: int, letters: int
+) -> None:
+    writing.told(writing.failed(), minutes=2)
+    writing.clock.now += 120 - before_the_end
+    assert writing.writes() == letters
+    assert writing.states() == [("sent", None) if letters else ("not_sent", "address_ended")]
+
+
+def test_an_old_check_counts_no_longer_and_a_new_one_does(
+    writing: Writing, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Hours, limits and approvals are known only to ReclaimRail, at the time it signed."""
+    sent = writing.told(writing.failed(), minutes=60)
+    with monkeypatch.context() as silent:
+        silent.setattr(shop_module, "RAZORPAY", "http://127.0.0.1:9")
+        assert writing.writes() == 0
+        assert writing.states() == [("waiting", None)], "nobody knows whether it is paid"
+    writing.clock.now += 301
+    assert writing.writes() == 0
+    assert writing.states() == [("not_sent", "too_old")]
+    # The same signed request once more proves nothing new. One that was signed later does.
+    writing.clock.now -= 2
+    writing.hears(sent, signed_ago=299)
+    assert writing.writes() == 0
+    writing.hears(sent)
+    assert writing.writes() == 1
+
+
+def test_an_answer_without_the_failed_payment_is_no_answer(writing: Writing) -> None:
+    order = writing.failed()
+    writing.told(order)
+    payments = dict(writing.razorpay.payments)
+    writing.razorpay.payments.clear()
+    assert writing.writes() == 0 and writing.states() == [("waiting", None)]
+    writing.razorpay.payments.update(payments)
+    assert writing.writes() == 1
+
+
+def test_only_a_yes_for_an_e_mail_counts(writing: Writing) -> None:
+    writing.told(writing.failed(may_be_contacted=False))
+    before = writing.failed()
+    with writing.shop._write() as db:  # Bought before there was an inbox.
+        db.execute("UPDATE orders SET contact_channel = 'sms' WHERE id = ?", (before["id"],))
+    writing.told(before)
+    assert writing.writes() == 0
+    assert writing.states() == [("not_sent", "no_permission")] * 2
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"pay_url": "https://pay.example.evil/r/" + "t" * 43},
+        {"pay_url": "https://pay.example@evil.example/r/" + "t" * 43},
+        {"pay_url": PAY_PAGE + "/r/" + "t" * 43 + "?to=evil"},
+        {"pay_url": "http://pay.example/r/" + "t" * 43},
+        {"pay_until": "2099-01-01T00:00:00"},
+        {"pay_until": "soon"},
+    ],
+)
+def test_an_address_elsewhere_or_without_a_certain_end_reaches_nobody(
+    writing: Writing, changes: dict[str, str]
+) -> None:
+    order = writing.failed()
+    writing.told(order, **changes)
+    assert writing.writes() == 0 and writing.states() == [("not_sent", "wrong_address")]
+    assert writing.shop.order(order["page_key"])["pay_url"] is None
+
+
+def test_a_message_for_another_shop_or_order_writes_nothing(writing: Writing) -> None:
+    order = writing.failed()
+    for changes in (
+        {"purchase_number": "A-9999"},
+        {"amount_minor": 1},
+        {"currency": "USD"},
+        {"order_id": "order_other"},
+    ):
+        writing.told(order, **changes)
+    # Signed as it should be, but for another shop.
+    sent = intent(order, 1)
+    body = json.dumps(sent).encode()
+    headers = shop_messages.delivery_headers(
+        SECRET,
+        account_id="acc_other",
+        event_id=UUID(sent["event_id"]),
+        sent_at=datetime.fromtimestamp(writing.clock.now, UTC),
+        body=body,
+    )
+    with pytest.raises(shop_module.NotGenuine):
+        writing.shop.receive(headers, body, writing.clock.now)
+    assert writing.writes() == 0 and writing.states() == []
+
+
+def test_opening_a_link_does_nothing_and_the_button_works_once(
+    writing: Writing, listener: Listener
+) -> None:
+    order = writing.failed()
+    writing.told(order)
+    assert writing.writes() == 1
+    path, page = "/merchant/customer-messages", f"/orders/{order['page_key']}"
+    with web(writing.shop) as client:
+        for name, asks, done, kind in (
+            ("already-paid", "Have you already paid?", "we are checking it", "payment_made"),
+            ("stop", "Stop messages about", "We will not write to you", "stop_contact"),
+        ):
+            heard = len(listener.bodies(path))
+            for _ in range(3):
+                assert asks in client.get(f"{page}/{name}").text
+            assert len(listener.bodies(path)) == heard, "a preview presses nothing"
+            for _ in range(2):
+                answer = client.post(f"{page}/{name}")
+                assert answer.headers["Location"] == f"{page}/{name}"
+            assert done in client.get(f"{page}/{name}").text
+            (passed_on,) = listener.bodies(path)[heard:]
+            sent = IncomingCustomerMessage.model_validate_json(passed_on)
+            assert sent.purchase_number == "A-1001"
+            # The rules of ReclaimRail understand it without a person or an AI.
+            reading = read_by_rules(sent.text)
+            assert [claim.kind.value for claim in reading.claims] == [kind] and reading.complete
+        assert client.get(f"/orders/{'x' * 32}/stop").status_code == 404
+        assert client.post(f"/orders/{'x' * 32}/stop").status_code == 404
+    assert rows(writing.shop, "fulfilments") == [], "a word is no payment"
+    # Whatever comes afterwards, the shop itself writes no more about this order.
+    writing.clock.now = time.time() + 60
+    writing.told(order, 2)
+    assert writing.writes() == 1
+    assert writing.states() == [("sent", None), ("not_sent", "customer_stopped")]
+    again = writing.shop.order_again(order["page_key"])
+    assert "recovery_contact" not in writing.razorpay.orders[again["razorpay_order_id"]]["notes"]
+
+
+def test_already_paid_is_checked_at_razorpay(writing: Writing) -> None:
+    order = writing.failed()
+    writing.told(order)
+    assert writing.writes() == 1
+    paid = writing.razorpay.pay(order["razorpay_order_id"], "captured")
+    with web(writing.shop) as client:
+        client.post(f"/orders/{order['page_key']}/already-paid")
+        assert "is paid" in client.get(f"/orders/{order['page_key']}/already-paid").text
+    assert [row["payment_id"] for row in rows(writing.shop, "fulfilments")] == [paid["id"]]
+
+
+def test_already_paid_is_asked_until_razorpay_answers(
+    writing: Writing, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order = writing.failed()
+    key = order["page_key"]
+    writing.told(order)
+    assert writing.writes() == 1
+    paid = writing.razorpay.pay(order["razorpay_order_id"], "captured")
+    with monkeypatch.context() as silent:
+        silent.setattr(shop_module, "RAZORPAY", "http://127.0.0.1:9")
+        writing.shop.customer_presses(key, "already-paid")
+        writing.shop.ask_about_waiting_payments()
+        assert offers_payment(writing.shop, key) is False
+        assert [row["id"] for row in writing.shop.staff_lists()["waiting"]] == [order["id"]]
+    writing.starts_again()
+    writing.shop.ask_about_waiting_payments(time.time() + 60)
+    assert [row["payment_id"] for row in rows(writing.shop, "fulfilments")] == [paid["id"]]
+
+
+def test_already_paid_without_a_payment_lets_the_customer_go_on(writing: Writing) -> None:
+    order = writing.failed()
+    writing.told(order)
+    writing.shop.customer_presses(order["page_key"], "already-paid")
+    assert offers_payment(writing.shop, order["page_key"]) is True
+    assert rows(writing.shop, "fulfilments") == []
+
+
+def test_already_paid_on_an_order_that_is_over_goes_to_a_person(writing: Writing) -> None:
+    order = writing.failed()
+    assert writing.shop.end(order["page_key"])
+    writing.razorpay.pay(order["razorpay_order_id"], "captured")
+    writing.shop.customer_presses(order["page_key"], "already-paid")
+    writing.shop.ask_about_ended_orders()
+    assert rows(writing.shop, "fulfilments") == []
+    assert writing.shop.order(order["page_key"])["needs_person"] == "paid_and_cancelled"
+
+
+def test_already_paid_moves_nothing_that_a_person_has(writing: Writing) -> None:
+    """A dispute stays with the person, although Razorpay shows a payment."""
+    order = writing.failed()
+    writing.hears(result_of(order, "needs_attention", "dispute"))
+    writing.razorpay.pay(order["razorpay_order_id"], "captured")
+    writing.shop.customer_presses(order["page_key"], "already-paid")
+    writing.shop.ask_about_waiting_payments(time.time() + 60)
+    assert rows(writing.shop, "fulfilments") == []
+    assert writing.shop.order(order["page_key"])["needs_person"] == "dispute"
+
+
+def test_after_a_harmless_message_a_newer_check_may_lead_to_a_letter(writing: Writing) -> None:
+    order = writing.failed()
+    writing.shop.customer_writes(order["page_key"], "thank you")
+    writing.told(order)
+    assert writing.writes() == 0, "ReclaimRail may not have weighed it"
+    # A person read it there, and everything was checked again.
+    writing.clock.now += 120
+    writing.told(order, 2)
+    assert writing.writes() == 1
+
+
+def test_the_staff_can_read_the_inbox_and_nobody_else(writing: Writing) -> None:
+    writing.told(writing.failed())
+    writing.told(writing.failed(may_be_contacted=False))
+    assert writing.writes() == 1
+    asha = ("asha", "p" * 16)
+    with web(writing.shop) as client:
+        assert client.get("/staff/inbox").status_code == 401
+        assert client.get("/staff/inbox/1").status_code == 401
+        listed = client.get("/staff/inbox", auth=asha).text
+        assert "in the test inbox" in listed and "did not agree to an e-mail" in listed
+        assert "Complete payment" in client.get("/staff/inbox/1", auth=asha).text
+        for missing in (2, 99):
+            assert client.get(f"/staff/inbox/{missing}", auth=asha).status_code == 404
+        assert "an e-mail about this order" in client.get("/").text
+
+
+def test_an_inbox_needs_the_page_for_payments_and_a_folder(tmp_path: Path) -> None:
+    for changes in (
+        {"pay_page_url": ""},
+        {"pay_page_url": "http://pay.example"},
+        {"pay_page_url": "https://user@pay.example"},
+        {"own_url": "http://shop.example"},
+    ):
+        with pytest.raises(ValueError):
+            config(tmp_path, **({"test_inbox": tmp_path, "pay_page_url": PAY_PAGE} | changes))
+    taken = tmp_path / "file"
+    taken.write_text("")
+    with pytest.raises(ValueError, match="folder"):
+        shop_module.Shop(config(tmp_path, test_inbox=taken, pay_page_url=PAY_PAGE))

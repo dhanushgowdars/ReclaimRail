@@ -34,6 +34,7 @@ from app.db.models.recovery_outcome import (
     RecoveryOutcomeObservation,
     RecoveryOutcomeStatus,
 )
+from app.domain.customer_messages.baseline import RuleReader
 from app.domain.purchase_investigation.connections import find_connections
 from app.domain.purchase_investigation.facts import (
     ORDER_VISIBILITY,
@@ -251,7 +252,7 @@ async def _messages(
         if reading is None:
             continue
         sources.append(bind("message_reading", reading))
-        if not reading.shadow:
+        if reading.reader == RuleReader.name:
             listed["read_by"] = f"{reading.reader}/{reading.reader_version}"
             listed["claims"] = _reading_claims(reading)
             continue
@@ -266,8 +267,8 @@ async def _messages(
                 "recorded_answer": receipt.get("recorded_answer"),
                 "outcome": reading.outcome,
                 "claims": _reading_claims(reading),
-                # Shadow mode: the reading is compared and changes nothing.
-                "used": False,
+                # Shadow: compared, and it changes nothing. Assist: it may have added care.
+                "used": not reading.shadow,
             }
         )
     missing += [

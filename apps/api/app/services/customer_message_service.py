@@ -56,6 +56,11 @@ from app.domain.customer_messages.claims import (
     validate_reading,
     with_added_caution,
 )
+from app.domain.customer_messages.explanation import (
+    MessageExplanation,
+    MessageState,
+    explain,
+)
 from app.domain.customer_messages.redaction import MAXIMUM_MESSAGE_LENGTH, redact_message
 from app.domain.investigation import InvestigationToolObservation
 from app.domain.promises.promise import HOLDING, PromiseReason, PromiseState
@@ -700,7 +705,7 @@ async def add_reading(
             return False
         if shadow or reading is None:
             return True
-        await _add_caution(
+        await add_caution(
             session,
             message_id=message_id,
             reader=f"{reader.name}/{reader.version}",
@@ -712,7 +717,7 @@ async def add_reading(
     return True
 
 
-async def _add_caution(
+async def add_caution(
     session: AsyncSession,
     *,
     message_id: UUID,
@@ -721,10 +726,17 @@ async def _add_caution(
     caution: Caution,
     at: datetime,
     pause_limit: timedelta,
-) -> None:
-    stored = await session.get(CustomerMessage, message_id, with_for_update=True)
+) -> tuple[str, ...]:
+    """What another reader asks for beyond the rules. It returns what that changed, if anything.
+
+    It can hold recovery for a person and ask for a look at the payment. There is no way from here
+    to end contact, a pause or a check, and none to a payment, an approval or a message.
+    """
+    stored = await session.get(
+        CustomerMessage, message_id, with_for_update=True, populate_existing=True
+    )
     if stored is None or stored.resolved_at is not None:
-        return  # A person has read the whole message already.
+        return ()  # A person has read the whole message already.
     before = Caution(
         stop_contact=stored.contact_stopped,
         check_payment=stored.payment_check_requested,
@@ -732,14 +744,16 @@ async def _add_caution(
     )
     after = with_added_caution(before, caution)
     added = [item.value for item in after.review if item not in before.review]
-    if after.check_payment and not before.check_payment:
+    asks = after.check_payment and not before.check_payment
+    if asks:
         stored.payment_check_requested = True
         await request_payment_checks(session, purchase_ids=subject.purchase_ids, requested_at=at)
-    if not added:
-        return
+    changed = (*(["payment_check"] if asks else []), *(f"held:{item}" for item in added))
+    if not changed:
+        return ()
     stored.review_reasons = [*stored.review_reasons, *added]
     stored.ai_review_reasons = [*stored.ai_review_reasons, *added]
-    if stored.pause_state == PauseState.NONE.value:
+    if added and stored.pause_state == PauseState.NONE.value:
         stored.pause_state = PauseState.WAITING.value
         stored.pause_due_at = at + pause_limit
     await audit_message(
@@ -747,9 +761,15 @@ async def _add_caution(
         cases=subject.cases,
         event_type="customer.message.caution_added",
         actor=RecoveryAuditActor.AGENT,
-        data={"message_id": str(message_id), "reader": reader, "review_reasons": added},
+        data={
+            "message_id": str(message_id),
+            "reader": reader,
+            "review_reasons": added,
+            "payment_check_requested": asks,
+        },
         occurred_at=at,
     )
+    return changed
 
 
 # --- When a pause waits too long. ---------------------------------------------------------------
@@ -882,7 +902,7 @@ class ReadingView:
     languages: tuple[str, ...]
     # Its quoted words as they stand in our text, and our verdict on them. It gives none itself.
     claims: tuple[ClaimView, ...]
-    # Recorded for comparison only.
+    # Recorded for comparison only. False: the rules, or a model that could add care.
     shadow: bool
     # Conclusions about the payment that the evidence does not carry. They were not used.
     refused_conclusions: int
@@ -891,7 +911,7 @@ class ReadingView:
 
 @dataclass(frozen=True, slots=True)
 class AIComparisonView:
-    """How far the comparison with the AI came. It never changed anything."""
+    """How far the comparison with the AI came. ``changed`` in the receipt says what it added."""
 
     state: str
     reason: str | None
@@ -941,6 +961,8 @@ class CustomerMessageView:
     person_decides: tuple[OpenDecisionView, ...]
     # As far as this message goes: "ended", "waits" or "goes_on".
     contact: str
+    # The same in plain words: what was said, confirmed, open and done, and what comes next.
+    explanation: MessageExplanation
     resolved_at: datetime | None
     resolved_by: str | None
     resolution: str | None
@@ -1066,8 +1088,7 @@ async def _left_for_a_person(
     seen_by = [
         f"{item.reader}/{item.reader_version}"
         for item in others
-        if item.shadow
-        and any(claim.get("kind") == ClaimKind.STOP_CONTACT.value for claim in item.claims)
+        if any(claim.get("kind") == ClaimKind.STOP_CONTACT.value for claim in item.claims)
     ]
     if promise is not None and promise.noticed == PromiseReason.STOP_FIRST.value:
         seen_by = seen_by or ["promise"]
@@ -1110,6 +1131,26 @@ async def _view(
 
     others = [item for item in readings if item.reader != RuleReader.name]
     decisions, contact = await _left_for_a_person(session, stored, others)
+    ai_outcome = outcome_of(
+        reading=(others[-1].outcome, others[-1].reason) if others else None,
+        job=(job.state, job.reason, job.attempt_count) if job is not None else None,
+    )
+    unread = (others[-1].receipt or {}).get("unread") if others else None
+    explanation = explain(
+        MessageState(
+            contact_stopped=stored.contact_stopped,
+            payment_check_requested=stored.payment_check_requested,
+            needs_person=_needs_person(stored),
+            review_reasons=tuple(stored.review_reasons),
+            ai_review_reasons=tuple(stored.ai_review_reasons),
+            questions=tuple(item.question for item in decisions),
+            ai_outcome=ai_outcome,
+            assisted=bool(others) and not others[-1].shadow,
+            unread=tuple(str(item) for item in unread) if isinstance(unread, list) else (),
+        ),
+        rules=claims_of(reading) if reading is not None else (),
+        model=claims_of(others[-1]) if others else (),
+    )
     return CustomerMessageView(
         message_id=stored.id,
         account_id=stored.account_id,
@@ -1166,13 +1207,11 @@ async def _view(
             if job is not None
             else None
         ),
-        ai_outcome=outcome_of(
-            reading=(others[-1].outcome, others[-1].reason) if others else None,
-            job=(job.state, job.reason, job.attempt_count) if job is not None else None,
-        ),
+        ai_outcome=ai_outcome,
         needs_person=_needs_person(stored),
         person_decides=decisions,
         contact=contact,
+        explanation=explanation,
         resolved_at=stored.resolved_at,
         resolved_by=stored.resolved_by,
         resolution=stored.resolution,

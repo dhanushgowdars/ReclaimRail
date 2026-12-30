@@ -780,3 +780,45 @@ async def test_refunds_from_before_keep_their_amount_and_new_ones_are_never_lost
         with pytest.raises(IntegrityError, match="payment_refund_notices"):
             async with copy.engine.begin() as connection:
                 await connection.execute(text(change))
+
+
+@pytest.mark.asyncio
+async def test_a_part_that_assists_goes_back_to_shadow_and_its_history_stays(copy: Copy) -> None:
+    before = "f7c2b9e4a815"
+    add_mode = (
+        "INSERT INTO ai_part_modes (account_id, part, mode, reader_version, changed_at, "
+        "changed_by, reason, version) VALUES ('{}', '{}', '{}', 'v2', now(), 'asha', 'a test', 1)"
+    )
+    add_answer = (
+        "INSERT INTO ai_part_answers "
+        "(call_id, account_id, part, mode, mode_version, fate, answered_at) "
+        "VALUES ('{}', 'acc', 'message_reader', '{}', 1, 'used', now())"
+    )
+
+    async def change(what: str) -> None:
+        async with copy.engine.begin() as connection:
+            await connection.execute(text(what))
+
+    copy.alembic("upgrade", before)
+    await change(add_mode.format("old", "message_reader", "shadow"))
+    with pytest.raises(IntegrityError, match="ck_ai_part_modes_not_live"):
+        await change(add_mode.format("acc", "message_reader", "assist"))
+    copy.alembic("upgrade", "head")
+    await change(add_mode.format("acc", "message_reader", "assist"))
+    await change(add_answer.format("one", "assist"))
+    for part, mode in (("promise_reader", "assist"), ("message_reader", "live")):
+        with pytest.raises(IntegrityError, match="ck_ai_part_modes_not_live"):
+            await change(add_mode.format("wrong", part, mode))
+
+    modes = "SELECT account_id, mode || ' ' || version FROM ai_part_modes"
+    answers = "SELECT call_id, mode FROM ai_part_answers"
+    copy.alembic("downgrade", before)
+    assert await copy.read(modes) == {"old": "shadow 1", "acc": "shadow 2"}
+    assert await copy.read(answers) == {"one": "assist"}
+    with pytest.raises(IntegrityError, match="ck_ai_part_answers_values"):
+        await change(add_answer.format("two", "assist"))
+    copy.alembic("upgrade", "head")
+    copy.alembic("check")
+    # Nobody is moved up again by an upgrade.
+    assert await copy.read(modes) == {"old": "shadow 1", "acc": "shadow 2"}
+    assert await copy.read(answers) == {"one": "assist"}

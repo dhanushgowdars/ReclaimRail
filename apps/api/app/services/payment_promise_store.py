@@ -292,7 +292,7 @@ class StoredModes:
         )
         return new is not None
 
-    async def latest_live(
+    async def latest_with_effect(
         self, account_id: str, part: AIPart, *, since_version: int, limit: int
     ) -> tuple[AnswerFate, ...]:
         row = AIPartAnswerRecord
@@ -301,7 +301,7 @@ class StoredModes:
             .where(
                 row.account_id == account_id,
                 row.part == part.value,
-                row.mode == AIMode.LIVE.value,
+                row.mode.in_([mode.value for mode in AIMode if mode.adds_care]),
                 row.mode_version >= since_version,
                 row.fate != AnswerFate.NO_ANSWER.value,
             )

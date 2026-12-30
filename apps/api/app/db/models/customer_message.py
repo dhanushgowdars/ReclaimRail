@@ -161,7 +161,8 @@ class CustomerMessageReading(Base):
     receipt: Mapped[dict[str, object] | None] = mapped_column(
         JSONB(none_as_null=True), nullable=True
     )
-    # Recorded for comparison only. It changed nothing.
+    # Recorded for comparison only: it changed nothing. False for the rules, and for a model that
+    # could add care ("assist"). Who read it stands in ``reader``.
     shadow: Mapped[bool] = mapped_column(Boolean, nullable=False)
     read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 

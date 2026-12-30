@@ -128,7 +128,9 @@ class SingleCallReader:
             input_tokens=answer.input_tokens,
             output_tokens=answer.output_tokens,
         )
-        return to_reading(request.text, parse_answer(answer.text))
+        read = parse_answer(answer.text)
+        meter.unread = tuple(sorted({part.reason.value for part in read.unread}))
+        return to_reading(request.text, read)
 
 
 READING_TASK: Final = InvestigatorTask(
@@ -256,8 +258,11 @@ class ReadingAttempt:
         """Who answered and what it used. None when no provider was involved."""
         if self.meter.provider is None:
             return None
+        meter = asdict(self.meter)
+        unread = meter.pop("unread")
         return {
-            **asdict(self.meter),
+            **meter,
+            **({"unread": list(unread)} if unread else {}),
             "usage_complete": self.meter.usage_complete,
             "latency_ms": self.latency_ms,
         }

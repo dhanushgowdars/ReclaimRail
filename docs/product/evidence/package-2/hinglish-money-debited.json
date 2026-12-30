@@ -1,0 +1,69 @@
+{
+  "label": "OFFLINE FIXTURE, NO MODEL WAS ASKED",
+  "customer_wrote": "Khaate se rakam nikal gayi lekin booking confirm nahi hui",
+  "mode_of_the_shop": "assist",
+  "gates": "handed over by the test",
+  "answers_played_back": 1,
+  "written_answer": {
+    "claims": [
+      {
+        "kind": "money_debited",
+        "certainty": "stated",
+        "quote": "Khaate se rakam nikal gayi"
+      }
+    ],
+    "languages": [
+      "hi-Latn"
+    ],
+    "understood": "all",
+    "unread": []
+  },
+  "rules_alone": {
+    "held_for_a_person_because": [
+      "not_understood"
+    ],
+    "contact_ended": false,
+    "payment_check": false
+  },
+  "after_the_answer": {
+    "held_for_a_person_because": [
+      "not_understood",
+      "says_paid"
+    ],
+    "added_by_the_answer": [
+      "payment_check",
+      "held:says_paid"
+    ],
+    "contact_ended": false,
+    "payment_check": true,
+    "answer_was": "compared",
+    "a_new_link_went_out_in_the_simulation": false
+  },
+  "a_person_sees": {
+    "detected": [
+      {
+        "seen_by": "model",
+        "says": "The customer says that money left the account.",
+        "words": "Khaate se rakam nikal gayi",
+        "clear": true,
+        "confirmed": false,
+        "our_records": "A bank can take money for a failed payment. We cannot see it.",
+        "evidence_ids": []
+      }
+    ],
+    "uncertain": [
+      "The customer says that money left the account. A bank can take money for a failed payment. We cannot see it."
+    ],
+    "done": [
+      "Razorpay is asked again about the payment.",
+      "No new link or message for this purchase until a person has read it."
+    ],
+    "why_a_person": [
+      "Not everything in the message was understood.",
+      "The customer may have paid, and our records do not show it. Only the model saw this."
+    ],
+    "next_step": "Look at the payment check. Do not ask for the money before this is clear.",
+    "ai": "A model read it as well and asked for more care. That was added.",
+    "acknowledgement": "Thank you, we are checking it. Please do not pay again meanwhile. This does not confirm a payment yet."
+  }
+}

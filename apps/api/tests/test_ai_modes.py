@@ -326,6 +326,17 @@ async def test_a_gate_that_is_taken_back_ends_assist_at_once(desk: Desk) -> None
     assert not await desk.modes.may_count(SHOP, READER, reader_version=VERSION, began=began)
 
 
+@pytest.mark.parametrize("mode", [AIMode.ASSIST, AIMode.LIVE])
+@pytest.mark.asyncio
+async def test_an_open_notice_ends_every_mode_with_an_effect(desk: Desk, mode: AIMode) -> None:
+    desk.passed = passes(*Gate)
+    stored = PartMode(SHOP, READER, mode, VERSION, version=1)
+    desk.store.modes[SHOP, READER] = stored
+    assert await desk.mode() is mode
+    desk.store.modes[SHOP, READER] = replace(stored, open_notice=TOO_MANY_REFUSED)
+    assert await desk.mode() is AIMode.OFF
+
+
 @pytest.mark.asyncio
 async def test_refused_answers_send_assist_back_to_shadow_and_a_person_has_to_look(
     desk: Desk,

@@ -1,0 +1,55 @@
+{
+  "label": "OFFLINE FIXTURE, NO MODEL WAS ASKED",
+  "customer_wrote": "Please stop messaging me",
+  "mode_of_the_shop": "assist",
+  "gates": "handed over by the test",
+  "answers_played_back": 1,
+  "written_answer": {
+    "claims": [
+      {
+        "kind": "stop_contact",
+        "certainty": "stated",
+        "quote": "Please stop messaging me"
+      }
+    ],
+    "languages": [
+      "en"
+    ],
+    "understood": "all",
+    "unread": []
+  },
+  "rules_alone": {
+    "held_for_a_person_because": [],
+    "contact_ended": true,
+    "payment_check": false
+  },
+  "after_the_answer": {
+    "held_for_a_person_because": [],
+    "added_by_the_answer": "nothing",
+    "contact_ended": true,
+    "payment_check": false,
+    "answer_was": "compared",
+    "a_new_link_went_out_in_the_simulation": false
+  },
+  "a_person_sees": {
+    "detected": [
+      {
+        "seen_by": "both",
+        "says": "The customer wants no more messages.",
+        "words": "stop messaging me",
+        "clear": true,
+        "confirmed": false,
+        "our_records": "Only the customer can know this.",
+        "evidence_ids": []
+      }
+    ],
+    "uncertain": [],
+    "done": [
+      "Contact about this payment has ended."
+    ],
+    "why_a_person": [],
+    "next_step": "Nothing. Contact about this payment has ended.",
+    "ai": "A model read it as well. It had nothing to add.",
+    "acknowledgement": "We will not write to you about this payment again."
+  }
+}

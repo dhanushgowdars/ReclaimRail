@@ -1,0 +1,57 @@
+{
+  "label": "OFFLINE FIXTURE, NO MODEL WAS ASKED",
+  "customer_wrote": "The payment failed, please no",
+  "mode_of_the_shop": "assist",
+  "gates": "without quality_on_independent_cases",
+  "answers_played_back": 0,
+  "written_answer": {
+    "claims": [
+      {
+        "kind": "stop_contact",
+        "certainty": "stated",
+        "quote": "please no"
+      }
+    ],
+    "languages": [
+      "en"
+    ],
+    "understood": "all",
+    "unread": []
+  },
+  "rules_alone": {
+    "held_for_a_person_because": [],
+    "contact_ended": false,
+    "payment_check": true
+  },
+  "after_the_answer": {
+    "held_for_a_person_because": [],
+    "added_by_the_answer": "nothing",
+    "contact_ended": false,
+    "payment_check": true,
+    "answer_was": "fell_back: gate_missing:quality_on_independent_cases",
+    "a_new_link_went_out_in_the_simulation": true
+  },
+  "a_person_sees": {
+    "detected": [
+      {
+        "seen_by": "rules",
+        "says": "The customer says that the payment failed or was not made.",
+        "words": "payment failed",
+        "clear": true,
+        "confirmed": false,
+        "our_records": "Our records are older than this message.",
+        "evidence_ids": []
+      }
+    ],
+    "uncertain": [
+      "The customer says that the payment failed or was not made. Our records are older than this message."
+    ],
+    "done": [
+      "Razorpay is asked again about the payment."
+    ],
+    "why_a_person": [],
+    "next_step": "Nothing. The usual rules go on.",
+    "ai": "No model may be asked here. Written rules read the message.",
+    "acknowledgement": "Thank you for your message."
+  }
+}

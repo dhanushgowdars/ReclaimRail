@@ -91,6 +91,7 @@ def connection_to(
             model_name=model,
             max_output_tokens=max_output_tokens,
             timeout_seconds=timeout_seconds,
+            transport=http,
         )
     if provider != "groq":
         raise ValueError("There is no connection to this provider")

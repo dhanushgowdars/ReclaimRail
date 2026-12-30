@@ -6,12 +6,15 @@ No provider or model is a default here: whoever builds a transport names both.
 """
 
 import asyncio
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final, Protocol
 
+import httpx
 import httpx2
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 
 from app.integrations.gemini.evidence_investigator import (
@@ -171,6 +174,28 @@ def mistral_transport(*, api_key: str, model_name: str) -> ChatCompletionsTransp
     )
 
 
+def _gemini_error(error: Exception) -> EvidenceInvestigatorProviderError:
+    """The same failure gets the same name as with the other providers.
+
+    Without this a broken line to Gemini was "unknown", which counts as an answer nobody can use,
+    and the circuit of the provider never opened. The SDK may bring either HTTP library.
+    """
+    found = _classify_provider_error(error)
+    if found.kind is not EvidenceInvestigatorFailureKind.UNKNOWN_PROVIDER:
+        return found
+    if isinstance(error, (json.JSONDecodeError, genai_errors.UnknownApiResponseError)):
+        return malformed("The provider answered in an unknown form")
+    no_connection = isinstance(error, (httpx.RequestError, httpx2.RequestError))
+    if no_connection or 500 <= (found.status_code or 0) <= 599:
+        return EvidenceInvestigatorProviderError(
+            "Gemini is not available",
+            kind=EvidenceInvestigatorFailureKind.TRANSIENT_PROVIDER,
+            retryable=True,
+            status_code=found.status_code,
+        )
+    return found
+
+
 class GeminiTransport:
     provider_name = "gemini"
 
@@ -182,20 +207,25 @@ class GeminiTransport:
         max_output_tokens: int = 1024,
         timeout_seconds: float = 20.0,
         client: genai.Client | None = None,
+        # For tests and rehearsals: every request goes here and not over the network.
+        transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         if not api_key.strip() or not model_name.strip():
             raise ValueError("A provider key and a model name are needed")
         self.model_name = model_name.strip()
         self._api_key, self._timeout = api_key.strip(), timeout_seconds
         self._max_output_tokens, self._given_client = max_output_tokens, client
+        self._transport = transport
 
     def _client(self) -> genai.Client:
+        here = httpx2.AsyncClient(transport=self._transport) if self._transport else None
         return self._given_client or genai.Client(
             api_key=self._api_key,
             http_options=genai_types.HttpOptions(
                 api_version="v1beta",
                 timeout=max(1, int(self._timeout * 1000)),
                 retry_options=genai_types.HttpRetryOptions(attempts=1),
+                httpx_async_client=here,
             ),
         )
 
@@ -221,7 +251,7 @@ class GeminiTransport:
                     ),
                 )
         except Exception as error:
-            raise _classify_provider_error(error) from None
+            raise _gemini_error(error) from None
         finally:
             await async_client.aclose()
             client.close()

@@ -43,10 +43,16 @@ def downgrade() -> None:
 
     What became of earlier answers is history and is not rewritten. The older code reads only the
     ones of "live", so these rows stay, and the older rule holds for every new one.
+    One word does change: the older code tells a model from the rules by "shadow" alone, so the
+    readings of models get it. Otherwise the words of a model would count as those of the rules.
+    A receipt that was made with such a reading then says that this record has changed.
     """
     op.execute(
         f"UPDATE {MODES} SET mode = 'shadow', reason = 'The older version cannot assist', "
         "version = version + 1 WHERE mode = 'assist'"
+    )
+    op.execute(
+        "UPDATE customer_message_readings SET shadow = true WHERE reader <> 'rules' AND NOT shadow"
     )
     _check(MODES, KEPT_MODES, KNOWN)
     _check(ANSWERS, ANSWER_VALUES, VALUES.format(""), old_rows_too=False)

@@ -782,6 +782,28 @@ async def test_refunds_from_before_keep_their_amount_and_new_ones_are_never_lost
                 await connection.execute(text(change))
 
 
+async def _add_readings(copy: Copy) -> None:
+    """One message, read by the rules and by a model that could add care."""
+    purchase = await copy.add(
+        "purchases", status="unpaid", reference_type="order", currency="INR", amount_minor=500
+    )
+    message = await copy.add(
+        "customer_messages",
+        purchase_id=purchase,
+        channel="sms",
+        text_expires_at=NOW + timedelta(days=30),
+    )
+    for reader in ("rules", "single_call"):
+        await copy.add(
+            "customer_message_readings",
+            message_id=message,
+            reader=reader,
+            outcome="read",
+            shadow=False,
+            languages=[],
+        )
+
+
 @pytest.mark.asyncio
 async def test_a_part_that_assists_goes_back_to_shadow_and_its_history_stays(copy: Copy) -> None:
     before = "f7c2b9e4a815"
@@ -806,6 +828,7 @@ async def test_a_part_that_assists_goes_back_to_shadow_and_its_history_stays(cop
     copy.alembic("upgrade", "head")
     await change(add_mode.format("acc", "message_reader", "assist"))
     await change(add_answer.format("one", "assist"))
+    await _add_readings(copy)
     for part, mode in (("promise_reader", "assist"), ("message_reader", "live")):
         with pytest.raises(IntegrityError, match="ck_ai_part_modes_not_live"):
             await change(add_mode.format("wrong", part, mode))
@@ -815,6 +838,9 @@ async def test_a_part_that_assists_goes_back_to_shadow_and_its_history_stays(cop
     copy.alembic("downgrade", before)
     assert await copy.read(modes) == {"old": "shadow 1", "acc": "shadow 2"}
     assert await copy.read(answers) == {"one": "assist"}
+    # The older code tells a model from the rules by this word alone.
+    by_reader = "SELECT reader, shadow FROM customer_message_readings"
+    assert await copy.read(by_reader) == {"rules": False, "single_call": True}
     with pytest.raises(IntegrityError, match="ck_ai_part_answers_values"):
         await change(add_answer.format("two", "assist"))
     copy.alembic("upgrade", "head")

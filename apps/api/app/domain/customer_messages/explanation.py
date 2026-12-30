@@ -46,10 +46,12 @@ CHECKED: Final = {
     "only_the_customer_knows": "Only the customer can know this.",
 }
 WHY: Final = {
-    ReviewReason.SAYS_PAID: "The customer may have paid, and our records do not show it.",
+    ReviewReason.SAYS_PAID: (
+        "The customer may have paid. Our records did not show it when the message was read."
+    ),
     ReviewReason.DISPUTE: "The customer objects or wants money back. Only the shop can answer.",
     ReviewReason.CONTRADICTS_ITSELF: "The message says two things that do not fit together.",
-    ReviewReason.EVIDENCE_CONFLICT: "The message and our records disagree.",
+    ReviewReason.EVIDENCE_CONFLICT: "The message and our records disagreed when it was read.",
     ReviewReason.UNSURE_STOP: "The customer may want no more messages.",
     ReviewReason.TOO_MANY_MESSAGES: "Very many messages came today.",
     ReviewReason.NOT_UNDERSTOOD: "Not everything in the message was understood.",
@@ -70,8 +72,13 @@ AI_PART: Final = {
 }
 ONLY_A_MODEL: Final = "Only a model saw a possible stop. It changed nothing, so please look."
 COMPARED: Final = "A model read it as well. It changed nothing."
-AGREED: Final = "A model read it as well. It had nothing to add."
+ADDED_NOTHING: Final = "A model read it as well. It added nothing."
 ASKED_FOR_CARE: Final = "A model read it as well and asked for more care. That was added."
+REPLAYED: Final = "A saved answer was played back. No model was asked. It changed nothing."
+
+STOP: Final = "Contact about this payment has ended."
+STOP_UNTIL_A_NEW_YES: Final = "This message ended contact. A person recorded a new yes later."
+WAITS_FOR_THE_DAY: Final = "Contact waits for the day that the customer named."
 
 # For the place where the customer wrote, never as a new message. Nothing here confirms a payment
 # or promises a refund. The second sentence is the one that the sample shop shows already.
@@ -131,7 +138,14 @@ class MessageExplanation:
 class MessageState:
     """What is stored about one message, as far as the words here need it."""
 
-    contact_stopped: bool
+    # "ended", "waits" or "goes_on": what holds now.
+    contact: str
+    # This message ended contact. A later yes does not change that, only ``contact``.
+    stopped: bool
+    # A person has read it.
+    resolved: bool
+    # The answer of the model was a saved one.
+    replayed: bool
     payment_check_requested: bool
     needs_person: bool
     review_reasons: tuple[str, ...]
@@ -141,17 +155,37 @@ class MessageState:
     ai_outcome: ReaderOutcome
     # A reading that could add care, and what it left unread.
     assisted: bool
+    # It changed something: a hold, or a look at the payment.
+    added: bool
     unread: tuple[str, ...]
+    # A person has said whether it is a stop.
+    decided_about_stop: bool = False
 
 
 def _detected(rules: Sequence[ReadClaim], model: Sequence[ReadClaim]) -> tuple[Detected, ...]:
-    """One line for each kind and certainty, the ones of the rules first."""
-    found: dict[tuple[str, str], tuple[str, ReadClaim]] = {}
-    for who, claims in (("rules", rules), ("model", model)):
-        for claim in claims:
-            key = (claim.kind, claim.certainty)
-            before = found.get(key)
-            found[key] = (who, claim) if before is None or before[0] == who else ("both", before[1])
+    """Every claim, the ones of the rules first. The same claim of both is one line.
+
+    Two are the same only if our records say the same about them. So nothing hides a conflict.
+    """
+
+    def same(one: ReadClaim, other: ReadClaim) -> bool:
+        return (one.kind, one.certainty, one.verdict, one.reason) == (
+            other.kind,
+            other.certainty,
+            other.verdict,
+            other.reason,
+        )
+
+    found = [("rules", claim) for claim in rules]
+    for claim in model:
+        place = next(
+            (at for at, (who, known) in enumerate(found) if who != "model" and same(known, claim)),
+            None,
+        )
+        if place is None:
+            found.append(("model", claim))
+        else:
+            found[place] = ("both", found[place][1])
     return tuple(
         Detected(
             seen_by=who,
@@ -162,12 +196,14 @@ def _detected(rules: Sequence[ReadClaim], model: Sequence[ReadClaim]) -> tuple[D
             our_records=CHECKED[claim.reason],
             evidence_ids=claim.evidence_ids,
         )
-        for who, claim in found.values()
+        for who, claim in found
     )
 
 
 def _next_step(state: MessageState) -> str:
     reasons = set(state.review_reasons) if state.needs_person else set()
+    if "is_it_a_stop" not in state.questions and state.decided_about_stop:
+        reasons.discard(ReviewReason.UNSURE_STOP)
     if "is_it_a_stop" in state.questions or ReviewReason.UNSURE_STOP in reasons:
         return "Read the message first of all and decide whether it is a stop."
     if ReviewReason.DISPUTE in reasons:
@@ -180,17 +216,28 @@ def _next_step(state: MessageState) -> str:
         return "Look at the payment check. Do not ask for the money before this is clear."
     if reasons:
         return "Read the message and answer the customer as the shop."
+    if state.needs_person:
+        return "It is decided whether this is a stop. Now mark the message as read."
     if "which_day" in state.questions:
         return "Confirm the day that the customer names, or refuse it."
-    if state.contact_stopped:
+    if state.contact == "ended":
         return "Nothing. Contact about this payment has ended."
+    if state.contact == "waits":
+        return "Nothing. Contact waits for the day that the customer named."
     return "Nothing. The usual rules go on."
 
 
-def _acknowledgement(state: MessageState, kinds: Iterable[str]) -> str:
-    words = [NO_MORE] if state.contact_stopped else []
-    # Said only when it is true: a model without an effect starts no check.
-    if state.payment_check_requested and set(kinds) & PAID_KINDS:
+def _acknowledgement(state: MessageState, claims: Iterable[ReadClaim]) -> str:
+    words = [NO_MORE] if state.stopped and state.contact == "ended" else []
+    paid = [claim for claim in claims if claim.kind in PAID_KINDS]
+    # Said only while it is true: a model without an effect starts no check, and a check ends
+    # when our records confirm the payment or a person has read the message.
+    if (
+        state.payment_check_requested
+        and not state.resolved
+        and paid
+        and not any(claim.verdict == ClaimVerdict.SUPPORTED for claim in paid)
+    ):
         words.append(CHECKING)
     elif state.needs_person:
         words.append(A_PERSON_READS)
@@ -211,18 +258,22 @@ def explain(
         if not item.confirmed and item.our_records != CHECKED["only_the_customer_knows"]
     ]
     done = []
-    if state.contact_stopped:
-        done.append("Contact about this payment has ended.")
+    if state.stopped:
+        done.append(STOP if state.contact == "ended" else STOP_UNTIL_A_NEW_YES)
     if state.payment_check_requested:
-        done.append("Razorpay is asked again about the payment.")
+        done.append("A new look at the payment at Razorpay was asked for.")
     if state.needs_person:
         done.append("No new link or message for this purchase until a person has read it.")
-    if state.ai_outcome is not ReaderOutcome.READ:
+    elif state.contact == "waits":
+        done.append(WAITS_FOR_THE_DAY)
+    if state.replayed:
+        ai = REPLAYED
+    elif state.ai_outcome is not ReaderOutcome.READ:
         ai = AI_PART[state.ai_outcome]
     elif not state.assisted:
         ai = COMPARED
     else:
-        ai = ASKED_FOR_CARE if state.ai_review_reasons else AGREED
+        ai = ASKED_FOR_CARE if state.added else ADDED_NOTHING
     why = [
         WHY[ReviewReason(item)]
         + (" Only the model saw this." if item in state.ai_review_reasons else "")
@@ -237,7 +288,5 @@ def explain(
         why_a_person=tuple(why),
         next_step=_next_step(state),
         ai=ai,
-        acknowledgement=_acknowledgement(
-            state, (claim.kind for claim in (*rules, *(model if state.assisted else ())))
-        ),
+        acknowledgement=_acknowledgement(state, (*rules, *(model if state.assisted else ()))),
     )

@@ -7,7 +7,7 @@ truth, contact permission and the recovery rules.
 """
 
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -65,7 +65,11 @@ from app.domain.customer_messages.redaction import MAXIMUM_MESSAGE_LENGTH, redac
 from app.domain.investigation import InvestigationToolObservation
 from app.domain.promises.promise import HOLDING, PromiseReason, PromiseState
 from app.domain.recovery.contracts import PaymentTruthState
-from app.services.contact_permission_service import MAY_BE_A_STOP, record_customer_stop
+from app.services.contact_permission_service import (
+    MAY_BE_A_STOP,
+    newer_yes,
+    record_customer_stop,
+)
 from app.services.customer_message_limits import MessageLimits, message_uses, next_utc_day, take
 from app.services.customer_message_readers import BoundedLookup, attempt_reading
 from app.services.decision_source import DecisionSource, reading_source
@@ -1075,9 +1079,13 @@ def _claim_views(
 
 
 async def _left_for_a_person(
-    session: AsyncSession, stored: CustomerMessage, others: Sequence[CustomerMessageReading]
-) -> tuple[tuple[OpenDecisionView, ...], str]:
-    """What is still open about this message, and whether contact goes on meanwhile."""
+    session: AsyncSession,
+    stored: CustomerMessage,
+    others: Sequence[CustomerMessageReading],
+    purchase_ids: Collection[UUID],
+) -> tuple[tuple[OpenDecisionView, ...], str, bool]:
+    """What is still open about this message, whether contact goes on meanwhile, and whether a
+    person has decided about a stop that only a model saw."""
     promise = await session.scalar(
         select(PaymentPromiseRecord).where(PaymentPromiseRecord.message_id == stored.id)
     )
@@ -1096,13 +1104,13 @@ async def _left_for_a_person(
         decisions.append(OpenDecisionView("is_it_a_stop", tuple(seen_by)))
     if promise is not None and promise.state in _DAY_IS_OPEN:
         decisions.append(OpenDecisionView("which_day", (promise.reason,)))
-    if stored.contact_stopped:
+    if stored.contact_stopped and not await newer_yes(session, purchase_ids=purchase_ids):
         contact = "ended"
     elif _needs_person(stored) or (promise is not None and PromiseState(promise.state) in HOLDING):
         contact = "waits"
     else:
         contact = "goes_on"
-    return tuple(decisions), contact
+    return tuple(decisions), contact, reviewed is not None
 
 
 async def _view(
@@ -1130,7 +1138,8 @@ async def _view(
         )
 
     others = [item for item in readings if item.reader != RuleReader.name]
-    decisions, contact = await _left_for_a_person(session, stored, others)
+    decisions, contact, decided = await _left_for_a_person(session, stored, others, purchase_ids)
+    compared = (job.receipt or {}) if job is not None else {}
     ai_outcome = outcome_of(
         reading=(others[-1].outcome, others[-1].reason) if others else None,
         job=(job.state, job.reason, job.attempt_count) if job is not None else None,
@@ -1138,7 +1147,10 @@ async def _view(
     unread = (others[-1].receipt or {}).get("unread") if others else None
     explanation = explain(
         MessageState(
-            contact_stopped=stored.contact_stopped,
+            contact=contact,
+            stopped=stored.contact_stopped,
+            resolved=stored.resolved_at is not None,
+            replayed=bool(compared.get("recorded_answer")),
             payment_check_requested=stored.payment_check_requested,
             needs_person=_needs_person(stored),
             review_reasons=tuple(stored.review_reasons),
@@ -1146,6 +1158,8 @@ async def _view(
             questions=tuple(item.question for item in decisions),
             ai_outcome=ai_outcome,
             assisted=bool(others) and not others[-1].shadow,
+            added=compared.get("changed", "nothing") != "nothing",
+            decided_about_stop=decided,
             unread=tuple(str(item) for item in unread) if isinstance(unread, list) else (),
         ),
         rules=claims_of(reading) if reading is not None else (),
@@ -1231,6 +1245,8 @@ async def resolve_customer_message(
 
     ``finding`` is what they say about a message that may be a stop. Without it the message was
     read and nothing more, and a word about an address that waited for it does not leave.
+    A stop that only a model saw needs an answer here or before (``review_noticed_stop``):
+    whether that model was right must not stay open while recovery goes on.
     """
     _require_aware(resolved_at)
     operator, explanation = " ".join(operator_id.split()), " ".join(reason.split())
@@ -1247,6 +1263,38 @@ async def resolve_customer_message(
         raise MessageConflictError("This message is not waiting for a person")
     if finding is not None and not set(stored.review_reasons) & set(MAY_BE_A_STOP):
         raise ValueError("Only a message that may be a stop can be found harmless")
+    if ReviewReason.UNSURE_STOP.value in stored.ai_review_reasons and not stored.contact_stopped:
+        if finding is not None:
+            await session.execute(
+                insert(NoticedStopReview)
+                .values(
+                    message_id=stored.id,
+                    account_id=stored.account_id,
+                    seen_by=[
+                        f"{name}/{version}"
+                        for name, version in (
+                            await session.execute(
+                                select(
+                                    CustomerMessageReading.reader,
+                                    CustomerMessageReading.reader_version,
+                                ).where(
+                                    CustomerMessageReading.message_id == stored.id,
+                                    CustomerMessageReading.reader != RuleReader.name,
+                                )
+                            )
+                        ).tuples()
+                    ],
+                    decision="no_stop",
+                    reviewed_by=operator,
+                    note=explanation,
+                    reviewed_at=resolved_at,
+                )
+                .on_conflict_do_nothing()
+            )
+        elif await session.get(NoticedStopReview, stored.id) is None:
+            raise MessageConflictError(
+                "Only a model saw a possible stop here. Say whether it is a stop"
+            )
     stored.resolved_at = resolved_at
     stored.resolved_by = operator
     stored.resolution = explanation

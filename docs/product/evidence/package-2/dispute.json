@@ -51,7 +51,7 @@
     ],
     "uncertain": [],
     "done": [
-      "Razorpay is asked again about the payment.",
+      "A new look at the payment at Razorpay was asked for.",
       "No new link or message for this purchase until a person has read it."
     ],
     "why_a_person": [
@@ -59,7 +59,7 @@
       "Not everything in the message was understood."
     ],
     "next_step": "Read the message and answer the customer as the shop. Nothing is refunded here.",
-    "ai": "A model read it as well. It had nothing to add.",
+    "ai": "A model read it as well. It added nothing.",
     "acknowledgement": "Thank you for your message. A person at the shop will read it."
   }
 }

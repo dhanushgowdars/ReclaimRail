@@ -1205,7 +1205,7 @@ Built and off. **Not switched on anywhere, and it cannot be today** (`DEC-284`).
 
 | An accepted answer | Effect |
 | --- | --- |
-| a stop, clear or not, that the rules did not see | recovery of this purchase waits, and that of the person's other purchases as with every possible stop. **Contact is not ended:** a person decides (`DEC-241`) |
+| a stop, clear or not, that the rules did not see | recovery of this purchase waits, and that of the person's other purchases as with every possible stop. **Contact is not ended:** a person decides (`DEC-241`). "Read" alone is refused with 409 until they said "harmless" here or decided under "noticed stops" |
 | paid, money taken, paid another way, without support in our records | waits for a person, and Razorpay is asked again. The purchase is not called paid |
 | dispute, contradiction, not all understood | waits for a person |
 | a promise | nothing here. Every day needs a person (`DEC-238`) |
@@ -1216,12 +1216,13 @@ Built and off. **Not switched on anywhere, and it cannot be today** (`DEC-284`).
 - The pause of an answer has the clock of 24 hours (table above), and never ends by itself. If a person has read the message already, nothing is added.
 - No answer, a refused one, or a quote that is not in the text: the rules apply alone. Many refused answers send the part back to `shadow` and leave a notice.
 - **Limit:** contact is not held while the model is still reading. What the rules let go on can go on until the answer is there, normally some seconds.
+- A stored decision has `changed_the_decision: true` if only such care holds the purchase, and the recovery receipt names the reasons `asked_for_by_a_model`.
 - The receipt says `mode` and what was `changed`, for example `["payment_check", "held:says_paid"]`. `shadow: false` on a reading means "could add care"; **who** read stands in `reader`.
 
 ### One message in plain words
 
 `GET /recovery/customer-messages` has `explanation` for each message: `detected` (what, by whom, the exact words, what our records say), `uncertain`, `done`, `why_a_person`, `next_step`, `ai` and `acknowledgement`. Code chooses fixed sentences (`explanation.py`); a model writes none of them.
-`acknowledgement` is a short answer that a shop may show where the customer wrote. It confirms no payment and promises no refund, and nobody sends it.
+`acknowledgement` is a short answer that a shop may show where the customer wrote. It confirms no payment and promises no refund, and nobody sends it. The words follow the state of now: after a new yes nobody reads that contact has ended, and "we are checking it" goes once a person has read the message or the payment is confirmed.
 What no rule and no kind of claim covers (a question about delivery, another way to pay, a part payment, a cancellation, another language) is "not understood": it waits for a person, and nothing is guessed.
 
 ### AI readers

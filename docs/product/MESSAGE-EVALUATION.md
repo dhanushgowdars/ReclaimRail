@@ -380,7 +380,7 @@ uv run python -m app.evaluation.messages.compare report PLAN FOLDER
 
 **What it would need, for each candidate** (from `estimate`):
 
-| Messages | Requests | Tokens expected (GPT-OSS) | Tokens at most | Cost for GPT-OSS, expected / at most | Free plan of Groq |
+| Messages | Requests | Tokens expected (GPT-OSS) | Tokens at most | Cost for GPT-OSS, expected / at most | Free plan of Groq, by the pace of the second run |
 | --- | --- | --- | --- | --- | --- |
 | `development-v1`, 212 | 208; 4 stay here | 307,000 | 700,000 | $0.09 / $0.30 | 3 days, about 90 minutes in all |
 | `development-v2`, 40 | 40 | 59,000 | 135,000 | $0.02 / $0.06 | 1 day, about 20 minutes |
@@ -388,7 +388,7 @@ uv run python -m app.evaluation.messages.compare report PLAN FOLDER
 
 - Cost = (input tokens × input price + output tokens × output price) / 1,000,000. The prices are $0.15 and $0.60, from third-party sites on 24 December 2026.
 - "Expected" uses the second run: 1,019 tokens in and 457 out for one message. "At most" is our careful count of the input and the full 2,048 tokens of every answer.
-- Limits of Groq as seen on 24 December 2026: 100 requests and 200,000 tokens a day, 8,000 tokens a minute. The minutes follow the pace of the second run.
+- Limits of Groq as seen on 24 December 2026: 100 requests and 200,000 tokens a day, 8,000 tokens a minute. The minutes follow the pace of the second run; `estimate` prints the least that the limits allow: 39, 8 and 23.
 - **For Gemini this repository holds no price, no limit of a free plan and no measured use.** Requests are the same. "At most" is an assumption for the input, because its tokens are cut elsewhere.
 
 **What needs whose approval, in this order:**

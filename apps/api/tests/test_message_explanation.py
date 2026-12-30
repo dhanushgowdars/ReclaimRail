@@ -29,7 +29,10 @@ class Claim:
 
 
 QUIET = MessageState(
-    contact_stopped=False,
+    contact="goes_on",
+    stopped=False,
+    resolved=False,
+    replayed=False,
     payment_check_requested=False,
     needs_person=False,
     review_reasons=(),
@@ -37,6 +40,7 @@ QUIET = MessageState(
     questions=(),
     ai_outcome=ReaderOutcome.ABSENT,
     assisted=False,
+    added=False,
     unread=(),
 )
 
@@ -72,7 +76,11 @@ def test_no_word_for_the_customer_confirms_a_payment_or_promises_money() -> None
         (False, True), (False, True), (False, True), ClaimKind
     ):
         state = replace(
-            QUIET, contact_stopped=stopped, payment_check_requested=check, needs_person=person
+            QUIET,
+            contact="ended" if stopped else "goes_on",
+            stopped=stopped,
+            payment_check_requested=check,
+            needs_person=person,
         )
         texts.add(explain(state, rules=[Claim(kind=kind.value)], model=()).acknowledgement)
     assert len(texts) > 3
@@ -120,3 +128,52 @@ def test_a_possible_stop_comes_before_every_other_step() -> None:
     assert said.why_a_person[-1].endswith("Only the model saw this.")
     only_seen = explain(replace(QUIET, questions=("is_it_a_stop",)), rules=(), model=())
     assert only_seen.why_a_person == (explanation.ONLY_A_MODEL,)
+
+
+def test_a_promise_that_holds_contact_is_told() -> None:
+    said = explain(replace(QUIET, contact="waits"), rules=[Claim(kind="promise_to_pay")], model=())
+    assert said.done == (explanation.WAITS_FOR_THE_DAY,)
+    assert said.next_step == "Nothing. Contact waits for the day that the customer named."
+
+
+def test_the_reason_stays_true_after_the_payment_is_confirmed() -> None:
+    now = Claim(verdict="supported", reason="a_payment_succeeded")
+    state = replace(
+        QUIET, needs_person=True, review_reasons=("says_paid",), payment_check_requested=True
+    )
+    said = explain(state, rules=[now], model=())
+    assert said.detected[0].confirmed is True
+    assert "do not show" not in said.why_a_person[0]
+    # Nobody asks a customer to wait for a check whose result is known.
+    assert said.acknowledgement == explanation.A_PERSON_READS
+
+
+def test_a_check_is_never_said_to_run_for_ever() -> None:
+    checking = replace(QUIET, payment_check_requested=True, needs_person=True)
+    assert explain(checking, rules=[Claim()], model=()).acknowledgement == explanation.CHECKING
+    done = replace(checking, resolved=True, needs_person=False)
+    said = explain(done, rules=[Claim()], model=())
+    assert said.acknowledgement == explanation.THANKS
+    assert said.done == ("A new look at the payment at Razorpay was asked for.",)
+
+
+def test_what_a_model_did_is_told_from_what_changed() -> None:
+    read = replace(QUIET, ai_outcome=ReaderOutcome.READ, assisted=True)
+    assert explain(read, rules=(), model=[Claim()]).ai == explanation.ADDED_NOTHING
+    added = replace(read, added=True)
+    assert explain(added, rules=(), model=[Claim()]).ai == explanation.ASKED_FOR_CARE
+    replay = replace(QUIET, ai_outcome=ReaderOutcome.READ, replayed=True)
+    assert "No model was asked" in explain(replay, rules=(), model=[Claim()]).ai
+
+
+def test_every_claim_keeps_its_own_line_and_a_conflict_is_never_covered() -> None:
+    differs = Claim(quote="Rs 7,000", verdict="conflicting", reason="amount_differs")
+    fits = Claim(quote="Rs 3499", verdict="supported", reason="a_payment_succeeded")
+    said = explain(QUIET, rules=[differs, fits], model=())
+    assert [(item.words, item.confirmed) for item in said.detected] == [
+        ("Rs 7,000", False),
+        ("Rs 3499", True),
+    ]
+    assert len(said.uncertain) == 1
+    both = explain(QUIET, rules=[fits], model=[differs])
+    assert [item.seen_by for item in both.detected] == ["rules", "model"]

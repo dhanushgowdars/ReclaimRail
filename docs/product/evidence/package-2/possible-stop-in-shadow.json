@@ -56,7 +56,7 @@
       "The customer says that the payment failed or was not made. Our records are older than this message."
     ],
     "done": [
-      "Razorpay is asked again about the payment."
+      "A new look at the payment at Razorpay was asked for."
     ],
     "why_a_person": [
       "Only a model saw a possible stop. It changed nothing, so please look."

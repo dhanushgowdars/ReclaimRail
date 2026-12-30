@@ -7,7 +7,7 @@ only: in the product none has passed, so there the mode has no effect. That is s
 import asyncio
 from collections.abc import Callable
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 import pytest
@@ -21,11 +21,18 @@ from app.db.models.customer_message import (
     CustomerMessageAIJob,
     CustomerMessageReading,
 )
-from app.db.models.payment_promise import AIPartAnswerRecord, AIPartModeRecord
+from app.db.models.payment_promise import (
+    AIPartAnswerRecord,
+    AIPartModeRecord,
+    NoticedStopReview,
+)
+from app.domain.customer_messages import explanation
 from app.domain.customer_messages.ai_modes import AIMode, AIPart, Gate, GatePass
+from app.domain.recovery import RecoveryChannel
 from app.integrations.recorded_answers import RecordedTransport
 from app.integrations.structured_output import StructuredAnswer
 from app.services.ai_part_runtime import ceiling_of, has_use_of
+from app.services.contact_permission_service import record_operator_answer
 from app.services.customer_message_ai_modes import Gates
 from app.services.customer_message_ai_service import (
     JobResult,
@@ -33,10 +40,17 @@ from app.services.customer_message_ai_service import (
     outside_reader,
     reader_from,
 )
-from app.services.customer_message_service import list_customer_messages
-from app.services.noticed_stop_service import list_noticed_stops
+from app.services.customer_message_service import (
+    MessageConflictError,
+    MessageFinding,
+    list_customer_messages,
+    resolve_customer_message,
+)
+from app.services.noticed_stop_service import list_noticed_stops, review_noticed_stop
 from app.services.purchase_evidence import load_ai_statements, load_facts_without_case
 from app.services.recovery_audit_store import verify_persisted_recovery_audit_chain
+from app.services.recovery_decision_service import _ai, make_decision
+from app.services.recovery_receipt_builder import _messages
 from tests.test_customer_message_ai_integration import (
     UNCLEAR,
     FakeProvider,
@@ -53,7 +67,7 @@ from tests.test_customer_message_ai_integration import (
 from tests.test_customer_message_integration import count, resolve
 from tests.test_message_reading_entry_integration import quoting
 from tests.test_message_shadow_integration import everything_set, rows_of_every_table, tried
-from tests.test_purchase_recovery_integration import Shop, at, shop
+from tests.test_purchase_recovery_integration import KEY, Shop, at, shop
 from tests.test_safe_core_integration import events_of, run_worker
 from tests.test_shop_runtime_integration import Runtime, runtime
 
@@ -556,3 +570,120 @@ async def test_no_other_shop_sees_or_feels_it(shop: Shop) -> None:  # noqa: F811
             select(CustomerMessage.id).where(text("cardinality(ai_review_reasons) > 0"))
         )
         assert message_id in set(touched)
+
+
+# --- Found by an independent read. ----------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", ["harmless", "stop", "no_stop"])
+async def test_reading_alone_does_not_decide_about_a_stop_that_only_a_model_saw(
+    shop: Shop,  # noqa: F811
+    answer: str,
+) -> None:
+    case_id = await shop.failed_case()
+    await shop.allow_contact(1)
+    await shop.plan(case_id)
+    message_id, _, _ = await heard(shop, UNDERSTOOD, quoting(("stop_contact", "please no")))
+    with pytest.raises(MessageConflictError, match="whether it is a stop"):
+        await resolve(shop, message_id, 5)
+    assert (await stored(shop, message_id)).resolved_at is None
+    async with shop.sessions.begin() as session:
+        if answer == "harmless":
+            await resolve_customer_message(
+                session,
+                message_id=message_id,
+                operator_id="asha",
+                reason="The customer only means the payment",
+                resolved_at=at(6),
+                finding=MessageFinding.HARMLESS,
+            )
+        else:
+            await review_noticed_stop(
+                session,
+                message_id=message_id,
+                decision="stop" if answer == "stop" else "no_stop",
+                operator_id="asha",
+                note="Read it with the customer",
+                now=at(6),
+            )
+    view = await shown(shop, message_id)
+    assert "is_it_a_stop" not in {item.question for item in view.person_decides}
+    assert "whether it is a stop" not in view.explanation.next_step
+    if answer != "harmless":
+        await resolve(shop, message_id, 7)
+    async with shop.sessions() as session:
+        review = await session.get_one(NoticedStopReview, message_id)
+    assert review.decision == ("stop" if answer == "stop" else "no_stop")
+
+
+@pytest.mark.asyncio
+async def test_the_decision_says_when_only_a_model_holds_the_purchase(shop: Shop) -> None:  # noqa: F811
+    case_id = await shop.failed_case()
+    await shop.allow_contact(1)
+
+    async def changed(minute: float) -> tuple[bool, bool]:
+        async with shop.sessions() as session:
+            draft = await make_decision(session, recovery_case_id=case_id, as_of=at(minute))
+        held = "customer_message_open" in draft.decision.selected.reasons
+        return held, bool(_ai(draft, None)["changed_the_decision"])
+
+    assert await changed(2) == (False, False)
+    await heard(shop, UNDERSTOOD, quoting(("stop_contact", "please no")))
+    assert await changed(5) == (True, True)
+    # The rules hold it, too, from here on. The model makes no difference any more.
+    await say(shop, "This is fraud, I will complain to my bank", 6)
+    assert await changed(7) == (True, False)
+
+
+@pytest.mark.asyncio
+async def test_the_receipt_says_what_the_model_really_added(shop: Shop) -> None:  # noqa: F811
+    await shop.failed_case()
+    outside = assisting(
+        FakeProvider(
+            quoting(("stop_contact", "stop messaging me")), quoting(("stop_contact", "please no"))
+        )
+    )
+    await choose(shop, outside, AIMode.ASSIST)
+    for minute, words in ((3, "Please stop messaging me"), (5, UNDERSTOOD)):
+        await say(shop, words, minute, ai=True)
+        await work(shop, outside, minute + 1)
+    purchase = await shop.purchase()
+    async with shop.sessions() as session:
+        said, by_model = await _messages(session, [purchase.id], at(10), [], [])
+    entries: Any = said["messages"]
+    assert [item["used"] for item in cast("list[dict[str, object]]", by_model)] == [False, True]
+    assert [item["asked_for_by_a_model"] for item in entries] == [[], ["unsure_stop"]]
+
+
+@pytest.mark.asyncio
+async def test_a_look_at_the_payment_is_something_that_was_added(shop: Shop) -> None:  # noqa: F811
+    await shop.failed_case()
+    message_id, _, _ = await heard(shop, "hmm ok", quoting(("payment_not_made", "hmm ok")))
+    job = await job_of(shop, message_id)
+    assert job.receipt is not None and job.receipt["changed"] == ["payment_check"]
+    assert (await shown(shop, message_id)).explanation.ai == explanation.ASKED_FOR_CARE
+
+
+@pytest.mark.asyncio
+async def test_after_a_new_yes_nobody_reads_that_contact_has_ended(shop: Shop) -> None:  # noqa: F811
+    case_id = await shop.failed_case()
+    message_id = (await say(shop, "STOP", 3)).message_id
+    before = await shown(shop, message_id)
+    assert (before.contact, before.explanation.acknowledgement) == ("ended", explanation.NO_MORE)
+    async with shop.sessions.begin() as session:
+        await record_operator_answer(
+            session,
+            recovery_case_id=case_id,
+            granted=True,
+            channel=RecoveryChannel.SMS,
+            operator_id="asha",
+            reason="The customer called and wants the link",
+            recorded_at=at(4),
+            key=KEY,
+        )
+    after = await shown(shop, message_id)
+    assert after.contact == "goes_on"
+    assert after.explanation.done == (explanation.STOP_UNTIL_A_NEW_YES,)
+    assert after.explanation.acknowledgement == explanation.THANKS
+    assert "ended" not in after.explanation.next_step

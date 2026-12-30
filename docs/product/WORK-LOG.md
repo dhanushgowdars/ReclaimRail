@@ -2947,8 +2947,20 @@ Six places told a model from the rules by "shadow". With `assist` that would hav
 
 **Mistakes of this session:** the first form of the migration rewrote stored answers when going back, which the database forbids; found by the test with data. The older rule now holds for new rows only, and the history stays.
 
-**Checks here,** in parallel parts, all passed: ruff, mypy, `alembic check`; assist and its examples (50), modes (45), explanation (15), readers, shadow and limits of messages (209), promises, noticed stops, receipts and contribution (250), migrations up, down and up with data (17), comparison and its neighbours (228 and 486). GitHub Actions: on the page of the pull request.
+**One independent read,** read-only, of all of it at `0dd49b0`. Nothing serious: no stop is weakened, no gate can be passed, no other shop sees anything, nothing leaves. It showed seven faults with runs; all are corrected, and each new test failed on the old code:
+
+- "Read" was enough to let recovery go on after a stop that only a model saw. Now a person must say whether it is one.
+- A stored decision said that a model changed nothing when only its care held the purchase.
+- Sentences that could be untrue: "Nothing was changed" while a promise held contact, "contact has ended" after a new yes, "we are checking it" for ever, "our records do not show it" after they did, "nothing to add" after a check was asked for, and a saved answer called a reading of a model.
+- One of two claims of the same kind was hidden, also when it disagreed with our records.
+- The receipt called an answer "used" that added nothing, and did not say which reasons came from a model.
+- After going back a version the older code would have taken a model's words for those of the rules.
+- The minutes in `MESSAGE-EVALUATION.md` were not those that `estimate` prints.
+
+**Checks here,** in parallel parts, all passed: ruff, mypy, `alembic check`; assist and its examples (57), modes (45), explanation (20), readers, shadow and limits of messages (209), promises, noticed stops, receipts and contribution (250), migrations up, down and up with data (17), comparison and its neighbours (228 and 486). GitHub Actions: on the page of the pull request.
 
 **Setup lines checked** (`AGENTS.md`): the setting in `apps/api/.env.example`, contracts 28 and 43 and `docs/operations/local-control-plane.md`; root and web examples need nothing; no new worker, dependency or image; six test parts instead of five in `ci.yml`, and the times of the new files.
+
+One neighbouring test about changed amounts failed once here. Cause, proven in the stored rows: the test database still held the purchase of another test shop from a run that was cut off by its time limit, and the worker of the test took that one. With a clean database all pass. Nothing in the product was involved.
 
 **Not run:** the whole suite on this computer, a model, Razorpay, e-mail or SMS, EFF-05, Stage 2.6, T-116, a pilot, a benchmark.

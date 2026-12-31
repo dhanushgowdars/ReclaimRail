@@ -3,13 +3,18 @@ from datetime import datetime
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.recovery import RecoveryAction, RecoveryApproval, RecoveryCase
 from app.db.models.recovery_outcome import RecoveryOutcome
 from app.domain.recovery import RecoveryCaseStatus
 from app.services.recovery_dashboard_service import normalize_dashboard_currency
+from app.services.shop_order_numbers import (
+    clean_search,
+    purchases_of_shop,
+    purchases_with_number,
+)
 
 ALL_RECOVERY_CASE_STATUSES: Final = frozenset(status.value for status in RecoveryCaseStatus)
 DEFAULT_QUEUE_STATUSES: Final = tuple(status.value for status in RecoveryCaseStatus)
@@ -22,6 +27,10 @@ class RecoveryCaseQueueFilters:
     currency: str
     statuses: tuple[str, ...] = DEFAULT_QUEUE_STATUSES
     source_incident_id: UUID | None = None
+    # The shop of the purchase. Purchases whose shop is not known are then left out.
+    account_id: str | None = None
+    # The beginning of one of the shop's order numbers, in any case.
+    order_number: str | None = None
     limit: int = 25
     offset: int = 0
 
@@ -45,6 +54,9 @@ class RecoveryCaseQueueFilters:
             "statuses",
             tuple(dict.fromkeys(normalized_statuses)),
         )
+
+        if self.order_number is not None:
+            object.__setattr__(self, "order_number", clean_search(self.order_number))
 
         if not 1 <= self.limit <= MAX_QUEUE_LIMIT:
             raise ValueError(
@@ -90,6 +102,21 @@ class RecoveryCaseQueuePage:
     offset: int
 
 
+def _conditions(filters: RecoveryCaseQueueFilters) -> tuple[ColumnElement[bool], ...]:
+    """What the page and its total have in common."""
+    conditions = [
+        RecoveryCase.currency == filters.currency,
+        RecoveryCase.status.in_(filters.statuses),
+    ]
+    if filters.source_incident_id is not None:
+        conditions.append(RecoveryCase.source_incident_id == filters.source_incident_id)
+    if filters.account_id is not None:
+        conditions.append(RecoveryCase.purchase_id.in_(purchases_of_shop(filters.account_id)))
+    if filters.order_number is not None:
+        conditions.append(RecoveryCase.purchase_id.in_(purchases_with_number(filters.order_number)))
+    return tuple(conditions)
+
+
 def build_recovery_case_queue_statement(
     filters: RecoveryCaseQueueFilters,
 ) -> Select[tuple[object, ...]]:
@@ -113,7 +140,7 @@ def build_recovery_case_queue_statement(
         .scalar_subquery()
     )
 
-    statement = (
+    return (
         select(
             RecoveryCase.id,
             RecoveryCase.status,
@@ -149,10 +176,7 @@ def build_recovery_case_queue_statement(
             RecoveryApproval,
             RecoveryApproval.id == latest_approval_id,
         )
-        .where(
-            RecoveryCase.currency == filters.currency,
-            RecoveryCase.status.in_(filters.statuses),
-        )
+        .where(*_conditions(filters))
         .order_by(
             RecoveryCase.next_action_at.asc().nulls_last(),
             RecoveryCase.updated_at.desc(),
@@ -162,28 +186,13 @@ def build_recovery_case_queue_statement(
         .offset(filters.offset)
     )
 
-    if filters.source_incident_id is not None:
-        statement = statement.where(
-            RecoveryCase.source_incident_id == filters.source_incident_id,
-        )
-
-    return statement
-
 
 async def load_recovery_case_queue(
     session: AsyncSession,
     *,
     filters: RecoveryCaseQueueFilters,
 ) -> RecoveryCaseQueuePage:
-    count_statement = select(func.count(RecoveryCase.id)).where(
-        RecoveryCase.currency == filters.currency,
-        RecoveryCase.status.in_(filters.statuses),
-    )
-
-    if filters.source_incident_id is not None:
-        count_statement = count_statement.where(
-            RecoveryCase.source_incident_id == filters.source_incident_id,
-        )
+    count_statement = select(func.count(RecoveryCase.id)).where(*_conditions(filters))
 
     total_count = int(
         (await session.execute(count_statement)).scalar_one(),

@@ -28,7 +28,9 @@ async def override_database_session() -> AsyncIterator[AsyncSession]:
 
 
 @pytest.fixture(autouse=True)
-def database_session_override() -> AsyncIterator[None]:
+def database_session_override(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[None]:
+    # Nothing is known about the case, and the answer says so.
+    monkeypatch.setattr(recovery_outcomes, "load_origins", AsyncMock(return_value={}))
     app.dependency_overrides[get_database_session] = override_database_session
 
     yield
@@ -93,6 +95,7 @@ def test_lists_verified_pii_safe_recovery_outcomes(
                 "evidence_event_count": 2,
                 "occurred_at": "2026-08-26T08:00:00Z",
                 "updated_at": "2026-08-26T08:00:00Z",
+                "evidence_kind": "unknown",
             },
         ],
         "total_count": 1,

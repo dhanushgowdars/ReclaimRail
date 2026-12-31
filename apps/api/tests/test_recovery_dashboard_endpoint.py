@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock
 
@@ -8,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.routes import recovery_dashboard
 from app.core.database import get_database_session
 from app.main import app
-from app.services.recovery_dashboard_service import RecoveryDashboardSummary
+from app.services.evidence_origin import EvidenceOrigin
+from app.services.recovery_dashboard_service import LedgerEntryType, RecoveryDashboardSummary
 
 REVIEWER_HEADERS = {"X-ReclaimRail-Reviewer-Token": "reviewer-secret"}
 
@@ -18,7 +20,20 @@ async def override_database_session() -> AsyncIterator[AsyncSession]:
 
 
 @pytest.fixture(autouse=True)
-def database_session_override() -> AsyncIterator[None]:
+def database_session_override(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[None]:
+    # It has queries of its own. ``test_lists_for_pages_integration.py`` asks the real one.
+    monkeypatch.setattr(
+        recovery_dashboard,
+        "load_ledger_evidence",
+        AsyncMock(
+            return_value={
+                LedgerEntryType.RECOVERED: Counter(
+                    {EvidenceOrigin.PROVIDER_EVENTS: 1, EvidenceOrigin.SIMULATED_EVENTS: 1}
+                ),
+                LedgerEntryType.LINK_WITHDRAWN: Counter(),
+            }
+        ),
+    )
     app.dependency_overrides[get_database_session] = override_database_session
 
     yield
@@ -75,6 +90,16 @@ def test_dashboard_summary_returns_verified_business_metrics(
     assert body["pending_outcome_count"] == 1
     assert body["open_incident_count"] == 2
     assert body["generated_at"].endswith("Z")
+    # Nothing is left out without a period, and mixed evidence is called mixed.
+    assert (body["not_available"], body["since"], body["period_basis"]) == ({}, None, None)
+    assert body["evidence_kind"] == "mixed"
+    assert body["evidence"] == {
+        "recovered": {
+            "evidence_kind": "mixed",
+            "purchases": {"provider_events": 1, "simulated_events": 1},
+        },
+        "link_withdrawn": {"evidence_kind": None, "purchases": {}},
+    }
 
     assert load_summary.await_count == 1
     assert load_summary.await_args.kwargs["currency"] == "INR"

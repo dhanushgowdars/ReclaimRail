@@ -1,19 +1,29 @@
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Final
+from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Subquery, and_, exists, func, or_, select, text
+from sqlalchemy import ColumnElement, Select, Subquery, and_, exists, func, null, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.incident import RevenueIncident
 from app.db.models.original_order import RecoveryCredit
 from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
 from app.db.models.recovery import RecoveryCase
-from app.db.models.recovery_outcome import RecoveryOutcome, RecoveryOutcomeStatus
+from app.db.models.recovery_outcome import (
+    RecoveryOutcome,
+    RecoveryOutcomeObservation,
+    RecoveryOutcomeStatus,
+)
 from app.domain.recovery import RecoveryCaseStatus
 from app.domain.recovery.shop_messages import Credit
+from app.services.evidence_origin import (
+    EvidenceOrigin,
+    count_origins,
+    load_origins,
+)
 from app.services.outage_review_service import money_at_risk_once
 from app.services.purchase_service import (
     double_payment_is_open,
@@ -47,6 +57,41 @@ class LedgerEntryType(StrEnum):
     POSSIBLE_DOUBLE_PAYMENT = "possible_double_payment"
 
 
+# What the ledger only knows for this moment. A case that was at risk last month and is paid by now
+# is in none of them, so they have no answer about a past period.
+ONLY_KNOWN_FOR_NOW: Final = frozenset(
+    {LedgerEntryType.AT_RISK, LedgerEntryType.POSSIBLE_DOUBLE_PAYMENT}
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Period:
+    """From ``since`` on and before ``until``. One of them may be open.
+
+    A purchase belongs to the period in which the ledger first recorded its result. Its present
+    time in the ledger does not say that: every refund moves it.
+    """
+
+    since: datetime | None = None
+    until: datetime | None = None
+
+    def __post_init__(self) -> None:
+        if self.since is None and self.until is None:
+            raise ValueError("A period needs a beginning or an end")
+        for name in ("since", "until"):
+            moment = getattr(self, name)
+            if moment is None:
+                continue
+            if moment.tzinfo is None or moment.utcoffset() is None:
+                raise ValueError("A period needs times with a time zone")
+            try:
+                object.__setattr__(self, name, moment.astimezone(UTC))
+            except OverflowError:
+                raise ValueError("The period is out of range") from None
+        if self.since is not None and self.until is not None and self.since >= self.until:
+            raise ValueError("A period must begin before it ends")
+
+
 @dataclass(frozen=True, slots=True)
 class LedgerPurchase:
     purchase_id: UUID
@@ -56,25 +101,30 @@ class LedgerPurchase:
     occurred_at: datetime
     paid_payment_id: str | None
     extra_payment_id: str | None
+    # Decides the period. None for what is only known for now.
+    first_recorded_at: datetime | None = None
+    evidence_kind: EvidenceOrigin = EvidenceOrigin.UNKNOWN
 
 
 @dataclass(frozen=True, slots=True)
 class RecoveryDashboardSummary:
+    """What is only known for now is None when the question was about a period."""
+
     currency: str
-    revenue_at_risk_minor: int
+    revenue_at_risk_minor: int | None
     verified_recovered_minor: int
     # Amount of recovery links withdrawn because the customer had already paid.
     duplicate_collection_prevented_minor: int
     link_withdrawn_count: int
-    possible_double_payment_minor: int
-    possible_double_payment_count: int
-    active_incident_revenue_at_risk_minor: int
-    active_case_count: int
+    possible_double_payment_minor: int | None
+    possible_double_payment_count: int | None
+    active_incident_revenue_at_risk_minor: int | None
+    active_case_count: int | None
     recovered_case_count: int
-    pending_outcome_count: int
+    pending_outcome_count: int | None
     paid_while_address_open_minor: int
     paid_while_address_open_count: int
-    open_incident_count: int
+    open_incident_count: int | None
 
 
 def normalize_dashboard_currency(currency: str) -> str:
@@ -181,6 +231,73 @@ def _ledger(currency: str, entry: LedgerEntryType) -> Subquery:
     )
 
 
+def _first_recorded_at(ledger: Subquery, entry: LedgerEntryType) -> ColumnElement[datetime]:
+    """When the ledger first showed this result. Its history is only added to, never changed."""
+    seen = RecoveryOutcomeObservation
+    amount = (
+        seen.duplicate_collection_prevented_minor
+        if entry is LedgerEntryType.LINK_WITHDRAWN
+        else seen.gross_recovered_minor
+    )
+    first = (
+        select(func.min(seen.occurred_at))
+        .join(RecoveryOutcome, RecoveryOutcome.id == seen.recovery_outcome_id)
+        .where(RecoveryOutcome.recovery_case_id == ledger.c.recovery_case_id, amount > 0)
+        .correlate(ledger)
+        .scalar_subquery()
+    )
+    return func.coalesce(first, ledger.c.occurred_at)
+
+
+def _within(
+    ledger: Subquery, entry: LedgerEntryType, period: Period | None
+) -> tuple[ColumnElement[bool], ...]:
+    """The conditions of a period. They count after a purchase has its one row, so the periods of
+    a year add up to the year."""
+    if period is None:
+        return ()
+    if entry in ONLY_KNOWN_FOR_NOW:
+        raise ValueError(f"{entry.value} is only known for now and not for a period")
+    moment = _first_recorded_at(ledger, entry)
+    conditions = []
+    if period.since is not None:
+        conditions.append(moment >= period.since)
+    if period.until is not None:
+        conditions.append(moment < period.until)
+    return tuple(conditions)
+
+
+def _subjects(ledger: Subquery, *conditions: ColumnElement[bool]) -> Select[Any]:
+    """The rows as ``evidence_origin`` asks for them. A purchase without a case has no payment
+    of its case, and a case without a purchase has only that one."""
+    return (
+        select(
+            ledger.c.purchase_id.label("key"),
+            ledger.c.purchase_id.label("purchase_id"),
+            RecoveryCase.payment_attempt_id.label("payment_id"),
+        )
+        .select_from(ledger)
+        .outerjoin(RecoveryCase, RecoveryCase.id == ledger.c.recovery_case_id)
+        .where(*conditions)
+    )
+
+
+async def load_ledger_evidence(
+    session: AsyncSession, *, currency: str, period: Period | None = None
+) -> dict[LedgerEntryType, Counter[EvidenceOrigin]]:
+    """Where the payments behind each total come from: how many purchases of each origin."""
+    normalized_currency = normalize_dashboard_currency(currency)
+    counted = {}
+    for entry in LedgerEntryType:
+        if period is not None and entry in ONLY_KNOWN_FOR_NOW:
+            continue
+        ledger = _ledger(normalized_currency, entry)
+        counted[entry] = await count_origins(
+            session, _subjects(ledger, *_within(ledger, entry, period))
+        )
+    return counted
+
+
 async def list_ledger_purchases(
     session: AsyncSession,
     *,
@@ -188,12 +305,17 @@ async def list_ledger_purchases(
     entry: LedgerEntryType,
     limit: int = 50,
     offset: int = 0,
+    period: Period | None = None,
 ) -> tuple[LedgerPurchase, ...]:
     """The purchases behind one dashboard total, built from the same rows."""
     ledger = _ledger(normalize_dashboard_currency(currency), entry)
+    first_recorded: ColumnElement[Any] = (
+        null() if entry in ONLY_KNOWN_FOR_NOW else _first_recorded_at(ledger, entry)
+    )
     rows = await session.execute(
-        select(ledger, Purchase)
+        select(ledger, Purchase, first_recorded.label("first_recorded_at"))
         .outerjoin(Purchase, Purchase.id == ledger.c.purchase_id)
+        .where(*_within(ledger, entry, period))
         .order_by(ledger.c.occurred_at.desc(), ledger.c.purchase_id)
         .limit(limit)
         .offset(offset),
@@ -203,6 +325,11 @@ async def list_ledger_purchases(
         await load_kept_payments(session, [row.purchase_id for row in found])
         if entry is LedgerEntryType.POSSIBLE_DOUBLE_PAYMENT
         else {}
+    )
+
+    origins = await load_origins(
+        session,
+        _subjects(ledger, ledger.c.purchase_id.in_([row.purchase_id for row in found])),
     )
 
     def payments_of(purchase: Purchase | None) -> tuple[str | None, str | None]:
@@ -224,18 +351,22 @@ async def list_ledger_purchases(
                 occurred_at=row.occurred_at,
                 paid_payment_id=paid_id,
                 extra_payment_id=extra_id,
+                first_recorded_at=row.first_recorded_at,
+                evidence_kind=origins.get(row.purchase_id, EvidenceOrigin.UNKNOWN),
             )
         )
     return tuple(listed)
 
 
-async def _total(session: AsyncSession, currency: str, entry: LedgerEntryType) -> tuple[int, int]:
+async def _total(
+    session: AsyncSession, currency: str, entry: LedgerEntryType, period: Period | None = None
+) -> tuple[int, int]:
     ledger = _ledger(currency, entry)
     amount, count = (
         await session.execute(
-            select(func.coalesce(func.sum(ledger.c.amount_minor), 0), func.count()).select_from(
-                ledger,
-            ),
+            select(func.coalesce(func.sum(ledger.c.amount_minor), 0), func.count())
+            .select_from(ledger)
+            .where(*_within(ledger, entry, period)),
         )
     ).one()
     return int(amount), int(count)
@@ -245,50 +376,66 @@ async def load_recovery_dashboard_summary(
     session: AsyncSession,
     *,
     currency: str,
+    period: Period | None = None,
 ) -> RecoveryDashboardSummary:
     normalized_currency = normalize_dashboard_currency(currency)
     # PostgreSQL would compile these queries anew each time, which takes longer than running them.
     await session.execute(text("SET LOCAL jit = off"))
-    revenue_at_risk_minor, active_case_count = await _total(
-        session,
-        normalized_currency,
-        LedgerEntryType.AT_RISK,
-    )
+    revenue_at_risk_minor: int | None = None
+    active_case_count: int | None = None
+    if period is None:
+        revenue_at_risk_minor, active_case_count = await _total(
+            session,
+            normalized_currency,
+            LedgerEntryType.AT_RISK,
+        )
     verified_recovered_minor, recovered_case_count = await _total(
         session,
         normalized_currency,
         LedgerEntryType.RECOVERED,
+        period,
     )
     while_open_minor, while_open_count = await _total(
         session,
         normalized_currency,
         LedgerEntryType.PAID_WHILE_ADDRESS_OPEN,
+        period,
     )
     link_withdrawn_minor, link_withdrawn_count = await _total(
         session,
         normalized_currency,
         LedgerEntryType.LINK_WITHDRAWN,
+        period,
     )
-    possible_double_payment_minor, possible_double_payment_count = await _total(
-        session,
-        normalized_currency,
-        LedgerEntryType.POSSIBLE_DOUBLE_PAYMENT,
-    )
-    pending_outcome_count = await session.scalar(
-        select(func.count(RecoveryOutcome.id)).where(
-            RecoveryOutcome.currency == normalized_currency,
-            RecoveryOutcome.status.in_(PENDING_OUTCOME_STATUSES),
-        ),
-    )
-
-    incidents = (
-        await session.scalars(
-            select(RevenueIncident).where(
-                RevenueIncident.currency == normalized_currency,
-                incident_counts_at(datetime.now(UTC)),
-            ),
+    possible_double_payment_minor: int | None = None
+    possible_double_payment_count: int | None = None
+    pending_outcome_count: int | None = None
+    incident_minor: int | None = None
+    open_incident_count: int | None = None
+    if period is None:
+        possible_double_payment_minor, possible_double_payment_count = await _total(
+            session,
+            normalized_currency,
+            LedgerEntryType.POSSIBLE_DOUBLE_PAYMENT,
         )
-    ).all()
+        pending_outcome_count = int(
+            await session.scalar(
+                select(func.count(RecoveryOutcome.id)).where(
+                    RecoveryOutcome.currency == normalized_currency,
+                    RecoveryOutcome.status.in_(PENDING_OUTCOME_STATUSES),
+                ),
+            )
+            or 0
+        )
+        incidents = (
+            await session.scalars(
+                select(RevenueIncident).where(
+                    RevenueIncident.currency == normalized_currency,
+                    incident_counts_at(datetime.now(UTC)),
+                ),
+            )
+        ).all()
+        incident_minor, open_incident_count = money_at_risk_once(incidents), len(incidents)
 
     return RecoveryDashboardSummary(
         currency=normalized_currency,
@@ -298,11 +445,11 @@ async def load_recovery_dashboard_summary(
         link_withdrawn_count=link_withdrawn_count,
         possible_double_payment_minor=possible_double_payment_minor,
         possible_double_payment_count=possible_double_payment_count,
-        active_incident_revenue_at_risk_minor=money_at_risk_once(incidents),
+        active_incident_revenue_at_risk_minor=incident_minor,
         active_case_count=active_case_count,
         recovered_case_count=recovered_case_count,
-        pending_outcome_count=int(pending_outcome_count or 0),
+        pending_outcome_count=pending_outcome_count,
         paid_while_address_open_minor=while_open_minor,
         paid_while_address_open_count=while_open_count,
-        open_incident_count=len(incidents),
+        open_incident_count=open_incident_count,
     )

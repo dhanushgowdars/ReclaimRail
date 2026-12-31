@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.reviewer_access import require_reviewer_access
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
+from app.services.evidence_origin import EvidenceOrigin, load_origins, subjects_of_cases
 from app.services.recovery_outcome_feed_service import (
     MAX_OUTCOME_FEED_LIMIT,
     MAX_OUTCOME_FEED_OFFSET,
@@ -71,6 +72,8 @@ class RecoveryOutcomeFeedItemResponse(BaseModel):
     evidence_event_count: int = Field(ge=0)
     occurred_at: datetime
     updated_at: datetime
+    # Origin of the payments of the case. How many events say it stands in evidence_event_count.
+    evidence_kind: EvidenceOrigin = EvidenceOrigin.UNKNOWN
 
 
 class RecoveryOutcomeFeedResponse(BaseModel):
@@ -82,6 +85,7 @@ class RecoveryOutcomeFeedResponse(BaseModel):
 
 def to_recovery_outcome_feed_item_response(
     item: RecoveryOutcomeFeedItem,
+    origin: EvidenceOrigin,
 ) -> RecoveryOutcomeFeedItemResponse:
     return RecoveryOutcomeFeedItemResponse(
         recovery_outcome_id=item.recovery_outcome_id,
@@ -98,6 +102,7 @@ def to_recovery_outcome_feed_item_response(
         evidence_event_count=item.evidence_event_count,
         occurred_at=item.occurred_at,
         updated_at=item.updated_at,
+        evidence_kind=origin,
     )
 
 
@@ -132,8 +137,17 @@ async def list_recovery_outcomes(
         filters=filters,
     )
 
+    origins = await load_origins(
+        session, subjects_of_cases([item.recovery_case_id for item in page.items])
+    )
+
     return RecoveryOutcomeFeedResponse(
-        items=[to_recovery_outcome_feed_item_response(item) for item in page.items],
+        items=[
+            to_recovery_outcome_feed_item_response(
+                item, origins.get(item.recovery_case_id, EvidenceOrigin.UNKNOWN)
+            )
+            for item in page.items
+        ],
         total_count=page.total_count,
         limit=page.limit,
         offset=page.offset,

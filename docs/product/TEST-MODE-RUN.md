@@ -444,8 +444,10 @@ how often our programs asked Razorpay. It writes `verify-<time>.json` beside `ev
 | the order of 5.3: paid Rs 3,499.00, recovered Rs 0.00, `already_paid (valid)` | the same |
 | the order of 5.4: recovered Rs 3,499.00, 1 entry, `recovered (valid)`. The shop has no part in it | the same, if the refund of Rs 24.68 failed |
 
-- `matches`: both calculations say the same. `cannot_be_checked`: nobody can tell yet, for example while a worker is still at it, or after a failed refund (T-173).
+- `matches`: both calculations say the same. `cannot_be_checked`: nobody can tell yet, for example while a worker is still at it.
   Wait 15 minutes and run it again. It is no fault, and no proof.
+- **One known false alarm (T-174):** `difference` right after the refund of 5.6 failed can come from an answer that was read in the same moment. Treat it as a `PROBLEM`
+  all the same: stop, keep everything, report it. It says nothing about the ledger yet.
 - `PROBLEM` or `NOT IN ORDER`: **stop, change nothing, keep everything,** and report it.
 - The shop orders are named by their number, `A-1001` and so on. The orders of the lab have the short names of the door.
 
@@ -477,7 +479,7 @@ Only for what did not work in 5.2 to 5.4. ReclaimRail then waits the full 24 hou
 | `It answered 502` | ReclaimRail or the shop is not running. Start it. Razorpay sends the event again later |
 | `ANOTHER ACCOUNT` | The account ID in your files is wrong. Stop, clean up (section 8, also the folder with the evidence) and begin again with the right one |
 | `look` says "too many requests" | Wait ten minutes. The tool asks nothing before that |
-| `verify` counts "too many requests" more than five times | Stop ReclaimRail (8.1), wait ten minutes, start it again (4.2). While Razorpay refuses, our program asks about an open demo of the lab about once a second (section 11) |
+| `verify` counts "too many requests" more than five times | Stop ReclaimRail (8.1), wait ten minutes, start it again (4.2). The lab goes on asking every 15 seconds, without a growing pause (section 11) |
 | `A letter did not leave` in window D, or no letter ten minutes after a clear failure | Open the case page and write down what it says. Do not buy again. The shop writes nothing without a permission of ReclaimRail |
 | a page shows nothing new | Wait two minutes, reload. Then `powershell -ExecutionPolicy Bypass -File ..\..\scripts\ReclaimRail-Local.ps1 -Action Status` in window A |
 | anything else | Take no second try with money. Write down the time and stop. The logs are in `.runtime\logs` |
@@ -579,8 +581,8 @@ nothing about Razorpay.
 | the shop | order and payments before a letter, after a payment, and on the page of the staff | small |
 | `look` | what you name | at most 90 in a run |
 
-**Known fault, not corrected:** while Razorpay answers "too many requests" or not at all, the lab's question is repeated about every second for each open demo, without
-a growing pause (`app/services/payment_lab_provider_verification.py`). So start no more demos than needed, and see section 7.
+**Known limit (T-176):** a question of the lab that Razorpay refuses is asked again after the same 15 seconds, so a refusal does not raise the number. But there is no
+growing pause and no end (`app/services/payment_lab_provider_verification.py`). So start no more demos than needed, and see section 7.
 
 | | Planned | At most |
 | --- | --- | --- |

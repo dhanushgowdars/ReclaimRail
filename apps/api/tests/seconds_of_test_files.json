@@ -70,6 +70,7 @@
   "test_message_assist_demonstration_integration.py": 16.0,
   "test_message_assist_integration.py": 24.0,
   "test_message_comparison.py": 9.0,
+  "test_message_handover.py": 9.0,
   "test_message_evaluation.py": 5.3,
   "test_message_explanation.py": 0.1,
   "test_message_format.py": 0.9,

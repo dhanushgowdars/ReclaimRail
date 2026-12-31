@@ -3054,3 +3054,19 @@ F-06, F-24, F-27, EFF-10, AR-05, AR-11, EFF-03, EFF-08; T-135, T-137, T-173. Bas
 **Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The new test file runs in the backend parts of CI by itself, with its time in the list.
 
 **Not run:** a model, Razorpay, e-mail or SMS, EFF-05, Stage 2.6, a protected benchmark, the whole suite on this computer.
+
+## 31 December 2026: the evaluation of models made ready, and where the Test Mode run happens
+
+**Start:** the same assignment (`DEC-290`, `DEC-291`). Branch `claude/ai-evaluation-readiness`, on top of `claude/t-175-refusals`. Requirements F-15, F-36, AR-14, AR-17.
+
+**What was really missing.** Of the offline tools one: nothing could read the 300 protected messages that the quality gate needs. `app/evaluation/messages/handover.py` checks what people hand over and seals it; `compare` reads the sealed set. The plan's approval and `PROTECTED_SET_OPEN` stay closed, and each one alone refuses. Nothing printed repeats words, IDs or names. No threshold changed.
+
+**Checks** (TEST): `test_message_handover.py` and `test_message_comparison.py`, 60 passed. Seven faults put in on purpose were all noticed, one only after a test was made stricter. The review found that a contradiction about the writers and a verdict changed afterwards passed; both are refused now.
+
+**What the pages of the providers say was not verified.** The sites of Groq and Google cannot be reached from here; search results disagree about the price of `openai/gpt-oss-120b` ($0.15 / $0.60 or $0.33 / $0.71 for a million) and about the free number of requests in a day. The owner reads both before a plan is approved.
+
+**Where the run happens.** Computer and tunnel against a small private server: `TEST-MODE-RUN.md`, before section 1. Corrected in its instruction: the rehearsal takes longer than the usual limit of a command, the ports of the databases, a missing `.env` beside an old volume, the user's name for `createdb`, the line about contact hours. The two answers about Razorpay (one-time password, refused tunnels) come from its documentation and were not tried.
+
+**Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new.
+
+**Not run:** a model, a protected or independent message, Razorpay, a tunnel, a deployment.

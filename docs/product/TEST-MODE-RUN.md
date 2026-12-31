@@ -15,6 +15,11 @@ moves. Never type a live key anywhere here. An agent can do the typing in PowerS
 | the door | a small program of ours. All events of Razorpay come in through it. It checks the signature over the exact bytes, passes the same bytes on, and keeps a **redacted copy**. The copy is no signed original |
 | P1, O1, L1, R1 | short names that the door gives to payments, orders, links and refunds |
 
+**Why this computer and a tunnel** (`DEC-290`), and no server in the internet: no new account, password or cost, and the tools of this run expect `127.0.0.1`. The run needs the computer awake for about 2:30 to
+3:45 hours on day 1 and 1:00 to 2:20 hours on day 2 (**estimated**), and ReclaimRail is stopped in between. A server that runs all the time could use up the 9,000 requests of section 11 in under 10 hours (T-176).
+A small private server is the second choice, if Razorpay refuses every tunnel; it would need its own runbook and approval. T-177 does not block this run: the work is done again after 2 to 10 seconds from stored state
+(read in the code, not measured).
+
 ## 1. What you need
 
 1. Programs: [Git](https://git-scm.com/download/win), [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running),
@@ -111,15 +116,15 @@ uv run python -m studies.test_mode_run prepare --account acc_YOURMERCHANTID
 
 It says "Made" for three or four files. Was the account ID wrong? Run `uv run python -m studies.test_mode_run restore`, then this again.
 
-**2.3** Start the databases, and make an empty one for this run. If your `.env` in the main folder names another `POSTGRES_USER`
-than `reclaimrail`, write that name after `-U`.
+**2.3** Start the databases, and make an empty one for this run. The second command takes the user's name from the container, so nobody
+has to open `.env`.
 
 ```powershell
 docker compose up -d --wait postgres redis
 ```
 
 ```powershell
-docker compose exec postgres createdb -U reclaimrail reclaimrail_test_mode_run
+docker compose exec -T postgres sh -c 'createdb -U $POSTGRES_USER reclaimrail_test_mode_run'
 ```
 
 The second command says nothing when it worked. **"already exists" means an earlier run is still there.** Do not delete it: look first whether its
@@ -176,7 +181,12 @@ what stands behind the `=`.
 | Alert e-mail | your own | your own |
 | Events | `payment.authorized` `payment.captured` `payment.failed` `payment_link.paid` `payment_link.partially_paid` `payment_link.expired` `payment_link.cancelled` `refund.created` `refund.processed` `refund.failed` | `payment.captured` `order.paid` `refund.failed` |
 
-If Razorpay asks for a one-time password, *observe* that and type what it says there. If you have another active webhook in Test
+If Razorpay asks for a one-time password: its documentation names `754081` for Test Mode (read on 31 December 2026, not tried). *Observe* it.
+
+**Razorpay refuses the addresses of some tunnels.** Its documentation names `ngrok.io` and `loca.lt`; it does not name `trycloudflare.com`. You see it only when you save the webhook. If it
+refuses: stop, change nothing, and tell the session. Another tunnel needs a new approval sentence, because section 11 names cloudflared.
+
+If you have another active webhook in Test
 Mode, switch it off for the run and on again afterwards.
 
 ## 4. Start
@@ -660,16 +670,21 @@ PHASE 0: PREPARE. No contact with Razorpay, no tunnel, no key. Needs no further 
 0.2 Ports 3000, 8000, 8001, 8002, 8100, 8765, 9320 must be free:
     Get-NetTCPConnection -State Listen -LocalPort 3000,8000,8001,8002,8100,8765,9320 -ErrorAction SilentlyContinue
     One is used: name the program, end nothing, ask me.
+    Ports 5432 and 6379 may be used only by the containers of "reclaimrail" (docker ps). Another program has one: stop and ask me.
 0.3 "git status --short --branch" first. Then "git fetch origin".
     Clean and on main: "git pull --ff-only". Anything uncommitted, unpushed, or another branch: touch nothing there and use the second
     folder of R 2.1 (git worktree). From then on work only in that folder.
     Check: "git merge-base --is-ancestor <COMMIT> HEAD" and then "$LASTEXITCODE" must give 0, and "git status --short" nothing.
+    There is no .env, but "docker volume ls --quiet --filter name=reclaimrail_postgres_data" shows a volume: stop and ask me. A new
+    password would not open the old database.
 0.4 Dependencies: R 2.1 (npm.cmd ci, uv sync --locked --group dev).
 0.5 In apps\api: "uv run pytest -q studies/test_mode_run". Tests that need a database are skipped. None may fail.
 0.6 Ask me for my account ID (acc_...; this is no secret). Then "prepare" (R 2.2). It keeps my own settings files under another name.
 0.7 Databases: R 2.3. "already exists": stop and ask me.
-0.8 Rehearsal: R 9. It must end with "All scenarios ended as told." This is SIMULATED.
+0.8 Rehearsal: R 9. It took about six minutes on Linux, so give the command 10 minutes or more, or run it in the background and wait for its end.
+    It must end with "All scenarios ended as told." This is SIMULATED. Then the ports of 0.2 must be free again.
 0.9 "uv run python -m studies.test_mode_run check" without an address. Exactly the six WRONG lines of R 2.6 are right now.
+    A LOOK line about the contact hours is no error outside 9:00 to 21:00 in India.
 STOP 1. Report phase 0: folder, commit, versions, test and rehearsal results, the six lines, what was not as told. Then wait.
 
 PHASE 1: TEST MODE. Begin ONLY when I have written the complete approval sentence of R 11 in this chat. "Go on" or "yes" is not enough.

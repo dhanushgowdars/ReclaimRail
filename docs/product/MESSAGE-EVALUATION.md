@@ -342,6 +342,27 @@ No protected message exists. `app/evaluation/messages/protected.py` has the tool
 
 If these people cannot be found, the result must say so. An AI is not a second person.
 
+**Commands**, in PowerShell in `apps\api`. The first two ask no model. The folder stands outside every repository and holds four files:
+
+- `people.json`: `writers` (at least two), `labelled` (exactly two) and `settled` (one), each with `name`, `kind` ("person" or "ai") and `belongs_to_the_project`.
+- `labels-1.json`, `labels-2.json`, `final.json`: the form of `development-v1.json` with `split: "protected"`. `written_by` names exactly the writers of `people.json`. `start` may be left out: people copy
+  the words of a claim and count no letters.
+
+```powershell
+uv run python -m app.evaluation.messages.handover check C:\outside\protected
+```
+
+```powershell
+uv run python -m app.evaluation.messages.handover seal C:\outside\protected --output benchmarks\messages-protected-seal-1.json
+```
+
+`check` says in counts what is missing. `seal` refuses until nothing is. Then a plan for `compare` names `dataset: "protected"` and the hash of the seal; `estimate`, `run` and `report` work as below, with
+`--external C:\outside\protected --seal benchmarks\messages-protected-seal-1.json`. `run` needs the owner's yes to exactly this plan **and** `PROTECTED_SET_OPEN`. Make the report before the set is closed again.
+The report counts and does not judge: the rule below is not final.
+
+**Limits:** that the people are independent is declared, not proven. Agreement is not measured for verdicts and copied words. Very short messages that nearly repeat a known one, like "Stop", are refused.
+Tried only with five messages that the AI helper invented for the tests; they are no evidence.
+
 ## When an AI is good enough: a proposal
 
 The owner accepted the principle on 24 December 2026 (`DEC-107`); the final text is still to be approved before the protected set is opened. **If an AI fails one point, the written rules win.**
@@ -451,8 +472,8 @@ A result switches nothing on. A gate of the product is a separate decision. The 
 | Criteria | none is fixed for a comparison. Those of the second run (`criteria.py`) were for that run | **no pass mark for stops:** the owner decides about the share (`MISSED_STOPS`) |
 | May lead to | a correction of our code | evidence for `MISSED_STOPS`. **Not enough for `QUALITY`** |
 
-`QUALITY` needs all intentions on independent messages: the 300 messages of "Protected messages" and the rule in "When an AI is good enough". **No command reads those 300 yet:** `compare` knows
-only the labels about stops, and `protected.py` has functions but no entry and stays locked. It has to be built before they are opened.
+`QUALITY` needs all intentions on independent messages: the 300 messages of "Protected messages" and the rule in "When an AI is good enough". **The way in is built** (section "Protected messages",
+"Commands"). No protected message exists, and two locks stay closed: the approved plan and `PROTECTED_SET_OPEN`.
 
 **Limits**
 

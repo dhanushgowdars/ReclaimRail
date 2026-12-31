@@ -1163,15 +1163,19 @@ Per UTC day, counted by one database statement, so parallel workers cannot pass 
 - An empty AI budget means "the rules alone". Payment checks do not use these limits.
 - **Gap:** "customer" means one purchase. We store no customer identity, so one person with many purchases is covered only by the shop's limit.
 
-### Privacy step before an outside model (`privacy.py`, `p1`)
+### Privacy step before an outside model (`privacy.py`, `p2`)
 
 The stored text was cleaned once. Before it leaves, a second step hides names, postal addresses, account endings, order and payment IDs, and the
 exact time (only the day goes). Found words are put back by our code, so claims still point at the stored text. **Nothing is sent** when the text is longer than 1,000
 characters, has letters other than Latin or Devanagari, spells out a long number, speaks of a password or an identity document, or has nothing left. Then the rules decide alone.
 
+**Since `p2` (T-170) plain words stay.** After "this is", "I am" or "main" anything may follow, not only a name. Words that are no name in India, such as "fraud", "wrong", "urgent", "blocking", "galat" or "naraz",
+stand on a short list and are sent. The word beside them is still hidden: "this is fraud Sharma" leaves as "this is fraud [name]". A word that is not on the list is hidden, and so are words that are also names ("abhi", "khush", "sahi").
+"My name is" hides whatever follows. "Oct" after a day is a date. A mode or a gate that was given to `p1` does not count for `p2`.
+
 Logs, history, receipts and error answers hold kinds and counts, never words. An error of a provider is stored as its kind, not as its message.
 
-**This is not anonymisation.** Not found reliably: names in small Latin letters or Hindi without a cue such as "my name is"; streets without a typical word;
+**This is not anonymisation.** Not found reliably: names in small Latin letters or Hindi without a cue such as "my name is", or more than two words after "this is"; streets without a typical word;
 a person described without a name; a health or family detail in the story. Letters in other scripts are never sent for that reason.
 
 ### Comparison with an AI, in shadow

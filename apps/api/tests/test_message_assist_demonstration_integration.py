@@ -89,9 +89,8 @@ EXAMPLES: Final = (
     Example(
         "dispute",
         "This is fraud, I will complain to my bank",
-        # The privacy step takes "fraud" for a name here and hides it (T-170), so a model does not
-        # get that word. The rules read the stored text and see it.
-        quoting(("dispute", "I will complain to my bank")),
+        # The privacy step lets "fraud" through (T-170), so an answer can quote the whole sentence.
+        quoting(("dispute", "This is fraud, I will complain to my bank")),
         ("dispute", "not_understood"),
         ("dispute", "not_understood"),
     ),

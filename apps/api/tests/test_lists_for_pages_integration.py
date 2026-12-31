@@ -21,15 +21,23 @@ from app.db.models.customer_message import CustomerMessage
 from app.db.models.order_registration import OrderRegistration
 from app.db.models.payment import PaymentAttempt, PaymentStateTransition
 from app.db.models.purchase import Purchase
+from app.db.models.recovery import RecoveryAction
 from app.db.models.recovery_receipt import RecoveryReceipt
 from app.db.models.webhook import WebhookEvent
 from app.main import app
 from app.services.customer_message_service import list_customer_messages
 from app.services.recovery_dashboard_service import Period, load_recovery_dashboard_summary
 from app.services.recovery_outcome_batch import settle_recovery_refunds
-from app.services.recovery_receipt_service import issue_case_receipt
+from app.services.recovery_receipt_service import issue_case_receipt, issue_purchase_receipt
 from tests.test_customer_message_integration import resolve, say
 from tests.test_purchase_recovery_integration import AMOUNT, Shop, at, shop
+from tests.test_safe_core_integration import (
+    learn_shop_number,
+    root_of,
+    second_order,
+    settle,
+    shop_number,
+)
 
 __all__ = ["shop"]
 pytestmark = pytest.mark.asyncio
@@ -191,6 +199,10 @@ NAIVE, AWARE, EARLIER = "2026-08-26T15:00:00", "2026-08-26T15:00:00Z", "2026-08-
         (SUMMARY, {"since": AWARE, "until": AWARE}),
         (SUMMARY, {"since": AWARE, "until": EARLIER}),
         (SUMMARY, {"since": "0001-01-01T00:00:00+05:30"}),
+        # A bare number names no time zone, whatever it counts.
+        (SUMMARY, {"since": "1756220400"}),
+        (SUMMARY, {"until": "1756220400.5"}),
+        (LEDGER, {"entry": "recovered", "since": "1756220400000"}),
         (LEDGER, {"entry": "recovered", "since": NAIVE}),
         (LEDGER, {"entry": "recovered", "since": AWARE, "until": EARLIER}),
         # An empty list would say that nothing was at risk.
@@ -731,3 +743,132 @@ async def test_only_a_run_of_the_payment_lab_is_called_test_mode(
     await mark_events(shop, "a", "controlled_synthetic")
     await mark_events(shop, "link", "controlled_synthetic")
     assert await kind_of(client, shop, lab) == "simulated_events"
+
+
+async def test_a_receipt_says_the_same_as_its_case_after_orders_are_joined(
+    client: httpx2.AsyncClient,
+    shop: Shop,  # noqa: F811
+) -> None:
+    case_id = await failed_case(shop)
+    await shop.webhook("b", "captured", 0.5, order_id=second_order(shop))
+    await receipt(shop, case_id, 2)
+    async with shop.sessions.begin() as session:
+        paid = await session.scalar(
+            select(Purchase).where(Purchase.provider_reference == second_order(shop))
+        )
+        assert paid is not None
+        assert await issue_purchase_receipt(session, purchase_id=paid.id, issued_at=at(3))
+
+    async def kinds() -> dict[bool, tuple[str, str | None]]:
+        """The receipt of the case and the one without a case."""
+        listed = await ask(client, RECEIPTS, account_id=shop.account_id)
+        assert listed["total_count"] == 2
+        return {
+            item["recovery_case_id"] == str(case_id): (item["evidence_kind"], item["order_number"])
+            for item in listed["receipts"]
+        }
+
+    assert await kinds() == {True: ("provider_events", None), False: ("provider_events", None)}
+
+    await learn_shop_number(shop, "a", 5)
+    await learn_shop_number(shop, "b", 5)
+    await mark_events(shop, "b", "controlled_synthetic")
+    number = f"P-{shop.order_id[-20:]}"
+    # The join is agreed and the payments are not moved yet. Then they are.
+    for _ in range(2):
+        assert await kind_of(client, shop, case_id) == "mixed"
+        assert await kinds() == {True: ("mixed", number), False: ("mixed", number)}
+        await settle(shop, 6)
+
+    # While the next join waits, a receipt is two steps away from its purchase.
+    await shop.webhook("c", "failed", 7, order_id=f"order_third_{shop.order_id[-20:]}")
+    await mark_events(shop, "c", "somebody_wrote_this")
+    await mark_events(shop, "b", "razorpay_api_verification")
+    assert set((await kinds()).values()) == {("provider_events", number)}
+    root, last = await root_of(shop, "a"), await root_of(shop, "c")
+    async with shop.sessions.begin() as session:
+        await session.execute(
+            update(Purchase)
+            .where(Purchase.id == root.id)
+            .values(joined_into_id=last.id, joined_at=None)
+        )
+    assert await kind_of(client, shop, case_id) == "mixed"
+    assert {kind for kind, _ in (await kinds()).values()} == {"mixed"}
+
+
+async def test_an_ordinary_order_beside_a_lab_order_is_not_called_test_mode(
+    client: httpx2.AsyncClient,
+    shop: Shop,  # noqa: F811
+    other: Shop,
+) -> None:
+    await shop.add_lab_run()
+    _, foreign_action = await other.case_with_link()
+    await shop.webhook("a", "failed", 0, extra=shop_number(shop))
+    opened = await shop.open_case("a", 1)
+    assert opened.recovery_case is not None
+    case_id = opened.recovery_case.id
+    assert await kind_of(client, shop, case_id) == "razorpay_test"
+
+    await shop.webhook("b", "failed", 2, order_id=second_order(shop), extra=shop_number(shop))
+    assert await kind_of(client, shop, case_id) == "mixed"
+
+    # Everybody can write the ID of an action. This one is of another purchase.
+    async def names(action_id: UUID | None) -> None:
+        async with shop.sessions.begin() as session:
+            await session.execute(
+                update(PaymentAttempt)
+                .where(PaymentAttempt.provider_payment_id == shop.payment_id("b"))
+                .values(recovery_action_id=action_id)
+            )
+
+    await names(foreign_action)
+    assert await kind_of(client, shop, case_id) == "mixed"
+    # A payment on our own link for this purchase was made with the key of the run.
+    action_id = await shop.plan(case_id, 3)
+    await names(action_id)
+    assert await kind_of(client, shop, case_id) == "razorpay_test"
+    # The order of the link says it too, without a note.
+    await names(None)
+    assert await kind_of(client, shop, case_id) == "mixed"
+    async with shop.sessions.begin() as session:
+        await session.execute(
+            update(RecoveryAction)
+            .where(RecoveryAction.id == action_id)
+            .values(provider_order_id=second_order(shop))
+        )
+    assert await kind_of(client, shop, case_id) == "razorpay_test"
+
+
+async def test_the_evidence_of_double_payments_reads_each_purchase_once(
+    client: httpx2.AsyncClient,
+    shop: Shop,  # noqa: F811
+) -> None:
+    """With many open double payments the summary took seconds: the total was computed again for
+    each kind of payment, each time with the first case of every purchase."""
+    before = await ask(client, SUMMARY)
+    await shop.webhook("a", "captured", 0, extra=shop_number(shop))
+    await shop.webhook("b", "captured", 1, order_id=second_order(shop), extra=shop_number(shop))
+    await mark_events(shop, "b", "controlled_synthetic")
+    asked: list[str] = []
+    engine = shop.sessions.kw["bind"].sync_engine
+
+    def keep(_1: object, _2: object, statement: str, *_: object) -> None:
+        asked.append(statement)
+
+    event.listen(engine, "before_cursor_execute", keep)
+    try:
+        summary = await ask(client, SUMMARY)
+    finally:
+        event.remove(engine, "before_cursor_execute", keep)
+
+    counted = summary["evidence"]["possible_double_payment"]["purchases"]
+    earlier = before["evidence"]["possible_double_payment"]["purchases"]
+    assert counted["mixed"] == earlier.get("mixed", 0) + 1
+    evidence = [statement for statement in asked if "array_agg" in statement]
+    assert len(evidence) == 5
+    assert all(statement.startswith("WITH asked AS") for statement in evidence)
+    # The payment of the first case is asked for, except where every purchase has its payments.
+    of_a_case = [
+        statement for statement in evidence if "recovery_cases.payment_attempt_id" in statement
+    ]
+    assert len(of_a_case) == 4

@@ -1,10 +1,11 @@
+import re
 from dataclasses import fields
 from datetime import UTC, datetime
 from typing import Annotated, Final, Literal, TypedDict
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.reviewer_access import ShopQuery, require_reviewer_access
@@ -65,8 +66,18 @@ QueueOffsetQuery = Annotated[
         le=MAX_QUEUE_OFFSET,
     ),
 ]
+
+
+def written_as_a_date(value: object) -> object:
+    """A bare number would be read as seconds in UTC, without anybody having named a zone."""
+    if isinstance(value, str) and re.match(r"\d{4}-\d{2}-\d{2}", value) is None:
+        raise ValueError("Write a date and a time with a time zone")
+    return value
+
+
 PeriodQuery = Annotated[
     AwareDatetime | None,
+    BeforeValidator(written_as_a_date),
     Query(description="With a time zone. The period begins at since and ends before until"),
 ]
 RecoveryCaseStatusQuery = Annotated[
@@ -101,7 +112,9 @@ class PeriodResponse(BaseModel):
     period_basis: Literal["first_ledger_entry"] | None = Field(
         default=None,
         description="A purchase belongs to the period in which the ledger first recorded the "
-        "result. The amount is the one known now: a later refund lowers it",
+        "result. Amounts and counts are the ones known now, so an old period can still change: a "
+        "later refund lowers the amount, a full refund takes the purchase out, and so does a "
+        "second payment for as long as nobody has settled it",
     )
 
 

@@ -170,6 +170,8 @@ def _not_found() -> HTTPException:
     response_model=ReceiptPageResponse,
     summary="List every version of the receipt of one case or purchase, or the newest version of "
     "each receipt of one shop",
+    description="Do not add up the amounts: after two orders were joined, a shop has two receipts "
+    "of one purchase. Totals stand in the summary of the dashboard.",
 )
 async def get_receipts(
     session: DatabaseSessionDependency,

@@ -400,13 +400,20 @@ async def count_receipts(
 
 
 def subjects_of_receipts(receipt_ids: Collection[UUID]) -> Select[Any]:
-    """What a receipt is about, as ``evidence_origin`` and ``shop_order_numbers`` ask for it."""
+    """What a receipt is about, as ``evidence_origin`` and ``shop_order_numbers`` ask for it.
+
+    A receipt names the purchase of its time. If that was joined since, its payments moved.
+    """
     return (
         select(
             RecoveryReceipt.id.label("key"),
-            RecoveryReceipt.purchase_id.label("purchase_id"),
+            func.coalesce(Purchase.joined_into_id, RecoveryReceipt.purchase_id).label(
+                "purchase_id"
+            ),
             RecoveryCase.payment_attempt_id.label("payment_id"),
         )
+        .select_from(RecoveryReceipt)
+        .outerjoin(Purchase, Purchase.id == RecoveryReceipt.purchase_id)
         .outerjoin(RecoveryCase, RecoveryCase.id == RecoveryReceipt.recovery_case_id)
         .where(RecoveryReceipt.id.in_(receipt_ids))
     )

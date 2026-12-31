@@ -5,7 +5,20 @@ from enum import StrEnum
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, Subquery, and_, exists, func, null, or_, select, text
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    Subquery,
+    Uuid,
+    and_,
+    cast,
+    exists,
+    func,
+    null,
+    or_,
+    select,
+    text,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.incident import RevenueIncident
@@ -267,9 +280,19 @@ def _within(
     return tuple(conditions)
 
 
-def _subjects(ledger: Subquery, *conditions: ColumnElement[bool]) -> Select[Any]:
+def _subjects(
+    ledger: Subquery, entry: LedgerEntryType, *conditions: ColumnElement[bool]
+) -> Select[Any]:
     """The rows as ``evidence_origin`` asks for them. A purchase without a case has no payment
     of its case, and a case without a purchase has only that one."""
+    if entry is LedgerEntryType.POSSIBLE_DOUBLE_PAYMENT:
+        # Always a purchase with its payments. To look for its first case would take long.
+        purchase_id = ledger.c.purchase_id
+        return select(
+            purchase_id.label("key"),
+            purchase_id.label("purchase_id"),
+            cast(null(), Uuid).label("payment_id"),
+        ).where(*conditions)
     return (
         select(
             ledger.c.purchase_id.label("key"),
@@ -293,7 +316,7 @@ async def load_ledger_evidence(
             continue
         ledger = _ledger(normalized_currency, entry)
         counted[entry] = await count_origins(
-            session, _subjects(ledger, *_within(ledger, entry, period))
+            session, _subjects(ledger, entry, *_within(ledger, entry, period))
         )
     return counted
 
@@ -329,7 +352,7 @@ async def list_ledger_purchases(
 
     origins = await load_origins(
         session,
-        _subjects(ledger, ledger.c.purchase_id.in_([row.purchase_id for row in found])),
+        _subjects(ledger, entry, ledger.c.purchase_id.in_([row.purchase_id for row in found])),
     )
 
     def payments_of(purchase: Purchase | None) -> tuple[str | None, str | None]:

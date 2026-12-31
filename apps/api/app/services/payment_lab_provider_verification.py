@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.db.models.payment_lab import PaymentLabRun, PaymentLabRunStatus
 from app.domain.payments import PROVIDER_API_EVIDENCE_LABEL
 from app.integrations.razorpay.orders import RazorpayOrderProvider
+from app.services.payment_check_service import answer_in_time
 from app.services.payment_projector import PaymentMovedOnError
 from app.services.payment_truth_reconciliation import project_provider_payment, versions_of_order
 from app.services.payment_webhook_processor import PaymentWebhookDisposition
@@ -94,7 +95,7 @@ async def _verify_one(
     await session.commit()
     session.expunge_all()
 
-    payments = await provider.fetch_order_payments(order_id)
+    payments = await answer_in_time(provider.fetch_order_payments(order_id))
 
     matching = tuple(
         payment

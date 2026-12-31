@@ -595,7 +595,7 @@ async def test_a_payment_first_read_from_the_api_keeps_its_way_to_pay(
     }
     payment = RazorpayOrderPayment.model_validate(listed)
     assert "someone" not in payment.model_dump_json()
-    assert await store_order_payments(shop.sessions, [payment], now=at(1)) == 1
+    assert await store_order_payments(shop.sessions, [payment], versions={}, now=at(1)) == 1
     async with shop.sessions.begin() as session:
         # The answer names no shop. It is known from the order that the shop reported.
         await session.execute(

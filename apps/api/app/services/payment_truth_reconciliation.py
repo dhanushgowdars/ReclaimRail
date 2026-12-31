@@ -43,7 +43,11 @@ from app.integrations.razorpay.references import (
 )
 from app.services.contact_permission_service import record_shop_permission
 from app.services.order_registration_facts import check_registered_orders_soon
-from app.services.payment_check_service import QUESTION_STAYS_OPEN, question_is_open
+from app.services.payment_check_service import (
+    QUESTION_STAYS_OPEN,
+    answer_in_time,
+    question_is_open,
+)
 from app.services.payment_locks import lock_payment_after_its_recovery
 from app.services.payment_projector import PaymentMovedOnError, learn_the_shop
 from app.services.payment_truth_service import (
@@ -868,7 +872,7 @@ async def _ask_about_the_order(
     provider: RazorpayOrderProvider, provider_order_id: str
 ) -> RazorpayOrder | None:
     try:
-        order = await provider.fetch_order(provider_order_id)
+        order = await answer_in_time(provider.fetch_order(provider_order_id))
     except RazorpayOrderProviderError as error:
         LOGGER.warning("Could not read an order's shop reference: %s", error.kind.value)
         return None
@@ -1047,6 +1051,21 @@ async def _lock_payment_asked_about(session: AsyncSession, question: _Question) 
     return attempt
 
 
+async def _is_the_newest_question(session: AsyncSession, question: _Question) -> bool:
+    """False: this question took too long and was asked again.
+
+    A new question is only stored under the lock of the payment, which the caller holds. So the
+    row of the checks needs no lock here, and keeps its place as the last one.
+    """
+    checks = PaymentTruthReconciliationState
+    asked_at = await session.scalar(
+        select(checks.last_attempt_at).where(
+            checks.payment_attempt_id == question.payment_attempt_id
+        )
+    )
+    return bool(asked_at == question.asked_at)
+
+
 async def _state_of_question(
     session: AsyncSession, question: _Question
 ) -> PaymentTruthReconciliationState | None:
@@ -1098,7 +1117,7 @@ async def _reconcile_one(
     if isinstance(question, str):
         return question
     try:
-        payments = await provider.fetch_order_payments(question.provider_order_id)
+        payments = await answer_in_time(provider.fetch_order_payments(question.provider_order_id))
     except RazorpayOrderProviderError as error:
         attempt = await _lock_payment_asked_about(session, question)
         state = await _state_of_question(session, question)
@@ -1211,6 +1230,10 @@ async def _store_own_answer(
                 attempt = await session.get_one(PaymentAttempt, question.payment_attempt_id)
     if attempt is None:
         attempt = await _lock_payment_asked_about(session, question)
+    if not await _is_the_newest_question(session, question):
+        # The newer answer says whether the payment is listed. This one counts only if it was ahead.
+        await _commit(session)
+        return projected
     if attempt.state_version != version:
         state = await _state_of_question(session, question)
         if state is not None:

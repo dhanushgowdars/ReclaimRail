@@ -1,7 +1,9 @@
 """Bring the next Razorpay check of a purchase forward, and see whether one is on its way."""
 
+import asyncio
+from collections.abc import Awaitable
 from datetime import datetime, timedelta
-from typing import Final
+from typing import Final, TypeVar
 from uuid import UUID
 
 from sqlalchemy import or_, select, update
@@ -9,12 +11,35 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_truth import PaymentTruthReconciliationState
+from app.integrations.razorpay.orders import (
+    RazorpayOrderProviderError,
+    RazorpayProviderFailureKind,
+)
 from app.services.order_registration_facts import check_registered_orders_soon
 
+Answer = TypeVar("Answer")
+
+# The end of one question. The limit of the client counts for each step and for each piece of the
+# answer that arrives, so a slow answer could take any time.
+ANSWER_WITHIN: Final = timedelta(seconds=20)
+
 # How long nobody else asks about a payment whose question has no answer yet. A check asks twice at
-# most, and each question gives up after about ten seconds. After a crash the payment is asked about
-# again when this time is over.
+# most, and each question ends after ANSWER_WITHIN. After a crash the payment is asked about again
+# when this time is over.
 QUESTION_STAYS_OPEN: Final = timedelta(minutes=1)
+
+
+async def answer_in_time(question: Awaitable[Answer]) -> Answer:
+    """The answer of Razorpay. After ANSWER_WITHIN it counts as "Razorpay did not answer"."""
+    try:
+        async with asyncio.timeout(ANSWER_WITHIN.total_seconds()):
+            return await question
+    except TimeoutError as error:
+        raise RazorpayOrderProviderError(
+            "Razorpay took too long to answer",
+            retryable=True,
+            kind=RazorpayProviderFailureKind.READ_TIMEOUT,
+        ) from error
 
 
 def question_is_open(state: PaymentTruthReconciliationState, *, now: datetime) -> bool:

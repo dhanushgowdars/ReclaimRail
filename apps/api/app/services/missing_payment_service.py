@@ -39,7 +39,10 @@ from app.integrations.razorpay.orders import (
 )
 from app.services.assigned_purchases import purchase_groups
 from app.services.order_registration_service import store_order_payments
-from app.services.payment_truth_reconciliation import CONTROLLED_SYNTHETIC_EVIDENCE_SOURCES
+from app.services.payment_truth_reconciliation import (
+    CONTROLLED_SYNTHETIC_EVIDENCE_SOURCES,
+    versions_of_order,
+)
 
 LOGGER = logging.getLogger("reclaimrail.missing-payment")
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -216,6 +219,10 @@ async def _ask(
         return "order_not_known"
     problem = "not_on_its_orders"
     for order_id in question.orders:
+        async with session_factory() as session:
+            versions = await versions_of_order(
+                session, provider=PROVIDER, provider_order_id=order_id
+            )
         try:
             payments = await provider.fetch_order_payments(order_id)
         except RazorpayOrderProviderError as error:
@@ -228,7 +235,7 @@ async def _ask(
             continue
         if all(item.payment_id != question.payment_id for item in payments):
             continue
-        await store_order_payments(session_factory, payments, now=now)
+        await store_order_payments(session_factory, payments, versions=versions, now=now)
         async with session_factory() as session:
             return None if await _is_stored(session, question.payment_id) else "not_stored"
     return problem

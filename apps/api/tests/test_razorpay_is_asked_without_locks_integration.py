@@ -19,6 +19,7 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.db.models.order_registration import OrderRegistration
 from app.db.models.payment import PaymentStateTransition
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.payment_truth import (
@@ -30,7 +31,13 @@ from app.integrations.razorpay.orders import (
     RazorpayOrderPayment,
     RazorpayOrderProviderError,
 )
-from app.services import payment_locks, payment_truth_reconciliation
+from app.services import (
+    missing_payment_service,
+    payment_check_service,
+    payment_locks,
+    payment_truth_reconciliation,
+)
+from app.services.order_registration_service import check_registered_orders
 from app.services.payment_check_service import QUESTION_STAYS_OPEN, check_purchase_payments_now
 from app.services.payment_lab_provider_verification import (
     verify_payment_lab_provider_evidence_batch,
@@ -62,6 +69,7 @@ from tests.test_a_payment_event_beside_a_recovery_integration import (
     stored,
 )
 from tests.test_customer_message_integration import say
+from tests.test_order_registration_integration import register
 from tests.test_payment_check_schedule_integration import listed
 from tests.test_purchase_recovery_integration import (
     AMOUNT,
@@ -433,6 +441,114 @@ async def test_a_wish_for_one_more_check_is_not_lost(shop: Shop) -> None:
     provider.meanwhile = meanwhile
     await check(shop, provider, 6)
     assert (await checks(shop)).next_retry_at == at(6.1)
+
+
+@pytest.mark.parametrize("first_says", ["nothing", "captured"])
+async def test_an_answer_whose_question_was_asked_again(shop: Shop, first_says: str) -> None:
+    """The first answer took longer than a question stays open. The second one is stored by then."""
+    await shop.webhook("a", "failed", 0)
+    await mark_orders_checked(shop)
+    second = razorpay(shop, ("a", "failed"))
+    first = razorpay(shop, *([("a", "captured")] if first_says == "captured" else []))
+    before: list[tuple[str, str | None, int, int]] = []
+
+    async def meanwhile() -> None:
+        await check(shop, second, 4.1)
+        before.append(await truth(shop))
+
+    first.meanwhile = meanwhile
+    await check(shop, first, 3)
+    assert (first.asked, second.asked) == (1, 1)
+    if first_says == "captured":
+        # It is ahead, so it counts, whatever came first.
+        assert (await truth(shop))[0] == "captured"
+        assert (await shop.purchase()).status == "paid"
+    else:
+        # "Not listed" is older than the answer that lists it.
+        assert await truth(shop) == before[0]
+    # The time of the newer question stands.
+    assert (await checks(shop)).last_attempt_at == at(4.1)
+
+
+@pytest.mark.parametrize("silent", ["the payments", "the order"])
+async def test_a_question_without_an_end_counts_as_no_answer(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch, silent: str
+) -> None:
+    await shop.webhook("a", "failed", 0)
+    provider = razorpay(shop, ("a", "captured"))
+    monkeypatch.setattr(payment_check_service, "ANSWER_WITHIN", timedelta(seconds=0.3))
+
+    async def never(_order_id: str) -> None:
+        await asyncio.Event().wait()
+
+    name = "fetch_order_payments" if silent == "the payments" else "fetch_order"
+    monkeypatch.setattr(provider, name, never)
+    async with asyncio.timeout(20):
+        result = await check(shop, provider, 3)
+    control = await checks(shop)
+    if silent == "the payments":
+        assert (result.unavailable, result.persistence_failures) == (1, 0)
+        assert (control.consecutive_failures, control.last_failure_at) == (1, at(3))
+        assert (
+            control.next_retry_at == at(3) + payment_truth_reconciliation.DEFAULT_RETRY_BASE_DELAY
+        )
+    else:
+        # As with every other error of this question: the payment is stored, the order asked again.
+        assert (result.projected, control.consecutive_failures) == (1, 0)
+        assert (await truth(shop))[0] == "captured"
+        assert (await shop.purchase()).merchant_reference_checked_at is None
+
+
+async def test_a_question_of_the_lab_ends_too(shop: Shop, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_id = await shop.add_lab_run()
+    provider = razorpay(shop)
+    monkeypatch.setattr(payment_check_service, "ANSWER_WITHIN", timedelta(seconds=0.3))
+    provider.meanwhile = asyncio.Event().wait
+    async with asyncio.timeout(10):
+        result = await verify_payment_lab_provider_evidence_batch(
+            shop.sessions, provider=cast(Any, provider), reference_time=at(3), batch_size=100
+        )
+    assert result.failures == 1
+    async with shop.sessions() as session:
+        assert (await session.get_one(PaymentLabRun, run_id)).provider_evidence_checked_at == at(3)
+
+
+# --- Orders that a shop reported, and payments that only a link names. ---
+
+
+@pytest.mark.parametrize("reader", ["a reported order", "a missing payment"])
+async def test_an_older_answer_about_an_order_is_left_out(shop: Shop, reader: str) -> None:
+    await shop.webhook("a", "authorized", 0)
+    await mark_orders_checked(shop)
+    provider = razorpay(shop, ("a", "failed"))
+    provider.meanwhile = lambda: shop.webhook("a", "captured", 3.1)
+    if reader == "a reported order":
+        await register(shop, shop.order_id, 1)
+        async with shop.sessions() as session:
+            mine = await session.scalars(
+                select(OrderRegistration.id).where(OrderRegistration.account_id == shop.account_id)
+            )
+        result = await check_registered_orders(
+            shop.sessions,
+            provider=cast(Any, provider),
+            reference_time=at(3),
+            own_account_id=shop.account_id,
+            registration_ids=mine.all(),
+        )
+        assert (result.payments_stored, result.unavailable) == (0, 0)
+    else:
+        question = missing_payment_service._Question(shop.payment_id("a"), (shop.order_id,), False)
+        assert (
+            await missing_payment_service._ask(shop.sessions, cast(Any, provider), question, at(3))
+            is None
+        )
+    assert provider.asked == 1
+    assert set(provider.open_transactions) == {0}
+    assert await truth(shop) == ("captured", "payment_confirmed", 2, 2)
+    # The check of the payment itself asks again.
+    provider.payments = (listed(shop, "a", "captured"),)
+    assert (await check(shop, provider, 5.2)).provider_calls == 1
+    assert (await truth(shop))[:2] == ("captured", "payment_confirmed")
 
 
 # --- Meetings with the storing of an answer. ---

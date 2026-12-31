@@ -23,6 +23,9 @@ Payments, Razorpay and links are simulated.
 `dispute.json` was made again on 31 December 2026: the privacy step `p2` no longer hides "fraud" (T-170), so the written answer quotes the whole
 sentence. What the product did is the same as before.
 
+**Not made again:** `as-in-the-product-no-gate.json` shows the product of 30 December 2026. Since T-178 (`DEC-293`) a message of a shop that chose `assist` waits
+for a person when nobody may be asked, so no link goes out. The test expects that now.
+
 `a_person_sees` in each file is what `GET /recovery/customer-messages` shows as `explanation`. Its sentences are fixed and chosen by
 code. `acknowledgement` may be shown to the customer where they wrote; nobody sends it.
 

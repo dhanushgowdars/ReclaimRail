@@ -3086,3 +3086,26 @@ F-06, F-24, F-27, EFF-10, AR-05, AR-11, EFF-03, EFF-08; T-135, T-137, T-173. Bas
 **Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The new test file runs in the backend parts of CI by itself, with its time in the list.
 
 **Not run:** a model, Razorpay, e-mail or SMS, EFF-05, Stage 2.6, the wider search of random stories.
+
+## 31 December 2026: no message that a model should read is lost
+
+**Start:** owner, 31 December 2026 (`DEC-293`). Base `3f2650e`, branch `claude/t-178-abandoned-readings`; the branch of T-177 was joined with a normal merge for the documents. Requirements F-13, F-15, AR-14, AR-17; T-178.
+
+**What was wrong.** Whether contact waits was worked out from the mode of the shop at each question. So a change of the mode ended the wait of messages that nobody had read. And only the worker of the readings could end a wait: if it stood still, the message stood in no list and a person was refused.
+
+**The change.** `customer_message_ai_jobs.holds_contact` (migration `c3f8a2d61e07`, one column, one index). `hand_over_abandoned_readings` runs in each round of `recovery-message`; `close_waiting_jobs` gives held messages to a person instead of closing them; `resolve_customer_message` ends the job first. The order of locks is the old one: purchase and cases, job, message.
+
+**Before** (the code of `3f2650e`, a prepared "stop" that only a model sees): switched off by the shop, by the setting, or moved to `shadow`: one letter left each time. Dead worker: nothing left, but the list was empty and a person got "This message is not waiting for a person".
+
+**Checks** (TEST, PostgreSQL, clock handed over, prepared answers):
+- `test_abandoned_readings_integration.py`, 18 passed: worker dead before, during and after the request; three deaths in a row; a silent provider; five hand-overs at once; a person before a late answer; a late answer after the hand-over; five ways to switch off, and one while the model reads; an installation that only compares; other customers and shops; one message that fails beside another.
+- The migration with existing data, up, down and up: what waited still waits; going back gives it to a person first. `alembic check` finds nothing.
+- Neighbours: messages, assist, waits for the model, decisions, policy, promises, approvals, supervision, start of the processes and configuration, about 860 tests, passed. The whole suite: GitHub Actions only.
+
+**Assertions that changed, and why.** Four tests expected that a missing gate or switching off lets the rules act alone. That was the choice of `DEC-289`; the owner decided otherwise. They now expect a person, which is stricter: `test_with_every_setting_and_a_stored_mode_nobody_is_asked`, `test_one_missing_gate_and_nobody_is_asked`, `test_the_mode_is_asked_again_right_before_the_effect`, `test_switched_off_a_person_reads_what_the_model_did_not` (its name was `test_switched_off_by_a_person_the_rules_apply_alone`), and one example of `test_message_assist_demonstration_integration.py`. That nobody is asked is checked as before.
+
+**Only read, nothing changed or called:** what a real reading of messages still needs, what decides about recovery today, and which answers the pages of Stage 4 miss. Missing for the pages: a list of all receipts, pages and a total for customer messages, the order number of the shop in the list of cases, a period, and one label of the kind of evidence on totals.
+
+**Setup lines checked** (`AGENTS.md`): the migration, up, down and up with data; the new number in the health of `recovery-message`; the time of the new test file. No setting, worker, dependency or image is new. AI stays off.
+
+**Not run:** a model, Razorpay, e-mail or SMS, EFF-05, Stage 2.6, a protected benchmark.

@@ -1,7 +1,7 @@
 # One run in Razorpay Test Mode
 
 A runbook for one person at a Windows PC. It covers priority "a current Test Mode proof" of `EFF-09` (T-17) and collects
-what T-135 and T-137 need. **Nobody has played this run with Razorpay yet.** Only a rehearsal with a simulated Razorpay
+what T-135, T-137, T-173 and T-174 need. **Nobody has played this run with Razorpay yet.** Only a rehearsal with a simulated Razorpay
 exists (section 9), and that is no Test Mode evidence.
 
 **Before you begin:** the owner must have approved the run (section 11 has the sentence). You need two and a half to four hours on day 1.
@@ -15,10 +15,12 @@ moves. Never type a live key anywhere here. An agent can do the typing in PowerS
 | the door | a small program of ours. All events of Razorpay come in through it. It checks the signature over the exact bytes, passes the same bytes on, and keeps a **redacted copy**. The copy is no signed original |
 | P1, O1, L1, R1 | short names that the door gives to payments, orders, links and refunds |
 
-**Why this computer and a tunnel** (`DEC-290`), and no server in the internet: no new account, password or cost, and the tools of this run expect `127.0.0.1`. The run needs the computer awake for about 2:30 to
-3:45 hours on day 1 and 1:00 to 2:20 hours on day 2 (**estimated**), and ReclaimRail is stopped in between. A server that runs all the time could use up the 9,000 requests of section 11 in under 10 hours (T-176).
+**Why this computer and a tunnel** (`DEC-290`), and no server in the internet: no new account, password or cost, and the tools of this run expect `127.0.0.1`. The run needs the computer awake for about 2:40 to
+3:55 hours on day 1 and 1:00 to 2:30 hours on day 2 (**estimated**), and ReclaimRail is stopped in between. A server that runs all the time could use up the 9,000 requests of section 11 in under 10 hours (T-176).
 A small private server is the second choice, if Razorpay refuses every tunnel; it would need its own runbook and approval. The owner confirmed the computer and the tunnel on 31 December 2026 (`DEC-292`).
-Two things that this run does not show yet: T-181.
+
+**Prepared, not executed (T-181):** two refunds side by side (5.5), and a second look more than 5 minutes after the failed refund (5.6). Both belong to the run that the
+sentence of section 11 approves. The limits of that sentence did not change.
 
 ## 1. What you need
 
@@ -333,7 +335,8 @@ Without this nobody can answer T-137.
 1. Payment lab: first be sure that the case page of 5.3 is in your table. Then press **Start another run** at the bottom (its text may go
    on with "leave this link active"), and do steps 1 to 3 of 5.3 again.
 2. Press **Open Test Link** (on the case page: **Open hosted Razorpay Test Link**) and pay with Netbanking, **Success**.
-3. The door shows `payment.captured`, and `payment_link.paid` with a payment, an order and a link, for example P6, O5 and L2.
+3. The door shows `payment.captured`, and `payment_link.paid` with a payment, an order and a link, for example P6, O5 and L2. If the line of `payment.captured` also says
+   `its text names link L2`, the payment alone names its link: write that down.
 4. Window E. Ask Razorpay about all three. This only reads:
 
    ```powershell
@@ -352,14 +355,15 @@ Without this nobody can answer T-137.
 | --- | --- |
 | Should appear | Rs 3,499.00 recovered under "outcomes", within about five minutes |
 | Certain | the money counts once, and only after Razorpay confirmed the link as paid |
-| Observe | everything about how the payment names its link. That is the question |
+| Observe | everything about how the payment names its link. That is the question. Razorpay's documentation shows a `description` like `#QflcnnZqCekuvL`: the number of the link without `plink_`. The tool keeps of it only the short name of the link, `#L2`, and hides every other text |
 | Fallback | as in 5.3. Without a paid link T-137 stays open |
 
 **Now, before any refund, run the check of 5.9 once.** Only now both recoveries stand in the ledger at the same time.
 
-### 5.5 A full refund
+### 5.5 A full refund, in two refunds side by side
 
-Take the payment of 5.2 (or of section 6). Write its short name in place of P3.
+**Prepared, not executed.** It needs the owner's sentence of section 11, like the whole run. Take the payment of 5.2 (or of section 6). Write its short name in place of P3.
+Together the two refunds are the whole Rs 499.00. The sample shop makes no refund, it only reads them. So both are made in the Dashboard.
 
 1. Window E, **before** you do anything:
 
@@ -367,14 +371,16 @@ Take the payment of 5.2 (or of section 6). Write its short name in place of P3.
    uv run python -m studies.test_mode_run look P3 before
    ```
 
-2. Dashboard in Test Mode, "Transactions", "Payments". Open the payment of Rs 499 and choose "Issue Refund": **full**, normal speed.
-3. At once:
+2. Dashboard in Test Mode, "Transactions", "Payments". Open the payment of Rs 499 in **two browser tabs** side by side. In both choose "Issue Refund", **partial**, normal
+   speed. Type `199.00` in the first tab and `300.00` in the second. Do not send them yet.
+3. Send the first, and **within about ten seconds** the second. Write down both times.
+4. At once:
 
    ```powershell
    uv run python -m studies.test_mode_run look P3 during
    ```
 
-4. When the door shows `refund.processed`:
+5. Each time the door shows `refund.processed`, so twice:
 
    ```powershell
    uv run python -m studies.test_mode_run look P3 after
@@ -382,14 +388,15 @@ Take the payment of 5.2 (or of section 6). Write its short name in place of P3.
 
 | | |
 | --- | --- |
-| Should appear | the door: `refund.created`, `refund.processed`. "Outcomes" no longer counts these Rs 499. The page of the shop's staff, <http://127.0.0.1:8100/staff>, shows the order under "Needs a person". Sign in there with any name and `SAMPLE_SHOP_STAFF_PASSWORD` from `apps\sample-shop\.env`. **The customer's page still says "paid"; that is no error** |
-| Certain | once Razorpay reports the money as returned, it is no longer counted as recovered |
-| Observe | when the returned total changes: at `created` or at `processed` |
-| Fallback | no `refund.processed` after 30 minutes: run `look P3 after` all the same. The Dashboard refuses the refund: the test balance may be too low. Then pay one more order in the shop, and try once more |
+| Should appear | the door: `refund.created` and `refund.processed`, each twice, in any order, with "returned in all" behind it. When both are processed, "Outcomes" no longer counts these Rs 499. The page of the shop's staff, <http://127.0.0.1:8100/staff>, shows the order under "Needs a person". Sign in there with any name and `SAMPLE_SHOP_STAFF_PASSWORD` from `apps\sample-shop\.env`. **The customer's page still says "paid"; that is no error** |
+| Certain | once Razorpay reports the money as returned, it is no longer counted as recovered. While only one of the two is back, the rest still counts; after both nothing does |
+| Observe | whether the Dashboard takes a second refund while the first is open. When the returned total changes: at `created` or at `processed`. Whether it ever holds one of the two and not the other, or only a part of one (T-135): 199.00, 300.00 and 499.00 can be told apart |
+| Fallback | the first was processed before you sent the second: go on, the end is the same. `answers` then says `NOT SEEN` or `cannot be said` behind "open side by side"; make no more refunds for it. The Dashboard refuses the second one: write down its exact text, wait until the first is processed, then send Rs 300.00 once more. No `refund.processed` after 30 minutes: run `look P3 after` all the same. The Dashboard refuses the first one: the test balance may be too low. Then pay one more order in the shop, and try once more. **A refused refund is none, but never send a fourth one that is accepted** (section 11) |
 
-### 5.6 A refund that is meant to fail
+### 5.6 A refund that is meant to fail, and a second look
 
-Take the payment of the link from 5.4: it is large enough for a part of Rs 24.68. Write its short name in place of P6.
+**Prepared, not executed.** The same sentence of section 11. Take the payment of the link from 5.4: it is large enough for a part of Rs 24.68. Write its short name in place of P6.
+Make no other refund on this payment, or nobody can say what the total means.
 
 1. ```powershell
    uv run python -m studies.test_mode_run look P6 before
@@ -397,14 +404,22 @@ Take the payment of the link from 5.4: it is large enough for a part of Rs 24.68
 
 2. Dashboard, the payment of Rs 3,499, "Issue Refund": **partial**, `24.68`, normal speed. **NOT VERIFIED:** Razorpay documents that
    this amount fails; nobody has seen it with our payments.
-3. At once `look P6 during`, in the same way. When the door shows `refund.failed`, or after 30 minutes, `look P6 after`.
+3. At once `look P6 during`, in the same way.
+4. **At once** when the door shows `refund.failed`, or after 30 minutes: `look P6 after`. Write down the time of the line at the door.
+5. **Six minutes after that line, not earlier.** You may play on meanwhile. Then:
+
+   ```powershell
+   uv run python -m studies.test_mode_run look P6 later
+   ```
+
+   Then `verify` (5.9). It keeps what ReclaimRail itself heard about this payment, and when it asked.
 
 | | |
 | --- | --- |
 | Should appear | the door: `refund.created`, `refund.failed`. "Outcomes" counts Rs 3,499.00 again, in full |
-| Certain | our side takes `refund.failed` in, and a failed refund does not count as returned when Razorpay's total says the same |
-| Observe | whether it fails at all, and **whether the returned total goes back**. That is the question of T-135 |
-| Fallback | the refund is processed: that is a result, write it down. The part of T-135 about failed refunds then stays **NOT SEEN**. Try no other amounts. Ask Razorpay's support how to make a refund fail |
+| Certain | our side takes `refund.failed` in, and a failed refund does not count as returned when Razorpay's total says the same. ReclaimRail takes an answer from less than 5 minutes after another word for one that may be old |
+| Observe | whether it fails at all, and **whether the returned total goes back** (T-135). Whether list and total agree right after the failure and six minutes later (T-173). Whether an answer from after the failure still names the higher total (T-174). Whether ReclaimRail asks by itself in these minutes: nobody can force that |
+| Fallback | the refund is processed: that is a result, write it down. The parts about failed refunds then stay **NOT SEEN**. Try no other amounts. Ask Razorpay's support how to make a refund fail. Too late for step 4: run it all the same; `answers` reads the times. **One run that shows no old answer does not say that there are none** |
 
 ### 5.7 "I have already paid" holds contact
 
@@ -446,7 +461,8 @@ uv run python -m studies.test_mode_run verify
 
 For each purchase it compares four things: ReclaimRail's ledger; a second calculation from the stored events alone, by other code (`app/reconciliation`);
 the newest receipt with every record behind it; and the hash of that receipt that the shop keeps in its own database. It also counts letters, deliveries, and
-how often our programs asked Razorpay. It writes `verify-<time>.json` beside `evidence.jsonl`, without personal data.
+how often our programs asked Razorpay. Of each payment with a refund it keeps what ReclaimRail stored about it and every word of Razorpay behind that, **also the answers to
+ReclaimRail's own questions with their times** (T-173, T-174). They stand only in the database, which 8.3 deletes. An answer that told nothing new was never stored. It writes `verify-<time>.json` beside `evidence.jsonl`, without personal data.
 
 | After 5.4 | After 5.6 |
 | --- | --- |
@@ -456,6 +472,7 @@ how often our programs asked Razorpay. It writes `verify-<time>.json` beside `ev
 
 - `matches`: both calculations say the same. `cannot_be_checked`: nobody can tell yet, for example while a worker is still at it, or after a failed refund (T-173).
   Wait 15 minutes and run it again. After the failed refund of 5.6 it can stay for good: then compare with the list of refunds that `look` shows. It is no fault, and no proof.
+  Between the two refunds of 5.5 the order of 5.2 shows Rs 199.00 or Rs 300.00 as returned; the table holds when both are processed.
 - **`matches` is no proof that every event arrived.** Compare the refunds with `look` too.
 - **One known false alarm (T-174):** `difference` right after the refund of 5.6 failed can come from an answer that was read in the same moment. Treat it as a `PROBLEM`
   all the same: stop, keep everything, report it. It says nothing about the ledger yet.
@@ -513,7 +530,8 @@ For the night leave the door (window C) and the tunnel (window B) open. At the e
 uv run python -m studies.test_mode_run answers
 ```
 
-`NOT SEEN` means nobody saw it. It never means "no". Save the text together with your notes: date, what you did, what was different.
+`NOT SEEN` means nobody saw it. It never means "no". `cannot be said` means that the evidence allows more than one answer, for example when two things happened in the same second.
+Run `verify` before: `answers` takes ReclaimRail's own questions from its files. Save the text together with your notes: date, what you did, what was different.
 **Hand over only** `evidence.jsonl` and the files `verify-*.json` in `.runtime\test-mode-run`. Read them before; they must hold no phone number, e-mail or
 name. This must print nothing:
 
@@ -558,7 +576,7 @@ the Dashboard, and make a new Test Mode key if you ever showed the old one to an
 
 `apps/api/studies/test_mode_run/rehearsal.py` plays sections 2 and 4 to 6 with a stand-in for Razorpay: the same `prepare`, `check`, door,
 `look`, `verify`, `answers`, product and sample shop, with its letters. It needs no key and contacts nobody. Not played: the tunnel, the Dashboard, Razorpay's
-window, the pages of ReclaimRail in a browser, and `reopen`. It takes five to six minutes and needs ports 8000 to 8002, 8100 and 9320 free.
+window, the pages of ReclaimRail in a browser, `reopen`, the six minutes of 5.6 (so `answers` says `NOT SEEN` there), and the text by which a payment names its link: the stand-in sends none. It takes five to six minutes and needs ports 8000 to 8002, 8100 and 9320 free.
 It takes the user and the password from your `.env` in the main folder, makes a database of its own (`reclaimrail_simulated_demo`) and uses number 14 of
 Redis. It empties both afterwards. In `apps\api`, after 2.3:
 
@@ -566,7 +584,7 @@ Redis. It empties both afterwards. In `apps\api`, after 2.3:
 uv run python -m studies.test_mode_run.rehearsal
 ```
 
-It ends with `All scenarios ended as told. This is NO Test Mode evidence.` Every line begins with SIMULATED. **What the stand-in answers about links and refunds is made up,** so its answers to T-135 and T-137 say
+It ends with `All scenarios ended as told. This is NO Test Mode evidence.` Every line begins with SIMULATED. **What the stand-in answers about links and refunds is made up,** so its answers to T-135, T-137, T-173 and T-174 say
 nothing about Razorpay.
 
 ## 10. What this run can prove
@@ -577,7 +595,9 @@ nothing about Razorpay.
 - With 5.7 and 5.8: that a customer's "already paid" and "stop" hold letters after a real Test Mode failure. The letters stay in a test inbox: **nothing about
   the delivery of a real e-mail.**
 - With 5.9: that ledger, second calculation, receipt and the shop's copy of its hash agree for these purchases.
-- With 5.5 and 5.6: how the returned total moves (T-135). Whether the rule changes is the owner's decision.
+- With 5.5 and 5.6: how the returned total moves, for these refunds (T-135). Whether the rule changes is the owner's decision.
+- With 5.6: what total and list say right after a failed refund and more than 5 minutes later (T-173), and whether one of the answers of this one run was old (T-174). It
+  cannot show how often that happens. ReclaimRail itself still asks for no list of refunds.
 - It never proves an effect on sales, real banks or real customers.
 
 ## 11. What asks Razorpay, how often, and the approval
@@ -590,7 +610,7 @@ nothing about Razorpay.
 | ReclaimRail, open cases | the payments of each open case | every 2 minutes (30 an hour) |
 | ReclaimRail, the rest | a new order once; an open link at most every 2 minutes; order, payments and customer before each address or message; the page for payments at most 30 times for one address | small |
 | the shop | order and payments before a letter, after a payment, and on the page of the staff | small |
-| `look` | what you name | at most 90 in a run |
+| `look` | what you name. A payment takes three questions: its total, its refunds, its total again | at most 90 in a run; about 30 are planned |
 
 **Known limit (T-176):** a question of the lab that Razorpay refuses is asked again after the same 15 seconds, so a refusal does not raise the number. But there is no
 growing pause and no end (`app/services/payment_lab_provider_verification.py`). So start no more demos than needed, and see section 7.
@@ -599,7 +619,7 @@ growing pause and no end (`app/services/payment_lab_provider_verification.py`). 
 | --- | --- | --- |
 | orders | 7: five in the shop (5.1, 5.2, 5.7, two in 5.8), two in the lab (5.3, 5.4) | 10 |
 | payment links | 2 | 3 |
-| refunds | 2: Rs 499.00 in full, Rs 24.68 of Rs 3,499.00 | 3 |
+| refunds | 3: Rs 199.00 and Rs 300.00 side by side, together the whole Rs 499.00; Rs 24.68 of Rs 3,499.00 | 3, so there is none to spare |
 | payments tried in Razorpay's test window | 10 | 16 |
 | requests of our programs | 1,500 to 3,000, **calculated, not measured** | 9,000: 5 hours on day 1 and 3 on day 2, with three demos and eight open cases all the time (7,680), and room for the rest |
 
@@ -623,7 +643,7 @@ growing pause and no end (`app/services/payment_lab_provider_verification.py`). 
 | sign in, buy, pay, press in letters (5) | **owner's hand** | yes |
 | `reopen`, `look` | agent | `look` reads; with `reopen` the owner pays |
 | `verify`, `list`, `answers` | agent | no |
-| both refunds (5.5, 5.6) | **owner's hand** | Dashboard |
+| the three refunds (5.5, 5.6) | **owner's hand** | Dashboard |
 | approve after 24 hours (6) | **owner's hand**, only without a clear failure | yes, by what follows |
 | stop (8.1), read the answers (8.2) | agent | no |
 | clean up (8.3), delete the webhooks and the key | agent only when the owner says so; Dashboard **owner's hand** | Dashboard |
@@ -637,14 +657,25 @@ of the shop about an original order has no real transport at all.** An e-mail te
 | Time | Day 1 | Day 2, only without a clear failure |
 | --- | --- | --- |
 | before | agent: 30 to 45 minutes for the first part of section 12, without you | |
-| you | keys, tunnel, webhooks, start: 40 minutes. 5.1 to 5.4: 50 to 70. 5.5 and 5.6: 20 to 70, because a refund may take 30 minutes each. 5.7 and 5.8: 25 to 30. Check and stop: 15 | start 15, questions and the rest of 5.2 to 5.4: 30 to 45, refunds 20 to 70 if not done, stop 10 |
-| together | **2 hours 30 to 3 hours 45** | **1 hour to 2 hours 20**, between 9:00 and 21:00 in India |
+| you | keys, tunnel, webhooks, start: 40 minutes. 5.1 to 5.4: 50 to 70. 5.5 and 5.6: 30 to 80, because a refund may take 30 minutes and the second look waits six. 5.7 and 5.8: 25 to 30. Check and stop: 15 | start 15, questions and the rest of 5.2 to 5.4: 30 to 45, refunds 30 to 80 if not done, stop 10 |
+| together | **2 hours 40 to 3 hours 55** | **1 hour to 2 hours 30**, between 9:00 and 21:00 in India |
 
 The times are added up from the waiting times above. Nobody has measured them.
 
 ## 12. Instruction for Claude Code on the owner's computer
 
 Copy the whole block. Put the commit in the place of `<COMMIT>`: `main` at or after the merge that contains this section.
+
+**Was phase 0 done with a `main` from before T-181 was corrected** (its section 5.5 has only one refund)? It stays valid, but **do not begin phase 1 with that version**: its tools
+hide which link a payment names, know no `look P6 later`, and keep none of ReclaimRail's own answers. After the merge repeat only this, in the same folder:
+
+1. 0.3: `git status --short --branch`, then `git pull --ff-only` on `main`. In a second folder of 2.1 (`git worktree`): `git fetch origin`, then `git switch --detach origin/main`.
+2. 0.4: `npm.cmd ci` and `uv sync --locked --group dev`. Other work may have been merged too.
+3. 0.5: the tests of the tools.
+4. 0.8: the rehearsal, once, about six minutes. It covers exactly the parts that changed.
+5. 0.9: `check` without an address: the same six lines.
+
+**Not again:** the account ID, `prepare` (it would refuse), the password and the empty database of 2.3. If `check` or the tools name a setting that is new, stop and tell the session.
 
 ````text
 You work in the repository ReclaimRail on my Windows laptop. Task: prepare and accompany ONE Razorpay Test Mode run.
@@ -696,7 +727,9 @@ Its numbers are limits. Count orders, links, refunds and payments in a table; be
     that its settings stay in that process and nothing is printed. The door must say RAZORPAY TEST MODE. Read the door's output yourself.
 1.5 Lead me through R 5.1, 5.2, 5.3, 5.4, then "verify", then 5.5, 5.6, 5.7, 5.8, then "verify", one step at a time. For each: tell me what to press,
     wait for my word, read the door, say what came (short names P1, O1, L1, R1 only) and whether it is "certain" or "observed". Keep the table of R 4.4.
-    STOP for my hand at every purchase, payment, button in a letter, and refund. You run "reopen", "look" (before, during, after) and "verify".
+    STOP for my hand at every purchase, payment, button in a letter, and refund. You run "reopen", "look" (before, during, after, later) and "verify".
+    R 5.5: two refunds in two tabs of the Dashboard, the second within ten seconds. R 5.6: "look P6 after" at once when the door says refund.failed,
+    and "look P6 later" six minutes after that line, by your own clock. Then "verify". Three refunds are planned and three are allowed: never a fourth.
     No clear failure (insufficient_funds) in 5.2: one more try with the same card at most, then the fallback of R 5.3 and R 6. Try no other cards.
 1.6 After each scenario run "verify". Its number of requests begins at 0 after each start: total = the last number before each stop + the present one. More than five "too many requests": R 7.
     At 7,000 requests tell me; at 9,000 stop ReclaimRail.
@@ -714,7 +747,7 @@ END
 FINAL REPORT, in this form, in simple English:
 1. Commit, folder, dates and times. Kind: RAZORPAY TEST MODE (phase 1) or SIMULATED (rehearsal), never mixed.
 2. Table: scenario | shown / not shown / different | what the door said | what the pages said | certain or observed.
-3. T-137 and T-135: the text of "answers", unchanged. NOT SEEN stays NOT SEEN.
+3. T-137, T-135, T-173 and T-174: the text of "answers", unchanged. NOT SEEN stays NOT SEEN, and "cannot be said" stays "cannot be said".
 4. "verify" after 5.4 and at the end: one credit for each recovery? receipt valid? does the shop hold its hash? problems, open ones.
 5. "Already paid" and "stop": letters before and after, for each order.
 6. Counts: orders, links, refunds, payments, requests, "too many requests", each beside its limit.

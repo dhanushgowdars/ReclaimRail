@@ -12,6 +12,7 @@ set through ``compare``. Procedure: ``docs/product/MESSAGE-EVALUATION.md``.
 
 import argparse
 import json
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -143,6 +144,12 @@ def _problems_of_people(found: Handover) -> list[str]:
         problems.append("two people who label and another one who settles are needed")
     if {who.same_as for who in people.writers} & {who.same_as for who in labelling}:
         problems.append("somebody who wrote messages also labelled them")
+    writers = {who.name for who in people.writers}
+    if any(
+        {name.strip() for name in re.split(r",| and ", item.provenance.written_by)} != writers
+        for item in (found.first, found.second, found.final)
+    ):
+        problems.append("written_by names other writers than people.json")
     named = [item.provenance.labelled_by for item in (found.first, found.second)]
     if named != [(who.name,) for who in people.labelled] or set(
         found.final.provenance.labelled_by
@@ -163,8 +170,10 @@ def problems_of(found: Handover) -> tuple[str, ...]:
         problems.append("final.json holds other messages than the labels")
     elif changed := [
         last.id
-        for one, last in zip(found.first.examples, final, strict=True)
-        if last.id not in found.agreement.disagreements and meaning(one) != meaning(last)
+        for one, two, last in zip(found.first.examples, found.second.examples, final, strict=True)
+        if last.id not in found.agreement.disagreements
+        # The agreement does not count words and verdicts, but the same ones may not change either.
+        and (meaning(one) != meaning(last) or one.claims == two.claims != last.claims)
     ]:
         problems.append(f"changed although both people agreed: {', '.join(changed)}")
     known, seen = known_texts(), list[str]()
@@ -193,6 +202,7 @@ def check(folder: Path) -> dict[str, Any]:
         "by_kind": dict(sorted(Counter(k.value for item in examples for k in item.kinds).items())),
         "clear_stops": sum(item.contact is Contact.STOP for item in examples),
         "agreement": agreement | {"disagreements": len(found.agreement.disagreements)},
+        "declared_as_invented": found.final.provenance.synthetic,
         # Declared in people.json. Code cannot prove it.
         "origin_is_declared_only": True,
         "may_be_sealed": not problems,

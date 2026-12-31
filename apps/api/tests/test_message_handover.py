@@ -150,6 +150,7 @@ def test_a_complete_set_is_sealed_and_nothing_private_is_printed(
     found = json.loads(capsys.readouterr().out)
     assert found["problems"] == [] and found["may_be_sealed"] is True
     assert (found["messages"], found["clear_stops"]) == (5, 1)
+    assert found["declared_as_invented"] is True
     assert found["by_language"] == {"english": 3, "hindi": 1, "hinglish": 1}
     assert found["agreement"]["contact"] == 1.0 and found["agreement"]["disagreements"] == 0
 
@@ -196,6 +197,14 @@ def a_label_was_changed_afterwards(content: Files) -> None:
     content["final.json"]["examples"][1]["pause"] = "required"
 
 
+def a_verdict_was_changed_afterwards(content: Files) -> None:
+    content["final.json"]["examples"][4]["claims"][0]["verdict"] = "supported"
+
+
+def other_words_say_who_wrote(content: Files) -> None:
+    content["final.json"]["provenance"]["written_by"] = "Generated with a model for the project"
+
+
 def a_message_was_changed_afterwards(content: Files) -> None:
     content["final.json"]["examples"][4]["raw_text"] += " since May"
 
@@ -223,6 +232,8 @@ def the_same_twice(content: Files) -> None:
         (a_writer_settled, "wrote messages also labelled"),
         (somebody_else_labelled, "name other people"),
         (a_label_was_changed_afterwards, "changed although both people agreed: m-002"),
+        (a_verdict_was_changed_afterwards, "changed although both people agreed: m-005"),
+        (other_words_say_who_wrote, "names other writers"),
         (a_message_was_changed_afterwards, "holds other messages"),
         (a_known_message, "1 nearly the same as a message we know"),
         (the_same_twice, "1 nearly the same as another one of this set"),

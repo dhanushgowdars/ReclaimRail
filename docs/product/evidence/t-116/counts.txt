@@ -1,0 +1,135 @@
+TEST | simulated Razorpay | counts of steps and answers, not results of a provider
+
+First search: seeds 1000 to 1399, before the shares of some steps were raised and two checks were added. 400 passed.
+   400 STORIES to the end
+    11 address says already_paid
+    13 address says being_confirmed
+    40 address says cannot_check
+    14 address says closed
+    63 address says expired
+   116 address says open
+    11 address says wait
+  1535 another agent asked
+   725 another agent asked after the end
+    92 credit original_order
+    95 ended by the shop
+   101 ended right after an allow
+   355 event came late
+   148 guard says allow: nothing_known_against_it
+   173 guard says deny: customer_asked_to_stop
+    21 guard says deny: no_permission_to_contact
+   466 guard says deny: purchase_already_paid
+    27 guard says deny: purchase_was_refunded
+   159 guard says deny: shop_ended_the_purchase
+     2 guard says wait: another_question_was_just_allowed
+    11 guard says wait: customer_message_waits_for_a_person
+    40 guard says wait: customer_named_a_day
+    16 guard says wait: customer_was_contacted_recently
+   180 guard says wait: orders_of_the_purchase_are_not_clear
+    26 guard says wait: payment_not_decided
+   108 guard says wait: payment_truth_too_old
+   112 guard says wait: recovery_is_already_running
+    27 guard says wait: recovery_is_stopped_by_an_operator
+    19 guard says wait: recovery_rules_say_wait
+     2 limit newest_answer_may_be_old
+    62 limit way_of_payment_not_in_events
+    74 links made
+    74 money cannot_be_checked
+   443 money matches
+   120 new amount
+    66 paid on a link
+    91 paid on the original order
+   168 part refunded
+    79 promise decided
+   130 purchase in the ledger
+   196 refund failed
+    75 refund processed
+   276 refund started
+    95 stopped
+    26 whole refunded
+
+Last search: seeds 2000 to 2399, final code. 400 passed.
+   400 STORIES to the end
+     5 address says already_paid
+    38 address says being_confirmed
+     5 address says cannot_check
+    14 address says closed
+     2 address says expired
+   207 address says open
+     5 address says wait
+  1541 another agent asked
+  1076 another agent asked after the end
+   170 credit original_order
+   198 ended by the shop
+    92 ended right after an allow
+   431 event came late
+    92 guard says allow: nothing_known_against_it
+   167 guard says deny: customer_asked_to_stop
+    16 guard says deny: no_permission_to_contact
+   735 guard says deny: purchase_already_paid
+    40 guard says deny: purchase_was_refunded
+   242 guard says deny: shop_ended_the_purchase
+     1 guard says wait: another_question_was_just_allowed
+     7 guard says wait: customer_message_waits_for_a_person
+    68 guard says wait: customer_named_a_day
+     1 guard says wait: customer_was_contacted_recently
+    56 guard says wait: orders_of_the_purchase_are_not_clear
+     8 guard says wait: payment_not_decided
+    59 guard says wait: payment_truth_too_old
+    18 guard says wait: recovery_is_already_running
+    14 guard says wait: recovery_is_stopped_by_an_operator
+    17 guard says wait: recovery_rules_say_wait
+     2 limit newest_answer_may_be_old
+    51 limit way_of_payment_not_in_events
+    80 links made
+    89 money cannot_be_checked
+   453 money matches
+   297 new amount
+    61 paid on a link
+   170 paid on the original order
+   244 part refunded
+   166 promise decided
+   187 purchase in the ledger
+   260 refund failed
+    73 refund processed
+   354 refund started
+   121 stopped
+    23 whole refunded
+
+The 60 stories of CI: seeds 0 to 59, final code. 60 passed.
+    2 address says already_paid
+    2 address says being_confirmed
+    1 address says closed
+    8 address says expired
+   27 address says open
+  219 another agent asked
+  135 another agent asked after the end
+   26 ended by the shop
+   11 ended right after an allow
+   68 event came late
+   11 guard says allow: nothing_known_against_it
+   27 guard says deny: customer_asked_to_stop
+    3 guard says deny: no_permission_to_contact
+   82 guard says deny: purchase_already_paid
+    9 guard says deny: purchase_was_refunded
+   22 guard says deny: shop_ended_the_purchase
+   14 guard says wait: customer_named_a_day
+   24 guard says wait: orders_of_the_purchase_are_not_clear
+    2 guard says wait: payment_not_decided
+   18 guard says wait: payment_truth_too_old
+    5 guard says wait: recovery_is_already_running
+    2 guard says wait: recovery_rules_say_wait
+    9 limit way_of_payment_not_in_events
+   12 money cannot_be_checked
+   68 money matches
+   34 new amount
+   10 paid on a link
+   24 paid on the original order
+   37 part refunded
+   42 promise decided
+   26 purchase in the ledger
+   41 refund failed
+   10 refund processed
+   56 refund started
+   19 stopped
+    6 whole refunded

@@ -599,7 +599,7 @@ growing pause and no end (`app/services/payment_lab_provider_verification.py`). 
 > payments and 9,000 requests to Razorpay by our programs, through one cloudflared tunnel, within 3 days. T-116 has not been run; I accept that for this
 > run only. No live key, no real e-mail, no SMS, no AI model.
 
-If T-116 was done before, its sentence is instead: "T-116 is done."
+**T-116 has passed** (31 December 2026, `DEC-288`). Once its pull request is merged, its sentence is instead: "T-116 is done."
 
 | Step | Who | Contacts Razorpay? |
 | --- | --- | --- |

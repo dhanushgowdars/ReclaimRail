@@ -65,6 +65,7 @@ from app.domain.customer_messages.redaction import MAXIMUM_MESSAGE_LENGTH, redac
 from app.domain.investigation import InvestigationToolObservation
 from app.domain.promises.promise import HOLDING, PromiseReason, PromiseState
 from app.domain.recovery.contracts import PaymentTruthState
+from app.services.awaited_readings import is_held_for_its_reading
 from app.services.contact_permission_service import (
     MAY_BE_A_STOP,
     newer_yes,
@@ -1083,6 +1084,8 @@ async def _left_for_a_person(
     stored: CustomerMessage,
     others: Sequence[CustomerMessageReading],
     purchase_ids: Collection[UUID],
+    *,
+    awaited: bool,
 ) -> tuple[tuple[OpenDecisionView, ...], str, bool]:
     """What is still open about this message, whether contact goes on meanwhile, and whether a
     person has decided about a stop that only a model saw."""
@@ -1106,7 +1109,11 @@ async def _left_for_a_person(
         decisions.append(OpenDecisionView("which_day", (promise.reason,)))
     if stored.contact_stopped and not await newer_yes(session, purchase_ids=purchase_ids):
         contact = "ended"
-    elif _needs_person(stored) or (promise is not None and PromiseState(promise.state) in HOLDING):
+    elif (
+        awaited
+        or _needs_person(stored)
+        or (promise is not None and PromiseState(promise.state) in HOLDING)
+    ):
         contact = "waits"
     else:
         contact = "goes_on"
@@ -1138,7 +1145,10 @@ async def _view(
         )
 
     others = [item for item in readings if item.reader != RuleReader.name]
-    decisions, contact, decided = await _left_for_a_person(session, stored, others, purchase_ids)
+    awaited = await is_held_for_its_reading(session, stored.id)
+    decisions, contact, decided = await _left_for_a_person(
+        session, stored, others, purchase_ids, awaited=awaited
+    )
     compared = (job.receipt or {}) if job is not None else {}
     ai_outcome = outcome_of(
         reading=(others[-1].outcome, others[-1].reason) if others else None,
@@ -1160,6 +1170,7 @@ async def _view(
             assisted=bool(others) and not others[-1].shadow,
             added=compared.get("changed", "nothing") != "nothing",
             decided_about_stop=decided,
+            waits_for_the_model=awaited,
             unread=tuple(str(item) for item in unread) if isinstance(unread, list) else (),
         ),
         rules=claims_of(reading) if reading is not None else (),

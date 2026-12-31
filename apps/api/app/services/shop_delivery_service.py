@@ -47,9 +47,11 @@ from app.integrations.razorpay.payment_customers import (
     RazorpayPaymentCustomerProviderError,
 )
 from app.integrations.shop_messages import ShopMessenger
+from app.services.awaited_readings import a_reading_is_awaited
 from app.services.contact_permission_service import (
     ContactKey,
     Recipient,
+    known_people,
     person_refusal,
     purchase_channels,
 )
@@ -341,8 +343,13 @@ async def _claim_intent(
         recovery_case = await session.get_one(RecoveryCase, address.recovery_case_id)
         attempt = await session.get_one(PaymentAttempt, recovery_case.payment_attempt_id)
         assert recovery_case.purchase_id is not None
-        if await already_waits(session, recovery_case.purchase_id):
-            # Only a person can end this wait. The regular look ends what is over meanwhile.
+        if await already_waits(session, recovery_case.purchase_id) or await a_reading_is_awaited(
+            session,
+            purchase_id=recovery_case.purchase_id,
+            account_id=tools.rules.account_id,
+            people=await known_people(session, recovery_case.purchase_id),
+        ):
+            # Razorpay cannot end this wait. The regular look ends what is over meanwhile.
             await _put_off(session, delivery_id, again_at=clock() + LOOK_AGAIN)
             return "held_back"
         question = _Question(
@@ -405,6 +412,15 @@ async def _in_the_way(
     reason = await reason_to_close(session, found)
     if reason is not None:
         await end_address(session, found, reason=reason, now=now)
+        return later
+    person = person_to_write_to(recipient, tools.contact_key)
+    if await a_reading_is_awaited(
+        session,
+        purchase_id=found.purchase.id,
+        account_id=tools.rules.account_id,
+        people=(person,) if person is not None else (),
+    ):
+        # Soon it holds nothing, or it waits for a person like every other message.
         return later
     hold = await _held_by_a_message(session, found, recipient=recipient, tools=tools, now=now)
     if hold is None:

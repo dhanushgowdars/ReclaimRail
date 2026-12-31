@@ -1,5 +1,7 @@
 """Customer messages without a database: hiding details, reading by rules, checking claims."""
 
+import random
+import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -9,6 +11,7 @@ import pytest
 from app.domain.customer_messages.baseline import read_by_rules
 from app.domain.customer_messages.claims import (
     Certainty,
+    CheckedClaim,
     ClaimKind,
     ClaimVerdict,
     CustomerClaim,
@@ -22,7 +25,7 @@ from app.domain.customer_messages.claims import (
     check_claim,
     validate_reading,
 )
-from app.domain.customer_messages.redaction import redact_message
+from app.domain.customer_messages.redaction import MAXIMUM_MESSAGE_LENGTH, redact_message
 from app.domain.recovery.contracts import PaymentTruthState
 
 NOW = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)
@@ -154,6 +157,135 @@ def test_questions_and_guesses_are_not_statements(text: str, kind: ClaimKind) ->
     (claim,) = reading.claims
     assert (claim.kind, claim.certainty) == (kind, Certainty.UNSURE)
     assert not caution_for(reading, ()).stop_contact
+
+
+# --- A bare "no" (T-175). What a person has to decide, and what is no refusal at all. -------------
+
+HELD = "a person decides, and contact waits"
+ENDS = "contact ends"
+GOES_ON = "nothing is held"
+
+
+def _effect(text: str) -> tuple[str, list[ClaimKind]]:
+    reading = validate_reading(text, read_by_rules(text))
+    checked = [CheckedClaim(claim, ClaimVerdict.OWN_WORD, "") for claim in reading.claims]
+    caution = caution_for(reading, checked)
+    effect = ENDS if caution.stop_contact else HELD if caution.review else GOES_ON
+    return effect, [claim.kind for claim in reading.claims]
+
+
+@pytest.mark.parametrize(
+    ("text", "effect", "kinds"),
+    [
+        # It turns something down. Nobody but the customer knows what, so it never ends contact.
+        ("No thanks.", HELD, [STOP]),
+        ("no", HELD, [STOP]),
+        ("NO THANK YOU", HELD, [STOP]),
+        ("Please no", HELD, [STOP]),
+        ("thanks but no", HELD, [STOP]),
+        ("The payment failed, please no", HELD, [NOT_PAID, STOP]),
+        ("I will pay later. No thanks", HELD, [PROMISE, STOP]),
+        ("No, I will pay tomorrow", HELD, [STOP, PROMISE]),
+        ("No, kal pay kar dunga", HELD, [STOP, PROMISE]),
+        ("I already paid, no thanks", HELD, [PAID, STOP]),
+        ("No thanks, I haven't paid", HELD, [STOP, NOT_PAID]),
+        # A clear stop beside it is a stop.
+        ("No, please stop.", ENDS, [STOP]),
+        ("No thanks, stop messaging me", ENDS, [STOP]),
+        ("No problem, please stop", ENDS, [STOP]),
+        # A "no" that says what the customer did not do, or only polite words.
+        ("No, I haven't paid yet.", GOES_ON, [NOT_PAID]),
+        ("No sir, I have not paid yet", GOES_ON, [NOT_PAID]),
+        ("No. Payment failed again", GOES_ON, [NOT_PAID]),
+        ("No money was debited", GOES_ON, [NO_DEBIT]),
+        ("No problem, I will pay tomorrow.", GOES_ON, [PROMISE]),
+        ("No worries, kal pay kar dunga", GOES_ON, [PROMISE]),
+        ("Koi baat nahi, kal pay kar dunga", GOES_ON, [PROMISE]),
+        ("My order no 4821 is not paid", GOES_ON, [NOT_PAID]),
+        # A person reads these. The last two were a clear stop before, and they only ask.
+        ("Please don't ask me to pay again.", HELD, []),
+        ("I paid already, please check.", HELD, [PAID]),
+        ("No problem with the payment", HELD, []),
+        ("Can I stop messages later?", HELD, [STOP]),
+        ("Can I unsubscribe later?", HELD, [STOP]),
+        ("Can you please stop messaging me?", ENDS, [STOP]),
+        ("Can I unsubscribe?", ENDS, [STOP]),
+        ("Can I stop these messages please", ENDS, [STOP]),
+        ("Could I opt out please?", ENDS, [STOP]),
+        # A rule already used the words in the middle.
+        ("No already paid thanks", HELD, [STOP, PAID]),
+        ("NO paid plz", HELD, [STOP, PAID]),
+        # "order no" is a number only with one behind it.
+        ("order no thanks", HELD, [STOP]),
+        ("my order no is 4821", GOES_ON, []),
+        # Hindi and Hinglish
+        ("nahi chahiye", HELD, []),
+        ("Nahi, thanks", HELD, []),
+        ("rehne do", HELD, []),
+        ("नहीं", HELD, []),
+        ("नहीं धन्यवाद", HELD, []),
+        ("जी नहीं", HELD, []),
+        ("Nahi, message mat bhejo", ENDS, [STOP]),
+        ("नहीं, मुझे मैसेज मत भेजो", ENDS, [STOP]),
+    ],
+)
+def test_what_a_no_means(text: str, effect: str, kinds: list[ClaimKind]) -> None:
+    assert _effect(text) == (effect, kinds)
+
+
+WORDS = [
+    *("no", "no", "no", "thanks", "thank", "you", "please", "paid", "already", "payment", "failed"),
+    *("done", "not", "stop", "will", "pay", "kal", "karunga", "money", "refund", "order", "12"),
+    *(
+        ".",
+        ",",
+        "?",
+        "can",
+        "i",
+        "think",
+        "later",
+        "problem",
+        "nahi",
+        "paise",
+        "kat",
+        "dunga",
+        "ty",
+    ),
+]
+
+
+def test_no_message_is_lost_because_of_its_words() -> None:
+    """A reading that does not fit its text is refused, and with it the message of the customer."""
+    chance = random.Random(175)
+    for _ in range(6_000):
+        text = " ".join(chance.choice(WORDS) for _ in range(chance.randint(1, 12)))
+        text = redact_message(text).text
+        assert validate_reading(text, read_by_rules(text))
+
+
+@pytest.mark.parametrize("words", ["no ", "stop ", "no thanks ", "will pay ", "No, will pay "])
+def test_a_very_long_message_is_read_at_once(words: str) -> None:
+    text = (words * MAXIMUM_MESSAGE_LENGTH)[:MAXIMUM_MESSAGE_LENGTH].strip()
+    begun = time.perf_counter()
+    reading = validate_reading(text, read_by_rules(text))
+    # 28 seconds before, for "will pay". The purchase is locked meanwhile.
+    assert time.perf_counter() - begun < 5
+    assert reading.claims
+
+
+def test_a_stop_after_many_claims_is_not_left_out() -> None:
+    text = "I paid. " * 25 + "Stop messaging me."
+    assert _effect(text)[0] == ENDS
+
+
+@pytest.mark.parametrize("text", ["No thanks.", "Please no", "No, I will pay tomorrow"])
+def test_a_refusal_is_a_question_for_a_person_and_never_a_stated_stop(text: str) -> None:
+    reading = read_by_rules(text)
+    (refusal,) = [claim for claim in reading.claims if claim.kind is STOP]
+    assert refusal.certainty is Certainty.UNSURE
+    assert text[refusal.start :].startswith(refusal.quote)
+    checked = CheckedClaim(refusal, ClaimVerdict.OWN_WORD, "")
+    assert caution_for(reading, [checked]).review == (ReviewReason.UNSURE_STOP,)
 
 
 @pytest.mark.parametrize("text", ["When will my order arrive?", "அனுப்பாதே", "I will not pay"])

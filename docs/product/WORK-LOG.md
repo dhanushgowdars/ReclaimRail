@@ -3162,3 +3162,21 @@ A join cannot meet the reminder: while it waits, the rules refuse the reminder. 
 **Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The two new test files run in the backend parts of CI by themselves, with their times in the list.
 
 **Not run:** a model, Razorpay, e-mail or SMS, EFF-05, Stage 2.6, the random stories (GitHub Actions only).
+
+## 31 December 2026: the answers that the later pages were missing
+
+**Start:** owner, 31 December 2026 (`DEC-296`). Base `5a9c21b`, branch `claude/frontend-api-readiness`; the branches of T-181 and T-180 were joined with normal merges. Requirements F-39, F-43, F-44; T-183. No page was built or changed (`DEC-133`).
+
+**The change.** Six addresses get parameters and fields; the table stands in `docs/contracts.md`, section 32. New: `evidence_origin.py` (where the payments come from) and `shop_order_numbers.py` (all numbers of a purchase). No migration, no index, no change of an amount.
+
+**Checks** (TEST, PostgreSQL):
+- `test_lists_for_pages_integration.py`, 65 passed: two shops with the same number, totals over all pages, equal times, wildcards, edges of a period, mixed and unknown origin, calls without a token.
+- On the joined branch: 88, 115 and 116 tests of lists, receipts, totals, reviewer access, safe core, messages and lock orders. `ruff`, `mypy app`: clean.
+- Without a period: old and new summary and all five ledgers equal, row by row.
+- Six older tests of the endpoints use a made-up session that cannot run the new queries. They got stand-ins and the new fields; no assertion was removed.
+
+**The independent review** (one other session) found nothing of another shop and no changed amount, and four faults, all corrected with tests: see T-183. Times with 30,000 made-up purchases and 1,458 open doubles: 0.14 seconds before this work, about 9 in the first form, 0.7 now.
+
+**Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The new test file runs in the backend parts of CI by itself, with its time in the list.
+
+**Not run:** the web app (its types accept more fields; no page asks for a period), a model, Razorpay, e-mail or SMS, EFF-05, Stage 2.6.

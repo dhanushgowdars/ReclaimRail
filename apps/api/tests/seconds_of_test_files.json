@@ -3,6 +3,7 @@
   "test_a_payment_learns_its_shop_integration.py": 9.6,
   "test_a_shorter_look_at_a_hold_integration.py": 15.0,
   "test_abandoned_checkout_rules.py": 0.0,
+  "test_lists_for_pages_integration.py": 25.0,
   "test_ai_modes.py": 0.1,
   "test_ai_parts_in_use_integration.py": 10.2,
   "test_all_workers.py": 0.0,

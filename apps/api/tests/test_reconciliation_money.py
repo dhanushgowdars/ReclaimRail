@@ -206,6 +206,29 @@ def test_our_own_look_stays_doubtful_when_no_signed_word_confirms_it(
         assert (found.low, found.high) == (low, high)
 
 
+def test_a_confirmed_answer_stays_doubtful_if_something_else_depends_on_it() -> None:
+    """The signed word names the same total, but one refund has no total. Only with our answer the
+    three fit together, so the doubt has to stay."""
+    words = [
+        told(90, PAID, refund=("r1", "processed", 500)),
+        told(90, PAID, refund=("r3", "processed", 500)),
+        told(100, 500, refund=("r3", "failed", 500), made=90),
+        told(160, 500, refund=("r1", "failed", 500), made=90),
+        told(300, None, refund=("r2", "processed", 500)),
+    ]
+    alone, found = result(*words), result(*words, told(350, 500, asked=True))
+    assert (alone.low, alone.high) == (found.low, found.high) == (500, 500)
+    assert alone.doubts and Doubt.NEWEST_ANSWER_MAY_BE_OLD in found.doubts
+
+
+def test_several_answers_in_a_row_that_may_be_old_are_judged_together() -> None:
+    """If both were old, only the signed word is left, and it says that nothing was returned."""
+    failed = told(0, PAID, refund=("r1", "failed", PAID))
+    found = result(failed, told(199, 800, asked=True), told(300, 800, asked=True))
+    assert (found.low, found.high) == (0, 800)
+    assert Doubt.NEWEST_ANSWER_MAY_BE_OLD in found.doubts
+
+
 def test_a_signed_fall_without_a_failed_refund_stays_a_contradiction() -> None:
     """The signed word confirms our answer, but nobody told why the total fell."""
     words = [told(100, PAID, refund=("r1", "processed", PAID)), told(160, 0)]

@@ -25,10 +25,14 @@ Several answers in a row that may all be old are judged together; before, only t
 **The trial** (`trial.py`, output in `result.txt`): four times 14,852 stories with questions close to the refund events.
 
 - With all events no answer that became certain is wrong (0 of 713, 0 of 627, 0 of 563). Nothing but this doubt changed.
-- With 30% of the refund events lost, 357 became certain and 22 of them are wrong. In these the signed words that are
-  left are wrong already; without our answer the result was the same and just as certain. A lost event stays unseen.
+- With 30% of the refund events lost, 357 became certain and 22 of them are wrong. In these the words before
+  our last answer lead to the same wrong amount. A lost event stays unseen.
 - **Against us, before and after alike:** 20, 145 and 564 answers are certain and wrong although no event was lost. An old
   answer that still names the higher total after a failed refund is taken for a new return. That is T-174. It is
   not corrected.
+
+**Read once by somebody who did not write it,** at `60cd9bf`: safe to propose. In 400,000 random lists of words no range
+became narrower and no other doubt disappeared; in 999 the range is wider, because several old answers in a row are judged
+together. It showed that no test noticed when condition 2 is taken out; two tests were added.
 
 Repeat it in `apps/api`: `python ../../docs/product/evidence/t-173/trial.py c1176c0`

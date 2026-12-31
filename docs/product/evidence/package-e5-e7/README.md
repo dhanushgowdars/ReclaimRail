@@ -27,6 +27,8 @@ amount was wrong: Rs 1,000 returned, Rs 2,499 recovered. The product was not cha
 ends with a new try of the refund, which puts the total back up. Should the same happen in the middle of the story, right after a failed
 refund, the play says "it cannot tell, a known limit (T-173)" and the trace keeps those words; every amount must still be right.
 
+**31 December 2026:** T-173 is corrected ([`../t-173/`](../t-173/README.md)). The play accepts that answer no longer and ends as "not as told".
+
 **What E7 says**, in one line each. All of it is invented money, for older versions of the product:
 
 - Ten known sets: Rs 12,436 a set **less** than simple reminders, range -27,404 to +2,532, worse in 8 of 10 sets; a second saved

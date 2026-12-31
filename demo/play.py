@@ -1,4 +1,4 @@
-"""Plays seven stories through the running demo and prints what the product itself says about them.
+"""Plays nine stories through the running demo and prints what the product itself says about them.
 
 It plays the customer and Razorpay. Each line with "checked" was read from the product, the shop or
 the simulated Razorpay and compared. If a story does not end as told, the command ends with 1.
@@ -48,12 +48,26 @@ MOST_ASKED_AGAIN = 2
 PERHAPS_A_STOP = "Can I stop these messages later if I want?"
 # A settled failure is planned after this time. A message of the customer may come before.
 SETTLED_AFTER = 60
-# All that one play may cause at Razorpay: the ten orders, and the link of the late success.
+# All that one play may cause at Razorpay: twelve orders, and the links of the two stories that have
+# one. A refund causes nothing.
 ORDER, LINK = "POST /v1/orders", "POST /v1/payment_links"
-WHOLE_PLAY = [ORDER] * 10 + [LINK]
+WHOLE_PLAY = [ORDER] * 12 + [LINK] * 2
+# Two payments come back through us: the one of E1, and the one on the link of E6.
+CREDITS = 2
 # In seconds, for each thing we wait for. Only a slow computer needs it.
 PATIENCE = 180
 OUTCOME = "/merchant/delivery-outcome"
+# The totals on the dashboard that a payment of the customer's own, or a refund, could make wrong.
+TOTALS = (
+    "revenue_at_risk_minor",
+    "active_case_count",
+    "verified_recovered_minor",
+    "recovered_case_count",
+    "paid_while_address_open_minor",
+    "paid_while_address_open_count",
+    "possible_double_payment_minor",
+    "possible_double_payment_count",
+)
 MONEY_STEPS = {"create_payment_link", "resume_original_order", "send_recovery_message"}
 
 
@@ -104,6 +118,8 @@ class Demo:
     waiting: "list[Waiting]" = field(default_factory=list, repr=False)
     # How many letters each customer may have at the end of the play.
     letters: "list[tuple[Customer, int]]" = field(default_factory=list, repr=False)
+    # Looks that are made once more at the end of the play.
+    later: list[Callable[[], None]] = field(default_factory=list, repr=False)
 
     @classmethod
     def from_environment(cls, names: dict[str, str]) -> "Demo":
@@ -142,71 +158,92 @@ class Demo:
         self.say(f"  checked: {what}")
 
     def keep_trace(
-        self, name: str, customer: "Customer", case_id: str | None, said_in: str | None = None
+        self,
+        name: str,
+        customer: "Customer",
+        case_id: str | None,
+        said_in: str | None = None,
+        **beside: Any,
     ) -> None:
         """One file for each scenario, when DEMO_TRACE_FOLDER is set. Without any secret."""
-        folder = os.environ.get("DEMO_TRACE_FOLDER")
-        if not folder:
+        if not os.environ.get("DEMO_TRACE_FOLDER"):
             return
         shown = customer.shown
         case = self.case(case_id) if case_id is not None else None
+        self.write_trace(
+            name,
+            {
+                "purchase": shown["number"],
+                "order_id": shown["order"]["razorpay_order_id"],
+                "amount_minor": shown["order"]["amount_minor"],
+                **beside,
+                "letters_in_the_test_inbox": shown["inbox"],
+                "what_the_shop_did_with_each_message": [
+                    {name: row[name] for name in ("sequence", "state", "reason", "changed_at")}
+                    for row in shown["letters"]
+                ],
+                "messages_to_the_shop": [json.loads(row["body"]) for row in shown["messages"]],
+                "reports_of_the_shop": [
+                    {
+                        "path": row["path"],
+                        "body": json.loads(row["body"]),
+                        "answer": row["confirmed_with"],
+                    }
+                    for row in shown["reports"]
+                ],
+                "deliveries": shown["deliveries"],
+                "messages_of_the_customer": [
+                    {
+                        "text": item["text"],
+                        "sent_at": item["sent_at"],
+                        "what_the_rules_read": [
+                            {
+                                name: claim[name]
+                                for name in ("kind", "certainty", "verdict", "reason")
+                            }
+                            for claim in item["claims"]
+                        ],
+                        "contact_stopped": item["contact_stopped"],
+                        "payment_checked_again": item["payment_check_requested"],
+                        "a_person_reads_it_because": item["review_reasons"],
+                    }
+                    for item in (self.messages(said_in or case_id) if case_id else [])
+                ],
+                "questions_to_a_person": [
+                    {name: item[name] for name in ("status", "requested_at", "decided_at")}
+                    for item in (case["approvals"] if case else [])
+                ],
+                "case": self.traced(case_id) if case_id is not None else None,
+            },
+        )
+
+    def traced(self, case_id: str) -> dict[str, Any]:
+        """The history of a case, its credits and the hashes of its receipts."""
+        case = self.case(case_id)
+        return {
+            "id": case_id,
+            "status": case["recovery_case"]["status"],
+            "closed_because": case["recovery_case"]["close_reason"],
+            "history": [
+                {"at": event["occurred_at"], "what": event["event_type"]}
+                for event in case["audit_chain"]["events"]
+            ],
+            "credits": [item["amount_minor"] for item in self.ledger("recovered", case_id)],
+            "receipts": [
+                {"kind": item["kind"], "sha256": item["document_sha256"]}
+                for item in self.receipts(case_id)
+            ],
+        }
+
+    def write_trace(self, name: str, found: dict[str, Any]) -> None:
+        folder = os.environ.get("DEMO_TRACE_FOLDER")
+        if not folder:
+            return
         trace = {
             "label": "SIMULATED: no real money, bank, Razorpay, customer or mail service",
             "scenario": name,
             "kept_at": datetime.now(UTC).isoformat(timespec="seconds"),
-            "purchase": shown["number"],
-            "order_id": shown["order"]["razorpay_order_id"],
-            "amount_minor": shown["order"]["amount_minor"],
-            "letters_in_the_test_inbox": shown["inbox"],
-            "what_the_shop_did_with_each_message": [
-                {name: row[name] for name in ("sequence", "state", "reason", "changed_at")}
-                for row in shown["letters"]
-            ],
-            "messages_to_the_shop": [json.loads(row["body"]) for row in shown["messages"]],
-            "reports_of_the_shop": [
-                {
-                    "path": row["path"],
-                    "body": json.loads(row["body"]),
-                    "answer": row["confirmed_with"],
-                }
-                for row in shown["reports"]
-            ],
-            "deliveries": shown["deliveries"],
-            "messages_of_the_customer": [
-                {
-                    "text": item["text"],
-                    "sent_at": item["sent_at"],
-                    "what_the_rules_read": [
-                        {name: claim[name] for name in ("kind", "certainty", "verdict", "reason")}
-                        for claim in item["claims"]
-                    ],
-                    "contact_stopped": item["contact_stopped"],
-                    "payment_checked_again": item["payment_check_requested"],
-                    "a_person_reads_it_because": item["review_reasons"],
-                }
-                for item in (self.messages(said_in or case_id) if case_id else [])
-            ],
-            "questions_to_a_person": [
-                {name: item[name] for name in ("status", "requested_at", "decided_at")}
-                for item in (case["approvals"] if case else [])
-            ],
-            "case": case
-            and {
-                "id": case_id,
-                "status": case["recovery_case"]["status"],
-                "closed_because": case["recovery_case"]["close_reason"],
-                "history": [
-                    {"at": event["occurred_at"], "what": event["event_type"]}
-                    for event in case["audit_chain"]["events"]
-                ],
-                "credits": [item["amount_minor"] for item in self.ledger("recovered", case_id)],
-                "receipts": [
-                    {"kind": item["kind"], "sha256": item["document_sha256"]}
-                    for item in self.read("/recovery/dashboard/receipts", recovery_case_id=case_id)[
-                        "receipts"
-                    ]
-                ],
-            },
+            **found,
         }
         text = json.dumps(trace, ensure_ascii=False, indent=1)
         text = re.sub(r"/r/[A-Za-z0-9_-]{43}", "/r/[secret]", text)
@@ -296,6 +333,34 @@ class Demo:
         found: dict[str, Any] = self.read(f"/recovery/dashboard/cases/{case_id}")
         return found
 
+    def receipts(self, case_id: str) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = self.read(
+            "/recovery/dashboard/receipts", recovery_case_id=case_id
+        )["receipts"]
+        return found
+
+    def totals(self) -> dict[str, int]:
+        found = self.read("/recovery/dashboard/summary")
+        return {name: found[name] for name in TOTALS}
+
+    def purchase(self, case_id: str) -> dict[str, Any]:
+        found: dict[str, Any] = self.read(f"/recovery/dashboard/cases/{case_id}/purchase")
+        return found
+
+    def calculated_again(self, case_id: str) -> dict[str, Any]:
+        """This one purchase, from the raw events alone (contracts, section 46)."""
+        (check,) = self.read(
+            "/recovery/money-check",
+            account_id=self.account,
+            purchase_id=self.purchase(case_id)["purchase_id"],
+        )["checks"]
+        names = ("paid_minor", "returned_minor", "credited_minor", "kept_payments")
+        return {
+            "verdict": check["verdict"],
+            **{name: check["calculated_from_events"][name] for name in names},
+            "findings": sorted(item["code"] for item in check["findings"]),
+        }
+
     def approvals(self, case_id: str, status: str = "pending") -> list[dict[str, Any]]:
         found = self.read("/recovery/approvals", status=status, limit="500")["approvals"]
         return [item for item in found if item["recovery_case_id"] == case_id]
@@ -362,6 +427,19 @@ class Customer:
         )
         if status != 303:
             raise NotAsTold(f"the shop answers {status} to a customer")
+
+    def comes_back_from_checkout(self, payment: dict[str, Any]) -> None:
+        """The browser brings the shop the signed answer of Razorpay's own payment window."""
+        status, _, _ = ask(
+            f"{self.demo.shop}/orders/{self.key}/paid",
+            method="POST",
+            sent=urlencode(
+                {"payment_id": payment["id"], "signature": payment["signature"]}
+            ).encode(),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        if status != 200:
+            raise NotAsTold(f"the shop answers {status} to a payment")
 
     def letter(self) -> str:
         """The one letter of this customer, read in the test inbox."""
@@ -678,8 +756,7 @@ def harmless(demo: Demo) -> None:
 
 
 def check_receipt(demo: Demo, case_id: str, sha256: str) -> None:
-    receipts = demo.read("/recovery/dashboard/receipts", recovery_case_id=case_id)["receipts"]
-    (newest,) = [item for item in receipts if item["superseded_at"] is None]
+    (newest,) = [item for item in demo.receipts(case_id) if item["superseded_at"] is None]
     document = demo.read(f"/recovery/dashboard/receipts/{newest['id']}")["document"]
     text = json.dumps(document, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     demo.say(f"  The receipt: kind {newest['kind']}, SHA-256 {sha256}")
@@ -773,26 +850,25 @@ def held(demo: Demo, case_id: str) -> dict[str, Any] | None:
     return next((item for item in found if "uncertain_failure_hold" in item["reasons"]), None)
 
 
-def late_success(demo: Demo) -> None:
-    demo.say("STORY 6: a late success, and the open link is withdrawn")
+def lab_link(demo: Demo) -> tuple[dict[str, Any], Callable[[], dict[str, Any] | None], str]:
+    """A payment of the Payment Lab fails clearly, and ReclaimRail makes one Payment Link."""
     known = set(demo.of_razorpay()["links"])
-    before = demo.money_requests()
     run = demo.send(
         f"{demo.api}/payment-lab/runs",
         {"client_request_id": str(uuid4()), "mode": "guided"},
         **{"X-ReclaimRail-Lab-Token": demo.lab},
     )
-    order_id, amount = run["checkout"]["order_id"], run["checkout"]["amount_minor"]
+    amount = run["checkout"]["amount_minor"]
     path = f"/payment-lab/runs/{run['payment_lab_run_id']}"
     demo.say(f"  A payment of {rupees(amount)} from the Payment Lab fails clearly.")
-    failed = demo.pays(order_id, "failed", method="netbanking", reason=NO_MONEY)
+    failed = demo.pays(run["checkout"]["order_id"], "failed", method="netbanking", reason=NO_MONEY)
 
     def link_step() -> dict[str, Any] | None:
         steps = demo.read(path)["actions"]
         return next((step for step in steps if step["provider_action_id"]), None)
 
     step = wait_for("the Payment Link", link_step)
-    name = step["provider_action_id"]
+    name = str(step["provider_action_id"])
     demo.say(f"  ReclaimRail makes one Payment Link: {step['provider_action_status']}")
     links = demo.of_razorpay()["links"]
     demo.checked(
@@ -800,6 +876,14 @@ def late_success(demo: Demo) -> None:
         and (links[name]["status"], links[name]["amount"]) == ("created", amount),
         "the simulated Razorpay has this one link, open, for the same amount",
     )
+    return failed, link_step, name
+
+
+def late_success(demo: Demo) -> None:
+    demo.say("STORY 6 (E5): a late success, and the open link is withdrawn")
+    before = demo.money_requests()
+    failed, link_step, name = lab_link(demo)
+    order_id, amount = failed["order_id"], failed["amount"]
     demo.say("  Now the first payment succeeds after all, late. The link would take money twice.")
     demo.pays(order_id, "captured", payment_id=failed["id"])
     wait_for(
@@ -821,10 +905,161 @@ def late_success(demo: Demo) -> None:
         demo.case(case_id)["recovery_case"]["status"] == "cancelled",
         "the case is closed, and nobody is asked again",
     )
+
+    def no_credit() -> None:
+        demo.checked(
+            credits_of(demo, case_id) == {"recovered": [], "paid_while_address_open": []}
+            and demo.ledger("at_risk", case_id) == [],
+            "it is no longer at risk, and ReclaimRail takes no credit for it",
+        )
+
+    no_credit()
+
+    def look_again() -> None:
+        demo.say("  The late success of story 6, and its withdrawn link:")
+        no_credit()
+        demo.checked(
+            demo.of_razorpay()["links"][name]["status"] == "cancelled",
+            "the link is still withdrawn",
+        )
+        again = matches(demo, case_id, paid=amount, returned=0, credited=0)
+        demo.write_trace(
+            "E5-late-success-link",
+            {
+                "order_id": order_id,
+                "amount_minor": amount,
+                "paid_by": "the first payment itself, late. No second payment stands in for it",
+                "withdrawn_link": {
+                    each: demo.of_razorpay()["links"][name][each]
+                    for each in ("id", "status", "amount", "amount_paid", "payments")
+                },
+                "credits": credits_of(demo, case_id),
+                "calculated_again_from_the_events": again,
+                "case": demo.traced(case_id),
+            },
+        )
+
+    demo.later.append(look_again)
+
+
+def credits_of(demo: Demo, case_id: str) -> dict[str, list[int]]:
+    """Money that came through ReclaimRail, and money that came while its address was open."""
+    return {
+        entry: [item["amount_minor"] for item in demo.ledger(entry, case_id)]
+        for entry in ("recovered", "paid_while_address_open")
+    }
+
+
+def matches(demo: Demo, case_id: str, *, paid: int, returned: int, credited: int) -> dict[str, Any]:
+    """The second calculation of this one purchase says the same, and one payment was kept. It may
+    need a moment, because it calls nothing right while a worker still has something to do."""
+    expected = {
+        "verdict": "matches",
+        "paid_minor": paid,
+        "returned_minor": returned,
+        "credited_minor": credited,
+        "kept_payments": 1,
+        "findings": [],
+    }
+    reached(lambda: demo.calculated_again(case_id), expected, "the second calculation")
     demo.checked(
-        demo.ledger("recovered", case_id) == [] and demo.ledger("at_risk", case_id) == [],
-        "it is no longer at risk, and ReclaimRail takes no credit for it",
+        True,
+        f"calculated again from the notices alone: {rupees(paid)} paid, {rupees(returned)} "
+        f"returned, {rupees(credited)} through us",
     )
+    return expected
+
+
+def reached(look: Callable[[], T], expected: T, what: str) -> None:
+    """Waits until something is exactly as told. If it never is, the message says what it was."""
+    found: list[T] = []
+
+    def as_told() -> bool:
+        found[:] = [look()]
+        return found == [expected]
+
+    try:
+        wait_for(what, as_told)
+    except NotAsTold as error:
+        raise NotAsTold(f"{error}. It is {found}, not {expected}") from None
+
+
+def paid_another_way(demo: Demo) -> None:
+    demo.say("STORY 7 (E5): the customer pays another way while an address is open")
+    customer = Customer.buys(demo, "shirt")
+    before = demo.totals()
+    customer.pays("failed", age=10 * MINUTE, reason=WRONG_PIN)
+    case_id = customer.case_id()
+    token = re.findall(r"/r/([A-Za-z0-9_-]{43})", customer.letter())[0]
+    wait_for("the word of the shop about its letter", lambda: customer.told("written"))
+    demo.say(f"  {customer.number} fails clearly, and one letter with an address to pay leaves.")
+    demo.say("  The customer does not open it, but pays in the first payment window, still open.")
+    demo.say("  This is a SECOND PAYMENT on the first order. It stands in for a late success.")
+    paid = customer.pays("captured", tell=2)
+    customer.comes_back_from_checkout(paid)
+    result = wait_for("the result in the shop", lambda: customer.message("purchase.result"))
+    demo.say(f"  ReclaimRail tells the shop: {result['result']}, {result.get('reason')}")
+    demo.checked(
+        (result["result"], result.get("reason")) == ("stopped", "paid_without_us")
+        and result.get("credit") is None,
+        "the shop hears that this was paid without ReclaimRail",
+    )
+
+    def ended() -> None:
+        """Looked at now, and once more at the end."""
+        shown = customer.shown
+        demo.checked(
+            [row["payment_id"] for row in shown["deliveries"]] == [paid["id"]],
+            "the shop delivered once, for this payment",
+        )
+        opened = demo.send(f"{demo.api}/pay-addresses/open", {"token": token})
+        demo.checked(
+            opened["answer"] == "already_paid"
+            and opened.get("checkout") is None
+            and shown["order"]["pay_url"] is None,
+            "the address in the letter takes no money any more: it says that the order is paid",
+        )
+        customer.has_letters(1)
+        kinds = [json.loads(row["body"])["type"] for row in shown["messages"]]
+        demo.checked(
+            kinds == ["recovery.intent", "purchase.result"],
+            "nobody wrote again: one letter, one word to the shop before it and one after",
+        )
+        found, case = happened(demo, case_id), demo.case(case_id)["recovery_case"]
+        demo.checked(
+            case["status"] == "cancelled"
+            and found.count("action.pay_address.closed") == 1
+            and "action.pay_address.opened" not in found,
+            "the case is closed, and its history shows the address closed and never opened",
+        )
+        demo.checked(
+            credits_of(demo, case_id) == {"recovered": [], "paid_while_address_open": []},
+            "ReclaimRail takes no credit for it, of neither kind",
+        )
+
+    ended()
+    after = demo.totals()
+    demo.checked(after == before, "every total of the dashboard is what it was before this failure")
+    again = matches(demo, case_id, paid=customer.amount, returned=0, credited=0)
+
+    def look_again() -> None:
+        demo.say(f"  {customer.number}, paid another way:")
+        ended()
+        demo.keep_trace(
+            "E5-paid-another-way",
+            customer,
+            case_id,
+            paid_by="a SECOND PAYMENT on the first order. It stands in for a late success: "
+            "this is not the first payment succeeding after all",
+            payment_id=paid["id"],
+            totals_before_the_failure=before,
+            totals_after_the_payment=after,
+            credits_of_both_kinds=credits_of(demo, case_id),
+            calculated_again_from_the_events=again,
+        )
+
+    demo.later.append(look_again)
+    demo.letters.append((customer, 1))
 
 
 def case_of_link(demo: Demo, name: str) -> str:
@@ -835,8 +1070,250 @@ def case_of_link(demo: Demo, name: str) -> str:
     raise NotAsTold("the product shows no case for its Payment Link")
 
 
+@dataclass
+class Refunded:
+    """A paid link and all that was given back of it. Every step is looked at in the same way."""
+
+    demo: Demo
+    case_id: str
+    link: str
+    payment: dict[str, Any]
+    # What the dashboard said before the payment, and all that asks somebody for money.
+    before: dict[str, int]
+    asking: dict[str, Any] = field(default_factory=dict)
+    requests: list[str] = field(default_factory=list)
+    steps: list[dict[str, Any]] = field(default_factory=list)
+
+    def asks(self) -> dict[str, Any]:
+        """Everything that asks somebody for money, or a person for a yes. A refund changes none."""
+        case, purchase = self.demo.case(self.case_id), self.demo.purchase(self.case_id)
+        return {
+            "steps_of_the_case": [
+                (step["action_type"], step["status"]) for step in case["actions"]
+            ],
+            "questions_to_a_person": len(case["approvals"]),
+            "messages_to_the_customer": purchase["contact"]["messages_sent"],
+            "status_of_the_case": case["recovery_case"]["status"],
+            "open_link": case["recovery_case"]["active_payment_link_id"],
+            "at_risk": self.demo.ledger("at_risk", self.case_id),
+        }
+
+    def now(self) -> dict[str, Any]:
+        """What the product says about this payment at one moment."""
+        (payment,) = [
+            each
+            for each in self.demo.purchase(self.case_id)["attempts"]
+            if each["provider_payment_id"] == self.payment["id"]
+        ]
+        ledger = self.demo.ledger("recovered", self.case_id)
+        return {
+            "returned_minor": payment["refunded_minor"],
+            "started_minor": payment["refund_started_minor"],
+            "unclear_minor": payment["refund_unclear_minor"],
+            "recovered_in_the_ledger_minor": sum(item["amount_minor"] for item in ledger),
+            "calculated_again": self.demo.calculated_again(self.case_id),
+        }
+
+    def refund(
+        self,
+        what: str,
+        status: str,
+        amount: int,
+        refund_id: str | None = None,
+        *,
+        returned: int,
+        started: int = 0,
+        unclear: int = 0,
+    ) -> str:
+        """Razorpay says one thing about one refund. Then the product has to say exactly this."""
+        demo, kept = self.demo, self.payment["amount"] - returned - unclear
+        demo.say(f"  Razorpay says: a refund of {rupees(amount)} is {status}. {what}")
+        receipt = demo.receipts(self.case_id)[0]["id"]
+        # Razorpay names whole seconds. Two words shall not be of the same one.
+        time.sleep(1.1)
+        sent = {"payment_id": self.payment["id"], "amount": amount, "status": status}
+        about = demo.send(
+            f"{demo.razorpay}/simulate/refunds",
+            sent | ({"refund_id": refund_id} if refund_id else {}),
+        )
+        expected = {
+            "returned_minor": returned,
+            "started_minor": started,
+            "unclear_minor": unclear,
+            "recovered_in_the_ledger_minor": kept,
+            "calculated_again": {
+                # Two words that contradict each other are never called right.
+                "verdict": "cannot_be_checked" if unclear else "matches",
+                "paid_minor": self.payment["amount"],
+                "returned_minor": returned,
+                "credited_minor": self.payment["amount"],
+                "kept_payments": 1,
+                "findings": ["refund_events_contradict_each_other"] if unclear else [],
+            },
+        }
+        kind = "recovery_reversed" if returned + unclear else "recovered"
+
+        def newer() -> bool:
+            newest = demo.receipts(self.case_id)[0]
+            return bool(newest["id"] != receipt and newest["kind"] == kind)
+
+        said: dict[str, Any] = {}
+
+        def told() -> dict[str, Any]:
+            """T-173: after a failed refund, and only then, the second calculation may say that the
+            newest answer may be old. It then says so for good. Every amount must still be right."""
+            said.clear()
+            said.update(self.now())
+            doubted = {"verdict": "cannot_be_checked", "findings": ["newest_answer_may_be_old"]}
+            if status == "failed" and said == expected | {
+                "calculated_again": expected["calculated_again"] | doubted
+            }:
+                return expected
+            return said
+
+        reached(told, expected, f"what follows when {rupees(amount)} is {status}")
+        in_doubt = said != expected
+        wait_for(f"a newer receipt that says {kind}", newer)
+        demo.checked(
+            True,
+            f"returned {rupees(returned)}, started {rupees(started)}, unclear {rupees(unclear)}, "
+            f"recovered {rupees(kept)}, and calculated again: "
+            + ("it cannot tell, a known limit (T-173)" if in_doubt else expected_verdict(unclear)),
+        )
+        self.right_totals(kept)
+        payment = json.loads(
+            ask(f"{demo.razorpay}/v1/payments/{self.payment['id']}", headers={})[2]
+        )
+        self.steps.append(
+            {
+                "razorpay_said": {
+                    "refund": about["id"],
+                    "is": status,
+                    "amount_minor": amount,
+                    "total_on_the_payment_minor": payment["amount_refunded"],
+                    "the_payment_is": payment["status"],
+                },
+                "the_product_says": dict(said),
+                "totals_of_the_dashboard": demo.totals(),
+                "newest_receipt": kind,
+                "links_and_orders_asked_for_since_the_payment": len(demo.money_requests())
+                - len(self.requests),
+            }
+        )
+        return str(about["id"])
+
+    def right_totals(self, kept: int) -> None:
+        """The dashboard as a whole has this one purchase more than before, and nothing else."""
+        expected = self.before | {
+            "verified_recovered_minor": self.before["verified_recovered_minor"] + kept,
+            "recovered_case_count": self.before["recovered_case_count"] + (kept > 0),
+        }
+        self.demo.checked(
+            self.demo.totals() == expected
+            and self.asks() == self.asking
+            and self.demo.money_requests() == self.requests,
+            "the dashboard's totals are right, and nobody was asked for money or for a yes",
+        )
+
+
+def expected_verdict(unclear: int) -> str:
+    return "nobody can tell yet" if unclear else "it matches"
+
+
+def paid_link_and_refunds(demo: Demo) -> None:
+    demo.say("STORY 8 (E6): a link is paid once, and then money is given back")
+    before = demo.totals()
+    failed, _, name = lab_link(demo)
+    demo.say("  The customer pays the link.")
+    paid = demo.send(f"{demo.razorpay}/simulate/links/pay", {"link_id": name})
+    whole, case_id = paid["amount"], case_of_link(demo, name)
+    wait_for("the credit", lambda: demo.ledger("recovered", case_id))
+    credited = [item for item in demo.ledger("recovered") if item["paid_payment_id"] == paid["id"]]
+    demo.checked(
+        [(item["recovery_case_id"], item["amount_minor"]) for item in credited]
+        == [(case_id, whole)],
+        f"this payment stands once in the whole ledger, for this purchase: {rupees(whole)}",
+    )
+    # Until its receipt is there, the work on the payment is not finished.
+    wait_for(
+        "the receipt",
+        lambda: [each["kind"] for each in demo.receipts(case_id)][:1] == ["recovered"],
+    )
+    story = Refunded(demo, case_id, name, paid, before)
+    story.asking, story.requests = story.asks(), demo.money_requests()
+    matches(demo, case_id, paid=whole, returned=0, credited=whole)
+    story.right_totals(whole)
+    after_the_payment = demo.totals()
+
+    part, rest = 100_000, whole - 100_000
+    first = story.refund(
+        "The money is still with the shop.", "created", part, returned=0, started=part
+    )
+    story.refund("The money went back.", "processed", part, first, returned=part)
+    second = story.refund(
+        "The money is still with the shop.", "created", rest, returned=part, started=rest
+    )
+    story.refund("It did not go back.", "failed", rest, second, returned=part)
+    story.refund(
+        "That contradicts the word before.", "processed", rest, second, returned=part, unclear=rest
+    )
+    story.refund("Now it is clear again.", "failed", rest, second, returned=part)
+    # It ends with a new try. After a failure alone the total has just fallen, and an answer that
+    # names the lower one so soon may be an old one: then the second calculation cannot tell.
+    story.refund(
+        "A new try. Its end is still missing.", "created", rest, returned=part, started=rest
+    )
+    last = story.steps[-1]["the_product_says"]
+
+    def look_again() -> None:
+        demo.say("  The paid link of story 8, with its last refund still without an end:")
+        demo.checked(
+            story.now() == last, f"it still says the same: {rupees(whole - part)} recovered"
+        )
+        demo.checked(
+            story.asks() == story.asking, "no refund led to a link, a message or a question"
+        )
+        demo.write_trace("E6-paid-link-and-refunds", refund_trace(story, failed, after_the_payment))
+
+    demo.later.append(look_again)
+
+
+def refund_trace(
+    story: Refunded, failed: dict[str, Any], after_the_payment: dict[str, int]
+) -> dict[str, Any]:
+    demo, paid, absent = story.demo, story.payment, "not in our simulation"
+    link = demo.of_razorpay()["links"][story.link]
+    return {
+        "note": "The purchase is one of the Payment Lab. The sample shop has no part in it: "
+        "its own orders get an address, not a link.",
+        "order_id": failed["order_id"],
+        "amount_minor": paid["amount"],
+        "fields_of_our_simulation_for_T_137": {
+            "note": "Made up in demo/razorpay.py. Which ones the real Razorpay fills is unknown.",
+            "payment": {
+                name: paid.get(name, absent)
+                for name in ("id", "order_id", "notes", "invoice_id", "description")
+            },
+            "link": {
+                name: link.get(name, absent)
+                for name in ("id", "reference_id", "order_id", "payments", "status")
+            },
+            "event_that_names_both": "payment_link.paid",
+        },
+        "totals_for_T_135": {
+            "note": "Made up in demo/razorpay.py: the total on the payment rises when a refund is "
+            "created and falls when it fails. When the real Razorpay changes it is unknown.",
+            "before_the_payment": story.before,
+            "after_the_payment": after_the_payment,
+        },
+        "refunds": story.steps,
+        "what_could_ask_for_money": story.asking,
+        "case": demo.traced(story.case_id),
+    }
+
+
 def high_value(demo: Demo) -> None:
-    demo.say("STORY 7: a high amount waits for a person")
+    demo.say("STORY 9: a high amount waits for a person")
     customer = Customer.buys(demo, "saree")
     before = demo.money_requests()
     demo.say(
@@ -867,7 +1344,7 @@ def at_the_end(
     demo.say(f"  It is {datetime.now(UTC):%H:%M:%S} UTC.")
     demo.checked(
         sorted(demo.money_requests()) == sorted([*asked_before, *WHOLE_PLAY]),
-        "in this whole play Razorpay was asked for ten first orders and one link, no more",
+        "in this whole play Razorpay was asked for twelve first orders and two links, no more",
     )
     for each in demo.waiting:
         if each.approval_id is None:
@@ -888,9 +1365,11 @@ def at_the_end(
     )
     one_credit(demo, recovered)
     demo.checked(
-        len(demo.ledger("recovered")) == credited_before + 1,
-        "the whole ledger has one credit more than before this play",
+        len(demo.ledger("recovered")) == credited_before + CREDITS,
+        "the whole ledger has two credits more than before this play",
     )
+    for look_again in demo.later:
+        look_again()
     money_matches(demo)
 
 
@@ -958,13 +1437,15 @@ def main() -> int:
         look_again()
         unclear_failure(demo, day_ago)
         late_success(demo)
+        paid_another_way(demo)
+        paid_link_and_refunds(demo)
         high_value(demo)
         at_the_end(demo, recovered, asked_before, credited_before)
     except (NotAsTold, OSError, KeyError, ValueError) as error:
         what = str(error) if isinstance(error, NotAsTold) else type(error).__name__
         print(f"SIMULATED | NOT AS TOLD: {what}", file=sys.stderr, flush=True)
         return 1
-    demo.say("All seven stories ended as told.")
+    demo.say("All nine stories ended as told.")
     demo.say(
         f"Look yourself: {os.environ['DEMO_SHOWN_WEB_URL']} (the access code is in demo/web.env)"
     )

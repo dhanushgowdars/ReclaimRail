@@ -231,7 +231,7 @@ docker compose --env-file demo/ports.env -f compose.demo.yaml run --rm play
 ```
 
 The first command starts the databases, the API, the entry for events, all workers, the pages, the sample shop and a simulated Razorpay
-that remembers. The second plays and checks seven stories in about four minutes, and ends with 1 when one does not end as told:
+that remembers. The second plays and checks nine stories in about six minutes, and ends with 1 when one does not end as told:
 
 1. a clear failure comes back: one letter in the shop's test inbox, one credit, a signed result for the shop and a receipt;
 2. "already paid" holds contact and is checked at Razorpay, and proves nothing by itself;
@@ -239,7 +239,9 @@ that remembers. The second plays and checks seven stories in about four minutes,
 4. a message that may be a stop holds a first letter until a person finds it harmless;
 5. an unclear failure is held for 24 hours, then a person is asked, and after the yes one letter leaves. The demo dates one failure back so that you can see the end; the hold is not shorter;
 6. a late success, and the open link is withdrawn;
-7. a high amount waits for a person.
+7. a customer pays another way while an address is open: the address ends, nobody writes again, no credit for us;
+8. a link is paid once, then refunds start, end, fail and contradict each other, and nobody is asked for money;
+9. a high amount waits for a person.
 
 Pages: <http://localhost:3300> (access code in `demo/web.env`), shop: <http://localhost:8310>. Empty it and begin again:
 

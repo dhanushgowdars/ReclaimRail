@@ -1,0 +1,456 @@
+{
+ "label": "SIMULATED: no real money, bank, Razorpay, customer or mail service",
+ "scenario": "E6-paid-link-and-refunds",
+ "kept_at": "2026-12-30T18:39:58+00:00",
+ "note": "The purchase is one of the Payment Lab. The sample shop has no part in it: its own orders get an address, not a link.",
+ "order_id": "order_13426698f2bb4ad6adb8",
+ "amount_minor": 349900,
+ "fields_of_our_simulation_for_T_137": {
+  "note": "Made up in demo/razorpay.py. Which ones the real Razorpay fills is unknown.",
+  "payment": {
+   "id": "pay_293dd5ae07244ffab249",
+   "order_id": "order_364ec72dce524ed4bdce",
+   "notes": [],
+   "invoice_id": "not in our simulation",
+   "description": "not in our simulation"
+  },
+  "link": {
+   "id": "plink_88fbdfc0df5941bfa14c",
+   "reference_id": "rr_fde61908aa754c21b0fa95d507be14d6",
+   "order_id": "order_364ec72dce524ed4bdce",
+   "payments": [
+    {
+     "payment_id": "pay_293dd5ae07244ffab249",
+     "status": "captured"
+    }
+   ],
+   "status": "paid"
+  },
+  "event_that_names_both": "payment_link.paid"
+ },
+ "totals_for_T_135": {
+  "note": "Made up in demo/razorpay.py: the total on the payment rises when a refund is created and falls when it fails. When the real Razorpay changes it is unknown.",
+  "before_the_payment": {
+   "revenue_at_risk_minor": 249500,
+   "active_case_count": 5,
+   "verified_recovered_minor": 49900,
+   "recovered_case_count": 1,
+   "paid_while_address_open_minor": 0,
+   "paid_while_address_open_count": 0,
+   "possible_double_payment_minor": 0,
+   "possible_double_payment_count": 0
+  },
+  "after_the_payment": {
+   "revenue_at_risk_minor": 249500,
+   "active_case_count": 5,
+   "verified_recovered_minor": 399800,
+   "recovered_case_count": 2,
+   "paid_while_address_open_minor": 0,
+   "paid_while_address_open_count": 0,
+   "possible_double_payment_minor": 0,
+   "possible_double_payment_count": 0
+  }
+ },
+ "refunds": [
+  {
+   "razorpay_said": {
+    "refund": "rfnd_ff498b7747dc4746a05a",
+    "is": "created",
+    "amount_minor": 100000,
+    "total_on_the_payment_minor": 100000,
+    "the_payment_is": "captured"
+   },
+   "the_product_says": {
+    "returned_minor": 0,
+    "started_minor": 100000,
+    "unclear_minor": 0,
+    "recovered_in_the_ledger_minor": 349900,
+    "calculated_again": {
+     "verdict": "matches",
+     "paid_minor": 349900,
+     "returned_minor": 0,
+     "credited_minor": 349900,
+     "kept_payments": 1,
+     "findings": []
+    }
+   },
+   "totals_of_the_dashboard": {
+    "revenue_at_risk_minor": 249500,
+    "active_case_count": 5,
+    "verified_recovered_minor": 399800,
+    "recovered_case_count": 2,
+    "paid_while_address_open_minor": 0,
+    "paid_while_address_open_count": 0,
+    "possible_double_payment_minor": 0,
+    "possible_double_payment_count": 0
+   },
+   "newest_receipt": "recovered",
+   "links_and_orders_asked_for_since_the_payment": 0
+  },
+  {
+   "razorpay_said": {
+    "refund": "rfnd_ff498b7747dc4746a05a",
+    "is": "processed",
+    "amount_minor": 100000,
+    "total_on_the_payment_minor": 100000,
+    "the_payment_is": "captured"
+   },
+   "the_product_says": {
+    "returned_minor": 100000,
+    "started_minor": 0,
+    "unclear_minor": 0,
+    "recovered_in_the_ledger_minor": 249900,
+    "calculated_again": {
+     "verdict": "matches",
+     "paid_minor": 349900,
+     "returned_minor": 100000,
+     "credited_minor": 349900,
+     "kept_payments": 1,
+     "findings": []
+    }
+   },
+   "totals_of_the_dashboard": {
+    "revenue_at_risk_minor": 249500,
+    "active_case_count": 5,
+    "verified_recovered_minor": 299800,
+    "recovered_case_count": 2,
+    "paid_while_address_open_minor": 0,
+    "paid_while_address_open_count": 0,
+    "possible_double_payment_minor": 0,
+    "possible_double_payment_count": 0
+   },
+   "newest_receipt": "recovery_reversed",
+   "links_and_orders_asked_for_since_the_payment": 0
+  },
+  {
+   "razorpay_said": {
+    "refund": "rfnd_9385875d1b984a8bae1d",
+    "is": "created",
+    "amount_minor": 249900,
+    "total_on_the_payment_minor": 349900,
+    "the_payment_is": "refunded"
+   },
+   "the_product_says": {
+    "returned_minor": 100000,
+    "started_minor": 249900,
+    "unclear_minor": 0,
+    "recovered_in_the_ledger_minor": 249900,
+    "calculated_again": {
+     "verdict": "matches",
+     "paid_minor": 349900,
+     "returned_minor": 100000,
+     "credited_minor": 349900,
+     "kept_payments": 1,
+     "findings": []
+    }
+   },
+   "totals_of_the_dashboard": {
+    "revenue_at_risk_minor": 249500,
+    "active_case_count": 5,
+    "verified_recovered_minor": 299800,
+    "recovered_case_count": 2,
+    "paid_while_address_open_minor": 0,
+    "paid_while_address_open_count": 0,
+    "possible_double_payment_minor": 0,
+    "possible_double_payment_count": 0
+   },
+   "newest_receipt": "recovery_reversed",
+   "links_and_orders_asked_for_since_the_payment": 0
+  },
+  {
+   "razorpay_said": {
+    "refund": "rfnd_9385875d1b984a8bae1d",
+    "is": "failed",
+    "amount_minor": 249900,
+    "total_on_the_payment_minor": 100000,
+    "the_payment_is": "captured"
+   },
+   "the_product_says": {
+    "returned_minor": 100000,
+    "started_minor": 0,
+    "unclear_minor": 0,
+    "recovered_in_the_ledger_minor": 249900,
+    "calculated_again": {
+     "verdict": "matches",
+     "paid_minor": 349900,
+     "returned_minor": 100000,
+     "credited_minor": 349900,
+     "kept_payments": 1,
+     "findings": []
+    }
+   },
+   "totals_of_the_dashboard": {
+    "revenue_at_risk_minor": 249500,
+    "active_case_count": 5,
+    "verified_recovered_minor": 299800,
+    "recovered_case_count": 2,
+    "paid_while_address_open_minor": 0,
+    "paid_while_address_open_count": 0,
+    "possible_double_payment_minor": 0,
+    "possible_double_payment_count": 0
+   },
+   "newest_receipt": "recovery_reversed",
+   "links_and_orders_asked_for_since_the_payment": 0
+  },
+  {
+   "razorpay_said": {
+    "refund": "rfnd_9385875d1b984a8bae1d",
+    "is": "processed",
+    "amount_minor": 249900,
+    "total_on_the_payment_minor": 349900,
+    "the_payment_is": "refunded"
+   },
+   "the_product_says": {
+    "returned_minor": 100000,
+    "started_minor": 0,
+    "unclear_minor": 249900,
+    "recovered_in_the_ledger_minor": 0,
+    "calculated_again": {
+     "verdict": "cannot_be_checked",
+     "paid_minor": 349900,
+     "returned_minor": 100000,
+     "credited_minor": 349900,
+     "kept_payments": 1,
+     "findings": [
+      "refund_events_contradict_each_other"
+     ]
+    }
+   },
+   "totals_of_the_dashboard": {
+    "revenue_at_risk_minor": 249500,
+    "active_case_count": 5,
+    "verified_recovered_minor": 49900,
+    "recovered_case_count": 1,
+    "paid_while_address_open_minor": 0,
+    "paid_while_address_open_count": 0,
+    "possible_double_payment_minor": 0,
+    "possible_double_payment_count": 0
+   },
+   "newest_receipt": "recovery_reversed",
+   "links_and_orders_asked_for_since_the_payment": 0
+  },
+  {
+   "razorpay_said": {
+    "refund": "rfnd_9385875d1b984a8bae1d",
+    "is": "failed",
+    "amount_minor": 249900,
+    "total_on_the_payment_minor": 100000,
+    "the_payment_is": "captured"
+   },
+   "the_product_says": {
+    "returned_minor": 100000,
+    "started_minor": 0,
+    "unclear_minor": 0,
+    "recovered_in_the_ledger_minor": 249900,
+    "calculated_again": {
+     "verdict": "matches",
+     "paid_minor": 349900,
+     "returned_minor": 100000,
+     "credited_minor": 349900,
+     "kept_payments": 1,
+     "findings": []
+    }
+   },
+   "totals_of_the_dashboard": {
+    "revenue_at_risk_minor": 249500,
+    "active_case_count": 5,
+    "verified_recovered_minor": 299800,
+    "recovered_case_count": 2,
+    "paid_while_address_open_minor": 0,
+    "paid_while_address_open_count": 0,
+    "possible_double_payment_minor": 0,
+    "possible_double_payment_count": 0
+   },
+   "newest_receipt": "recovery_reversed",
+   "links_and_orders_asked_for_since_the_payment": 0
+  },
+  {
+   "razorpay_said": {
+    "refund": "rfnd_a88538e3050c43d1a87a",
+    "is": "created",
+    "amount_minor": 249900,
+    "total_on_the_payment_minor": 349900,
+    "the_payment_is": "refunded"
+   },
+   "the_product_says": {
+    "returned_minor": 100000,
+    "started_minor": 249900,
+    "unclear_minor": 0,
+    "recovered_in_the_ledger_minor": 249900,
+    "calculated_again": {
+     "verdict": "matches",
+     "paid_minor": 349900,
+     "returned_minor": 100000,
+     "credited_minor": 349900,
+     "kept_payments": 1,
+     "findings": []
+    }
+   },
+   "totals_of_the_dashboard": {
+    "revenue_at_risk_minor": 249500,
+    "active_case_count": 5,
+    "verified_recovered_minor": 299800,
+    "recovered_case_count": 2,
+    "paid_while_address_open_minor": 0,
+    "paid_while_address_open_count": 0,
+    "possible_double_payment_minor": 0,
+    "possible_double_payment_count": 0
+   },
+   "newest_receipt": "recovery_reversed",
+   "links_and_orders_asked_for_since_the_payment": 0
+  }
+ ],
+ "what_could_ask_for_money": {
+  "steps_of_the_case": [
+   [
+    "create_payment_link",
+    "succeeded"
+   ]
+  ],
+  "questions_to_a_person": 0,
+  "messages_to_the_customer": 0,
+  "status_of_the_case": "recovered",
+  "open_link": null,
+  "at_risk": []
+ },
+ "case": {
+  "id": "0fb7fdb5-499e-4f44-bebd-c77a0d46a077",
+  "status": "recovered",
+  "closed_because": "payment_link_recovered",
+  "history": [
+   {
+    "at": "2026-12-30T18:38:56.281479Z",
+    "what": "case.opened"
+   },
+   {
+    "at": "2026-12-30T18:38:56.281479Z",
+    "what": "agent.plan.persisted"
+   },
+   {
+    "at": "2026-12-30T18:38:56.914817Z",
+    "what": "action.payment_link.started"
+   },
+   {
+    "at": "2026-12-30T18:38:56.914817Z",
+    "what": "action.payment_link.succeeded"
+   },
+   {
+    "at": "2026-12-30T18:38:56.634091Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T18:38:57Z",
+    "what": "outcome.payment_link.reconciled"
+   },
+   {
+    "at": "2026-12-30T18:38:57.952048Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T18:39:00.093049Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T18:39:02.417867Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T18:39:10.985404Z",
+    "what": "outcome.recovery_refunded"
+   },
+   {
+    "at": "2026-12-30T18:39:11.084111Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T18:39:13.223728Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T18:39:15.389589Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T18:39:17.430734Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T18:39:21.081719Z",
+    "what": "outcome.recovery_refund_unclear"
+   },
+   {
+    "at": "2026-12-30T18:39:21.793081Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T18:39:23.908472Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T18:39:31.180545Z",
+    "what": "outcome.recovery_refund_failed"
+   },
+   {
+    "at": "2026-12-30T18:39:32.420297Z",
+    "what": "recovery.receipt.issued"
+   },
+   {
+    "at": "2026-12-30T18:39:34.916574Z",
+    "what": "recovery.receipt.issued"
+   }
+  ],
+  "credits": [
+   249900
+  ],
+  "receipts": [
+   {
+    "kind": "recovery_reversed",
+    "sha256": "59268dfb97b5b8de65d71280633ddd824c5c878e613144456e95358b1cd0187c"
+   },
+   {
+    "kind": "recovery_reversed",
+    "sha256": "cf571cfb64440bcb407bf5ef3b91a3d7fe10384b943c23ec247a0fb9710704f9"
+   },
+   {
+    "kind": "recovery_reversed",
+    "sha256": "33552ffce3030ffe73ccf42afc6d7fe24b2184ae1fea99e8bc249e2f0b26b94c"
+   },
+   {
+    "kind": "recovery_reversed",
+    "sha256": "8cdcf37ec111aedc84ca69bef88a0bc7fa6da4fd9251c62a0c79db0292c45321"
+   },
+   {
+    "kind": "recovery_reversed",
+    "sha256": "7d73002e1fca2b18610f9130fc94c9f6cd63be16ef28371a4f6915b3aec129e9"
+   },
+   {
+    "kind": "recovery_reversed",
+    "sha256": "bff0bc03a42c0cd4fc1b030aae7cc7335b39afda39b9b86a4d34fa942d8067ef"
+   },
+   {
+    "kind": "recovery_reversed",
+    "sha256": "8ebdc007f96141ab7d26a6e78886ba96fd8013504df4e2eb502d5b6fcc7ddb50"
+   },
+   {
+    "kind": "recovery_reversed",
+    "sha256": "5ad1d731b200c8ba02312baddf2a11d9a618d424126631edc339bffa1f7fe580"
+   },
+   {
+    "kind": "recovered",
+    "sha256": "c0c151eda21bc31b5388e62f401aa259260d2c91fca3f1cb2231dea78ebacf01"
+   },
+   {
+    "kind": "recovered",
+    "sha256": "aa9a7e873954d06ddd58d8ef69b74e91eccbd3341580f4c028b6e314c7595345"
+   },
+   {
+    "kind": "recovered",
+    "sha256": "7b0af16e3ea44718fa16a1bfe515112b16ea280ec33cbb23361db97fe015f52e"
+   },
+   {
+    "kind": "recovery_in_progress",
+    "sha256": "4b76b24c523d0a76e0da5ea83d8a85ebec1109d64a660ac1a2a0b14959196653"
+   }
+  ]
+ }
+}

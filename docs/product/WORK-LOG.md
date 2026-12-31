@@ -3003,3 +3003,23 @@ F-06, F-24, F-27, EFF-10, AR-05, AR-11, EFF-03, EFF-08; T-135, T-137, T-173. Bas
 
 **Later the same day: the correction of T-173 taken back** (`DEC-287`). The owner did not accept that 22 uncertain answers became certain although wrong. `twins.py` looked at every story in which the rule took the doubt away: the same stored words occur with a right and with a wrong amount, in 4 of 458 patterns; the strictest condition still left 6 of 22. So `money.py`, `demo/play.py` and `test_simulated_demo.py` were set back to `c1176c0`, byte for byte. Three tests of the withdrawn rule went with it; two new ones and one over 12,000 invented stories hold the doubt, one with the real services. The planted fault "a return that failed and stays in the ledger" is found with the old rule too.
 **Checks:** money 38, with the real services 48, checks of the demo 66, monitor, independence and refunds 125 passed; ruff and mypy clean. **Rehearsal (SIMULATED):** exit 0, "All scenarios ended as told". All 9 purchases match, none is uncertain. In the scenario with the failed refund, no answer of our own look left a doubt this time; in the real run it can (`TEST-MODE-RUN.md`).
+
+## 31 December 2026: T-116, the wider random stories
+
+**Start:** owner, 31 December 2026 (`DEC-288`). Base `5b04046`, the head of pull request 60. Branch `claude/t-116-random-stories`, own databases and own worktree. Requirements F-34, F-27, EFF-10. Only tests and documents changed: `test_wider_random_stories_integration.py` (new), one hook in `test_random_event_sequences_integration.py`, the time of the new file in `seconds_of_test_files.json`.
+
+**Built:** the eight missing steps, and beside them the real workers they need: our own look at Razorpay, the message to the shop, addresses, endings, ledger and receipts. `Books` holds what is true at the simulated Razorpay. Rules are checked after every step, the money against the books at the end.
+
+**Checks** (TEST; numbers in [`evidence/t-116/`](evidence/t-116/README.md)):
+- `pytest tests/test_wider_random_stories_integration.py tests/test_random_event_sequences_integration.py`: 90 passed in 505 seconds, 62 new and 28 old. The new file takes about 7 minutes.
+- Search: seeds 1000 to 1399, 400 passed; after that some steps were made more frequent and two checks were added; seeds 2000 to 2399 with the final code, 400 passed, about 17 minutes in four parts.
+- Seven planted faults are found. Five breaks of the product, 60 stories each: noticed in 3, 2, 6, 16 and 1.
+- `ruff check`, `ruff format --check`: clean. `test_runtime_configuration.py`: 19 passed.
+
+**Found:** T-177, a deadlock between joining two orders and the ledger worker. No wrong amount, open.
+
+**Mistakes of this session, corrected before the final runs:** in the first drafts no agent ever got an "allow" and hardly a link was paid, so the new checks proved little; the worker that asks Razorpay was missing. Four kinds of impossible times or senders, and one missing worker, are listed on the page of the evidence. The breaks on purpose showed that open links were looked at only on paid purchases; that check was added.
+
+**Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The new file runs in the backend parts of CI by itself, with its time in the list.
+
+**Not run:** Razorpay, a model, e-mail or SMS, EFF-05, Stage 2.6, a protected benchmark, the whole suite on this computer.

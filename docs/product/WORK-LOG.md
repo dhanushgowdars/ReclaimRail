@@ -3203,6 +3203,8 @@ A join cannot meet the reminder: while it waits, the rules refuse the reminder. 
 
 **The independent review** (one other session) could not start a run without approval and found nothing private in what is sent. It found nine faults, all corrected with tests: use above the reserve that nobody noticed, a wrong key counted against Gemini, an outside run that went on with other instructions, the room for the answer missing in the version, a sign that broke the log, an emptied count, a weaker ceiling for "free", a time that flattered slow models, and a shorter rest of the product.
 
+**The first CI run failed, not because of the change:** the six parts of the backend tests were full (630 seconds each by the list, the guard allows no more), and in one run part 1 was cut off at 15 minutes. The file of the wider stories took 570 seconds there and 330 in the two runs before. Locally it is equally fast on `main` and on this branch, so the reason is a guess: other files run before it in the same database now. Now there are seven parts, and the times are the mean of four runs. No test, limit or guard was changed.
+
 **Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The new test file runs in the backend parts of CI by itself, with its time in the list.
 
 **Not run:** a model, a key, protected messages, Razorpay, e-mail or SMS, EFF-05, Stage 2.6.

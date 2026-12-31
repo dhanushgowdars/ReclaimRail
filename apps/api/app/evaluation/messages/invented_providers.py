@@ -5,10 +5,13 @@ used: the request, the reading of the answer, the names of failures, the count o
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any, Final
 
 import httpx2
+
+from app.evaluation.messages.compare_limits import NAMED_IN_ANSWERS
+from app.evaluation.messages.compare_plan import Candidate
 
 INVENTED: Final = "invented"
 
@@ -25,7 +28,12 @@ def asked_text(provider: str, request: httpx2.Request) -> str:
 
 
 def says(
-    provider: str, text: str | None, *, finished: bool = True, tokens: tuple[int, int] = (70, 30)
+    provider: str,
+    text: str | None,
+    *,
+    finished: bool = True,
+    tokens: tuple[int, int] = (70, 30),
+    limits: Mapping[str, str] | None = None,
 ) -> httpx2.Response:
     """An answer with status 200. Not ``finished``: the limit of the answer cut it off."""
     given, written = tokens
@@ -58,14 +66,26 @@ def says(
             "usage": {
                 "prompt_tokens": given,
                 "completion_tokens": written,
+                "completion_tokens_details": {"reasoning_tokens": 10},
                 "total_tokens": given + written,
             },
         }
-    return httpx2.Response(200, json=body)
+    return httpx2.Response(200, json=body, headers=dict(limits or {}))
 
 
-def invented_provider(provider: str, answer: Callable[[str], str]) -> httpx2.MockTransport:
+def invented_limits(candidate: Candidate) -> dict[str, str]:
+    """An account with exactly the limits of the plan, as Groq names them in each answer."""
+    if candidate.limits is None:
+        return {}
+    return {
+        header: str(getattr(candidate.limits, name)) for header, name in NAMED_IN_ANSWERS.items()
+    }
+
+
+def invented_provider(
+    provider: str, answer: Callable[[str], str], *, limits: Mapping[str, str] | None = None
+) -> httpx2.MockTransport:
     """``answer`` gets the words of the customer and gives the text of the model."""
     return httpx2.MockTransport(
-        lambda request: says(provider, answer(asked_text(provider, request)))
+        lambda request: says(provider, answer(asked_text(provider, request)), limits=limits)
     )

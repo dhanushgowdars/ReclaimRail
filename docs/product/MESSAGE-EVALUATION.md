@@ -378,12 +378,17 @@ The owner accepted the principle on 24 December 2026 (`DEC-107`); the final text
 ## Comparing candidates: ready, not run
 
 **No model was asked for this section, and nothing here says which model is better.** `APPROVED_PLAN` is `None`, so a real run is refused.
-Code: `app/evaluation/messages/compare*.py` and `side_by_side.py`. Draft of a plan: `apps/api/benchmarks/message-comparison/draft-1.json`.
+Code: `app/evaluation/messages/compare*.py` and `side_by_side.py`. Draft of a plan: `apps/api/benchmarks/message-comparison/draft-2.json`. `draft-1.json` has the form
+before T-182 and cannot be loaded any more; it stays as a record.
 
-**The same for every candidate:** the text after the privacy step and the day, one request, no repeat by us, the same instructions, structure, limit of the
-answer and claim check. This is the reader of the product (`p2+v2:…`), so a result belongs to the version that a gate is passed for.
+**The same for every candidate:** the text after the privacy step and the day, one request, the same instructions, structure, limit of the
+answer and claim check, the same time to answer, and the same treatment of every failure. Only after "too much" with a named wait of at most 90 seconds is a message asked once more, and counted twice.
+This is the reader of the product (`p2+v2:…`). With another level of thinking than the product uses, the level is part of the version (`…:gemini-3.6-flash:medium`), so such a result passes no gate for the product as it is set today.
 The report puts beside each other: exactly right, also for each language and in pairs; precision, recall and F1 for each intention; missed stops, by the reader alone
-and in the product; unsafe readings; messages kept here or not understood; needless pauses; quotes that are not in the message; time, tokens, failures. A cost appears only for a price in the plan.
+and in the product; unsafe readings; messages kept here or not understood; needless pauses; quotes that are not in the message; cut-off answers; time, tokens, failures. Each count has its number of messages, and mistakes have the names of the messages.
+Since T-182 also: right certainty; what became of doubtful messages (both words of our labels, `ambiguous` and `uncertain`; before, the 7 of `development-v2` counted as 0 of 0); thinking; and `complete`, which is false as long as one message is open.
+"Certain" means after our own check of the words, which turns some false certainty into doubt for every candidate. The saved reports of the closed runs keep their old score.
+The rules read the stored message. They ask nobody, so the privacy step does not stand before them.
 
 **The privacy step `p2` (T-170, 31 December 2026).** `p1` hid plain words as if they were names. Counted over all 659 saved invented messages (252 development, 120 of the pairs of
 missed stops, 280 about promised days, 7 of Package 2): 8 messages lost 12 such words, now none. Among them were "fraud" and "I am **blocking you**", which is a stop. Hidden before and after: two people
@@ -400,8 +405,8 @@ Found by web search on 31 December 2026. **The pages of the providers themselves
 | Gemini `gemini-3.5-flash-lite`, optional third | yes by the form of the request; rehearsed offline only | $0.30 / $2.50* ([Google](https://ai.google.dev/gemini-api/docs/pricing), [Vercel](https://vercel.com/ai-gateway/models/gemini-3.5-flash-lite)) | 500 a day* (same source) |
 
 - Google's list of [deprecations](https://ai.google.dev/gemini-api/docs/deprecations)* names no end for both Gemini models. `gemini-3.8-flash` is newer than 3.6, costs the same* and takes the same request; the owner may name it instead. It gave two outages (503) in November. `gemini-3.5-flash`, `gemini-3.7-flash` and `gemini-2.5-flash` are no choice: they end or lead to another model*.
-- Our request to Gemini sets a structure (`response_json_schema`), `seed` 0 and 2,048 tokens. It sets no temperature and no thinking level. Google's [page about thinking](https://docs.cloud.google.com/gemini/platform/models/capabilities/thinking)* names "medium" for 3.6 and 3.8, and thinking counts against the 2,048. **So answers may be cut off.** After two in a row the run ends.
-- **Take a Google project with billing switched on for Gemini.** Two reasons. On the free plan Google may use what is sent, and people may read it ([terms](https://ai.google.dev/gemini-api/terms)*): not acceptable for messages of other people. And with 20 requests a day one message is lost each day: the run learns of the limit only by the refusal, writes that message down as failed, never asks it again, and stops Groq too (tried offline with an invented provider).
+- Our request to Gemini sets a structure (`response_json_schema`), `seed` 0 and 2,048 tokens. It sets no temperature. The product sets no thinking level; a plan does. Google's [page about thinking](https://docs.cloud.google.com/gemini/platform/models/capabilities/thinking)* names "medium" for 3.6 and 3.8, and thinking counts against the room for the answer. So the draft gives 4,096 to everybody, and a cut-off answer has its own line in the report. After two failures in a row the run ends.
+- **Take a Google project with billing switched on for Gemini.** Two reasons. On the free plan Google may use what is sent, and people may read it ([terms](https://ai.google.dev/gemini-api/terms)*): not acceptable for messages of other people. And its answers name no limits as far as we know, so a plan that calls it free stops after the first request.
 
 ### Read again on 31 December 2026
 
@@ -431,7 +436,6 @@ At $0.33 / $0.71 the 40 messages cost about $0.03 with Groq, at most $0.08; with
 - **No pass mark.** 0 missed of 6 still allows up to 39%. Two candidates differ believably only if at least 6 messages separate them, all in one direction. A candidate that misses a clear stop is not looked at further.
 - Too few: clear stops (6), disputes (2), "not debited" (2), promises (3), conditional stops (1). About 48 more messages by people outside the project would help: 15 indirect stops with 15 harmless twins, 6 disputes, 4 conditional stops, 8 doubtful ones, 16 for each language. That is still no gate.
 - **Behind the rules a model does not end one needless pause:** 15 of 15 stay, because it may only add care (`DEC-109`).
-- What the tool still needs for this run: T-182.
 
 ### What it would need, for each candidate
 
@@ -439,14 +443,32 @@ At $0.33 / $0.71 the 40 messages cost about $0.03 with Groq, at most $0.08; with
 
 | Messages | Requests | Tokens expected (GPT-OSS) | Tokens at most | GPT-OSS, expected / at most | Gemini 3.6 Flash, at most | 3.5 Flash-Lite, at most | Days with the free plan of Groq |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `development-v1`, 212 | 208; 4 stay here | 307,000 | 700,000 | $0.09 / $0.30 | $3.61 | $1.15 | 3, about 90 minutes in all |
-| `development-v2`, 40 | 40 | 59,000 | 135,000 | $0.02 / $0.06 | $0.69 | $0.22 | 1, about 20 minutes |
-| 120 independent | up to 120 | 177,000 | 412,000 | $0.05 / $0.17 | $2.09 | $0.66 | 2, about 50 minutes in all |
+| `development-v1`, 212 | 208; 4 stay here | 307,000 | 1,129,000 | $0.14 / $0.70 | $6.81 | $2.21 | 3 |
+| `development-v2`, 40 | 40 | 59,000 | 218,000 | $0.03 / $0.13 | $1.31 | $0.43 | 1, about 20 minutes |
+| 120 independent | up to 120 | 177,000 | 668,000 | $0.08 / $0.41 | $3.95 | $1.28 | 2, about 60 minutes in all |
 
-- Cost = (input tokens × input price + output tokens × output price) / 1,000,000. "Expected" uses the second run: 1,019 tokens in and 457 out for one message. "At most" is our careful count of the input and the full 2,048 tokens of every answer.
-- What Gemini will use is not known. For it "at most" is an assumption for the input, because its tokens are cut elsewhere.
-- The minutes follow the pace of the second run; `estimate` prints the least that the limits allow: 39, 8 and 23. All candidates run in turn, so the slowest decides.
-- **Limits to write into a plan.** 40 messages: 45 requests and 150,000 tokens for each candidate (at most $0.09, $1.13, $0.38 if every token had the higher price). 120 messages: 130 and 450,000 ($0.27, $3.38, $1.13). Another number of independent messages needs other limits.
+- Calculated, not measured, with the prices and the 4,096 tokens of `draft-2.json`. Cost = (input tokens × input price + output tokens × output price) / 1,000,000. "Expected" uses the second run: 1,019 tokens in and 457 out for one message, without the higher room. "At most" is our careful count of the input and the full room of every answer.
+- What Gemini will use is not known. If a provider ever counts more than was reserved for a request, the run ends for good.
+- All candidates run in turn, so the slowest decides. For each Groq message 5,400 tokens are kept free in the minute, so about two leave in a minute.
+- **Limits in the draft for 40 messages:** 45 requests each; 150,000 tokens for Groq; 220,000 tokens and $1.50 for Gemini. Another number of messages needs other limits.
+
+### What a plan says
+
+| Field of a candidate | Meaning |
+| --- | --- |
+| `model` | For the newer Gemini change only this, to `gemini-3.8-flash`. No list in the code stands against it |
+| `thinking` | `low`, `medium`, `high`; for Gemini also `minimal`. It is sent with each request. "medium" for Gemini is a proposal |
+| `access` | `free` or `paid`: which plan the account really has. Never guessed |
+| `limits` | the numbers of the account, with `source`, `read_on`, `confirmed_by_owner`. Free: each answer must name the same requests a day and tokens a minute, or nothing more is asked |
+| `price` | with `source`, `read_on`, `confirmed_by_owner`. Thinking costs as output |
+| `spending_limit` | needed for `paid`, in the currency of the price |
+| `max_requests`, `max_tokens` | for the whole run, thinking included |
+
+`max_output_tokens` is the same for everybody and holds thinking and answer. Without a confirmation `estimate` and `rehearse` work and `run` is refused, also after an approval; `estimate` lists what is missing.
+
+**How a run keeps to its plan.** Before each request the most it can use is written down and checked: requests, tokens, money, minute and day. Only the numbers of the provider make it less. So a lost answer, a crash and a new start count too much, never too little.
+One process works in a folder, and an approved plan has one folder: `run-of-….json` beside the plan says which. Commit it with the plan. A copy of the repository on another computer does not know it.
+Ctrl+C, a crash or a used-up day end a run safely; the same command goes on. Other code or another plan is refused. A message that a provider refused because of its limits or the key is no result and is asked again. An outage or a timeout is a result.
 
 ### The commands
 
@@ -456,7 +478,7 @@ PowerShell, in `apps\api`, one line each. `estimate` and `rehearse` need no key 
 
 ```powershell
 cd apps\api
-Copy-Item benchmarks\message-comparison\draft-1.json benchmarks\message-comparison\plan-1.json
+Copy-Item benchmarks\message-comparison\draft-2.json benchmarks\message-comparison\plan-1.json
 notepad benchmarks\message-comparison\plan-1.json
 uv run python -m app.evaluation.messages.compare estimate benchmarks\message-comparison\plan-1.json
 uv run python -m app.evaluation.messages.compare rehearse benchmarks\message-comparison\plan-1.json
@@ -464,7 +486,7 @@ uv run python -m app.evaluation.messages.compare run benchmarks\message-comparis
 uv run python -m app.evaluation.messages.compare report benchmarks\message-comparison\plan-1.json benchmarks\message-comparison\run-1
 ```
 
-`plan-1.json` gets the decision number, the prices, the limits, their sources and, if wanted, the third candidate. **`run` is refused** until the steps below are done.
+`plan-1.json` gets the decision number, the prices and limits as the owner read them, `confirmed_by_owner` true and, if wanted, the third candidate. **`run` is refused** until the steps below are done. `run` ends with "finished", or with "stopped" and the reason.
 
 **(b) Protected messages of people outside the project.** Folder, seal and answers stay outside every repository; only the seal is committed.
 
@@ -482,7 +504,7 @@ In `plan-2.json`, `dataset` is "external" and `seal_sha256` is what `estimate --
 
 | | Step | Who |
 | --- | --- | --- |
-| 1 | Name the Gemini model. Read its price and limits, and those of Groq, on the pages of the providers | owner |
+| 1 | Name the Gemini model. Read its price and limits, and those of Groq, on the pages of the providers, and say for each account: free or paid | owner |
 | 2 | Only for (b): people outside the project write and label the messages (`benchmarks/missed-stops/README.md`), then `seal`. Commit the seal | owner, writers, two labellers, a third person |
 | 3 | Commit the plan with its decision number, before any answer exists | session |
 | 4 | Approve exactly this plan: requests, tokens, cost, and that these texts go to these providers | owner, in `DECISIONS.md` |
@@ -508,6 +530,7 @@ A result switches nothing on. A gate of the product is a separate decision. The 
 **Limits**
 
 - GPT-OSS already answered `development-v2`, so asking again needs its own reason (`AGENTS.md`, workflow 6). The privacy step is one.
-- **The two connections do not think alike:** Groq is asked with temperature 0 and medium effort. Gemini gets a fixed seed and its own defaults.
-- Groq also passes the gate of the earlier runs, which ends a run when the limits do not look like the free plan. For Gemini nobody checks that, so only the limits of the plan bound its cost.
+- **The two connections do not think alike:** Groq is asked with temperature 0, Gemini with a fixed seed and its own temperature. The same word for a level of thinking does not mean the same amount.
+- Whether an account is free or paid is said by the owner. For Groq each answer is compared with it. For a paid account nobody checks it; the limits of the plan bound the cost.
+- Groq may answer 400 when thinking uses up the room of a strict answer. Then the report says `provider_rejected` and not "cut off". Not seen yet, and not verified.
 - The answers of a rehearsal repeat the written rules. They test our code and say **nothing about AI quality**.

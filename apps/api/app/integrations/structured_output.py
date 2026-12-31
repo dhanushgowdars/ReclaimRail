@@ -19,12 +19,16 @@ from google.genai import types as genai_types
 
 from app.integrations.gemini.evidence_investigator import (
     _classify_provider_error,
+    _thinking_level,
     billed_output_tokens,
 )
-from app.integrations.groq.evidence_investigator import GROQ_BASE_URL, _error
+from app.integrations.groq.evidence_investigator import GROQ_BASE_URL, _error, _seconds
 from app.integrations.investigator import (
     EvidenceInvestigatorFailureKind,
     EvidenceInvestigatorProviderError,
+    EvidenceInvestigatorProviderReason,
+    EvidenceInvestigatorRateLimitCategory,
+    EvidenceInvestigatorRateLimitMetadata,
 )
 
 MISTRAL_BASE_URL: Final = "https://api.mistral.ai/v1"
@@ -41,11 +45,13 @@ class StructuredAnswer:
     # None: not told, or no believable number. Then what was reserved stays counted.
     input_tokens: int | None
     output_tokens: int | None
+    # How many of ``output_tokens`` the model only thought. None: not told.
+    thinking_tokens: int | None = None
 
     def __post_init__(self) -> None:
         name = "".join(letter for letter in self.served_model if letter.isprintable())[:200]
         object.__setattr__(self, "served_model", name or "unknown")
-        for field in ("input_tokens", "output_tokens"):
+        for field in ("input_tokens", "output_tokens", "thinking_tokens"):
             number = getattr(self, field)
             if number is not None and not 0 <= number <= MOST_TOKENS:
                 object.__setattr__(self, field, None)
@@ -66,6 +72,16 @@ def malformed(message: str) -> EvidenceInvestigatorProviderError:
     )
 
 
+def cut_off() -> EvidenceInvestigatorProviderError:
+    """The structure may even be right, but claims can be missing."""
+    return EvidenceInvestigatorProviderError(
+        "The answer was cut off at its limit",
+        kind=EvidenceInvestigatorFailureKind.MALFORMED_RESPONSE,
+        retryable=False,
+        reason_code=EvidenceInvestigatorProviderReason.ANSWER_CUT_OFF,
+    )
+
+
 def _count(usage: object, name: str) -> int | None:
     value = usage.get(name) if isinstance(usage, dict) else None
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
@@ -73,6 +89,9 @@ def _count(usage: object, name: str) -> int | None:
 
 class ChatCompletionsTransport:
     """Providers with an OpenAI-compatible chat API, such as Groq and Mistral."""
+
+    # A name for settings that differ from those of the product (``connection_to``).
+    variant: str | None = None
 
     def __init__(
         self,
@@ -132,14 +151,19 @@ class ChatCompletionsTransport:
             text = choice["message"]["content"]
         except (KeyError, TypeError, ValueError):
             raise malformed("The provider answered in an unknown form") from None
+        # Even valid JSON can then miss claims.
+        if choice.get("finish_reason") == "length":
+            raise cut_off()
         if choice.get("finish_reason") != "stop" or not isinstance(text, str) or not text:
-            # A cut-off answer can still be valid JSON with claims missing.
             raise malformed("The provider gave no complete answer")
+        usage = body.get("usage")
+        details = usage.get("completion_tokens_details") if isinstance(usage, dict) else None
         return StructuredAnswer(
             text=text,
             served_model=str(body.get("model") or "unknown"),
-            input_tokens=_count(body.get("usage"), "prompt_tokens"),
-            output_tokens=_count(body.get("usage"), "completion_tokens"),
+            input_tokens=_count(usage, "prompt_tokens"),
+            output_tokens=_count(usage, "completion_tokens"),
+            thinking_tokens=_count(details, "reasoning_tokens"),
         )
 
 
@@ -174,6 +198,24 @@ def mistral_transport(*, api_key: str, model_name: str) -> ChatCompletionsTransp
     )
 
 
+def _asked_to_wait(error: Exception) -> float | None:
+    """Google may name the wait in a header or in the body. None: no short wait helps.
+
+    When a limit of the day is used up, the body can still name a few seconds. Then nobody waits.
+    """
+    body = getattr(error, "details", None)
+    inner = body.get("error") if isinstance(body, dict) else None
+    listed = inner.get("details") if isinstance(inner, dict) else None
+    details = (
+        [item for item in listed if isinstance(item, dict)] if isinstance(listed, list) else []
+    )
+    if "PerDay" in json.dumps([item.get("violations") for item in details]):
+        return None
+    named = [item["retryDelay"] for item in details if isinstance(item.get("retryDelay"), str)]
+    headers = getattr(getattr(error, "response", None), "headers", None) or {}
+    return _seconds(named[0] if named else headers.get("retry-after"))
+
+
 def _gemini_error(error: Exception) -> EvidenceInvestigatorProviderError:
     """The same failure gets the same name as with the other providers.
 
@@ -181,6 +223,11 @@ def _gemini_error(error: Exception) -> EvidenceInvestigatorProviderError:
     and the circuit of the provider never opened. The SDK may bring either HTTP library.
     """
     found = _classify_provider_error(error)
+    if found.kind is EvidenceInvestigatorFailureKind.QUOTA_EXHAUSTED:
+        found.rate_limit_metadata = EvidenceInvestigatorRateLimitMetadata(
+            category=EvidenceInvestigatorRateLimitCategory.UNKNOWN,
+            retry_after_seconds=_asked_to_wait(error),
+        )
     if found.kind is not EvidenceInvestigatorFailureKind.UNKNOWN_PROVIDER:
         return found
     if isinstance(error, (json.JSONDecodeError, genai_errors.UnknownApiResponseError)):
@@ -198,6 +245,7 @@ def _gemini_error(error: Exception) -> EvidenceInvestigatorProviderError:
 
 class GeminiTransport:
     provider_name = "gemini"
+    variant: str | None = None
 
     def __init__(
         self,
@@ -206,6 +254,8 @@ class GeminiTransport:
         model_name: str,
         max_output_tokens: int = 1024,
         timeout_seconds: float = 20.0,
+        # None leaves it to the provider's default.
+        thinking_level: str | None = None,
         client: genai.Client | None = None,
         # For tests and rehearsals: every request goes here and not over the network.
         transport: httpx2.AsyncBaseTransport | None = None,
@@ -216,6 +266,11 @@ class GeminiTransport:
         self._api_key, self._timeout = api_key.strip(), timeout_seconds
         self._max_output_tokens, self._given_client = max_output_tokens, client
         self._transport = transport
+        self._thinking = (
+            genai_types.ThinkingConfig(thinking_level=_thinking_level(thinking_level))
+            if thinking_level is not None
+            else None
+        )
 
     def _client(self) -> genai.Client:
         here = httpx2.AsyncClient(transport=self._transport) if self._transport else None
@@ -242,6 +297,7 @@ class GeminiTransport:
                     config=genai_types.GenerateContentConfig(
                         system_instruction=instruction,
                         max_output_tokens=self._max_output_tokens,
+                        thinking_config=self._thinking,
                         seed=0,
                         automatic_function_calling=genai_types.AutomaticFunctionCallingConfig(
                             disable=True
@@ -256,13 +312,15 @@ class GeminiTransport:
             await async_client.aclose()
             client.close()
         finished = [item.finish_reason for item in response.candidates or []]
+        if finished == [genai_types.FinishReason.MAX_TOKENS]:
+            raise cut_off()
         if finished != [genai_types.FinishReason.STOP] or not response.text:
             raise malformed("The provider gave no complete answer")
+        usage = response.usage_metadata
         return StructuredAnswer(
             text=response.text,
             served_model=str(response.model_version or "unknown").removeprefix("models/"),
-            input_tokens=response.usage_metadata.prompt_token_count
-            if response.usage_metadata
-            else None,
-            output_tokens=billed_output_tokens(response.usage_metadata),
+            input_tokens=usage.prompt_token_count if usage else None,
+            output_tokens=billed_output_tokens(usage),
+            thinking_tokens=usage.thoughts_token_count if usage else None,
         )

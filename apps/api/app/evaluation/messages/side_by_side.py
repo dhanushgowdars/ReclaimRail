@@ -11,19 +11,40 @@ from typing import Any, Final
 from app.domain.customer_messages.privacy import NotSafeToSendError
 from app.evaluation.messages.dataset import Example
 from app.evaluation.messages.runner import Result, Source, read_example, rules_approach
-from app.evaluation.messages.scoring import Price, score
+from app.evaluation.messages.scoring import (
+    Pair,
+    Price,
+    certainty,
+    doubt,
+    latency_of_answers,
+    needless_pauses,
+    score,
+    where,
+)
+from app.services.customer_message_readers import CUT_OFF
 
 # The privacy step kept the message here. No model is to blame, and the rules decide alone.
 NOT_SENT: Final = f"reader_failed:{NotSafeToSendError.__name__}"
 
 
-def _numbers(full: Any, mine: Sequence[Result]) -> dict[str, Any]:
-    """The part of the full report that candidates are compared by."""
+class NothingToCompareError(ValueError):
+    """No message has a result of every candidate yet."""
+
+
+def _use(full: Any, pairs: Sequence[Pair]) -> dict[str, Any]:
+    """What was measured. What a plan expects is in ``estimate``, and nowhere here."""
+    use = {**full["use"], "latency_ms": latency_of_answers(pairs)}
+    return use | {"cost_from_measured_tokens": use.pop("estimated_cost")}
+
+
+def _numbers(full: Any, pairs: Sequence[Pair]) -> dict[str, Any]:
+    """The part of the full report that candidates are compared by, with the names of messages."""
+    places = where(pairs)
     alone = {name: full[name]["reader_alone"] for name in ("stops", "pauses")}
     product = {name: full[name]["in_the_product"] for name in ("stops", "pauses")}
     failures: dict[str, int] = full["behaviour"]["failures"]
     violations = full["safety_violations_in_the_product"]
-    not_sent = sorted(item.example_id for item in mine if item.failure == NOT_SENT)
+    not_sent = sorted(item.example_id for _, item in pairs if item.failure == NOT_SENT)
     return {
         "source": full["source"],
         "says_something_about_ai_quality": full["says_something_about_ai_quality"],
@@ -33,7 +54,12 @@ def _numbers(full: Any, mine: Sequence[Result]) -> dict[str, Any]:
             language: found["exactly_right"] for language, found in full["by_language"].items()
         },
         "all_intentions": full["understanding"]["all_kinds_together"],
-        "per_intention": full["understanding"]["per_kind"],
+        "per_intention": {
+            kind: {**found, **places[kind]}
+            for kind, found in full["understanding"]["per_kind"].items()
+        },
+        "certainty": certainty(pairs),
+        "doubt": doubt(pairs),
         "missed_stops": {
             "reader_alone": alone["stops"]["missed_completely"],
             "in_the_product": product["stops"]["missed_completely"],
@@ -47,10 +73,12 @@ def _numbers(full: Any, mine: Sequence[Result]) -> dict[str, Any]:
         "unsupported_messages": {
             "not_sent_by_the_privacy_step": not_sent,
             "says_it_did_not_understand": full["behaviour"]["abstained"],
-            "held_back_on_unclear_messages": full["behaviour"]["held_back_on_unclear_messages"],
         },
         "false_escalations": {
-            "reader_alone": alone["pauses"]["needless_pauses"],
+            "reader_alone": {
+                **alone["pauses"]["needless_pauses"],
+                "examples": needless_pauses(pairs),
+            },
             "in_the_product": product["pauses"]["needless_pauses"],
         },
         "grounding": {
@@ -58,16 +86,17 @@ def _numbers(full: Any, mine: Sequence[Result]) -> dict[str, Any]:
             # quote (the first line) or in a field that nobody agreed on (the second).
             "quotes_words_that_are_not_there": failures.get("invalid_reading", 0),
             "another_structure_than_agreed": failures.get("malformed_answer", 0),
+            "cut_off_at_the_limit_of_the_answer": failures.get(CUT_OFF, 0),
             "right_words": full["evidence"]["right_words"],
             "right_verdict": full["evidence"]["right_verdict_from_evidence"],
         },
         "no_answer_by_reason": {
             name: count
             for name, count in failures.items()
-            if name not in {"invalid_reading", "malformed_answer", NOT_SENT}
+            if name not in {"invalid_reading", "malformed_answer", CUT_OFF, NOT_SENT}
         },
-        # Only what was measured. The rules ask nobody, and their time says nothing.
-        "use": None if full["source"] == Source.RULES else full["use"],
+        # The rules ask nobody, and their time says nothing.
+        "use": None if full["source"] == Source.RULES else _use(full, pairs),
     }
 
 
@@ -111,10 +140,10 @@ async def side_by_side(
     for item in results:
         by_name.setdefault(item.approach, {})[item.example_id] = item
     if not by_name:
-        raise ValueError("There is no result to compare")
+        raise NothingToCompareError("There is no result to compare")
     common = [e for e in planned if all(e.id in mine for mine in by_name.values())]
     if not common:
-        raise ValueError("No message was given to every candidate yet")
+        raise NothingToCompareError("No message was given to every candidate yet")
     rules = {
         # Under a millisecond. A real clock would make the report unrepeatable.
         e.id: await read_example(rules_approach(), e, clock=lambda: 0.0)
@@ -126,6 +155,9 @@ async def side_by_side(
     return {
         "messages_planned": len(planned),
         "messages_compared": len(common),
-        "side_by_side": {name: _numbers(full[name], mine) for name, mine in chosen.items()},
+        "side_by_side": {
+            name: _numbers(full[name], list(zip(common, mine, strict=True)))
+            for name, mine in chosen.items()
+        },
         "exactly_right_in_pairs": _pairs(common, everybody),
     }

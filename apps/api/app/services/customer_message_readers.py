@@ -53,6 +53,7 @@ from app.integrations.investigator import (
     EvidenceInvestigatorFailureKind,
     EvidenceInvestigatorProvider,
     EvidenceInvestigatorProviderError,
+    EvidenceInvestigatorProviderReason,
     InvestigatorTask,
 )
 from app.integrations.structured_output import StructuredTransport
@@ -66,6 +67,8 @@ MAXIMUM_READER_TOKENS: Final = 24_000
 MAXIMUM_VERSION_LENGTH: Final = 64  # The column that keeps it.
 RETRY_DELAY_SECONDS: Final = 1.0
 NO_CASE: Final = UUID(int=0)
+# Treated like every other malformed answer. The name says that more room could have helped.
+CUT_OFF: Final = "malformed_answer:cut_off"
 
 Sleep = Callable[[float], Awaitable[None]]
 Answer = TypeVar("Answer")
@@ -79,8 +82,10 @@ class NotAskedError(RuntimeError):
     """This request may not leave. The reason names a gate, never a word of the message."""
 
 
-def _version(provider: str, model: str) -> str:
+def _version(provider: str, model: str, variant: str | None = None) -> str:
     version = f"{PROMPT_VERSION.rsplit('-', 1)[-1]}:{provider}:{model}"
+    if variant:
+        version += f":{variant}"
     if len(version) > MAXIMUM_VERSION_LENGTH:
         raise ValueError("The provider and model name are too long to be stored")
     return version
@@ -110,7 +115,9 @@ class SingleCallReader:
     def __init__(
         self, transport: StructuredTransport, *, retries: int = 1, sleep: Sleep = asyncio.sleep
     ) -> None:
-        self.version = _version(transport.provider_name, transport.model_name)
+        # Named only if the model is asked in another way than the product asks it.
+        variant = getattr(transport, "variant", None)
+        self.version = _version(transport.provider_name, transport.model_name, variant)
         self._transport, self._retries, self._sleep = transport, retries, sleep
 
     async def read(self, request: ReadingRequest) -> MessageReading:
@@ -298,6 +305,8 @@ async def attempt_reading(
     except EvidenceInvestigatorProviderError as error:
         malformed = error.kind is EvidenceInvestigatorFailureKind.MALFORMED_RESPONSE
         failure = "malformed_answer" if malformed else f"provider_{error.kind.value}"
+        if error.reason_code is EvidenceInvestigatorProviderReason.ANSWER_CUT_OFF:
+            failure = CUT_OFF
         limits = error.rate_limit_metadata
         retry_after = limits.retry_after_seconds if limits is not None else None
     except Exception as error:

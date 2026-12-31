@@ -274,6 +274,7 @@ async def run(
     log: Path,
     before_each: Callable[[str], None] = lambda approach: None,
     after_each: Callable[[Result], None] = lambda result: None,
+    left_open: Callable[[Result], str | None] = lambda result: None,
     clock: Callable[[], float] = time.perf_counter,
     timeout: timedelta = READER_TIMEOUT,
     configuration: str | None = None,
@@ -282,7 +283,9 @@ async def run(
 
     ``before_each`` gets the approach and may raise ``StopRunError`` before a message is
     started, for example when a
-    budget is used up. A started message is always finished and counted. ``configuration`` names
+    budget is used up. A started message is always finished and counted. ``left_open`` may name a
+    reason to end the run without keeping a result, for example when a provider refused because of
+    its limits: the message is then read on another day. ``configuration`` names
     settings that are not part of the code, so that a log cannot be continued with others.
     """
     if len({item.name for item in approaches}) != len(approaches):
@@ -308,6 +311,8 @@ async def run(
                     continue
                 before_each(approach.name)
                 result = await read_example(approach, example, clock=clock, timeout=timeout)
+                if (reason := left_open(result)) is not None:
+                    raise StopRunError(reason)
                 file.write(result.model_dump_json() + "\n")
                 file.flush()
                 results.append(result)

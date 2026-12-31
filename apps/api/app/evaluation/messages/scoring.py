@@ -272,13 +272,21 @@ def needless_pauses(pairs: Sequence[Pair]) -> list[str]:
     return [e.id for e, r in pairs if e.pause is Pause.UNNECESSARY and r.alone.review]
 
 
-def latency_of_answers(pairs: Sequence[Pair]) -> Report:
-    """A message that stayed here and a line that broke say nothing about the speed of a model."""
-    times = [r.latency_ms for _, r in pairs if r.served_model is not None]
+def latencies(pairs: Sequence[Pair]) -> Report:
+    """The answers alone would flatter a slow model, because its timeouts are missing there. A
+    timeout counts with its whole time. A message that stayed here was not sent."""
+
+    def of(chosen: Sequence[Result]) -> Report:
+        times = [result.latency_ms for result in chosen]
+        return {
+            "of": len(times),
+            "half_below": _percentile(times, 0.5),
+            "95_of_100": _percentile(times, 0.95),
+        }
+
     return {
-        "answers": len(times),
-        "half_below": _percentile(times, 0.5),
-        "95_of_100": _percentile(times, 0.95),
+        "whole_answers": of([r for _, r in pairs if r.served_model is not None]),
+        "every_message_that_was_sent": of([r for _, r in pairs if r.calls]),
     }
 
 

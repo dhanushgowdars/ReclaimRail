@@ -18,7 +18,9 @@ from typing import Any, Final
 import httpx2
 from pydantic import SecretStr
 
+from app.core.config import Settings
 from app.domain.customer_messages.claims import MessageReader, ReadingRequest
+from app.domain.customer_messages.model_output import prompt_fingerprint
 from app.domain.customer_messages.privacy import PrivateReader
 from app.domain.customer_messages.redaction import redact_message
 from app.evaluation.guard.pairs import counted
@@ -27,9 +29,12 @@ from app.evaluation.messages.compare_limits import (
     CountedConnection,
     Ledger,
     Line,
+    begin,
     cut_torn_end,
-    one_folder_only,
+    has_asked,
+    note_the_folder,
     only_one,
+    runs_here,
     summary,
 )
 from app.evaluation.messages.compare_plan import (
@@ -44,12 +49,14 @@ from app.evaluation.messages.invented_providers import invented_limits, invented
 from app.evaluation.messages.pilot import LONGEST_READING
 from app.evaluation.messages.runner import (
     APP,
+    MEASURED_CODE,
     Approach,
     OtherRunError,
     Source,
     StopRunError,
     read_log,
     run,
+    saved_lines,
 )
 from app.evaluation.messages.side_by_side import NothingToCompareError, side_by_side
 from app.evaluation.messages.situations import CASE_ID
@@ -59,7 +66,7 @@ from app.evaluation.missed_stops.hearing import Noticed, noticed_in
 from app.evaluation.missed_stops.measure import Stop
 from app.integrations.structured_output import StructuredTransport
 from app.services.customer_message_readers import SingleCallReader, attempt_reading
-from app.services.provider_requests import connection_to
+from app.services.provider_requests import MEASURED_EFFORT, connection_to
 
 # What the runner does not cover with its own hash.
 MORE_CODE: Final = (
@@ -68,7 +75,10 @@ MORE_CODE: Final = (
     "evaluation/messages/compare_limits.py",
     "evaluation/messages/compare_plan.py",
     "evaluation/messages/compare_run.py",
+    "evaluation/missed_stops/hearing.py",
 )
+# With this room for an answer the product asks, unless an operator sets another one.
+PRODUCT_ROOM: Final = Settings.model_fields["customer_message_ai_max_output_tokens"].default
 # The provider took no message, so nothing is known about the candidate. It is asked again later.
 NOT_TAKEN: Final = frozenset(
     {"provider_quota_exhausted", "provider_access_denied", "provider_configuration"}
@@ -78,6 +88,15 @@ NOT_TAKEN: Final = frozenset(
 def reader_for(connection: StructuredTransport) -> MessageReader:
     """As the product builds it (``outside_reader``): the privacy step and one request."""
     return PrivateReader(SingleCallReader(connection, retries=0))
+
+
+def _variant(plan: ComparisonPlan, one: Candidate) -> str | None:
+    """How a candidate is asked otherwise than by the product: thinking, and room for the answer.
+    It stands in the reader's version, so the result counts for no reader of the product."""
+    usual = MEASURED_EFFORT.get(one.model) if one.provider == "groq" else None
+    other: list[str] = [one.thinking] if one.thinking != usual else []
+    other += [str(plan.max_output_tokens)] if plan.max_output_tokens != PRODUCT_ROOM else []
+    return ":".join(other) or None
 
 
 def _ledger_of(folder: Path, one: Candidate) -> Path:
@@ -122,6 +141,7 @@ def connect(
             candidate=one,
             max_output_tokens=plan.max_output_tokens,
             names=names,
+            variant=_variant(plan, one),
             sleep=sleep,
         )
     return connections
@@ -170,23 +190,31 @@ class _Pace:
 @contextmanager
 def _alone(plan: ComparisonPlan, folder: Path, log: Path, *, real: bool) -> Iterator[None]:
     """The only process of this run, in the only folder of this plan."""
+    ledgers = [_ledger_of(folder, one) for one in plan.candidates]
     with only_one(folder):
-        for file in (log, *(_ledger_of(folder, one) for one in plan.candidates)):
+        for file in (log, *ledgers):
             cut_torn_end(file)
         if log.exists() and not log.stat().st_size:
             log.unlink()  # Not even its first line was finished.
         if log.exists():
-            header = json.loads(log.read_text("utf-8").splitlines()[0])
+            header = json.loads(saved_lines(log)[0])
             if header.get("configuration") != _configuration(plan):
                 raise OtherRunError("This log belongs to other code or to another plan")
-        if real:
-            one_folder_only(plan, folder, [_ledger_of(folder, one) for one in plan.candidates])
+        known = real and runs_here(plan, folder)
+        if not (known or log.exists() or any(map(has_asked, ledgers))):
+            for ledger in ledgers:
+                begin(ledger)
+        for ledger in ledgers:
+            Ledger(ledger)  # Refuses a run whose counts are gone.
+        if real and not known:
+            note_the_folder(plan, folder)
         yield
 
 
 def _configuration(plan: ComparisonPlan) -> str:
-    code = hashlib.sha256()
-    for name in MORE_CODE:
+    """The plan, what a model is told, and all code that can change a result."""
+    code = hashlib.sha256(prompt_fingerprint().encode())
+    for name in (*MEASURED_CODE, *MORE_CODE):
         code.update(name.encode() + (APP / name).read_bytes().replace(b"\r\n", b"\n"))
     return f"{plan.fingerprint()}/{code.hexdigest()}"
 
@@ -379,7 +407,7 @@ async def play_external(
         connections = connect(plan, keys, folder, names=names, instead=instead, sleep=sleep)
         pace, done = _Pace(plan, connections, sleep), set()
         if log.exists():
-            lines = map(json.loads, log.read_text("utf-8").splitlines()[1:])
+            lines = map(json.loads, saved_lines(log)[1:])
             done = {(item["candidate"], item["message"]) for item in lines}
         else:
             log.write_text(json.dumps({"configuration": _configuration(plan)}) + "\n", "utf-8")
@@ -417,7 +445,7 @@ def report_external(
 ) -> dict[str, Any]:
     """Counts only. These labels say whether contact must end, and nothing else."""
     _check_seal(plan, external, sealed)
-    header, *lines = map(json.loads, (folder / "noticed.jsonl").read_text("utf-8").splitlines())
+    header, *lines = map(json.loads, saved_lines(folder / "noticed.jsonl"))
     if not header["configuration"].startswith(plan.fingerprint()):
         raise OtherRunError("This log belongs to another plan")
     ids = [item.id for item in read_folder(external).messages.messages]

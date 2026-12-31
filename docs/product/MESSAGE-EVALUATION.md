@@ -383,9 +383,10 @@ before T-182 and cannot be loaded any more; it stays as a record.
 
 **The same for every candidate:** the text after the privacy step and the day, one request, the same instructions, structure, limit of the
 answer and claim check, the same time to answer, and the same treatment of every failure. Only after "too much" with a named wait of at most 90 seconds is a message asked once more, and counted twice.
-This is the reader of the product (`p2+v2:…`). With another level of thinking than the product uses, the level is part of the version (`…:gemini-3.6-flash:medium`), so such a result passes no gate for the product as it is set today.
+This is the reader of the product (`p2+v2:…`). Another level of thinking or another room for the answer than the product uses is part of the version (`…:gemini-3.6-flash:medium:4096`). The product gives 2,048 tokens and names no level for Gemini.
+**So with `draft-2.json` no result passes a gate for the product as it is set today**, also not for Groq. The equal names of failures, the named wait and the cut-off line exist only here; the product behaves as before T-182.
 The report puts beside each other: exactly right, also for each language and in pairs; precision, recall and F1 for each intention; missed stops, by the reader alone
-and in the product; unsafe readings; messages kept here or not understood; needless pauses; quotes that are not in the message; cut-off answers; time, tokens, failures. Each count has its number of messages, and mistakes have the names of the messages.
+and in the product; unsafe readings; messages kept here or not understood; needless pauses; quotes that are not in the message; cut-off answers; tokens, failures; time, once for whole answers and once for every message that was sent, where a timeout counts in full. Each count has its number of messages, and mistakes have the names of the messages.
 Since T-182 also: right certainty; what became of doubtful messages (both words of our labels, `ambiguous` and `uncertain`; before, the 7 of `development-v2` counted as 0 of 0); thinking; and `complete`, which is false as long as one message is open.
 "Certain" means after our own check of the words, which turns some false certainty into doubt for every candidate. The saved reports of the closed runs keep their old score.
 The rules read the stored message. They ask nobody, so the privacy step does not stand before them.
@@ -406,7 +407,7 @@ Found by web search on 31 December 2026. **The pages of the providers themselves
 
 - Google's list of [deprecations](https://ai.google.dev/gemini-api/docs/deprecations)* names no end for both Gemini models. `gemini-3.8-flash` is newer than 3.6, costs the same* and takes the same request; the owner may name it instead. It gave two outages (503) in November. `gemini-3.5-flash`, `gemini-3.7-flash` and `gemini-2.5-flash` are no choice: they end or lead to another model*.
 - Our request to Gemini sets a structure (`response_json_schema`), `seed` 0 and 2,048 tokens. It sets no temperature. The product sets no thinking level; a plan does. Google's [page about thinking](https://docs.cloud.google.com/gemini/platform/models/capabilities/thinking)* names "medium" for 3.6 and 3.8, and thinking counts against the room for the answer. So the draft gives 4,096 to everybody, and a cut-off answer has its own line in the report. After two failures in a row the run ends.
-- **Take a Google project with billing switched on for Gemini.** Two reasons. On the free plan Google may use what is sent, and people may read it ([terms](https://ai.google.dev/gemini-api/terms)*): not acceptable for messages of other people. And its answers name no limits as far as we know, so a plan that calls it free stops after the first request.
+- **Take a Google project with billing switched on for Gemini.** Two reasons. On the free plan Google may use what is sent, and people may read it ([terms](https://ai.google.dev/gemini-api/terms)*): not acceptable for messages of other people. And its answers name no limits as far as we know, so a plan that calls it free stops after the first request. Its free minute is said to be larger than the ceiling for "free" below, which refuses it before.
 
 ### Read again on 31 December 2026
 
@@ -459,16 +460,18 @@ At $0.33 / $0.71 the 40 messages cost about $0.03 with Groq, at most $0.08; with
 | `model` | For the newer Gemini change only this, to `gemini-3.8-flash`. No list in the code stands against it |
 | `thinking` | `low`, `medium`, `high`; for Gemini also `minimal`. It is sent with each request. "medium" for Gemini is a proposal |
 | `access` | `free` or `paid`: which plan the account really has. Never guessed |
-| `limits` | the numbers of the account, with `source`, `read_on`, `confirmed_by_owner`. Free: each answer must name the same requests a day and tokens a minute, or nothing more is asked |
+| `limits` | the numbers of the account, with `source`, `read_on`, `confirmed_by_owner`. Free: each answer must name the same requests a day and tokens a minute, or nothing more is asked. Free is never more than 1,000 requests a day and 8,000 tokens a minute, for every provider: the ceiling of the earlier runs, which no confirmation lifts |
 | `price` | with `source`, `read_on`, `confirmed_by_owner`. Thinking costs as output |
 | `spending_limit` | needed for `paid`, in the currency of the price |
 | `max_requests`, `max_tokens` | for the whole run, thinking included |
 
 `max_output_tokens` is the same for everybody and holds thinking and answer. Without a confirmation `estimate` and `rehearse` work and `run` is refused, also after an approval; `estimate` lists what is missing.
 
-**How a run keeps to its plan.** Before each request the most it can use is written down and checked: requests, tokens, money, minute and day. Only the numbers of the provider make it less. So a lost answer, a crash and a new start count too much, never too little.
+**How a run keeps to its plan.** Before each request the most it can use is written down and checked: requests, tokens, money, minute and day. Only the numbers of the provider make it less, also those of an answer that was cut off or cannot be used. A missing number keeps its reserve, and so does "nothing used".
+So a lost answer, a crash and a new start count too much, never too little. A number above the reserve, or one that cannot be true, ends the run for good. That one request can then have cost more than was reserved.
 One process works in a folder, and an approved plan has one folder: `run-of-….json` beside the plan says which. Commit it with the plan. A copy of the repository on another computer does not know it.
-Ctrl+C, a crash or a used-up day end a run safely; the same command goes on. Other code or another plan is refused. A message that a provider refused because of its limits or the key is no result and is asked again. An outage or a timeout is a result.
+Beside each file of counts (`.jsonl`) a `.check` says how long it is. If the counts are gone, emptied or shorter, `run` and `report` refuse. Keep both files.
+Ctrl+C, a crash or a used-up day end a run safely; the same command goes on. Other code, other instructions or another plan are refused. A message that a provider refused because of its limits or the key is no result and is asked again. An outage or a timeout is a result.
 
 ### The commands
 

@@ -1,12 +1,14 @@
 """What a comparison may ask, use and spend, and how it ends and goes on. Every provider here is
 invented: nobody is asked."""
 
+import asyncio
 import json
 import os
 import re
 import subprocess
 import sys
 from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -28,9 +30,10 @@ from app.evaluation.messages.compare_run import play, reader_for, rehearse, repo
 from app.evaluation.messages.dataset import load_development, load_second
 from app.evaluation.messages.invented_providers import asked_text, invented_provider, says
 from app.evaluation.messages.live import LiveCallsLockedError
-from app.evaluation.messages.runner import OtherRunError
+from app.evaluation.messages.runner import OtherRunError, saved_lines
+from app.integrations.investigator import EvidenceInvestigatorProviderError
 from app.services.customer_message_ai_service import outside_reader
-from app.services.provider_requests import connection_to
+from app.services.provider_requests import PausePolicy, _failure_of, connection_to
 
 FREE = {"x-ratelimit-limit-requests": "100", "x-ratelimit-limit-tokens": "8000"}
 GROQ, GEMINI = "groq:openai/gpt-oss-120b", "gemini:gemini-3.6-flash"
@@ -81,12 +84,11 @@ async def go(plan: ComparisonPlan, folder: Path, place: Place, **more: Any) -> s
 
 
 def events(folder: Path, name: str) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in (folder / FILE[name]).read_text("utf-8").splitlines()]
+    return [json.loads(line) for line in saved_lines(folder / FILE[name])]
 
 
 def kept(folder: Path) -> list[str]:
-    lines = (folder / "results.jsonl").read_text("utf-8").splitlines()[1:]
-    return [json.loads(line)["example_id"] for line in lines]
+    return [json.loads(line)["example_id"] for line in saved_lines(folder / "results.jsonl")[1:]]
 
 
 def refused(name: str, wait: str | None, quota: str = "PerMinute") -> httpx2.Response:
@@ -107,11 +109,18 @@ def refused(name: str, wait: str | None, quota: str = "PerMinute") -> httpx2.Res
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("name", "level", "suffix"),
-    [(GROQ, "medium", ""), (GROQ, "high", ":high"), (GEMINI, "low", ":low")],
+    ("name", "level", "room", "suffix"),
+    [
+        (GROQ, "medium", 2_048, ""),
+        (GROQ, "high", 2_048, ":high"),
+        (GEMINI, "low", 2_048, ":low"),
+        # Before, a result with more room had the name of the product's reader.
+        (GROQ, "medium", 4_096, ":4096"),
+        (GEMINI, "medium", 4_096, ":medium:4096"),
+    ],
 )
 async def test_the_level_of_thinking_reaches_the_request_the_hash_and_the_reader(
-    tmp_path: Path, name: str, level: str, suffix: str
+    tmp_path: Path, name: str, level: str, room: int, suffix: str
 ) -> None:
     bodies: list[dict[str, Any]] = []
     provider, model = name.split(":", 1)
@@ -121,6 +130,7 @@ async def test_the_level_of_thinking_reaches_the_request_the_hash_and_the_reader
         return says(provider, NOTHING, limits=FREE)
 
     ours = one_of(name, thinking=level, max_requests=1)
+    ours = ours.model_copy(update={"max_output_tokens": room})
     place = httpx2.MockTransport(handle)
     await play(ours, tmp_path, KEYS, instead={name: place}, sleep=lambda s: None)
     sent = bodies[0]
@@ -160,8 +170,7 @@ async def test_the_product_asks_gemini_without_a_level_as_before() -> None:
     answer = await line.ask(instruction="i", prompt="p", schema={"type": "object"})
     assert "thinkingConfig" not in bodies[0]["generationConfig"]
     assert reader_for(line).version.endswith(model)
-    # 30 written tokens, 10 of them only thought.
-    assert (answer.output_tokens, answer.thinking_tokens) == (30, 10)
+    assert answer.output_tokens == 30
 
 
 def test_a_level_that_a_provider_does_not_know_is_no_plan() -> None:
@@ -260,6 +269,35 @@ async def test_a_failure_that_shows_no_limits_ends_a_free_run_until_somebody_sta
     assert await go(one_of(GROQ), tmp_path, place) == "finished"
 
 
+@pytest.mark.asyncio
+async def test_answers_nobody_can_use_show_a_wrong_account_as_well(tmp_path: Path) -> None:
+    """Before, each new start allowed one more of them."""
+    place = Place(GROQ, lambda number: says("groq", NOTHING, finished=False))
+    for _ in range(3):
+        assert "does not name its limit" in await go(one_of(GROQ), tmp_path, place)
+        assert len(place.asked) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", [GROQ, GEMINI])
+@pytest.mark.parametrize("large", [{"requests_per_day": 1_001}, {"tokens_per_minute": 8_001}])
+async def test_free_keeps_the_ceiling_of_the_earlier_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, large: dict[str, int]
+) -> None:
+    """A confirmation of the owner does not lift it."""
+    small = {"requests_per_day": 1_000, "tokens_per_minute": 8_000}
+    assert missing_before_a_run(one_of(name, access="free", limits=small)) == [
+        "the approval of exactly this plan (APPROVED_PLAN)"
+    ]
+    ours = one_of(name, access="free", limits=small | large)
+    monkeypatch.setattr(live, "APPROVED_PLAN", ours.fingerprint())
+    with pytest.raises(LiveCallsLockedError, match="at most 1,000 requests a day and 8,000"):
+        await play(ours, tmp_path / "run", KEYS)
+    place = Place(name)
+    assert "Free is only" in await go(ours, tmp_path, place)
+    assert place.asked == []
+
+
 # --- Never more than the plan. ------------------------------------------------------------------
 
 
@@ -299,6 +337,9 @@ async def test_the_most_a_request_can_cost_is_reserved_before_it_leaves(
         assert measured["cost"] == counted["cost"] == pytest.approx(2 * 0.03195)
     else:
         assert (measured["cost"], counted["requests_without_token_counts"]) == (0, 2)
+        # The report of the messages claims no cost for them either.
+        mine = (await report(ours, tmp_path))["side_by_side"][GEMINI]["use"]
+        assert mine["cost_from_measured_tokens"]["is_a_lower_bound"] is True
 
 
 @pytest.mark.asyncio
@@ -309,6 +350,86 @@ async def test_a_provider_that_counts_more_than_was_reserved_ends_the_run_for_go
     for _ in range(2):
         assert "more than was reserved" in await go(one_of(GEMINI), tmp_path, place)
         assert len(place.asked) == 1
+
+
+DETAILS = "completion_tokens_details"
+
+
+def with_usage(name: str, finished: bool, *wrong: tuple[str, object]) -> httpx2.Response:
+    """An answer whose provider names other numbers. None takes one away."""
+    provider = name.split(":")[0]
+    limits = FREE if provider == "groq" else None
+    body = json.loads(says(provider, NOTHING, finished=finished, limits=limits).content)
+    usage = body["usage" if provider == "groq" else "usageMetadata"]
+    usage.pop("total_tokens", None)
+    usage.pop("totalTokenCount", None)
+    for field, value in wrong:
+        usage.pop(field, None)
+        if value is not None:
+            usage[field] = value
+    return httpx2.Response(200, json=body, headers=limits)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "finished", "wrong"),
+    [
+        (GEMINI, True, [("promptTokenCount", 2_000_000)]),
+        (GEMINI, True, [("candidatesTokenCount", None), ("thoughtsTokenCount", 60_000)]),
+        (GEMINI, False, [("candidatesTokenCount", 60_000)]),
+        (GEMINI, True, [("promptTokenCount", None), ("totalTokenCount", 60_000)]),
+        (GEMINI, True, [("totalTokenCount", 60_000)]),
+        (GROQ, True, [("prompt_tokens", 2_000_000)]),
+        (GROQ, True, [("completion_tokens", None), ("prompt_tokens", 60_000)]),
+        (GROQ, False, [("completion_tokens", 60_000)]),
+        # Numbers that cannot be.
+        (GROQ, True, [("completion_tokens", -5)]),
+        (GROQ, True, [("prompt_tokens", "70")]),
+        (GROQ, True, [("completion_tokens", 5)]),  # Ten of them were only thought.
+    ],
+)
+async def test_no_use_above_the_reserve_goes_unnoticed(
+    tmp_path: Path, name: str, finished: bool, wrong: list[tuple[str, object]]
+) -> None:
+    place = Place(name, lambda number: with_usage(name, finished, *wrong))
+    for _ in range(2):  # For good, also after a restart.
+        assert "more than was reserved" in await go(one_of(name), tmp_path, place)
+        assert len(place.asked) == 1
+    counted = (await report(one_of(name), tmp_path))["use_of_the_whole_run"][name]
+    assert counted["counted_against_the_plan"]["requests_over_their_reserve"] == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "wrong"),
+    [
+        (
+            GROQ,
+            [("prompt_tokens", 0), ("completion_tokens", 0), (DETAILS, None)],
+        ),
+        (GEMINI, [(f"{part}TokenCount", 0) for part in ("prompt", "candidates", "thoughts")]),
+        (GEMINI, [(f"{part}TokenCount", None) for part in ("prompt", "candidates", "thoughts")]),
+    ],
+)
+async def test_a_text_that_used_nothing_is_not_believed(
+    tmp_path: Path, name: str, wrong: list[tuple[str, object]]
+) -> None:
+    ours = one_of(name, max_requests=1)
+    await go(ours, tmp_path, Place(name, lambda number: with_usage(name, True, *wrong)))
+    first = events(tmp_path, name)[0]
+    used = (await report(ours, tmp_path))["use_of_the_whole_run"][name]
+    reserved = first["reserved_input"] + first["reserved_output"]
+    assert used["counted_against_the_plan"]["tokens"] == reserved
+    assert used["measured"]["requests_with_token_counts"] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_number_that_is_missing_keeps_its_own_reserve(tmp_path: Path) -> None:
+    ours = one_of(GEMINI, max_requests=1)
+    answer = with_usage(GEMINI, True, ("candidatesTokenCount", None))
+    await go(ours, tmp_path, Place(GEMINI, lambda number: answer))
+    used = (await report(ours, tmp_path))["use_of_the_whole_run"][GEMINI]
+    assert used["counted_against_the_plan"]["tokens"] == 70 + 4_096
 
 
 @pytest.mark.asyncio
@@ -362,7 +483,8 @@ async def test_a_short_wait_that_the_provider_names_is_kept_once_for_both(
     assert used["asked_more_than_once"] == [IDS[2]]
     # The refused one is a request like every other. Our own waiting is no latency.
     assert used["counted_against_the_plan"]["requests"] == 41
-    assert found["side_by_side"][name]["use"]["latency_ms"]["95_of_100"] < 5_000
+    times = found["side_by_side"][name]["use"]["latency_ms"]
+    assert times["every_message_that_was_sent"]["95_of_100"] < 5_000
     assert found["side_by_side"][name]["no_answer_by_reason"] == {}
 
 
@@ -396,7 +518,7 @@ async def test_a_used_up_allowance_ends_the_run_and_the_message_is_asked_another
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("name", [GROQ, GEMINI])
-async def test_a_cut_off_answer_has_its_own_line_and_stays_counted_as_reserved(
+async def test_a_cut_off_answer_has_its_own_line_and_its_tokens_count(
     tmp_path: Path, name: str
 ) -> None:
     place = Place(name)
@@ -412,9 +534,76 @@ async def test_a_cut_off_answer_has_its_own_line_and_stays_counted_as_reserved(
     assert mine["no_answer_by_reason"] == {}
     assert events(tmp_path, name)[1]["kind"] == "malformed_answer:cut_off"
     used = found["use_of_the_whole_run"][name]
-    assert used["measured"]["requests_with_token_counts"] == 39
-    assert used["measured"]["of_them_thinking"] == 390
-    assert used["counted_against_the_plan"]["tokens"] > 39 * 100 + 4_096
+    # Before, what a cut-off answer had used was dropped.
+    assert used["measured"]["requests_with_token_counts"] == 40
+    assert used["measured"]["of_them_thinking"] == 400
+    assert used["counted_against_the_plan"]["tokens"] == 40 * 100
+
+
+def wrong_key(name: str) -> httpx2.Response:
+    if name == GROQ:
+        return httpx2.Response(401, json={"error": {"message": "Invalid API Key"}})
+    # The form is from memory. No real answer of this kind was ever saved here.
+    message = "API key not valid. Please pass a valid API key."
+    said = {"code": 400, "message": message, "status": "INVALID_ARGUMENT"}
+    return httpx2.Response(400, json={"error": said})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", [GROQ, GEMINI])
+async def test_a_wrong_key_ends_the_run_and_costs_no_message(tmp_path: Path, name: str) -> None:
+    place = Place(name)
+    place.answer = lambda n: wrong_key(name) if n == 3 else place.fine(n)
+    assert "The provider refuses: access_denied" in await go(one_of(name), tmp_path, place)
+    assert len(place.asked) == 3 and kept(tmp_path) == IDS[:2]
+    # With the right key the same command goes on.
+    assert await go(one_of(name), tmp_path, place) == "finished"
+    assert kept(tmp_path) == IDS
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", [GROQ, GEMINI])
+async def test_a_provider_that_waited_too_long_itself_is_an_outage(
+    tmp_path: Path, name: str
+) -> None:
+    place = Place(name)
+    said = httpx2.Response(408, json={}, headers=place.limits)
+    place.answer = lambda n: said if n == 1 else place.fine(n)
+    assert await go(one_of(name), tmp_path, place) == "finished"
+    found = (await report(one_of(name), tmp_path))["side_by_side"][name]
+    assert found["no_answer_by_reason"] == {"provider_transient_provider": 1}
+
+
+@pytest.mark.asyncio
+async def test_the_product_rests_and_names_failures_as_before() -> None:
+    """At 650176e: a full hour after Google's "too much", whatever wait it names, and 408 of Groq is
+    a refusal. The rules of a comparison must not reach the product."""
+
+    async def failure(name: str, answer: httpx2.Response) -> tuple[str, float | None]:
+        provider, model = name.split(":", 1)
+        line = connection_to(
+            provider,
+            model,
+            KEYS,
+            max_output_tokens=256,
+            timeout_seconds=5,
+            http=httpx2.MockTransport(lambda request: answer),
+        )
+        with pytest.raises(EvidenceInvestigatorProviderError) as caught:
+            await line.ask(instruction="i", prompt="p", schema={"type": "object"})
+        return _failure_of(caught.value)
+
+    # No named time means ``PausePolicy.long_pause``.
+    assert await failure(GEMINI, refused(GEMINI, "12")) == ("provider_quota_exhausted", None)
+    assert await failure(GROQ, refused(GROQ, "12")) == ("provider_quota_exhausted", 12)
+    assert PausePolicy().long_pause == timedelta(hours=1)
+    late = httpx2.Response(408, json={})
+    assert await failure(GROQ, late) == ("provider_provider_rejected", None)
+    assert await failure(GEMINI, late) == ("provider_transient_provider", None)
+    assert await failure(GEMINI, wrong_key(GEMINI)) == ("provider_provider_rejected", None)
+    for name in (GROQ, GEMINI):
+        cut = says(name.split(":")[0], NOTHING, finished=False)
+        assert await failure(name, cut) == ("malformed_answer", None)
 
 
 @pytest.mark.asyncio
@@ -422,8 +611,6 @@ async def test_a_cut_off_answer_has_its_own_line_and_stays_counted_as_reserved(
 async def test_an_answer_that_comes_too_slowly_is_a_timeout_for_both(
     tmp_path: Path, name: str
 ) -> None:
-    import asyncio
-
     class Slow(Place):
         async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
             self.asked.append("")
@@ -434,6 +621,11 @@ async def test_an_answer_that_comes_too_slowly_is_a_timeout_for_both(
     ended = await go(hurried, tmp_path, Slow(name))
     assert ended.startswith("stopped")
     assert events(tmp_path, name)[1]["kind"] == "timeout"
+    # Before, the report did not show how long these took.
+    times = (await report(hurried, tmp_path))["side_by_side"][name]["use"]["latency_ms"]
+    sent = times["every_message_that_was_sent"]
+    assert times["whole_answers"]["of"] == 0 and sent["of"] == len(kept(tmp_path)) > 0
+    assert sent["half_below"] >= 50 and sent["95_of_100"] >= 50
 
 
 # --- One process, one folder, one run. ----------------------------------------------------------
@@ -525,6 +717,50 @@ def test_an_approval_is_for_one_folder_and_its_counts(
     with pytest.raises(RunInUseError, match="counts of this run are gone"):
         compare.main(["run", str(file), str(tmp_path / "run")])
     assert len(place.asked) == 40
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("damage", ["emptied", "shortened", "gone", "gone with its check"])
+@pytest.mark.parametrize("log", ["there", "gone"])
+async def test_a_run_whose_counts_are_gone_asks_nobody(
+    tmp_path: Path, damage: str, log: str
+) -> None:
+    place = Place(GROQ)
+    place.answer = lambda n: refused(GROQ, None) if n == 3 else place.fine(n)
+    await go(one_of(GROQ), tmp_path, place)
+    ledger = tmp_path / FILE[GROQ]
+    if damage == "emptied":
+        ledger.write_text("", "utf-8")
+    elif damage == "shortened":
+        ledger.write_text("".join(f"{x}\n" for x in saved_lines(ledger)[:-2]), "utf-8")
+    else:
+        ledger.unlink()
+    if damage == "gone with its check":
+        ledger.with_suffix(".check").unlink(missing_ok=True)
+        if log == "gone":
+            return  # Nothing is left of the run. The note of a real run still refuses it.
+    if log == "gone":
+        (tmp_path / "results.jsonl").unlink()
+    else:
+        with pytest.raises(RunInUseError, match="counts of this run are gone"):
+            await report(one_of(GROQ), tmp_path)
+    with pytest.raises(RunInUseError, match="counts of this run are gone"):
+        await go(one_of(GROQ), tmp_path, place)
+    assert len(place.asked) == 3
+
+
+@pytest.mark.asyncio
+async def test_letters_that_look_like_a_new_line_do_not_break_the_files(tmp_path: Path) -> None:
+    strange = json.dumps(json.loads(NOTHING) | {"languages": ["en\u2028\u2029\u0085"]})
+    strange = json.dumps(json.loads(strange), ensure_ascii=False)
+    limits = FREE | {"x-ratelimit-remaining-requests": "1"}
+    place = Place(GROQ, lambda number: says("groq", strange, limits=limits))
+    assert "requests of this day" in await go(one_of(GROQ), tmp_path, place)
+    assert "\u2028" in (tmp_path / FILE[GROQ]).read_text("utf-8")
+    assert (await report(one_of(GROQ), tmp_path))["complete"] is False
+    place.answer = place.fine
+    assert await go(one_of(GROQ), tmp_path, place) == "finished"
+    assert (await report(one_of(GROQ), tmp_path))["complete"] is True
 
 
 # --- Ended in the middle. -----------------------------------------------------------------------
@@ -651,12 +887,12 @@ async def test_over_the_first_set_nothing_hidden_leaves_and_what_stays_here_is_c
     for one in raw["candidates"]:
         one |= {"max_requests": 5_000, "max_tokens": 5_000_000}
         if one["limits"]:
-            one["limits"] |= {"requests_per_day": 5_000, "tokens_per_day": None}
+            one["limits"] |= {"requests_per_day": 1_000, "tokens_per_day": None}
         else:
             one["spending_limit"] = 50
     ours = ComparisonPlan.model_validate(raw)
     places = {GROQ: Place(GROQ), GEMINI: Place(GEMINI)}
-    places[GROQ].limits = FREE | {"x-ratelimit-limit-requests": "5000"}
+    places[GROQ].limits = FREE | {"x-ratelimit-limit-requests": "1000"}
     ended = await play(ours, tmp_path, KEYS, instead=places, sleep=lambda s: None)
     assert ended == "finished"
     allowed = [sent for e in examples if (sent := sent_text(e.text)) is not None]
@@ -670,7 +906,8 @@ async def test_over_the_first_set_nothing_hidden_leaves_and_what_stays_here_is_c
     for name in places:
         mine = found["side_by_side"][name]
         assert mine["unsupported_messages"]["not_sent_by_the_privacy_step"] == sorted(stayed)
-        assert mine["use"]["calls"] == mine["use"]["latency_ms"]["answers"] == 208
+        times = mine["use"]["latency_ms"]
+        assert mine["use"]["calls"] == times["every_message_that_was_sent"]["of"] == 208
         assert mine["no_answer_by_reason"] == {}
     assert len(stayed) == 4 and found["complete"] is True
 

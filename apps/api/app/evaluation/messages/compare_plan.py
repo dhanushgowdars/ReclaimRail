@@ -18,6 +18,7 @@ from app.domain.customer_messages.model_output import ANSWER_SCHEMA, INSTRUCTION
 from app.domain.customer_messages.privacy import NotSafeToSendError, prepare_for_model
 from app.evaluation.messages import live
 from app.evaluation.messages.dataset import load_development, load_second
+from app.evaluation.messages.gate import FREE_REQUESTS_PER_DAY, FREE_TOKENS_PER_MINUTE
 from app.evaluation.messages.protected import MINIMUM_CLEAR_STOPS, MINIMUM_MESSAGES
 from app.evaluation.messages.runner import read_log
 from app.evaluation.messages.scoring import Price
@@ -63,12 +64,26 @@ class NamedLimits(_Read):
     # None: the provider names none.
     tokens_per_day: int | None = Field(ge=1)
 
+    @property
+    def too_large_for_free(self) -> bool:
+        """The ceiling of the earlier runs, for every provider. A confirmation does not lift it."""
+        return (
+            self.requests_per_day > FREE_REQUESTS_PER_DAY
+            or self.tokens_per_minute > FREE_TOKENS_PER_MINUTE
+        )
+
 
 # What each provider knows. ``minimal`` exists for Gemini only.
 THINKING: Final = {
     "groq": ("low", "medium", "high"),
     "gemini": ("minimal", "low", "medium", "high"),
 }
+
+
+TOO_LARGE_FOR_FREE: Final = (
+    f"a free plan with at most {FREE_REQUESTS_PER_DAY:,} requests a day and "
+    f"{FREE_TOKENS_PER_MINUTE:,} tokens a minute"
+)
 
 
 class Candidate(_Strict):
@@ -108,6 +123,8 @@ class Candidate(_Strict):
         found = []
         if self.limits is None or not self.limits.confirmed_by_owner:
             found.append("the limits of the account, confirmed by the owner")
+        if self.access == "free" and self.limits is not None and self.limits.too_large_for_free:
+            found.append(TOO_LARGE_FOR_FREE)
         if self.access == "paid":
             if self.price is None or not self.price.confirmed_by_owner:
                 found.append("the price, confirmed by the owner")

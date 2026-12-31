@@ -259,8 +259,14 @@ class StopRunError(RuntimeError):
     """The run must end now. What is in the log stays and can be continued."""
 
 
+def saved_lines(path: Path) -> list[str]:
+    """Every finished line. ``splitlines`` would also cut at letters inside an answer, such as
+    U+2028. The last line can be half, if a process died while it wrote."""
+    return path.read_text(encoding="utf-8").split("\n")[:-1]
+
+
 def read_log(path: Path) -> tuple[Mapping[str, object], list[Result]]:
-    lines = path.read_text(encoding="utf-8").splitlines()
+    lines = saved_lines(path)
     results = [Result.model_validate_json(line) for line in lines[1:]]
     if len({(item.approach, item.example_id) for item in results}) != len(results):
         raise ValueError("The log holds a result twice")

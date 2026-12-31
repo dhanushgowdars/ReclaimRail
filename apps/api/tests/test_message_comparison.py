@@ -12,6 +12,7 @@ import httpx2
 import pytest
 from pydantic import SecretStr, ValidationError
 
+from app.domain.customer_messages import model_output
 from app.domain.customer_messages.ai_modes import AnswerFate, fate_of
 from app.domain.customer_messages.model_output import ANSWER_SCHEMA, INSTRUCTION
 from app.evaluation.messages import compare, live
@@ -42,6 +43,7 @@ from app.evaluation.missed_stops.external import ExternalSetError, seal
 from app.integrations.recorded_answers import RECORDING
 from app.integrations.structured_output import StructuredTransport
 from app.services.customer_message_ai_service import outside_reader
+from app.services.customer_message_readers import CUT_OFF
 from app.services.provider_requests import FailureClass, classify_failure, connection_to
 
 FREE = {"x-ratelimit-limit-requests": "100", "x-ratelimit-limit-tokens": "8000"}
@@ -151,10 +153,10 @@ async def test_an_answer_that_was_cut_off_is_refused_by_both() -> None:
     result = await both(
         EXAMPLES["en-101"], lambda provider: says(provider, model_says(), finished=False)
     )
-    # Its own name, because more room may help. It is treated like every malformed answer.
-    assert result.failure == "malformed_answer:cut_off"
-    assert classify_failure(result.failure) is FailureClass.ANSWER
-    assert fate_of(result.failure) is AnswerFate.REFUSED
+    # The product gives it no name of its own. A comparison does, and it means the same.
+    assert result.failure == "malformed_answer"
+    assert classify_failure(CUT_OFF) is FailureClass.ANSWER
+    assert fate_of(CUT_OFF) is AnswerFate.REFUSED
 
 
 # --- The same failure has the same name. --------------------------------------------------------
@@ -177,7 +179,6 @@ def status(code: int, headers: dict[str, str] | None = None) -> httpx2.Response:
         (lambda: status(401), "provider_access_denied", FailureClass.OPERATOR),
         (lambda: status(403), "provider_access_denied", FailureClass.OPERATOR),
         (lambda: status(404), "provider_provider_rejected", FailureClass.ANSWER),
-        (lambda: status(408), "provider_transient_provider", FailureClass.PASSING),
         (lambda: status(429), "provider_quota_exhausted", FailureClass.QUOTA),
         (lambda: status(500), "provider_transient_provider", FailureClass.PASSING),
         (lambda: status(503), "provider_transient_provider", FailureClass.PASSING),
@@ -557,7 +558,10 @@ def outside(tmp_path: Path) -> Path:
 
 @pytest.mark.asyncio
 async def test_missed_stops_of_other_people_can_be_counted_for_each_candidate(
-    outside: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    outside: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sealed, run = seal(outside), tmp_path / "run"
     (tmp_path / "seal.json").write_text(json.dumps(sealed, indent=1), "utf-8")
@@ -591,6 +595,12 @@ async def test_missed_stops_of_other_people_can_be_counted_for_each_candidate(
     assert (hears["asked"], hears["of"]) == (3, 3)
     assert hears["in_the_product"]["status"] == "not_enough_yet"
     assert "sofa" not in json.dumps(found) and "Writer" not in json.dumps(found)
+
+    # Other instructions make another run. Before, the old one simply went on with them.
+    with monkeypatch.context() as other:
+        other.setattr(model_output, "INSTRUCTION", INSTRUCTION + " Be brief.")
+        with pytest.raises(OtherRunError, match="other code"):
+            await go(ours)
 
     # Another seal, a folder in a repository, and a set that changed are refused.
     with pytest.raises(ExternalSetError, match="another seal"):

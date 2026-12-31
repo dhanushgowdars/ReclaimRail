@@ -276,7 +276,7 @@ def _error(
         kind = EvidenceInvestigatorFailureKind.ACCESS_DENIED
     elif status_code == 429:
         kind = EvidenceInvestigatorFailureKind.QUOTA_EXHAUSTED
-    elif status_code is not None and (status_code == 408 or 500 <= status_code <= 599):
+    elif status_code is not None and 500 <= status_code <= 599:
         kind = EvidenceInvestigatorFailureKind.TRANSIENT_PROVIDER
     elif status_code is not None and 400 <= status_code <= 499:
         kind = EvidenceInvestigatorFailureKind.PROVIDER_REJECTED

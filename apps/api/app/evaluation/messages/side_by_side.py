@@ -16,7 +16,7 @@ from app.evaluation.messages.scoring import (
     Price,
     certainty,
     doubt,
-    latency_of_answers,
+    latencies,
     needless_pauses,
     score,
     where,
@@ -33,7 +33,7 @@ class NothingToCompareError(ValueError):
 
 def _use(full: Any, pairs: Sequence[Pair]) -> dict[str, Any]:
     """What was measured. What a plan expects is in ``estimate``, and nowhere here."""
-    use = {**full["use"], "latency_ms": latency_of_answers(pairs)}
+    use = {**full["use"], "latency_ms": latencies(pairs)}
     return use | {"cost_from_measured_tokens": use.pop("estimated_cost")}
 
 

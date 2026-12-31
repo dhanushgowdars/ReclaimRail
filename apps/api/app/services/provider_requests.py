@@ -82,16 +82,13 @@ def connection_to(
     thinking: str | None = None,
     http: httpx2.AsyncBaseTransport | None = None,
 ) -> StructuredTransport:
-    """Building it asks nobody. ``http`` is for tests.
-
-    ``thinking``: only a comparison names another level than the product. The level is then part of
-    the reader's version, so nothing measured with it counts for the reader of the product.
-    """
+    """Building it asks nobody. ``thinking`` is for a comparison: the product names no level.
+    ``http`` is for tests."""
     secret = keys.get(provider or "")
     if provider is None or model is None or secret is None:
         raise ValueError("A provider, its model and its key are needed")
     if provider == "gemini":
-        gemini = GeminiTransport(
+        return GeminiTransport(
             api_key=secret.get_secret_value(),
             model_name=model,
             max_output_tokens=max_output_tokens,
@@ -99,21 +96,16 @@ def connection_to(
             thinking_level=thinking,
             transport=http,
         )
-        gemini.variant = thinking
-        return gemini
     if provider != "groq":
         raise ValueError("There is no connection to this provider")
-    usual = MEASURED_EFFORT.get(model)
-    groq = groq_transport(
+    return groq_transport(
         api_key=secret.get_secret_value(),
         model_name=model,
         max_output_tokens=max_output_tokens,
         timeout_seconds=timeout_seconds,
-        reasoning_effort=thinking or usual,
+        reasoning_effort=thinking or MEASURED_EFFORT.get(model),
         transport=http,
     )
-    groq.variant = thinking if thinking != usual else None
-    return groq
 
 
 # --- The gate. ------------------------------------------------------------------------------------

@@ -14,6 +14,7 @@ import httpx2
 import pytest
 from pydantic import SecretStr
 
+from app.domain.customer_messages import model_output
 from app.evaluation.messages import compare, handover, live, protected
 from app.evaluation.messages.compare_plan import DRAFT, ComparisonPlan, estimate, sent_text
 from app.evaluation.messages.compare_run import play, report, seal_sha256
@@ -375,6 +376,10 @@ def test_after_the_owner_opened_it_every_candidate_gets_all_scores(
     ours = plan(sealed)
     # The second time nothing is asked again.
     assert go(ours) == go(ours) == "finished" and len(asked) == 10
+    with monkeypatch.context() as other:
+        other.setattr(model_output, "INSTRUCTION", model_output.INSTRUCTION + " Be brief.")
+        with pytest.raises(ProtectedSetLockedError, match="instructions changed"):
+            go(ours)
     for name, content in (("plan", ours.model_dump(mode="json")), ("seal", sealed)):
         (tmp_path / f"{name}.json").write_text(json.dumps(content), "utf-8")
     seal_file = str(tmp_path / "seal.json")

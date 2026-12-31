@@ -67,7 +67,7 @@ MAXIMUM_READER_TOKENS: Final = 24_000
 MAXIMUM_VERSION_LENGTH: Final = 64  # The column that keeps it.
 RETRY_DELAY_SECONDS: Final = 1.0
 NO_CASE: Final = UUID(int=0)
-# Treated like every other malformed answer. The name says that more room could have helped.
+# Only in a comparison: more room could have helped. It means the same as "malformed_answer".
 CUT_OFF: Final = "malformed_answer:cut_off"
 
 Sleep = Callable[[float], Awaitable[None]]

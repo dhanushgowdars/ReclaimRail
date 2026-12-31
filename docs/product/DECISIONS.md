@@ -463,3 +463,12 @@ The owner merged [57](https://github.com/dhanushgowdars/ReclaimRail/pull/57) (`m
 | --- | --- | --- |
 | DEC-283 | **The three choices of Package 1 are confirmed:** no permission for a letter while recovery is switched off; contradictory reports about a letter keep or restore the contact count once and go to a person; 15 minutes until the rules look again after a returned contact. This closes point 58. | Owner, 30 December 2026. |
 | DEC-284 | **The reader of messages gets the mode `assist`:** off by default, Test Mode only, and an answer can only add care (invariant 10). A stop that only a model saw holds recovery until a person decides; it does not end contact (`DEC-241`). | Owner, 30 December 2026: "OFF-BY-DEFAULT, TEST-MODE-ONLY". **Session's choice, the more careful one:** `assist` needs **the same five gates as `live`**. None has passed, so nothing can switch it on. Whether fewer gates are enough beside a Test Mode key is the owner's decision (`PROGRESS.md`, point 59). |
+
+## From simulation to the real provider: T-173, T-170 and the preparation, 31 December 2026
+
+The owner merged [58](https://github.com/dhanushgowdars/ReclaimRail/pull/58) and [59](https://github.com/dhanushgowdars/ReclaimRail/pull/59) (`main` at `c1176c0`) and approved two corrections and the preparation of the Test Mode run. T-116 is not run, no provider is asked, no gate is changed.
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| DEC-285 | **The second calculation leaves out `newest_answer_may_be_old` only if Razorpay's own signed word named the same total just before and the result is the same without our answer** (T-173). This closes point 61. | Owner, 31 December 2026: "narrowly scoped correction", without "weakening financial safeguards or hiding uncertainty". **Session's choice, the narrower one:** the first idea asked only whether the amounts change. Our own answer alone never proves that a refund failed. |
+| DEC-286 | **The privacy step before an outside model gets version `p2`** (T-170): a short list of plain words stays, every unknown word is still hidden. | Owner, 31 December 2026. The version is part of the reader that a gate or mode names, so nothing given to `p1` counts for `p2`. No gate has passed. |

@@ -1219,7 +1219,7 @@ Built and off. **Not switched on anywhere, and it cannot be today** (`DEC-284`).
 - **Gates:** the same five as `live`, for exactly this reader. None has passed. It follows on `shadow` only, and `live` follows on `shadow` only, so `assist` is no way around it. Gates and mode are asked before the request and **again in the transaction of the effect**; if they changed or cannot be read, the answer is only compared.
 - The pause of an answer has the clock of 24 hours (table above), and never ends by itself. If a person has read the message already, nothing is added.
 - No answer, a refused one, or a quote that is not in the text: the rules apply alone. Many refused answers send the part back to `shadow` and leave a notice.
-- **Limit:** contact is not held while the model is still reading. What the rules let go on can go on until the answer is there, normally some seconds.
+- **Limit:** contact is not held while the model is still reading. What the rules let go on can go on until the answer is there: normally some seconds, up to 60 minutes when a limit of the provider is used up, and without end if no answer comes (T-175).
 - A stored decision has `changed_the_decision: true` if only such care holds the purchase, and the recovery receipt names the reasons `asked_for_by_a_model`.
 - The receipt says `mode` and what was `changed`, for example `["payment_check", "held:says_paid"]`. `shadow: false` on a reading means "could add care"; **who** read stands in `reader`.
 

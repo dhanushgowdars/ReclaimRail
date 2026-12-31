@@ -24,8 +24,8 @@ Several answers in a row that may all be old are judged together; before, only t
 
 **The trial** (`trial.py`, output in `result.txt`): four times 14,852 stories with questions close to the refund events.
 
-- With all events no answer that became certain is wrong (0 of 713, 0 of 627, 0 of 563). Nothing but this doubt changed.
-- With 30% of the refund events lost, 357 became certain and 22 of them are wrong. In these the words before
+- With all events 712, 623 and 557 more answers are certain, and none of them is wrong. Nothing but this doubt changed.
+- With 30% of the refund events lost, 342 more are certain and 22 of them are wrong. In these the words before
   our last answer lead to the same wrong amount. A lost event stays unseen.
 - **Against us, before and after alike:** 20, 145 and 564 answers are certain and wrong although no event was lost. An old
   answer that still names the higher total after a failed refund is taken for a new return. That is T-174. It is

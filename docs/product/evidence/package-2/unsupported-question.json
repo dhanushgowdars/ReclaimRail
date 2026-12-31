@@ -1,0 +1,52 @@
+{
+  "label": "OFFLINE FIXTURE, NO MODEL WAS ASKED",
+  "customer_wrote": "When will my order arrive?",
+  "mode_of_the_shop": "assist",
+  "gates": "handed over by the test",
+  "answers_played_back": 1,
+  "written_answer": {
+    "claims": [],
+    "languages": [
+      "en"
+    ],
+    "understood": "nothing",
+    "unread": [
+      {
+        "reason": "unclear",
+        "quote": "When will my order arrive?"
+      }
+    ]
+  },
+  "rules_alone": {
+    "held_for_a_person_because": [
+      "not_understood"
+    ],
+    "contact_ended": false,
+    "payment_check": false
+  },
+  "after_the_answer": {
+    "held_for_a_person_because": [
+      "not_understood"
+    ],
+    "added_by_the_answer": "nothing",
+    "contact_ended": false,
+    "payment_check": false,
+    "answer_was": "compared",
+    "a_new_link_went_out_in_the_simulation": false
+  },
+  "a_person_sees": {
+    "detected": [],
+    "uncertain": [
+      "The model could not place a part of it."
+    ],
+    "done": [
+      "No new link or message for this purchase until a person has read it."
+    ],
+    "why_a_person": [
+      "Not everything in the message was understood."
+    ],
+    "next_step": "Read the message and answer the customer as the shop.",
+    "ai": "The model says that it did not understand the message.",
+    "acknowledgement": "Thank you for your message. A person at the shop will read it."
+  }
+}

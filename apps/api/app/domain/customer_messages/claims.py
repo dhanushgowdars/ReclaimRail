@@ -186,6 +186,8 @@ class ReadingMeter:
     lookups: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    # Why a model left a part of the message unread. Kinds only, never the words.
+    unread: tuple[str, ...] = ()
 
     def answered(
         self, *, served_model: str, input_tokens: int | None, output_tokens: int | None

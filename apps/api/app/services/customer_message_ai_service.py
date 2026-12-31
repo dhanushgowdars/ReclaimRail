@@ -1,7 +1,9 @@
 """Let an AI read a stored message next to the rules, and write down how the two differ.
 
-Without effect, always: this module can change its own queue, its receipts and its counters, and
-nothing else. No pause ends or begins here, and no contact, payment or approval is touched.
+In "recorded" and "shadow" it has no effect: only its own queue, receipts and counters change. In
+"assist" an answer can also add care: hold recovery of this purchase until a person has read the
+message, and ask for a look at the payment (``add_caution``). It never ends a pause or contact, and
+no payment, approval, amount or message is touched in any mode. What the rules did stays.
 
 **A reader that asks a provider needs a passed gate for exactly this reader**, and none has passed.
 ``gates`` is a parameter of the code. No setting, variable, table or request reaches it. It is asked
@@ -14,7 +16,8 @@ One request goes like this:
 3. finish: only the holder of the lease may; anybody later is counted and not used.
 
 A worker that dies between 1 and 3 leaves an attempt that nobody can judge. It is marked "unknown",
-stays counted in full, and the job is tried again. That is safe because reading has no effect.
+stays counted in full, and the job is tried again. That is safe: before 3 nothing has an effect, and
+3 happens once.
 """
 
 import hashlib
@@ -71,6 +74,7 @@ from app.services.customer_message_ai_modes import (
     AIModes,
     AnswerRecord,
     Gates,
+    ReaderMode,
     no_gate_has_passed,
 )
 from app.services.customer_message_limits import (
@@ -86,6 +90,8 @@ from app.services.customer_message_readers import (
     attempt_reading,
 )
 from app.services.customer_message_service import (
+    DEFAULT_PAUSE_LIMIT,
+    add_caution,
     audit_message,
     check_all,
     load_payment_facts,
@@ -119,6 +125,8 @@ class AIReadingPolicy(PausePolicy):
     max_attempts: int = 3
     timeout: timedelta = timedelta(seconds=20)
     max_output_tokens: int = 2_048
+    # For a pause that only an AI asked for, like for one that only language caused.
+    pause_limit: timedelta = DEFAULT_PAUSE_LIMIT
 
 
 def policy_from(settings: Settings) -> AIReadingPolicy:
@@ -127,6 +135,7 @@ def policy_from(settings: Settings) -> AIReadingPolicy:
         max_attempts=settings.customer_message_ai_max_attempts,
         timeout=timedelta(seconds=settings.customer_message_ai_timeout_seconds),
         max_output_tokens=settings.customer_message_ai_max_output_tokens,
+        pause_limit=timedelta(hours=settings.customer_message_pause_hours),
     )
 
 
@@ -137,7 +146,7 @@ class OutsideReader:
     reader: MessageReader
     provider: str
     model: str
-    # What really runs: saved answers, or a provider. Neither has an effect.
+    # The most that this reader may do here: play saved answers, compare, or add care.
     mode: AIMode = AIMode.SHADOW
     gates: Gates = no_gate_has_passed
 
@@ -172,13 +181,18 @@ MOST_OF_A_VERSION: Final = 64
 
 
 def outside_reader(
-    transport: StructuredTransport, *, gates: Gates = no_gate_has_passed
+    transport: StructuredTransport,
+    *,
+    gates: Gates = no_gate_has_passed,
+    mode: AIMode = AIMode.SHADOW,
 ) -> OutsideReader:
     """The only way to build one, so no reader can skip the privacy step or repeat by itself.
 
-    Only saved answers go without a gate. Every other transport counts as a provider, also one
-    that nobody here knows.
+    Only saved answers go without a gate, and they never have an effect. Every other transport
+    counts as a provider, also one that nobody here knows.
     """
+    if mode not in {AIMode.SHADOW, AIMode.ASSIST}:
+        raise ValueError("A reader of messages compares or assists")
     reader = PrivateReader(SingleCallReader(transport, retries=0))
     if len(reader.version) > MOST_OF_A_VERSION:
         # It is found out here and not after a paid request whose answer cannot be stored.
@@ -188,7 +202,7 @@ def outside_reader(
         reader if saved else GatedReader(reader, gates),
         transport.provider_name,
         transport.model_name,
-        AIMode.RECORDED if saved else AIMode.SHADOW,
+        AIMode.RECORDED if saved else mode,
         gates,
     )
 
@@ -220,9 +234,11 @@ def reader_from(settings: Settings, *, gates: Gates = no_gate_has_passed) -> Out
     if settings.customer_message_ai_mode == "recorded":
         return outside_reader(RecordedTransport())
     try:
-        return outside_reader(shadow_transport(settings), gates=gates)
+        return outside_reader(
+            shadow_transport(settings), gates=gates, mode=AIMode(settings.customer_message_ai_mode)
+        )
     except ValueError as error:
-        LOGGER.error("The shadow reader of messages stays off: %s", error)
+        LOGGER.error("The reader of messages stays off: %s", error)
         return None
 
 
@@ -260,6 +276,8 @@ class _Claim:
     reserved_tokens: int
     started_at: datetime
     give_up_at: datetime
+    # The mode of the shop when the request began.
+    began: ReaderMode
 
 
 def expected_tokens(text: str, policy: AIReadingPolicy) -> int:
@@ -381,6 +399,7 @@ async def _claim(
             reserved_tokens=tokens,
             started_at=now,
             give_up_at=job.give_up_at,
+            began=in_force,
         )
 
 
@@ -460,8 +479,8 @@ async def _note_the_answer(
 ) -> None:
     """Keep whether the answer could be used. Many refused ones in live send the part back.
 
-    When that cannot be kept, the comparison is stored without it: the answer has no effect, and
-    asking a second time would only cost another request.
+    When that cannot be kept, the reading is stored without it: asking a second time would only
+    cost another request.
     """
     store = StoredModes(session)
     try:
@@ -472,7 +491,7 @@ async def _note_the_answer(
                     call_id=f"customer-message-attempt:{claim.attempt_id}",
                     account_id=claim.account_id,
                     part=AIPart.MESSAGE_READER,
-                    mode=outside.mode,
+                    mode=claim.began.mode,
                     mode_version=stored.version if stored is not None else 0,
                     fate=fate_of(attempt.failure),
                     reason=attempt.failure[:200] if attempt.failure is not None else None,
@@ -481,6 +500,24 @@ async def _note_the_answer(
             )
     except SQLAlchemyError as error:
         LOGGER.error("What became of an answer was not kept: %s", type(error).__name__)
+
+
+async def _may_add_care(session: AsyncSession, *, claim: _Claim, outside: OutsideReader) -> bool:
+    """The gates and the mode of the shop once more, right before the effect. In doubt: no."""
+    if not claim.began.mode.adds_care:
+        return False
+    modes = AIModes(StoredModes(session), ceiling=outside.mode, gates=outside.gates)
+    try:
+        async with without_long_waits(session):
+            return await modes.may_count(
+                claim.account_id,
+                AIPart.MESSAGE_READER,
+                reader_version=outside.version,
+                began=claim.began,
+            )
+    except SQLAlchemyError as error:
+        LOGGER.error("The mode cannot be read before an effect: %s", type(error).__name__)
+        return False
 
 
 async def _finish(
@@ -553,7 +590,8 @@ async def _finish(
             )
 
         ai_checked = checked(reading)
-        await save_reading(
+        assists = reading is not None and await _may_add_care(session, claim=claim, outside=outside)
+        saved = await save_reading(
             session,
             message_id=claim.message_id,
             reader=outside.reader.name,
@@ -561,7 +599,7 @@ async def _finish(
             reading=reading,
             checked=ai_checked,
             failure=attempt.failure,
-            shadow=True,
+            shadow=not assists,
             read_at=now,
             receipt=attempt.receipt(),
         )
@@ -574,11 +612,23 @@ async def _finish(
         if reading is None:
             _end(job, state="fell_back", reason=attempt.failure, at=now)
             return JobResult.FELL_BACK
+        changed: tuple[str, ...] = ()
+        if assists and saved:
+            changed = await add_caution(
+                session,
+                message_id=claim.message_id,
+                reader=outside.version,
+                subject=subject,
+                caution=caution_for(reading, ai_checked),
+                at=now,
+                pause_limit=policy.pause_limit,
+            )
+        mode = AIMode.ASSIST if assists else AIMode.SHADOW
         rules = read_by_rules(claim.request.text)
         receipt: dict[str, object] = {
             "version": RECEIPT_VERSION,
-            "mode": "shadow",
-            "changed": "nothing",
+            "mode": mode.value,
+            "changed": list(changed) or "nothing",
             "recorded_answer": outside.mode is AIMode.RECORDED,
             "compared_at": now.isoformat(),
             "readers": {
@@ -605,8 +655,8 @@ async def _finish(
             actor=RecoveryAuditActor.AGENT,
             data={
                 "message_id": str(claim.message_id),
-                "mode": "shadow",
-                "changed": "nothing",
+                "mode": mode.value,
+                "changed": list(changed) or "nothing",
                 "proposal": receipt["proposal"],
                 "provider": outside.provider,
                 "served_model": meter.served_model,

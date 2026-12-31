@@ -246,9 +246,110 @@ async def test_two_people_cannot_move_it_at_once(desk: Desk) -> None:
                                   expected_version=0, by="ravi", reason="x", now=NOW)  # fmt: skip
 
 
-def test_only_live_answers_can_have_an_effect() -> None:
+def test_only_live_answers_count_and_assist_can_only_add_care() -> None:
     assert [mode for mode in AIMode if mode.answers_count] == [AIMode.LIVE]
-    assert [mode for mode in AIMode if mode.asks_a_provider] == [AIMode.SHADOW, AIMode.LIVE]
+    assert [mode for mode in AIMode if mode.adds_care] == [AIMode.ASSIST, AIMode.LIVE]
+    asking = [AIMode.SHADOW, AIMode.ASSIST, AIMode.LIVE]
+    assert [mode for mode in AIMode if mode.asks_a_provider] == asking
+
+
+# --- Assist: the same gates as live, for the reader of messages only. ----------------------------
+
+
+@pytest.mark.asyncio
+async def test_today_nothing_can_be_switched_to_assist() -> None:
+    store = ModesInMemory()
+    for stored in AIMode:
+        if stored is AIMode.LIVE:
+            continue  # Down from live is always possible, and live itself cannot be reached.
+        store.modes[SHOP, READER] = PartMode(SHOP, READER, stored, VERSION, version=1)
+        desk = Desk(store)
+        with pytest.raises(ModeRefusedError) as refused:
+            await desk.move(AIMode.ASSIST)
+        assert refused.value.refusal is ModeRefusal.GATES_MISSING
+        assert refused.value.missing == tuple(Gate)
+        # A row that nobody was allowed to write has no effect either.
+        assert (await desk.mode()).adds_care is False
+
+
+@pytest.mark.parametrize("missing", list(Gate))
+@pytest.mark.asyncio
+async def test_one_missing_gate_is_enough_to_refuse_assist(desk: Desk, missing: Gate) -> None:
+    desk.passed = passes(*Gate)
+    await desk.move(AIMode.SHADOW)
+    desk.passed = passes(*(gate for gate in Gate if gate is not missing))
+    with pytest.raises(ModeRefusedError) as refused:
+        await desk.move(AIMode.ASSIST)
+    assert refused.value.missing == (missing,)
+
+
+@pytest.mark.asyncio
+async def test_assist_follows_only_on_shadow_of_the_same_reader(desk: Desk) -> None:
+    desk.passed = (*passes(*Gate), *passes(*Gate, version="v3"))
+    await desk.move(AIMode.RECORDED)
+    with pytest.raises(ModeRefusedError) as refused:
+        await desk.move(AIMode.ASSIST)
+    assert refused.value.refusal is ModeRefusal.ASSIST_NOT_FROM_SHADOW
+    await desk.move(AIMode.SHADOW)
+    with pytest.raises(ModeRefusedError):
+        await desk.move(AIMode.ASSIST, version="v3")
+    assert (await desk.move(AIMode.ASSIST)).mode is AIMode.ASSIST
+    # Live still follows on shadow only, so assist is no way around it.
+    with pytest.raises(ModeRefusedError) as refused:
+        await desk.move(AIMode.LIVE)
+    assert refused.value.refusal is ModeRefusal.NOT_FROM_SHADOW
+
+
+@pytest.mark.parametrize("part", sorted(set(AIPart) - {READER}))
+@pytest.mark.asyncio
+async def test_no_other_part_can_assist(desk: Desk, part: AIPart) -> None:
+    desk.passed = passes(*Gate, part=part)
+    desk.store.modes[SHOP, part] = PartMode(SHOP, part, AIMode.SHADOW, VERSION, version=1)
+    with pytest.raises(ModeRefusedError) as refused:
+        await desk.move(AIMode.ASSIST, part=part)
+    assert refused.value.refusal in {
+        ModeRefusal.NO_ASSIST_FOR_THIS_PART,
+        ModeRefusal.NOT_STORED_YET,
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_gate_that_is_taken_back_ends_assist_at_once(desk: Desk) -> None:
+    desk.passed = passes(*Gate)
+    await desk.move(AIMode.SHADOW)
+    await desk.move(AIMode.ASSIST)
+    began = await desk.modes.current(SHOP, READER, reader_version=VERSION)
+    may = desk.modes.may_count
+    assert await may(SHOP, READER, reader_version=VERSION, began=began)
+    desk.passed = passes(Gate.BUDGET)
+    assert not (await desk.mode()).adds_care
+    assert not await desk.modes.may_count(SHOP, READER, reader_version=VERSION, began=began)
+
+
+@pytest.mark.parametrize("mode", [AIMode.ASSIST, AIMode.LIVE])
+@pytest.mark.asyncio
+async def test_an_open_notice_ends_every_mode_with_an_effect(desk: Desk, mode: AIMode) -> None:
+    desk.passed = passes(*Gate)
+    stored = PartMode(SHOP, READER, mode, VERSION, version=1)
+    desk.store.modes[SHOP, READER] = stored
+    assert await desk.mode() is mode
+    desk.store.modes[SHOP, READER] = replace(stored, open_notice=TOO_MANY_REFUSED)
+    assert await desk.mode() is AIMode.OFF
+
+
+@pytest.mark.asyncio
+async def test_refused_answers_send_assist_back_to_shadow_and_a_person_has_to_look(
+    desk: Desk,
+) -> None:
+    desk.passed = passes(*Gate)
+    await desk.move(AIMode.SHADOW)
+    await desk.move(AIMode.ASSIST)
+    results = [await desk.answer(AnswerFate.REFUSED) for _ in range(11)]
+    assert results[:10] == [None] * 10
+    assert results[10] is not None and results[10].mode is AIMode.SHADOW
+    with pytest.raises(ModeRefusedError) as refused:
+        await desk.move(AIMode.ASSIST)
+    assert refused.value.refusal is ModeRefusal.NOTICE_OPEN
 
 
 # --- Going back. -------------------------------------------------------------------------------

@@ -1,0 +1,39 @@
+{
+  "decision": null,
+  "reason": "Which model reads customer messages best beside the written rules, on the way the product uses: privacy step, one request, our checks?",
+  "dataset": "development-v2",
+  "seal_sha256": null,
+  "max_output_tokens": 2048,
+  "timeout_seconds": 20,
+  "seconds_between_messages": 8,
+  "candidates": [
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "max_requests": 45,
+      "max_tokens": 150000,
+      "price": {
+        "currency": "USD",
+        "input_per_million": 0.15,
+        "output_per_million": 0.6
+      },
+      "price_source": "third-party sites, 24 December 2026, as in message-pilots/round-2/plan.json. Check again before a run",
+      "free_limits": {
+        "requests_per_day": 100,
+        "tokens_per_day": 200000,
+        "tokens_per_minute": 8000
+      },
+      "limits_source": "headers of the second run (message-pilots/round-2/start.json) and DEC-115, 24 December 2026"
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.6-flash",
+      "max_requests": 45,
+      "max_tokens": 150000,
+      "price": null,
+      "price_source": "none in this repository. The owner writes it down before an approval",
+      "free_limits": null,
+      "limits_source": "none in this repository. The owner writes them down before an approval"
+    }
+  ]
+}

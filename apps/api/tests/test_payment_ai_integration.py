@@ -969,12 +969,16 @@ async def test_an_opinion_that_cannot_be_stored_leaves_the_choice_of_the_rules(
 async def test_a_slow_look_loses_nothing_by_the_question(
     shop: Shop, use: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The facts are read once. A second look would have no time left."""
+    """The facts are read once. A second look would have no time left.
+
+    The times are longer than in the product, so that a slow computer does not decide the result.
+    """
+    monkeypatch.setattr(decision_intelligence, "SECONDS_FOR_A_LOOK", 8.0)
     real, looked = decision_intelligence.options_of_case, []
 
     async def slow(*given: Any, **named: Any) -> Any:
         looked.append(1)
-        await asyncio.sleep(1.6)
+        await asyncio.sleep(4.2)
         return await real(*given, **named)
 
     monkeypatch.setattr(decision_intelligence, "options_of_case", slow)

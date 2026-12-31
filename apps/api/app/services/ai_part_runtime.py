@@ -1,7 +1,7 @@
 """Which reader stands behind each part of the AI here, and how far the settings let it go."""
 
 from app.core.config import Settings
-from app.domain.customer_messages.ai_modes import AIMode, AIPart
+from app.domain.customer_messages.ai_modes import MAY_ASSIST, AIMode, AIPart, lower_of
 from app.integrations.groq import create_groq_evidence_investigator
 from app.integrations.investigator import EvidenceInvestigatorProvider
 from app.services import payment_intelligence, shadow_diagnosis
@@ -47,10 +47,12 @@ def ceiling_of(part: AIPart, settings: Settings) -> AIMode:
         return shadow_diagnosis.explanation_ceiling(settings)
     if part is AIPart.RECOVERY_STRATEGIST:
         return AIMode(settings.recovery_strategist_mode)
-    return AIMode(settings.customer_message_ai_mode)
+    allowed = AIMode(settings.customer_message_ai_mode)
+    # Both parts share the setting. Only the reader of messages can assist.
+    return allowed if part in MAY_ASSIST else lower_of(allowed, AIMode.SHADOW)
 
 
 def has_use_of(part: AIPart, mode: AIMode, settings: Settings) -> bool:
     """Whether this part does anything in this mode here. A part whose reader asks a provider has
     no saved answers, so "recorded" would look switched on and nothing would run."""
-    return mode is not AIMode.RECORDED or ceiling_of(part, settings) is not AIMode.SHADOW
+    return mode is not AIMode.RECORDED or not ceiling_of(part, settings).asks_a_provider

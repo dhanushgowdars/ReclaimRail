@@ -1,0 +1,73 @@
+{
+  "label": "OFFLINE FIXTURE, NO MODEL WAS ASKED",
+  "customer_wrote": "The payment failed, please no",
+  "mode_of_the_shop": "assist",
+  "gates": "handed over by the test",
+  "answers_played_back": 1,
+  "written_answer": {
+    "claims": [
+      {
+        "kind": "stop_contact",
+        "certainty": "stated",
+        "quote": "please no"
+      }
+    ],
+    "languages": [
+      "en"
+    ],
+    "understood": "all",
+    "unread": []
+  },
+  "rules_alone": {
+    "held_for_a_person_because": [],
+    "contact_ended": false,
+    "payment_check": true
+  },
+  "after_the_answer": {
+    "held_for_a_person_because": [
+      "unsure_stop"
+    ],
+    "added_by_the_answer": [
+      "held:unsure_stop"
+    ],
+    "contact_ended": false,
+    "payment_check": true,
+    "answer_was": "compared",
+    "a_new_link_went_out_in_the_simulation": false
+  },
+  "a_person_sees": {
+    "detected": [
+      {
+        "seen_by": "rules",
+        "says": "The customer says that the payment failed or was not made.",
+        "words": "payment failed",
+        "clear": true,
+        "confirmed": false,
+        "our_records": "Our records are older than this message.",
+        "evidence_ids": []
+      },
+      {
+        "seen_by": "model",
+        "says": "The customer wants no more messages.",
+        "words": "please no",
+        "clear": true,
+        "confirmed": false,
+        "our_records": "Only the customer can know this.",
+        "evidence_ids": []
+      }
+    ],
+    "uncertain": [
+      "The customer says that the payment failed or was not made. Our records are older than this message."
+    ],
+    "done": [
+      "A new look at the payment at Razorpay was asked for.",
+      "No new link or message for this purchase until a person has read it."
+    ],
+    "why_a_person": [
+      "The customer may want no more messages. Only the model saw this."
+    ],
+    "next_step": "Read the message first of all and decide whether it is a stop.",
+    "ai": "A model read it as well and asked for more care. That was added.",
+    "acknowledgement": "Thank you for your message. A person at the shop will read it."
+  }
+}

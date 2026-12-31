@@ -532,7 +532,7 @@ The e-mail adapter of the Payment Lab (`integrations/resend/recovery_email.py`) 
 | Part | Now | Comes when | Rows |
 | --- | --- | --- | --- |
 | Documents | this batch | - | - |
-| Delivery and going on | scopes 1 and 2 merged (`c960160`), scope 3 built as Package 1 (`DEC-279` to `DEC-281`) | the owner's merge of Package 1 | T-162, T-154 |
+| Delivery and going on | scopes 1 and 2 merged (`c960160`), scope 3 built as Package 1 (`DEC-279` to `DEC-281`) | merged, [57](https://github.com/dhanushgowdars/ReclaimRail/pull/57) | T-162, T-154 |
 | Fixed hint for a cause | after it, off by default | only for a cause that evidence proves, and only for a step that exists; an unknown cause gets no guess | AR-02, T-24 |
 | Other hours, other route | later | Razorpay's behaviour was seen (step 9) | AR-03, AR-07 |
 | More options for the strategist | later | hints, hours or route can be carried out | T-159, AR-03 |
@@ -552,7 +552,7 @@ The e-mail adapter of the Payment Lab (`integrations/resend/recovery_email.py`) 
 
 Files of 1, 2 and 5 do not overlap, so these three can start together. 3 waits for 1 and 2. 4 can run beside 1 and 5, after 2 in the same session. The hint of Task D has no scope yet, because it depends on what 3 shows.
 
-**6. The rest of the submission, in this order** (`DEC-282`, 30 December 2026). None of these parts is started by it; each needs its own start: the reader of messages as a help (Test Mode only) → the Razorpay Test Mode run (needs T-116 first, or an exception) → the evaluation of the model on at least 120 independent messages → the commercial effect in one declared simulation → the pages → hosting, README, video and submission. E5 to E7 are checked on the way. This names the order of work that was approved already and drops nothing.
+**6. The rest of the submission, in this order** (`DEC-282`, 30 December 2026). None of these parts is started by it; each needs its own start: the reader of messages as a help (Test Mode only; **built as Package 2, closed by its gates,** `DEC-284`) → the Razorpay Test Mode run (needs T-116 first, or an exception) → the evaluation of the model on at least 120 independent messages → the commercial effect in one declared simulation → the pages → hosting, README, video and submission. E5 to E7 are checked on the way. This names the order of work that was approved already and drops nothing.
 
 #### What B4 and C4 do
 

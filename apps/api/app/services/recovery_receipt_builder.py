@@ -15,7 +15,11 @@ from uuid import UUID
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.customer_message import CustomerMessage, CustomerMessageReading
+from app.db.models.customer_message import (
+    CustomerMessage,
+    CustomerMessageAIJob,
+    CustomerMessageReading,
+)
 from app.db.models.original_order import RecoveryCredit
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_lab import PaymentLabRun
@@ -34,6 +38,7 @@ from app.db.models.recovery_outcome import (
     RecoveryOutcomeObservation,
     RecoveryOutcomeStatus,
 )
+from app.domain.customer_messages.baseline import RuleReader
 from app.domain.purchase_investigation.connections import find_connections
 from app.domain.purchase_investigation.facts import (
     ORDER_VISIBILITY,
@@ -219,10 +224,11 @@ async def _messages(
     """What the rules read in the messages, and apart from it what a model read."""
     rows = (
         await session.execute(
-            select(CustomerMessage, CustomerMessageReading)
+            select(CustomerMessage, CustomerMessageReading, CustomerMessageAIJob.receipt)
             .outerjoin(
                 CustomerMessageReading, CustomerMessageReading.message_id == CustomerMessage.id
             )
+            .outerjoin(CustomerMessageAIJob, CustomerMessageAIJob.message_id == CustomerMessage.id)
             .where(
                 CustomerMessage.purchase_id.in_(purchase_ids),
                 CustomerMessage.received_at <= as_of,
@@ -235,7 +241,7 @@ async def _messages(
     ).tuples()
     messages: dict[UUID, Section] = {}
     by_model: list[object] = []
-    for message, reading in rows:
+    for message, reading, compared in rows:
         listed = messages.setdefault(
             message.id,
             {
@@ -243,6 +249,12 @@ async def _messages(
                 "sent_at": message.sent_at,
                 "asked_to_stop": message.contact_stopped,
                 "review_reasons": list(message.review_reasons),
+                # Those of them that only a model saw. Named only if there are some ("assist").
+                **(
+                    {"asked_for_by_a_model": list(message.ai_review_reasons)}
+                    if message.ai_review_reasons
+                    else {}
+                ),
                 "answered_by_a_person": message.resolved_at is not None,
                 "read_by": None,
                 "claims": [],
@@ -251,7 +263,7 @@ async def _messages(
         if reading is None:
             continue
         sources.append(bind("message_reading", reading))
-        if not reading.shadow:
+        if reading.reader == RuleReader.name:
             listed["read_by"] = f"{reading.reader}/{reading.reader_version}"
             listed["claims"] = _reading_claims(reading)
             continue
@@ -266,8 +278,9 @@ async def _messages(
                 "recorded_answer": receipt.get("recorded_answer"),
                 "outcome": reading.outcome,
                 "claims": _reading_claims(reading),
-                # Shadow mode: the reading is compared and changes nothing.
-                "used": False,
+                # It added care ("assist"). An answer that was only compared, or that had nothing
+                # to add to the rules, was not used.
+                "used": not reading.shadow and (compared or {}).get("changed") != "nothing",
             }
         )
     missing += [

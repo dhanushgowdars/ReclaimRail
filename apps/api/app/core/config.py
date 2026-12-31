@@ -368,10 +368,10 @@ class Settings(BaseSettings):
     customer_message_daily_limit_per_purchase: int = Field(default=20, ge=1, le=1_000)
     customer_message_daily_limit_per_shop: int = Field(default=5_000, ge=1, le=1_000_000)
     # "recorded" compares the rules with saved answers to invented messages, without a network.
-    # "shadow" is built and may not ask anybody: the budget gate has not passed, and no setting
-    # passes it. Then nothing leaves, whatever key and model stand here. There is no "live".
-    customer_message_ai_mode: Literal["off", "recorded", "shadow"] = "off"
-    # Only for shadow. Without a default, so that nobody asks a model that was not chosen.
+    # "shadow" compares, "assist" may add care. Neither may ask anybody: no gate has passed, and no
+    # setting passes one. Nothing leaves, whatever key and model stand here. There is no "live".
+    customer_message_ai_mode: Literal["off", "recorded", "shadow", "assist"] = "off"
+    # Only for shadow and assist. Without a default, so nobody asks a model that was not chosen.
     customer_message_ai_provider: Literal["groq", "gemini"] | None = None
     # Longer names do not fit the version that is stored with each reading.
     customer_message_ai_model: str | None = Field(default=None, min_length=1, max_length=51)
@@ -602,7 +602,7 @@ class Settings(BaseSettings):
         if self.customer_message_ai_mode == "recorded" and self.app_env == "production":
             raise ValueError("Recorded answers are for invented messages, not for production")
         if problems := self.message_shadow_problems():
-            raise ValueError(f"The shadow reader of messages cannot start: {'; '.join(problems)}")
+            raise ValueError(f"The reader of messages cannot start: {'; '.join(problems)}")
         if problems := self.payment_ai_problems():
             raise ValueError(
                 f"A model beside the payment rules cannot start: {'; '.join(problems)}"
@@ -687,9 +687,9 @@ class Settings(BaseSettings):
         return [problem for problem, fulfilled in rules.items() if not fulfilled]
 
     def message_shadow_problems(self) -> list[str]:
-        """Why the shadow reader may not start. Passing here is not enough: whether a request may
-        leave is decided by the gates of the part."""
-        if self.customer_message_ai_mode != "shadow":
+        """Why a reader that asks a provider may not start. Passing here is not enough: whether a
+        request may leave, and whether an answer may add care, is decided by the gates."""
+        if self.customer_message_ai_mode not in {"shadow", "assist"}:
             return []
         return self._asking_problems(
             "customer_message_ai", self.customer_message_ai_provider, self.customer_message_ai_model

@@ -621,6 +621,21 @@ async def record_operator_answer(
     )
 
 
+async def newer_yes(session: AsyncSession, *, purchase_ids: Collection[UUID]) -> bool:
+    """A person recorded a yes after the last stop for this purchase."""
+    newest = await session.scalar(
+        select(ContactPermission.decision)
+        .where(
+            ContactPermission.purchase_id.in_(purchase_ids),
+            # The yes of an order never outweighs a stop.
+            ContactPermission.source != ContactPermissionSource.SHOP_ORDER.value,
+        )
+        .order_by(ContactPermission.sequence.desc())
+        .limit(1)
+    )
+    return newest == "granted"
+
+
 async def permission_history(
     session: AsyncSession, *, purchase_id: UUID
 ) -> list[ContactPermission]:

@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import Select, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
@@ -71,7 +71,13 @@ from app.services.ai_contribution import (
     ReadClaim,
     describe_contribution,
 )
-from app.services.contact_permission_service import PERMISSION_WAIT, belongs_to_payment_lab
+from app.services.contact_permission_service import (
+    MAY_BE_A_STOP,
+    PERMISSION_WAIT,
+    belongs_to_payment_lab,
+    known_people,
+    written_by_one_of,
+)
 from app.services.payment_check_service import check_purchase_payments_now
 from app.services.purchase_evidence import (
     PurchaseTooLargeError,
@@ -113,6 +119,8 @@ class MessagePause:
     waiting: int = 0
     language_only: bool = False
     shadow_answers: tuple[str, ...] = ()
+    # The rules alone would hold the purchase, too. False: only the care a model asked for does.
+    rules_hold: bool = False
 
 
 @dataclass(frozen=True)
@@ -127,6 +135,43 @@ class DraftDecision:
     suggested: tuple[EvidenceConnection, ...] = ()
     readings: tuple[AIReading, ...] = ()
     investigator: InvestigatorWork | None = None
+
+
+async def _rules_hold(
+    session: AsyncSession, purchase_id: UUID, orders: Select[tuple[UUID]]
+) -> bool:
+    """A message holds this purchase for a reason that the rules saw (see ``recovery_limits``).
+
+    Its own messages do, and those of the same person elsewhere if they may be a stop.
+    """
+    own = CustomerMessage.purchase_id.in_(orders)
+    theirs = written_by_one_of(
+        account_id=await session.scalar(
+            select(
+                func.coalesce(
+                    Purchase.account_id,
+                    # Sometimes only the payment knows its shop.
+                    select(func.max(PaymentAttempt.account_id))
+                    .where(PaymentAttempt.purchase_id == purchase_id)
+                    .scalar_subquery(),
+                )
+            ).where(Purchase.id == purchase_id)
+        ),
+        people=await known_people(session, purchase_id),
+    )
+    rows = await session.execute(
+        select(CustomerMessage.review_reasons, CustomerMessage.ai_review_reasons, own).where(
+            own if theirs is None else or_(own, theirs),
+            func.cardinality(CustomerMessage.review_reasons) > 0,
+            CustomerMessage.resolved_at.is_(None),
+        )
+    )
+    return any(
+        by_rules and (is_own or by_rules & set(MAY_BE_A_STOP))
+        for by_rules, is_own in (
+            (set(reasons) - set(by_model), is_own) for reasons, by_model, is_own in rows.tuples()
+        )
+    )
 
 
 async def _messages(session: AsyncSession, purchase_id: str | None) -> MessagePause:
@@ -157,6 +202,7 @@ async def _messages(session: AsyncSession, purchase_id: str | None) -> MessagePa
         )
         answers.append(str((receipt or {}).get("shadow_answer") or "no_reading"))
     return MessagePause(
+        rules_hold=await _rules_hold(session, UUID(purchase_id), orders),
         waiting=len(kinds),
         language_only=bool(kinds) and all(kind is PauseKind.LANGUAGE_ONLY for kind in kinds),
         shadow_answers=tuple(answers),
@@ -443,8 +489,10 @@ def _ai(draft: DraftDecision, planner: Mapping[str, object] | None) -> dict[str,
     return {
         "contribution": draft.decision.ai.value,
         "useful": draft.decision.ai_useful,
-        # The rules decide alone. This is stored so that nobody has to guess.
-        "changed_the_decision": False,
+        # The rules decide. A model can only have asked for the care that holds the purchase
+        # ("assist"). This is stored so that nobody has to guess.
+        "changed_the_decision": "customer_message_open" in draft.decision.selected.reasons
+        and not messages.rules_hold,
         # What came from a model, what code confirmed, and what that added to the rules.
         "record": describe_contribution(
             draft.readings,

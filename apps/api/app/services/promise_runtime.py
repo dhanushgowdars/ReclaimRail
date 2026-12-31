@@ -20,7 +20,7 @@ from app.db.models.payment_promise import PaymentPromiseRecord
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryCase
 from app.domain.customer_messages.ai_modes import AIMode, AIPart
-from app.domain.customer_messages.baseline import read_by_rules
+from app.domain.customer_messages.baseline import RuleReader, read_by_rules
 from app.domain.customer_messages.claims import CustomerClaim, MessageReading
 from app.domain.promises.promise import HOLDING, ReadingAnswer
 from app.domain.recovery import RecoveryCaseStatus
@@ -130,7 +130,7 @@ async def consider_message(
                 select(CustomerMessageReading)
                 .where(
                     CustomerMessageReading.message_id == message_id,
-                    CustomerMessageReading.shadow.is_(True),
+                    CustomerMessageReading.reader != RuleReader.name,
                 )
                 .order_by(CustomerMessageReading.read_at, CustomerMessageReading.id)
             )
@@ -181,7 +181,7 @@ async def consider_message(
         readings = await session.scalar(
             select(func.count()).where(
                 CustomerMessageReading.message_id == message_id,
-                CustomerMessageReading.shadow.is_(True),
+                CustomerMessageReading.reader != RuleReader.name,
             )
         )
         if readings == len(rows):

@@ -4,8 +4,9 @@ A runbook for one person at a Windows PC. It covers priority "a current Test Mod
 what T-135 and T-137 need. **Nobody has played this run with Razorpay yet.** Only a rehearsal with a simulated Razorpay
 exists (section 9), and that is no Test Mode evidence.
 
-**Before you begin:** the owner must have approved the run. You need about three hours on day 1, and perhaps one hour on
-day 2, at least 24 hours later. No real money moves. Never type a live key anywhere here.
+**Before you begin:** the owner must have approved the run (section 11 has the sentence). You need two and a half to four hours on day 1.
+Day 2, at least 24 hours later, is needed only when no clear failure could be made; it takes one to two and a half hours. No real money
+moves. Never type a live key anywhere here. An agent can do the typing in PowerShell: section 12.
 
 | Word | Meaning |
 | --- | --- |
@@ -45,12 +46,45 @@ All commands are for Windows PowerShell. **"Window A" and so on are PowerShell w
 `git clone https://github.com/dhanushgowdars/ReclaimRail.git`, then `cd ReclaimRail`. Then:
 
 ```powershell
+git fetch origin
+```
+
+```powershell
+git status --short --branch
+```
+
+It must show one line only, beginning with `##`, and without the word "ahead". **Anything else is work of yours: do not reset, clean or stash it.** Leave this
+folder as it is and take a second one beside it, with the same local password for the database:
+
+```powershell
+git worktree add --detach ..\ReclaimRail-test-mode origin/main
+```
+
+```powershell
+Copy-Item .env ..\ReclaimRail-test-mode\.env
+```
+
+```powershell
+cd ..\ReclaimRail-test-mode
+```
+
+With the one line only, no second folder is needed:
+
+```powershell
 git switch main
 ```
 
 ```powershell
-git pull
+git pull --ff-only
 ```
+
+Compare the commit with the one that was approved:
+
+```powershell
+git log -1 --oneline
+```
+
+Then, in the folder that you use:
 
 ```powershell
 cd apps\web
@@ -88,7 +122,11 @@ docker compose up -d --wait postgres redis
 docker compose exec postgres createdb -U reclaimrail reclaimrail_test_mode_run
 ```
 
-The second command says nothing when it worked.
+The second command says nothing when it worked. **"already exists" means an earlier run is still there.** Do not delete it: look first whether its
+evidence was handed over (section 8.3).
+
+These are the same two containers as for your other work. The run has its own database, `reclaimrail_test_mode_run`, and its own number
+of Redis, 5. It touches no other. Never run `docker compose down -v`: that deletes the data of all of them.
 
 **2.4** Type in the key and its secret, in **both** files. In each, find the two lines that end with `RAZORPAY_KEY_ID=` and
 `RAZORPAY_KEY_SECRET=`, and write directly behind the `=`, without spaces or quotation marks. Save and close.
@@ -100,6 +138,8 @@ notepad .env
 ```powershell
 notepad ..\sample-shop\.env
 ```
+
+Nobody else needs these values: put them into no chat, no screenshot and no command. Git ignores all three files.
 
 **2.5** Window B, for the tunnel. It gives you a public HTTPS address without an account:
 
@@ -121,6 +161,8 @@ It contacts nobody and never shows a value. The last line must be `READY. Nobody
 - `WRONG` names the setting. Correct it and run the check again.
 - `LOOK now is outside the contact hours`: messages to the shop leave only from 9:00 to 21:00 in India. Come back then, or set the
   two values that it names in `apps\api\.env`.
+- Before the keys and the tunnel exist, exactly six lines are `WRONG`: twice the key ID and its secret at the product, once the key ID at the
+  shop, and the public address.
 
 ## 3. Two webhooks at Razorpay
 
@@ -171,7 +213,10 @@ uv run --no-project --python 3.11 python shop.py
 
 It says `Sample Shop on http://127.0.0.1:8100`. **Use this window for nothing else,** because it now holds the shop's settings.
 
-**4.4** In the browser open three tabs. For ReclaimRail sign in at <http://127.0.0.1:3000/access> with
+The shop writes its letters into a **test inbox**, a folder on this PC (`apps\sample-shop\inbox\test-mode-run`). It has no way to send
+an e-mail. Before each letter it asks ReclaimRail for a signed permission, and afterwards it reports what became of the letter.
+
+**4.4** In the browser open four tabs. For ReclaimRail sign in at <http://127.0.0.1:3000/access> with
 `RECLAIMRAIL_REVIEWER_ACCESS_CODE` from `apps\web\.env.local`.
 
 The sign-in lasts four hours. If a page suddenly asks for the code again or says "access denied", sign in again and reload.
@@ -179,6 +224,7 @@ The sign-in lasts four hours. If a page suddenly asks for the code again or says
 - the shop: <http://127.0.0.1:8100>
 - the payment lab: <http://127.0.0.1:3000/payment-lab>
 - the cases: <http://127.0.0.1:3000/cases>
+- the test inbox: <http://127.0.0.1:8100/staff/inbox>. Sign in with any name and `SAMPLE_SHOP_STAFF_PASSWORD` from `apps\sample-shop\.env`
 
 **Switch off the sleep mode of the PC** for the run. Keep a table on paper, one row per purchase. You need it on day 2:
 
@@ -190,12 +236,16 @@ of the purchase or the ID of the order. **Copy the addresses:** neither the shop
 
 Rules for everything below:
 
-- Use only Razorpay's test methods. As phone number and e-mail type invented ones, for example `9999999999` and `test@example.com`.
+- Use only Razorpay's test methods. As phone number and e-mail type invented ones: `9999999999` and `test@example.com`.
+- **5.7 and 5.8 have a phone number and an e-mail of their own.** ReclaimRail knows a person by either of the two. A "stop" of this person
+  ends contact for **every** purchase with the same number or address. *Observe:* Razorpay's window may fill in what you typed before, so
+  play these two in a private browser window and look before you go on.
 - **Do not use UPI for a failure.** In Test Mode a cancelled UPI payment counts as paid.
 - Wait two minutes between two failures. Many failures at once look like an outage, and then recovery stops for everybody.
 - Never pay an order again that is already paid.
 - In the shop never press "Start a new payment", "Add a gift wrap" or "Cancel this order". They end what you are testing.
-- In the payment lab never press "Open verified replay", and leave the box about a test e-mail empty.
+- In the payment lab never press "Open verified replay", and leave the box "Send one controlled test-email notification" empty. Then nobody is
+  asked to send a message for the lab.
 - After each step look at the door. No line within two minutes: see section 7.
 
 ## 5. The scenarios
@@ -225,14 +275,15 @@ Play them in this order. The payment that fails unclearly comes first, because i
    - `reason insufficient_funds`: go on with 4.
    - any other reason, no failure, or the card is refused: go to the fallback.
    - `payment.captured`: the order is simply paid. Use the fallback.
-4. Wait two to four minutes and reload the order in the shop until **Complete payment** appears. It stays usable for 60 minutes.
-5. Press it, then **Continue**, then the button **Pay ₹499.00**. If it says "Check again", press that first. Choose **Netbanking** and press **Success**.
+4. Wait two to four minutes and reload the test inbox until **one letter** with the number of this order is there. Open it. The order page now shows
+   **Complete payment** too. The address stays usable for 60 minutes.
+5. Press **Complete payment** in the letter, then **Continue**, then the button **Pay ₹499.00**. If it says "Check again", press that first. Choose **Netbanking** and press **Success**.
 6. Reload the shop. Write down the short name of this payment from the door, for example P3. You need it in 5.5.
 
 | | |
 | --- | --- |
-| Should appear | the shop: "Thank you, your order is paid". <http://127.0.0.1:3000/outcomes>: Rs 499.00 recovered, once. The door: `payment.failed` and `payment.captured` with the **same** order, for example O2 |
-| Certain | after a clear failure the first order is opened again and no link is made. It counts as recovered once |
+| Should appear | one letter in the test inbox, with "Tell us that you have paid" and "Stop messages about this payment". The case page: "Shop reported its letter as handed over. Arrival is not known". After the payment, the shop: "Thank you, your order is paid". <http://127.0.0.1:3000/outcomes>: Rs 499.00 recovered, once. The door: `payment.failed` and `payment.captured` with the **same** order, for example O2 |
+| Certain | after a clear failure the first order is opened again and no link is made. The shop writes one letter, and only with a signed permission of at most 60 seconds. It counts as recovered once |
 | Observe | whether this card fails in Checkout, and with which reason. Whether Razorpay takes the second payment on the order (yes in M1) |
 | Fallback | the order of 5.1, on day 2, section 6. **Do not try more cards.** One more try with the same card is enough |
 
@@ -294,6 +345,8 @@ Without this nobody can answer T-137.
 | Observe | everything about how the payment names its link. That is the question |
 | Fallback | as in 5.3. Without a paid link T-137 stays open |
 
+**Now, before any refund, run the check of 5.9 once.** Only now both recoveries stand in the ledger at the same time.
+
 ### 5.5 A full refund
 
 Take the payment of 5.2 (or of section 6). Write its short name in place of P3.
@@ -343,12 +396,68 @@ Take the payment of the link from 5.4: it is large enough for a part of Rs 24.68
 | Observe | whether it fails at all, and **whether the returned total goes back**. That is the question of T-135 |
 | Fallback | the refund is processed: that is a result, write it down. The part of T-135 about failed refunds then stays **NOT SEEN**. Try no other amounts. Ask Razorpay's support how to make a refund fail |
 
+### 5.7 "I have already paid" holds contact
+
+Needs the card with `insufficient_funds` of 5.2. Without a clear failure ReclaimRail would be silent anyway, and this shows nothing.
+
+1. A **private** browser window, <http://127.0.0.1:8100>. Buy a shirt with the box ticked, then **Pay**. Phone `9999999997`, e-mail `paid@example.com`.
+   Same card as in 5.2. Close Razorpay's window.
+2. **At once, within 30 seconds:** put `/already-paid` behind the address of the order page, press Enter, then **Yes, I have already paid**.
+3. Wait five minutes. Reload the test inbox and the order page (its address without `/already-paid`).
+
+| | |
+| --- | --- |
+| Should appear | "Thank you, we are checking it". No letter with this number in the test inbox, no **Complete payment**. The case page still says that the payment failed |
+| Certain | the words of a customer hold contact until a person has read them. They never make an order paid |
+| Observe | only whether the card fails as before |
+| Fallback | a letter came first: you were too slow. Write it down; 5.8 needs a letter anyway, so go on there with this order and its phone number |
+
+### 5.8 "Stop" ends contact
+
+1. A new **private** window. Buy a shirt with the box ticked. Phone `9999999998`, e-mail `stop@example.com`, same card. Wait for its letter as in 5.2.
+2. In the letter press **Stop messages about this payment**, then **Stop these messages**.
+3. Wait two minutes. In the same window open <http://127.0.0.1:8100>, buy **another** shirt with the box ticked, **the same phone and e-mail**, same card.
+4. Wait five minutes. Look at both case pages and at the test inbox.
+
+| | |
+| --- | --- |
+| Should appear | "We will not write to you about this again". One letter for the first order, **none** for the second. Both cases are closed because the customer asked to stop |
+| Certain | a stop covers this shop's other purchases of the same person too, and an address that is still open is closed |
+| Observe | whether Razorpay gives both payments the phone number that you typed. ReclaimRail knows the person only by that |
+| Fallback | no clear failure: on day 1 buy one shirt with this phone number and e-mail, Netbanking **Failure**. On day 2 approve its question, take its letter, and go on with 2. For the second shirt write down what you see: nobody has tried a stop beside an unclear failure in this run |
+
+### 5.9 Do ledger, receipts and shop agree?
+
+Run this after 5.4, after the last scenario, and **before every stop**. It asks nobody and changes nothing.
+
+```powershell
+uv run python -m studies.test_mode_run verify
+```
+
+For each purchase it compares four things: ReclaimRail's ledger; a second calculation from the stored events alone, by other code (`app/reconciliation`);
+the newest receipt with every record behind it; and the hash of that receipt that the shop keeps in its own database. It also counts letters, deliveries, and
+how often our programs asked Razorpay. It writes `verify-<time>.json` beside `evidence.jsonl`, without personal data.
+
+| After 5.4 | After 5.6 |
+| --- | --- |
+| the order of 5.2: recovered Rs 499.00, 1 entry, receipt `recovered (valid), the shop holds its hash` | returned Rs 499.00, recovered Rs 0.00, receipt `recovery_reversed (valid)` |
+| the order of 5.3: paid Rs 3,499.00, recovered Rs 0.00, `already_paid (valid)` | the same |
+| the order of 5.4: recovered Rs 3,499.00, 1 entry, `recovered (valid)`. The shop has no part in it | the same, if the refund of Rs 24.68 failed |
+
+- `matches`: both calculations say the same. `cannot_be_checked`: nobody can tell yet, for example while a worker is still at it, or after a failed refund (T-173).
+  Wait 15 minutes and run it again. It is no fault, and no proof.
+- `PROBLEM` or `NOT IN ORDER`: **stop, change nothing, keep everything,** and report it.
+- The shop orders are named by their number, `A-1001` and so on. The orders of the lab have the short names of the door.
+
+To see the same in the browser: <http://127.0.0.1:3000/outcomes>, and the receipt on each case page.
+
 ## 6. Day 2: the way without a clear failure
 
 Only for what did not work in 5.2 to 5.4. ReclaimRail then waits the full 24 hours and asks a person. Nothing shortens this wait.
 
-1. Keep the PC awake with Docker and all windows running, or stop (section 8.1) and start again: 2.3 (only its first command), 2.5, then 4.1
-   to 4.3. **After a new start of the tunnel, change its address in both webhooks.** Sign in again at <http://127.0.0.1:3000/access>. Do not run `check` again: the database is no longer empty, and that is right.
+1. **For the night stop ReclaimRail and the shop** (section 8.1), and leave Docker, the tunnel and the door open. The 24 hours go on by the clock, and
+   the address in the webhooks stays right. ReclaimRail asks Razorpay about each open demo of the lab every 15 seconds, without an end (section 11), so do not leave it running. The
+   next day start with 4.2 and 4.3. If the PC was off, first 2.3 (only its first command), 2.5 and 4.1. **After a new start of the tunnel, change its address in both webhooks.** Sign in again at <http://127.0.0.1:3000/access>. Do not run `check` again: the database is no longer empty, and that is right.
 2. More than 24 hours after the failure, between 9:00 and 21:00 in India, open <http://127.0.0.1:3000/reviews>.
 3. **There can be several questions. Find yours by its `CASE-...` in your table,** and answer one after the other, not all at once. Open its case
    page; it names the payment (`pay_...`). Search for that in the Dashboard: it must still be **failed**. Then write a reason and press **Approve recorded action**. If the
@@ -368,6 +477,8 @@ Only for what did not work in 5.2 to 5.4. ReclaimRail then waits the full 24 hou
 | `It answered 502` | ReclaimRail or the shop is not running. Start it. Razorpay sends the event again later |
 | `ANOTHER ACCOUNT` | The account ID in your files is wrong. Stop, clean up (section 8, also the folder with the evidence) and begin again with the right one |
 | `look` says "too many requests" | Wait ten minutes. The tool asks nothing before that |
+| `verify` counts "too many requests" more than five times | Stop ReclaimRail (8.1), wait ten minutes, start it again (4.2). While Razorpay refuses, our program asks about an open demo of the lab about once a second (section 11) |
+| `A letter did not leave` in window D, or no letter ten minutes after a clear failure | Open the case page and write down what it says. Do not buy again. The shop writes nothing without a permission of ReclaimRail |
 | a page shows nothing new | Wait two minutes, reload. Then `powershell -ExecutionPolicy Bypass -File ..\..\scripts\ReclaimRail-Local.ps1 -Action Status` in window A |
 | anything else | Take no second try with money. Write down the time and stop. The logs are in `.runtime\logs` |
 
@@ -375,13 +486,13 @@ Only for what did not work in 5.2 to 5.4. ReclaimRail then waits the full 24 hou
 
 ## 8. Stop, and clean up
 
-**8.1 Stop.** `Ctrl+C` in window D (shop). In window A:
+**8.1 Stop.** First `verify` (5.9), because each start begins new logs. Then `Ctrl+C` in window D (shop). In window A:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File ..\..\scripts\ReclaimRail-Local.ps1 -Action Stop
 ```
 
-Then `Ctrl+C` in window C (door) and in window B (tunnel).
+For the night leave the door (window C) and the tunnel (window B) open. At the end of the run close both with `Ctrl+C`.
 
 **8.2 Read the answers.** Window A:
 
@@ -390,7 +501,14 @@ uv run python -m studies.test_mode_run answers
 ```
 
 `NOT SEEN` means nobody saw it. It never means "no". Save the text together with your notes: date, what you did, what was different.
-**Hand over only** `.runtime\test-mode-run\evidence.jsonl`. Read it before; it must hold no phone number, e-mail or name. The file
+**Hand over only** `evidence.jsonl` and the files `verify-*.json` in `.runtime\test-mode-run`. Read them before; they must hold no phone number, e-mail or
+name. This must print nothing:
+
+```powershell
+Select-String -Path ..\..\.runtime\test-mode-run\*.json* -Pattern '99999999','example\.com','rzp_test_','rzp_live_' -List
+```
+
+The logs in `.runtime\logs` hold full IDs of Razorpay and are not handed over. The file
 `names.jsonl` and the folder `reopened` beside it hold full IDs of Razorpay and stay on this PC.
 
 **8.3 Clean up,** when nobody needs the run any more. The database holds the signed originals as Razorpay sent them, with whatever
@@ -405,7 +523,11 @@ docker compose exec redis redis-cli -n 5 flushdb
 ```
 
 ```powershell
-Remove-Item ..\sample-shop\test-mode-run.sqlite3
+Remove-Item ..\sample-shop\test-mode-run.sqlite3*
+```
+
+```powershell
+Remove-Item -Recurse ..\sample-shop\inbox\test-mode-run
 ```
 
 ```powershell
@@ -422,15 +544,16 @@ the Dashboard, and make a new Test Mode key if you ever showed the old one to an
 ## 9. The rehearsal (SIMULATED)
 
 `apps/api/studies/test_mode_run/rehearsal.py` plays sections 2 and 4 to 6 with a stand-in for Razorpay: the same `prepare`, `check`, door,
-`look`, `answers`, product and sample shop. It needs no key and contacts nobody. Not played: the tunnel, the Dashboard, Razorpay's
-window, the pages of ReclaimRail in a browser, and `reopen`. It takes about four minutes and needs ports 8000 to 8002 and 8100 free.
-It makes a database of its own and empties it afterwards. In `apps\api`, with the user and password of your `.env` in the main folder:
+`look`, `verify`, `answers`, product and sample shop, with its letters. It needs no key and contacts nobody. Not played: the tunnel, the Dashboard, Razorpay's
+window, the pages of ReclaimRail in a browser, and `reopen`. It takes five to six minutes and needs ports 8000 to 8002, 8100 and 9320 free.
+It takes the user and the password from your `.env` in the main folder, makes a database of its own (`reclaimrail_simulated_demo`) and uses number 14 of
+Redis. It empties both afterwards. In `apps\api`, after 2.3:
 
 ```powershell
-uv run python -m studies.test_mode_run.rehearsal --database-url "postgresql+asyncpg://USER:PASSWORD@127.0.0.1:5432/postgres" --redis-url "redis://127.0.0.1:6379/14"
+uv run python -m studies.test_mode_run.rehearsal
 ```
 
-Every line begins with SIMULATED. **What the stand-in answers about links and refunds is made up,** so its answers to T-135 and T-137 say
+It ends with `All scenarios ended as told. This is NO Test Mode evidence.` Every line begins with SIMULATED. **What the stand-in answers about links and refunds is made up,** so its answers to T-135 and T-137 say
 nothing about Razorpay.
 
 ## 10. What this run can prove
@@ -438,5 +561,146 @@ nothing about Razorpay.
 - With 5.1, 5.2 and 5.3 all seen: one recovery, one blocked case and one withdrawn link in Test Mode. That is what `EFF-09` still asks
   for in Test Mode; whether the row changes is decided afterwards from the evidence. The set-up by a stranger is a separate condition.
 - With 5.4: which field connects a payment with its link (T-137).
+- With 5.7 and 5.8: that a customer's "already paid" and "stop" hold letters after a real Test Mode failure. The letters stay in a test inbox: **nothing about
+  the delivery of a real e-mail.**
+- With 5.9: that ledger, second calculation, receipt and the shop's copy of its hash agree for these purchases.
 - With 5.5 and 5.6: how the returned total moves (T-135). Whether the rule changes is the owner's decision.
 - It never proves an effect on sales, real banks or real customers.
+
+## 11. What asks Razorpay, how often, and the approval
+
+| Who | What it asks | How often |
+| --- | --- | --- |
+| you | orders (shop **Buy**, lab **Start**), payments in Razorpay's window, refunds in the Dashboard | only when you press |
+| ReclaimRail, one step | makes a link, cancels it | once each; after "too many requests" again for up to six hours, with growing pauses |
+| ReclaimRail, the lab | the payments of each lab order | **every 15 seconds (240 an hour) for each demo, until its first order is paid. It does not end when its link is paid or when it waits for a person** |
+| ReclaimRail, open cases | the payments of each open case | every 2 minutes (30 an hour) |
+| ReclaimRail, the rest | a new order once; an open link at most every 2 minutes; order, payments and customer before each address or message; the page for payments at most 30 times for one address | small |
+| the shop | order and payments before a letter, after a payment, and on the page of the staff | small |
+| `look` | what you name | at most 90 in a run |
+
+**Known fault, not corrected:** while Razorpay answers "too many requests" or not at all, the lab's question is repeated about every second for each open demo, without
+a growing pause (`app/services/payment_lab_provider_verification.py`). So start no more demos than needed, and see section 7.
+
+| | Planned | At most |
+| --- | --- | --- |
+| orders | 7: five in the shop (5.1, 5.2, 5.7, two in 5.8), two in the lab (5.3, 5.4) | 10 |
+| payment links | 2 | 3 |
+| refunds | 2: Rs 499.00 in full, Rs 24.68 of Rs 3,499.00 | 3 |
+| payments tried in Razorpay's test window | 10 | 16 |
+| requests of our programs | 1,500 to 3,000, **calculated, not measured** | 9,000: 5 hours on day 1 and 3 on day 2, with three demos and eight open cases all the time (7,680), and room for the rest |
+
+**The owner begins the run with this sentence, and with nothing shorter:**
+
+> I approve one Razorpay Test Mode run as written in docs/product/TEST-MODE-RUN.md, with a Test Mode key only: at most 10 orders, 3 payment links, 3 refunds, 16 test
+> payments and 9,000 requests to Razorpay by our programs, through one cloudflared tunnel, within 3 days. T-116 has not been run; I accept that for this
+> run only. No live key, no real e-mail, no SMS, no AI model.
+
+If T-116 was done before, its sentence is instead: "T-116 is done."
+
+| Step | Who | Contacts Razorpay? |
+| --- | --- | --- |
+| 2.1 to 2.3, section 9, `check` without keys | agent alone | no. Git, npm, PyPI and Docker images are loaded |
+| the sentence above | **owner, approval** | no |
+| the Test Mode key; typing it in (2.4) | **owner's hand** | Dashboard |
+| tunnel (2.5) | agent, after the approval | no, Cloudflare |
+| `check` with the address (2.6) | agent | no |
+| both webhooks (3) | **owner's hand** | Dashboard |
+| door, ReclaimRail, shop (4.1 to 4.3) | agent, after the approval | yes, from the first order on |
+| sign in, buy, pay, press in letters (5) | **owner's hand** | yes |
+| `reopen`, `look` | agent | `look` reads; with `reopen` the owner pays |
+| `verify`, `list`, `answers` | agent | no |
+| both refunds (5.5, 5.6) | **owner's hand** | Dashboard |
+| approve after 24 hours (6) | **owner's hand**, only without a clear failure | yes, by what follows |
+| stop (8.1), read the answers (8.2) | agent | no |
+| clean up (8.3), delete the webhooks and the key | agent only when the owner says so; Dashboard **owner's hand** | Dashboard |
+| one real e-mail | **not part of this run**; a separate approval | |
+
+**Real e-mail.** The letters of 4.3 need no provider and no approval. For a real e-mail the code has two ways, both off, and `check` refuses the run while one is
+on: (1) the link of a **lab** demo to one address of the owner through Resend (`RECLAIMRAIL_RESEND_API_KEY`, `RECLAIMRAIL_PAYMENT_LAB_DEMO_EMAIL_RECIPIENT`, and the box in the
+lab); its sender is fixed in the code; (2) the notice to the operator that a question waits (`RECLAIMRAIL_APPROVAL_NOTICE_TRANSPORT=email` with four more values, `DEC-252`). **The letter
+of the shop about an original order has no real transport at all.** An e-mail test needs the owner's own approval that names service, sender, address and number.
+
+| Time | Day 1 | Day 2, only without a clear failure |
+| --- | --- | --- |
+| before | agent: 30 to 45 minutes for the first part of section 12, without you | |
+| you | keys, tunnel, webhooks, start: 40 minutes. 5.1 to 5.4: 50 to 70. 5.5 and 5.6: 20 to 70, because a refund may take 30 minutes each. 5.7 and 5.8: 25 to 30. Check and stop: 15 | start 15, questions and the rest of 5.2 to 5.4: 30 to 45, refunds 20 to 70 if not done, stop 10 |
+| together | **2 hours 30 to 3 hours 45** | **1 hour to 2 hours 20**, between 9:00 and 21:00 in India |
+
+The times are added up from the waiting times above. Nobody has measured them.
+
+## 12. Instruction for Claude Code on the owner's computer
+
+Copy the whole block. Put the commit in the place of `<COMMIT>`: `main` at or after the merge that contains this section.
+
+````text
+You work in the repository ReclaimRail on my Windows laptop. Task: prepare and accompany ONE Razorpay Test Mode run.
+The runbook is docs/product/TEST-MODE-RUN.md. Read it completely, then AGENTS.md and docs/INVARIANTS.md. The runbook has the
+exact commands; "R 2.3" below means section 2.3 there. Use Windows PowerShell. Expected commit: <COMMIT> or a later main.
+
+NEVER
+- Never use, accept or ask for a live key (rzp_live_). If one appears anywhere: stop and tell me, without repeating it.
+- Never open, print, search, copy into chat or commit the contents of .env, .env.local, names.jsonl, the logs' IDs, or letters
+  (*.eml). Never ask me to paste a key, secret, code or password. I type them myself in Notepad. You may open Notepad for me.
+- Change no code, test, threshold, money rule, setting or document. Do not shorten the 24 hours. Leave AI, reminders, e-mail and SMS off.
+- No push, commit, merge, pull request, reset, clean, stash, checkout of other work, or force.
+- Never repeat a step with money. Never approve, pay, refund, buy or press a button in a browser in my place.
+- Delete nothing outside this run. Never "docker compose down -v", never another database, volume or Redis number. End only programs
+  that you started or that scripts\ReclaimRail-Local.ps1 started.
+- Never call simulated evidence Test Mode evidence, and never say "shown" for something nobody saw.
+
+IF ANYTHING IS UNEXPECTED (another text, an error, a missing step, "PROBLEM", "SIMULATED" at the door in phase 1, a file that is
+already there): stop. Write down time, step and exact text without secrets. Leave everything as it is. Tell me. Do not repair by trial.
+
+PHASE 0: PREPARE. No contact with Razorpay, no tunnel, no key. Needs no further approval. Loading packages and Docker images is allowed.
+0.1 Versions: git, docker (running), node 24, uv, cloudflared (R 1). Something is missing: tell me the install command, wait.
+0.2 Ports 3000, 8000, 8001, 8002, 8100, 8765, 9320 must be free:
+    Get-NetTCPConnection -State Listen -LocalPort 3000,8000,8001,8002,8100,8765,9320 -ErrorAction SilentlyContinue
+    One is used: name the program, end nothing, ask me.
+0.3 "git status --short --branch" first. Then "git fetch origin".
+    Clean and on main: "git pull --ff-only". Anything uncommitted, unpushed, or another branch: touch nothing there and use the second
+    folder of R 2.1 (git worktree). From then on work only in that folder.
+    Check: "git merge-base --is-ancestor <COMMIT> HEAD" and then "$LASTEXITCODE" must give 0, and "git status --short" nothing.
+0.4 Dependencies: R 2.1 (npm.cmd ci, uv sync --locked --group dev).
+0.5 In apps\api: "uv run pytest -q studies/test_mode_run". Tests that need a database are skipped. None may fail.
+0.6 Ask me for my account ID (acc_...; this is no secret). Then "prepare" (R 2.2). It keeps my own settings files under another name.
+0.7 Databases: R 2.3. "already exists": stop and ask me.
+0.8 Rehearsal: R 9. It must end with "All scenarios ended as told." This is SIMULATED.
+0.9 "uv run python -m studies.test_mode_run check" without an address. Exactly the six WRONG lines of R 2.6 are right now.
+STOP 1. Report phase 0: folder, commit, versions, test and rehearsal results, the six lines, what was not as told. Then wait.
+
+PHASE 1: TEST MODE. Begin ONLY when I have written the complete approval sentence of R 11 in this chat. "Go on" or "yes" is not enough.
+Its numbers are limits. Count orders, links, refunds and payments in a table; before one more would pass a limit, stop.
+1.1 STOP 2, my hand: I make the Test Mode key and type it into both files (R 2.4). Open Notepad for me and wait for "typed".
+1.2 Tunnel in the background (R 2.5). Give me its address. "check --public-url <address>" must say READY. LOOK about the contact hours: tell me.
+1.3 STOP 3, my hand: both webhooks (R 3). I copy the secrets from Notepad. Wait for "webhooks ready".
+1.4 Start door, ReclaimRail and shop in the background, in this order (R 4.1 to 4.3). Load the shop's settings and start shop.py in ONE command, so
+    that its settings stay in that process and nothing is printed. The door must say RAZORPAY TEST MODE. Read the door's output yourself.
+1.5 Lead me through R 5.1, 5.2, 5.3, 5.4, then "verify", then 5.5, 5.6, 5.7, 5.8, then "verify", one step at a time. For each: tell me what to press,
+    wait for my word, read the door, say what came (short names P1, O1, L1, R1 only) and whether it is "certain" or "observed". Keep the table of R 4.4.
+    STOP for my hand at every purchase, payment, button in a letter, and refund. You run "reopen", "look" (before, during, after) and "verify".
+    No clear failure (insufficient_funds) in 5.2: one more try with the same card at most, then the fallback of R 5.3 and R 6. Try no other cards.
+1.6 After each scenario run "verify". Its number of requests begins at 0 after each start: total = the last number before each stop + the present one. More than five "too many requests": R 7.
+    At 7,000 requests tell me; at 9,000 stop ReclaimRail.
+1.7 Night or a break of more than one hour: "verify", then stop shop and ReclaimRail (R 8.1). Leave door, tunnel and Docker open.
+1.8 Day 2 only if needed (R 6), at least 24 hours after the failure, 9:00 to 21:00 in India. STOP 4, my hand: I look at the payment in the Dashboard and
+    press approve myself, one question after the other.
+A real e-mail is not part of this. If I ask for one, tell me that it needs its own approval with service, sender, address and number.
+
+END
+2.1 "verify", then "answers" (R 8.2). Then stop shop, ReclaimRail, door and tunnel (R 8.1). Check with "-Action Status" that nothing of ours runs.
+2.2 Run the search of R 8.2 over the evidence. It must print nothing. Otherwise hand over nothing and tell me the file name only.
+2.3 Do NOT clean up. Database, files and folder stay until I write "clean up"; then R 8.3 exactly, and nothing beyond it. "restore" puts my own settings
+    back. Remind me to delete both webhooks and the Test Mode key in the Dashboard.
+
+FINAL REPORT, in this form, in simple English:
+1. Commit, folder, dates and times. Kind: RAZORPAY TEST MODE (phase 1) or SIMULATED (rehearsal), never mixed.
+2. Table: scenario | shown / not shown / different | what the door said | what the pages said | certain or observed.
+3. T-137 and T-135: the text of "answers", unchanged. NOT SEEN stays NOT SEEN.
+4. "verify" after 5.4 and at the end: one credit for each recovery? receipt valid? does the shop hold its hash? problems, open ones.
+5. "Already paid" and "stop": letters before and after, for each order.
+6. Counts: orders, links, refunds, payments, requests, "too many requests", each beside its limit.
+7. Everything unexpected, with time and exact text. What was not done, and why.
+8. Files to hand over: .runtime\test-mode-run\evidence.jsonl and verify-*.json, redacted, with the result of the search. Nothing else.
+9. What still runs, what is still stored, what only I can do.
+````

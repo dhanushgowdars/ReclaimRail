@@ -1,13 +1,16 @@
 """SIMULATED. Plays the scenarios of the runbook with the stand-in for Razorpay, on this computer.
 
 It uses the real processes of the product, the sample shop, and the tools of the run: `prepare`,
-`check`, the door, `look` and `answers`. Razorpay, its customers and their banks are played. **It is
-no evidence about Razorpay**: what the stand-in fills into a link payment, and when it changes a
-returned total, is made up. It shows only that our side works.
+`check`, the door, `look`, `verify` and `answers`. Razorpay, its customers and their banks are
+played. **It is no evidence about Razorpay**: what the stand-in fills into a link payment, and when
+it changes a returned total, is made up. It shows only that our side works.
 
 It needs PostgreSQL and an empty number of Redis, as the simulated demo does (`demo/README.md`):
 
-    uv run python -m studies.test_mode_run.rehearsal --database-url URL --redis-url URL
+    uv run python -m studies.test_mode_run.rehearsal
+
+Without `--database-url` and `--redis-url` it takes the databases of `compose.yaml`, with the
+password from the `.env` in the main folder and number 14 of Redis. It makes a database of its own.
 """
 
 import argparse
@@ -18,14 +21,16 @@ import subprocess
 import sys
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 from dotenv import dotenv_values, set_key
 from sqlalchemy.engine import make_url
 
-from studies.test_mode_run import own_files, preflight
+from studies.test_mode_run import own_files, preflight, verify
 from studies.test_mode_run.capture import PORT, PRODUCT, SHOP
+from studies.test_mode_run.store import FOLDER, SIMULATED, Store
 
 sys.path.insert(0, str(own_files.ROOT))
 
@@ -49,6 +54,13 @@ Processes = dict[str, tuple[Any, ...]]
 
 def say(text: str) -> None:
     print(f"SIMULATED | {text}", flush=True)
+
+
+def own_databases(root: Path) -> tuple[str, str]:
+    """The ones of `compose.yaml`. So nobody has to type a password into a command."""
+    database, redis = own_files.places(root)
+    server = make_url(database).set(database="postgres")
+    return server.render_as_string(hide_password=False), f"{redis.rpartition('/')[0]}/14"
 
 
 class Rehearsal:
@@ -95,6 +107,12 @@ class Rehearsal:
             RECLAIMRAIL_CONTACT_HOURS_START="0",
             RECLAIMRAIL_CONTACT_HOURS_END="24",
         )
+        # What `verify` and the check read is what the shop of the rehearsal uses.
+        self.type_into(
+            own_files.SHOP,
+            SAMPLE_SHOP_DATABASE=str(self.data / "shop.sqlite3"),
+            SAMPLE_SHOP_TEST_INBOX=str(self.data / local.INBOX),
+        )
 
     def check(self) -> bool:
         found = preflight.check(
@@ -128,12 +146,7 @@ class Rehearsal:
             wanted[name] = (wanted[name][0], local.base() | product | self.outside)
         wanted["shop"] = (
             wanted["shop"][0],
-            local.base()
-            | shop
-            | {
-                "DEMO_RAZORPAY_URL": f"http://{razorpay}",
-                "SAMPLE_SHOP_DATABASE": str(self.data / "shop.sqlite3"),
-            },
+            local.base() | shop | {"DEMO_RAZORPAY_URL": f"http://{razorpay}"},
         )
         told = f"http://127.0.0.1:{PORT}"
         wanted["razorpay"] = (
@@ -207,13 +220,22 @@ class Rehearsal:
         return play.wait_for("the Payment Link", look, seconds)
 
     def pays_at_the_address(self, customer: play.Customer) -> dict[str, Any]:
-        """The shop shows an address of ReclaimRail. The customer opens it and pays there."""
+        """The shop writes one letter with an address of ReclaimRail. The customer pays there."""
         demo = self.demo
         intent = play.wait_for(
             "the address in the shop", lambda: customer.message("recovery.intent"), WAIT
         )
         token = intent["pay_url"].rsplit("/", 1)[1]
         demo.hidden.add(token)
+        # The shop asked for a signed permission before it wrote, and told what became of it.
+        letter = customer.letter()
+        play.wait_for("the word of the shop about its letter", lambda: customer.told("written"))
+        demo.checked(
+            intent["pay_url"] in letter
+            and all(f"/orders/{customer.key}/{each}" in letter for each in ("already-paid", "stop"))
+            and "action.pay_address.letter_written" in play.happened(demo, customer.case_id()),
+            "one letter lies in the test inbox: with this address, 'already paid' and 'stop'",
+        )
         opened = demo.send(f"{demo.api}/pay-addresses/open", {"token": token})
         demo.checked(
             opened["answer"] == "open" and opened["checkout"]["order_id"] == customer.order_id,
@@ -369,13 +391,37 @@ class Rehearsal:
         self.approve(lab_case["recovery_case_id"])
         self.demo.checked(self.link_of(run, WAIT).startswith("plink_"), "the link was made")
 
+    def verified(self) -> None:
+        """The same command as in the real run, over the log that the workers wrote until now."""
+        logs = self.files / verify.LOGS
+        logs.mkdir(parents=True, exist_ok=True)
+        shutil.copy(self.data / "workers.log", logs / "workers.err.log")
+        self.tool("verify")
+        (kept,) = (self.files / FOLDER).glob("verify-*.json")
+        result = json.loads(kept.read_text("utf-8"))
+        credited = [row for row in result["purchases"] if row["ledger"].get("recovered")]
+        self.demo.checked(
+            all(row["receipts"] and row["receipts"][0]["integrity"] == "valid" for row in credited)
+            and all(
+                row["shop_receipt_sha256"] == row["receipts"][0]["sha256"]
+                for row in credited
+                if row["purchase"].startswith("A-")
+            )
+            and result["requests_to_razorpay_in_the_logs"] != {},
+            f"the {len(credited)} recoveries have a valid receipt, and the shop holds its hash",
+        )
+
     def evidence_is_clean(self) -> None:
-        text = (self.files / ".runtime/test-mode-run/evidence.jsonl").read_text("utf-8")
+        folder = self.files / FOLDER
+        text = "".join(
+            each.read_text("utf-8")
+            for each in (folder / "evidence.jsonl", *folder.glob("verify-*.json"))
+        )
         contact = "9999999999"  # The stand-in puts this phone number into every payment.
         self.demo.checked(
             contact not in text
             and not any(secret in text for secret in self.demo.hidden)
-            and all(json.loads(line)["kind"] == "SIMULATED" for line in text.splitlines()),
+            and all(line["kind"] == "SIMULATED" for line in Store(folder, SIMULATED).lines()),
             "the kept copies hold no phone number and no secret, and each says SIMULATED",
         )
 
@@ -392,16 +438,25 @@ class Rehearsal:
         demo.pays(early_run["checkout"]["order_id"], "failed", **how)
 
         story, paid = self.recovery()
+        say('SCENARIO 7: "already paid" holds contact, played as in the simulated demo')
+        still_silent = play.already_paid(demo)
         self.blocked()
         self.withdrawn()
         case_id, on_link = self.link_paid()
         self.full_refund(story, paid)
         self.failing_refund(case_id, on_link)
         self.day_after(early, early_run)
+        # The customers of the other scenarios share one phone number. This one has its own, or
+        # the stop would silence them too.
+        say('SCENARIO 8: "stop" ends contact, played as in the simulated demo')
+        play.stop(demo)
+        still_silent()
         say("What the tool answers from this evidence:")
         self.tool("answers")
-        self.evidence_is_clean()
         play.money_matches(demo)
+        say("What the ledger, the receipts and the shop say in the end:")
+        self.verified()
+        self.evidence_is_clean()
 
     def run(self) -> int:
         if port := local.port_in_use():
@@ -424,10 +479,17 @@ class Rehearsal:
 
 def main() -> int:
     asked = argparse.ArgumentParser(description="The simulated rehearsal of the Test Mode run")
-    asked.add_argument("--database-url", required=True)
-    asked.add_argument("--redis-url", required=True)
+    asked.add_argument("--database-url")
+    asked.add_argument("--redis-url")
     given = asked.parse_args()
-    return Rehearsal(given.database_url, given.redis_url).run()
+    databases = (given.database_url, given.redis_url)
+    if None in databases:
+        try:
+            databases = own_databases(own_files.ROOT)
+        except own_files.NotDone as stop:
+            say(f"Not started: {stop}")
+            return 1
+    return Rehearsal(*databases).run()
 
 
 if __name__ == "__main__":

@@ -1,9 +1,11 @@
 """The tools for one Razorpay Test Mode run: python -m studies.test_mode_run --help
 
 Runbook: docs/product/TEST-MODE-RUN.md. Only `look` asks Razorpay anything, and it only reads.
+`reopen` opens a page on which a person can pay.
 """
 
 import argparse
+import asyncio
 import os
 import sys
 from datetime import UTC, datetime
@@ -12,7 +14,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from app.core.config import Settings
-from studies.test_mode_run import answers, capture, look, own_files, preflight, store
+from studies.test_mode_run import answers, capture, look, own_files, preflight, store, verify
 
 
 def parse(arguments: list[str] | None) -> argparse.Namespace:
@@ -30,6 +32,7 @@ def parse(arguments: list[str] | None) -> argparse.Namespace:
     again = commands.add_parser("reopen", help="a page that opens Checkout for a known order")
     again.add_argument("label")
     commands.add_parser("answers", help="what the evidence says about T-135 and T-137")
+    commands.add_parser("verify", help="do ledger, receipts and shop agree; asks nobody")
     commands.add_parser("restore", help="delete the files of the run and put yours back")
     return parser.parse_args(arguments)
 
@@ -99,6 +102,11 @@ def run(options: argparse.Namespace) -> int:
         reopen(kept, settings, options.label.upper())
     elif options.command == "look":
         print("\n".join(look.ask(kept, settings, options.label.upper(), options.moment)))
+    elif options.command == "verify":
+        result, path = asyncio.run(verify.verify(kept, settings, root()))
+        print("\n".join(f"{kept.kind} | {line}" for line in verify.lines_of(result)))
+        print(f"{kept.kind} | Kept without personal data: {path}")
+        return 1 if any(row["problems"] for row in result["purchases"]) else 0
     elif options.command == "answers":
         print("\n".join(answers.answers(kept.lines())))
     else:

@@ -54,6 +54,7 @@ UNCHANGED = (
     "recovery_approval_ttl_seconds",
     "new_order_hold_minutes",
     "original_order_address_minutes",
+    "original_order_minimum_minutes_left",
     "original_order_confirmation_wait_minutes",
     "recovery_action_max_attempts",
     "recovery_outcome_batch_size",
@@ -236,8 +237,8 @@ def _sample_shop() -> Any:
     return module
 
 
-def check_shop(settings: Settings, shop: Mapping[str, str | None]) -> list[Found]:
-    """The shop's own rules, and that both sides hold the same values."""
+def check_shop(settings: Settings, shop: Mapping[str, str | None], folder: Path) -> list[Found]:
+    """The shop's own rules, and that both sides hold the same values. ``folder``: of the shop."""
     names = {name: text_ or "" for name, text_ in shop.items()}
     found = []
     try:
@@ -265,6 +266,16 @@ def check_shop(settings: Settings, shop: Mapping[str, str | None]) -> list[Found
         (config.order_lifetime_minutes == 0, "orders that do not expire by themselves"),
         (config.reclaimrail_url == "http://127.0.0.1:8001", "the product on port 8001"),
         (config.port == 8100, "the shop on port 8100"),
+        (
+            config.test_inbox is not None
+            and config.pay_page_url == (settings.original_order_page_url or "").rstrip("/"),
+            "a test inbox, and the page for payments of the product",
+        ),
+        (
+            config.test_inbox is None or not any((folder / config.test_inbox).glob("*")),
+            "an empty test inbox",
+        ),
+        (not (folder / config.database).exists(), "a database of its own that is new"),
     ):
         found.append(Found("ok" if right else "WRONG", f"sample shop: needs {what}"))
     return found
@@ -397,7 +408,7 @@ def check(
     return [
         *found,
         *check_product(settings, now),
-        *check_shop(settings, shop),
+        *check_shop(settings, shop, (root / SHOP).parent),
         *check_web(settings, web),
         check_public_address(public_address),
         asyncio.run(check_database(settings)),

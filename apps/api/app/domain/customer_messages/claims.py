@@ -411,6 +411,8 @@ class ReviewReason(StrEnum):
     # So many messages came that this one was over the limit. It is kept, and a person looks.
     TOO_MANY_MESSAGES = "too_many_messages"
     NOT_UNDERSTOOD = "not_understood"
+    # Contact waited for a model that may add care, and no usable answer came ("assist" only).
+    MODEL_GAVE_NO_ANSWER = "model_gave_no_answer"
 
 
 class PauseKind(StrEnum):

@@ -36,7 +36,9 @@ from tests.test_safe_core_integration import run_worker
 __all__ = ["clean_queue", "shop"]
 LABEL: Final = "OFFLINE FIXTURE, NO MODEL WAS ASKED"
 DEBITED: Final = "Khaate se rakam nikal gayi lekin booking confirm nahi hui"
-PLAIN_REFUSAL: Final = "The payment failed, please no"
+# The rules understand it completely. Since T-175 they hold "please no" themselves.
+ONLY_A_MODEL_SEES_MORE: Final = "The payment failed. Fine, thank you"
+MORE: Final = "Fine, thank you"
 INVENTED: Final = quoting(("payment_made", "I have sent you the money"))
 
 
@@ -116,11 +118,19 @@ EXAMPLES: Final = (
         ("not_understood",),
         changed=None,
     ),
-    Example("invented-claim-refused", PLAIN_REFUSAL, INVENTED, (), (), link=True, changed=None),
+    Example(
+        # Contact waited for this answer, so a person reads the message instead.
+        "invented-claim-refused",
+        ONLY_A_MODEL_SEES_MORE,
+        INVENTED,
+        (),
+        ("model_gave_no_answer",),
+        changed=None,
+    ),
     Example(
         "possible-stop-in-shadow",
-        PLAIN_REFUSAL,
-        quoting(("stop_contact", "please no")),
+        ONLY_A_MODEL_SEES_MORE,
+        quoting(("stop_contact", MORE)),
         (),
         (),
         link=True,
@@ -128,16 +138,16 @@ EXAMPLES: Final = (
     ),
     Example(
         "possible-stop-in-assist",
-        PLAIN_REFUSAL,
-        quoting(("stop_contact", "please no")),
+        ONLY_A_MODEL_SEES_MORE,
+        quoting(("stop_contact", MORE)),
         (),
         ("unsure_stop",),
         changed=["held:unsure_stop"],
     ),
     Example(
         "as-in-the-product-no-gate",
-        PLAIN_REFUSAL,
-        quoting(("stop_contact", "please no")),
+        ONLY_A_MODEL_SEES_MORE,
+        quoting(("stop_contact", MORE)),
         (),
         (),
         link=True,

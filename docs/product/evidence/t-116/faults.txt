@@ -1,0 +1,36 @@
+TEST | the product broken on purpose in one place, stories 0 to 59 in four parts, final code (search.py)
+
+== stop
+1 failed, 14 passed in 147.02s (0:02:27)
+2 failed, 13 passed in 132.56s (0:02:12)
+15 passed in 144.67s (0:02:24)
+15 passed in 138.00s (0:02:17)
+      3 E   AssertionError: recovery_rules_say_wait
+== ended
+15 passed in 134.08s (0:02:14)
+1 failed, 14 passed in 114.36s (0:01:54)
+15 passed in 125.46s (0:02:05)
+1 failed, 14 passed in 112.87s (0:01:52)
+      2 E   AssertionError: recovery_rules_say_wait
+== guard_paid
+2 failed, 13 passed in 120.73s (0:02:00)
+15 passed in 125.28s (0:02:05)
+2 failed, 13 passed in 114.96s (0:01:54)
+2 failed, 13 passed in 111.16s (0:01:51)
+      6 E   AssertionError: recovery_rules_say_wait
+== refunds
+2 failed, 13 passed in 126.84s (0:02:06)
+7 failed, 8 passed in 116.00s (0:01:56)
+5 failed, 10 passed in 118.04s (0:01:58)
+2 failed, 13 passed in 111.74s (0:01:51)
+      5 E   AssertionError: f1: ledger N, true N
+      4 E   AssertionError: link: ledger N, true N
+      2 E   AssertionError
+      1 E   AssertionError: f3: ledger N, true 0
+      1 E   AssertionError: f2: ledger N, true N
+== endings
+1 failed, 14 passed in 125.70s (0:02:05)
+15 passed in 119.88s (0:01:59)
+15 passed in 114.73s (0:01:54)
+15 passed in 112.26s (0:01:52)
+      1 E   AssertionError: a link can still be paid: ['ended by the shop']

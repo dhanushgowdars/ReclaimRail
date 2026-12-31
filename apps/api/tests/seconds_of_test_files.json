@@ -22,6 +22,7 @@
   "test_contact_hours.py": 0.1,
   "test_contact_hours_integration.py": 17.3,
   "test_contact_permission.py": 0.1,
+  "test_contact_waits_for_the_model_integration.py": 30.0,
   "test_control_group_and_extra_money.py": 3.1,
   "test_corrections_of_the_corrections_integration.py": 13.1,
   "test_customer_message_ai_integration.py": 16.3,
@@ -264,6 +265,7 @@
   "test_whole_runtime_integration.py": 135.0,
   "test_whole_shop_staff_integration.py": 22.4,
   "test_whole_way_integration.py": 120.0,
+  "test_wider_random_stories_integration.py": 420.0,
   "test_worker_supervision_config.py": 1.5,
   "test_worker_supervision_service.py": 2.2
 }

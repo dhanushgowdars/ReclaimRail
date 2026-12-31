@@ -11,6 +11,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
+from uuid import UUID
 
 import pytest
 from sqlalchemy import select, update
@@ -314,11 +315,16 @@ class Story:
         }
         for purchase_id, amount in claimed.items():
             assert 0 < amount <= AMOUNT
-            assert by_case[purchases[purchase_id].paid_recovery_case_id] in paid_links
+            case_id = purchases[purchase_id].paid_recovery_case_id
+            assert by_case.get(case_id) in paid_links or case_id in await self.paid_another_way()
 
         # One action never makes two links, whatever was lost or retried.
         references = [link["reference_id"] for link in self.shop.links.links.values()]
         assert len(references) == len(set(references))
+
+    async def paid_another_way(self) -> set[UUID | None]:
+        """Cases whose money came without a link. These stories have none."""
+        return set()
 
     async def check_nothing_payable_is_left(self) -> None:
         """After the workers catch up, no paid purchase has a link that can be paid."""

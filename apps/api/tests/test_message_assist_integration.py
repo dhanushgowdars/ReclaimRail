@@ -73,7 +73,8 @@ from tests.test_shop_runtime_integration import Runtime, runtime
 
 __all__ = ["clean_queue", "runtime", "shop", "tried"]
 # The rules understand it completely and hold nothing. Only a model could find more in it.
-UNDERSTOOD = "The payment failed, please no"
+UNDERSTOOD = "The payment failed. Fine, thank you"
+MORE = "Fine, thank you"
 
 
 def every_gate(version: str, *, without: Gate | None = None) -> Gates:
@@ -154,7 +155,7 @@ async def test_with_every_setting_and_a_stored_mode_nobody_is_asked(
 @pytest.mark.parametrize("missing", list(Gate))
 async def test_one_missing_gate_and_nobody_is_asked(shop: Shop, missing: Gate) -> None:  # noqa: F811
     await shop.failed_case()
-    provider = FakeProvider(quoting(("stop_contact", "please no")))
+    provider = FakeProvider(quoting(("stop_contact", MORE)))
     outside = assisting(provider, without=missing)
     await choose(shop, outside, AIMode.ASSIST)
     message_id = (await say(shop, UNDERSTOOD, ai=True)).message_id
@@ -167,7 +168,7 @@ async def test_one_missing_gate_and_nobody_is_asked(shop: Shop, missing: Gate) -
 async def test_a_shop_that_chose_shadow_stays_without_an_effect(shop: Shop) -> None:  # noqa: F811
     """The setting of the installation is a ceiling. It moves no shop up."""
     await shop.failed_case()
-    outside = assisting(FakeProvider(quoting(("stop_contact", "please no"))))
+    outside = assisting(FakeProvider(quoting(("stop_contact", MORE))))
     await choose(shop, outside, AIMode.SHADOW)
     message_id = (await say(shop, UNDERSTOOD, ai=True)).message_id
     assert await work(shop, outside, 4) is JobResult.COMPARED
@@ -282,9 +283,7 @@ async def test_a_possible_stop_holds_recovery_and_a_person_decides(shop: Shop) -
     await shop.allow_contact(1)
     action_id = await shop.plan(case_id)
     permissions = await count(shop, ContactPermission)
-    message_id, outside, result = await heard(
-        shop, UNDERSTOOD, quoting(("stop_contact", "please no"))
-    )
+    message_id, outside, result = await heard(shop, UNDERSTOOD, quoting(("stop_contact", MORE)))
     message = await stored(shop, message_id)
     assert result is JobResult.COMPARED
     # The AI writes no stop. It asks a person, and until then nothing goes out.
@@ -372,7 +371,7 @@ async def test_it_changes_only_the_care_of_this_message(shop: Shop) -> None:  # 
     await shop.plan(case_id)
     everything = quoting(
         ("payment_made", "The payment"),
-        ("stop_contact", "please no"),
+        ("stop_contact", MORE),
         ("dispute", "failed"),
         ("promise_to_pay", "payment failed"),
     )
@@ -413,11 +412,11 @@ async def test_it_changes_only_the_care_of_this_message(shop: Shop) -> None:  # 
         "this is no JSON",
         {"claims": "wrong"},
         quoting(("payment_made", "words that the customer never wrote")),
-        quoting(("mark_as_paid", "please no")),
+        quoting(("mark_as_paid", MORE)),
     ],
     ids=["timeout", "rate_limit", "unavailable", "no_json", "schema", "invented", "unknown"],
 )
-async def test_without_a_usable_answer_the_rules_apply_alone(shop: Shop, step: object) -> None:  # noqa: F811
+async def test_without_a_usable_answer_a_person_reads_the_message(shop: Shop, step: object) -> None:  # noqa: F811
     await shop.failed_case()
     outside = assisting(FakeProvider(step))
     await choose(shop, outside, AIMode.ASSIST)
@@ -426,7 +425,9 @@ async def test_without_a_usable_answer_the_rules_apply_alone(shop: Shop, step: o
     for minute in (4, 20, 40, 90):
         await work(shop, outside, minute)
     message = await stored(shop, message_id)
-    assert message.review_reasons == message.ai_review_reasons == by_rules.review_reasons == []
+    # Contact waited for the model (T-175). Its silence is no "nothing found", so a person looks.
+    assert by_rules.review_reasons == []
+    assert message.review_reasons == message.ai_review_reasons == ["model_gave_no_answer"]
     assert message.payment_check_requested is by_rules.payment_check_requested
     assert (await job_of(shop, message_id)).state == "fell_back"
     # What the rules hold stays held when the model fails.
@@ -440,7 +441,7 @@ class MovedMeanwhile(FakeProvider):
     """Something happens while the model is thinking."""
 
     def __init__(self, happens: Callable[[], Any]) -> None:
-        super().__init__(quoting(("stop_contact", "please no")))
+        super().__init__(quoting(("stop_contact", MORE)))
         self.happens = happens
 
     async def ask(self, **given: Any) -> StructuredAnswer:
@@ -477,7 +478,10 @@ async def test_the_mode_is_asked_again_right_before_the_effect(
     await choose(shop, outside, AIMode.ASSIST)
     message_id = (await say(shop, UNDERSTOOD, ai=True)).message_id
     await work(shop, outside, 4)
-    assert (await stored(shop, message_id)).review_reasons == []
+    # Only while the shop still assists did contact wait for an answer that may not count now.
+    assert (await stored(shop, message_id)).review_reasons == (
+        ["model_gave_no_answer"] if happened == "changed_again" else []
+    )
     model = (await readings(shop, message_id))[outside.reader.name]
     assert model.shadow is True
 
@@ -501,7 +505,7 @@ async def test_a_person_who_was_faster_is_not_overruled(shop: Shop) -> None:  # 
 @pytest.mark.asyncio
 async def test_the_same_message_twice_and_many_workers_give_one_effect(shop: Shop) -> None:  # noqa: F811
     case_id = await shop.failed_case()
-    outside = assisting(FakeProvider(quoting(("stop_contact", "please no"))))
+    outside = assisting(FakeProvider(quoting(("stop_contact", MORE))))
     await choose(shop, outside, AIMode.ASSIST)
     first = await say(shop, UNDERSTOOD, message_id="twice", ai=True)
     again = await say(shop, UNDERSTOOD, message_id="twice", ai=True)
@@ -558,7 +562,7 @@ async def test_the_reading_of_a_model_is_never_taken_for_the_reading_of_the_rule
 @pytest.mark.asyncio
 async def test_no_other_shop_sees_or_feels_it(shop: Shop) -> None:  # noqa: F811
     await shop.failed_case()
-    message_id, _, _ = await heard(shop, UNDERSTOOD, quoting(("stop_contact", "please no")))
+    message_id, _, _ = await heard(shop, UNDERSTOOD, quoting(("stop_contact", MORE)))
     async with shop.sessions() as session:
         assert (
             await list_customer_messages(
@@ -584,7 +588,7 @@ async def test_reading_alone_does_not_decide_about_a_stop_that_only_a_model_saw(
     case_id = await shop.failed_case()
     await shop.allow_contact(1)
     await shop.plan(case_id)
-    message_id, _, _ = await heard(shop, UNDERSTOOD, quoting(("stop_contact", "please no")))
+    message_id, _, _ = await heard(shop, UNDERSTOOD, quoting(("stop_contact", MORE)))
     with pytest.raises(MessageConflictError, match="whether it is a stop"):
         await resolve(shop, message_id, 5)
     assert (await stored(shop, message_id)).resolved_at is None
@@ -643,7 +647,7 @@ async def test_the_decision_says_when_only_a_model_holds_the_purchase(shop: Shop
         return held, bool(_ai(draft, None)["changed_the_decision"])
 
     assert await changed(2) == (False, False)
-    await heard(shop, UNDERSTOOD, quoting(("stop_contact", "please no")))
+    await heard(shop, UNDERSTOOD, quoting(("stop_contact", MORE)))
     assert await changed(5) == (True, True)
     # The rules hold it, too, from here on. The model makes no difference any more.
     await say(shop, "This is fraud, I will complain to my bank", 6)
@@ -655,7 +659,7 @@ async def test_the_receipt_says_what_the_model_really_added(shop: Shop) -> None:
     await shop.failed_case()
     outside = assisting(
         FakeProvider(
-            quoting(("stop_contact", "stop messaging me")), quoting(("stop_contact", "please no"))
+            quoting(("stop_contact", "stop messaging me")), quoting(("stop_contact", MORE))
         )
     )
     await choose(shop, outside, AIMode.ASSIST)

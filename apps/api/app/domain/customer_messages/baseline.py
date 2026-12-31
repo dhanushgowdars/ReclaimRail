@@ -6,7 +6,7 @@ makes the reading incomplete, and a person reads the message.
 """
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import Final
 
 from app.domain.customer_messages.claims import (
@@ -235,8 +235,11 @@ _ASKS: Final = re.compile(
     re.IGNORECASE,
 )
 # "Will it end if I pay?" is no clear request to stop. A person decides.
+# "Can I stop messages later?" asks whether it is possible. "Can you stop?" is a request.
 _DOUBTFUL_STOP: Final = re.compile(
-    r"^\W*(?:should|why|did|how|what)\b|\b(?:if|agar|yadi)\b|(?:अगर|यदि)\s", re.IGNORECASE
+    r"^\W*(?:should|why|did|how|what)\b|^\W*(?:can|could|may)\s+i\s+(?:also\s+)?(?:stop|unsubscribe|opt)\b|"
+    r"\b(?:if|agar|yadi)\b|(?:अगर|यदि)\s",
+    re.IGNORECASE,
 )
 _BARE_STOP: Final = re.compile(
     r"^\W*(?:(?:please|pls|plz|just|now|bas|ok|enough|yes|sir|bhai|kripya|कृपया|बस)\W+)*(?:stop|unsubscribe|cancel\s+"
@@ -247,7 +250,7 @@ _BARE_STOP: Final = re.compile(
 # Words that carry no claim. A sentence made only of these needs no person.
 _SMALL_TALK: Final = _rule(
     r"ok(?:ay)?|k|thanks?|thank\s+you|thx|ty|welcome|hi+|hello|hey|dear|sir|madam|ma'?am|team|bhai|bhaiya|yaar|"
-    r"ji|please|pls|plz|kindly|namaste|haan|han|ha|yes|yeah|yep|no|sure|fine|good|great|theek|thik|hai|hain|h|"
+    r"ji|please|pls|plz|kindly|namaste|haan|han|ha|yes|yeah|yep|sure|fine|good|great|theek|thik|hai|hain|h|"
     r"tha|hello+|dhanyavaad|dhanyawad|dhanyavad|shukriya|kripya|sorry|got\s+it|noted|alright|cool|now|again|"
     r"anymore|immediately|already|just|really|i|i'm|i've|we|me|my|mine|mera|meri|mere|maine|mene|main|mujhe|"
     r"muje|ab|abhi|kal|aaj|toh|to|bhi|hi|ye|yeh|wo|woh|se|ko|ka|ki|ke|the|a|an|it|this|that|of|for|from|on|in|"
@@ -257,6 +260,28 @@ _SMALL_TALK: Final = _rule(
     r"था|थे|मैंने|मैं|मेरे|मेरा|मेरी|मुझे|ठीक|धन्यवाद|शुक्रिया|नमस्ते|कृपया|सर|भाई|से|को|का|की|के|में|तो|भी|ही|ये|यह|"
     r"खाते|पैसे|रुपये|भुगतान|पेमेंट|ऑर्डर|बैंक",
 )
+# "No thanks" turns something down, and nobody but the customer knows what: the payment or our
+# messages. Hindi and Hinglish words for "no" are not small talk, so a person reads those anyway.
+_NO: Final = _rule(r"(?:please\s+)?no(?:\s+(?:no|thank\s+you|thanks?|thx|ty|please|pls|plz))*")
+# "Order no. 4821" is a number, and "no idea" is a guess.
+_NO_REFUSAL: Final = _rule(
+    r"(?:order|phone|mobile|contact|account|a/?c|card|bill|invoice|ref(?:erence)?|txn|transaction|upi|utr|id)"
+    r"\s+no",
+    r"no(?=\s*[.:#-]?\s*[\d\[])",
+    _UNSURE.pattern,
+)
+# "No problem, I will pay tomorrow": a polite word and no refusal, if it stands alone.
+_NO_BUT_POLITE: Final = re.compile(
+    r"^\W*(?:(?:ok(?:ay)?|sure|haan|theek\s+hai)\W+)?"
+    r"(?:no\s+(?:problem|worries|issues?)|koi\s+(?:baat|dikkat|problem)\s+na(?:hi|hin|hee))"
+    r"(?:\W+(?:at\s+all|sir|madam|ma'?am|bhai|bhaiya|yaar|ji|thanks?|thank\s+you))*\W*$",
+    re.IGNORECASE,
+)
+# "No, I haven't paid yet": here the "no" only says again what the "not" says.
+_NO_AS_AN_ANSWER: Final = re.compile(
+    r"^\W*no(?:\W+(?:sir|madam|ma'?am|bhai|bhaiya|yaar|ji))*\W*$", re.IGNORECASE
+)
+_SAYS_NOT: Final = frozenset({ClaimKind.PAYMENT_NOT_MADE, ClaimKind.MONEY_NOT_DEBITED})
 _FILLER: Final = re.compile(
     r"\[[a-z ]+\]|\b(?:pay|order|plink|rfnd)_[A-Za-z0-9]+\b|₹|[^\w\u0900-\u097F]+|\d+",
     re.IGNORECASE,
@@ -334,6 +359,18 @@ def named_amount(text: str, start: int, end: int) -> int | None:
     return None
 
 
+def _turned_down(left: str, found: Sequence[ClaimKind], follows: str) -> re.Match[str] | None:
+    """A "no" that nothing in this part, or in the part that follows, explains."""
+    match = _NO.search(_NO_REFUSAL.sub(lambda words: " " * len(words.group()), left))
+    if match is None:
+        return None
+    if not left[: match.start()].strip() and match.group().casefold() == "no":
+        said = [kind for kind, _, _ in _read_clause(follows)[0]]
+        if _SAYS_NOT & set(found or (said if _NO_AS_AN_ANSWER.match(left) else ())):
+            return None
+    return match
+
+
 def _not_understood(left: str) -> bool:
     return (
         bool(_FILLER.sub(" ", _SMALL_TALK.sub(" ", _UNSURE.sub(" ", left))).strip()) or "§" in left
@@ -343,8 +380,12 @@ def _not_understood(left: str) -> bool:
 def read_by_rules(text: str) -> MessageReading:
     amounts, references = amounts_in(text), references_in(text)
     claims: list[CustomerClaim] = []
+    refusals: list[CustomerClaim] = []
     complete = True
-    for offset, clause, question in _clauses(text):
+    parts = list(_clauses(text))
+    for number, (offset, clause, question) in enumerate(parts):
+        if _NO_BUT_POLITE.match(clause):
+            continue
         found, left = _read_clause(clause)
         certainty = Certainty.UNSURE if _tentative(clause, question) else Certainty.STATED
         for kind, begin, end in found:
@@ -373,8 +414,27 @@ def read_by_rules(text: str) -> MessageReading:
                     ),
                 )
             )
+        follows = parts[number + 1][1] if number + 1 < len(parts) else ""
+        refusal = _turned_down(left, [kind for kind, _, _ in found], follows)
+        left = _NO.sub(" ", _UNSURE.sub(" ", left))
         if _not_understood(left):
             complete = False
+        elif refusal is not None:
+            # Perhaps a stop. Contact waits, and a person decides.
+            refusals.append(
+                CustomerClaim(
+                    kind=ClaimKind.STOP_CONTACT,
+                    certainty=Certainty.UNSURE,
+                    quote=refusal.group(),
+                    start=offset + refusal.start(),
+                )
+            )
+    if not any(
+        claim.kind is ClaimKind.STOP_CONTACT and claim.certainty is Certainty.STATED
+        for claim in claims
+    ):
+        # In "No, please stop" the stop says it all.
+        claims += refusals
     claims = sorted(claims, key=lambda claim: claim.start)[:20]
     if not claims and not complete:
         return MessageReading(
@@ -395,7 +455,7 @@ class RuleReader:
     """The rules behind the common interface, so every reader is compared the same way."""
 
     name = "rules"
-    version = "rules-v1"
+    version = "rules-v2"
 
     async def read(self, request: ReadingRequest) -> MessageReading:
         return read_by_rules(request.text)

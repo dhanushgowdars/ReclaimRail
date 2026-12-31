@@ -10,6 +10,7 @@ from sqlalchemy import Select, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.db.models.customer_message import CustomerMessage, CustomerMessageAIJob
 from app.db.models.payment_promise import (
     AIPartAnswerRecord,
     AIPartModeRecord,
@@ -245,6 +246,22 @@ class StoredModes:
             "open_notice": mode.open_notice,
             "version": mode.version,
         }
+        if mode.part is AIPart.MESSAGE_READER and mode.mode.adds_care:
+            # Contact waits for what is still to be read, too. The jobs before the mode, as in
+            # ``add_answer``.
+            await self._session.execute(
+                update(CustomerMessageAIJob)
+                .where(
+                    CustomerMessageAIJob.message_id.in_(
+                        select(CustomerMessage.id).where(
+                            CustomerMessage.account_id == mode.account_id
+                        )
+                    ),
+                    CustomerMessageAIJob.state.in_(["queued", "running"]),
+                )
+                .values(holds_contact=True)
+                .execution_options(synchronize_session=False)
+            )
         if mode.version == 1:
             done = await self._session.scalar(
                 insert(row)

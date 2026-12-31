@@ -227,7 +227,10 @@ def _next_step(state: MessageState) -> str:
     if state.contact == "ended":
         return "Nothing. Contact about this payment has ended."
     if state.waits_for_the_model and state.contact == "waits":
-        return "Nothing yet. If no usable answer comes, a person gets this message."
+        return (
+            "Nothing yet. If no usable answer comes, a person gets this message. "
+            "A person may also read it now."
+        )
     if state.contact == "waits":
         return "Nothing. Contact waits for the day that the customer named."
     return "Nothing. The usual rules go on."

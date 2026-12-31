@@ -148,7 +148,8 @@ async def test_with_every_setting_and_a_stored_mode_nobody_is_asked(
     job = await job_of(shop, message_id)
     assert (job.state, job.attempt_count, tried) == ("fell_back", 0, [])
     assert job.reason == f"gate_missing:{Gate.BUDGET.value}"
-    assert (await stored(shop, message_id)).review_reasons == []
+    # Contact waited for a model that nobody may ask. That is no answer (T-178).
+    assert (await stored(shop, message_id)).review_reasons == ["model_gave_no_answer"]
 
 
 @pytest.mark.asyncio
@@ -161,7 +162,7 @@ async def test_one_missing_gate_and_nobody_is_asked(shop: Shop, missing: Gate) -
     message_id = (await say(shop, UNDERSTOOD, ai=True)).message_id
     assert await work(shop, outside, 4) is JobResult.FELL_BACK
     assert provider.prompts == []
-    assert (await stored(shop, message_id)).review_reasons == []
+    assert (await stored(shop, message_id)).review_reasons == ["model_gave_no_answer"]
 
 
 @pytest.mark.asyncio
@@ -478,10 +479,8 @@ async def test_the_mode_is_asked_again_right_before_the_effect(
     await choose(shop, outside, AIMode.ASSIST)
     message_id = (await say(shop, UNDERSTOOD, ai=True)).message_id
     await work(shop, outside, 4)
-    # Only while the shop still assists did contact wait for an answer that may not count now.
-    assert (await stored(shop, message_id)).review_reasons == (
-        ["model_gave_no_answer"] if happened == "changed_again" else []
-    )
+    # Contact waited for an answer that may not count now. No change ends that silently (T-178).
+    assert (await stored(shop, message_id)).review_reasons == ["model_gave_no_answer"]
     model = (await readings(shop, message_id))[outside.reader.name]
     assert model.shadow is True
 
@@ -652,6 +651,22 @@ async def test_the_decision_says_when_only_a_model_holds_the_purchase(shop: Shop
     # The rules hold it, too, from here on. The model makes no difference any more.
     await say(shop, "This is fraud, I will complain to my bank", 6)
     assert await changed(7) == (True, False)
+
+
+@pytest.mark.asyncio
+async def test_the_decision_never_says_that_a_silent_model_changed_it(shop: Shop) -> None:  # noqa: F811
+    """Contact waits while a model reads, and after no answer came. No model asked for that."""
+    case_id = await shop.failed_case()
+    outside = assisting(FakeProvider("this is no JSON"))
+    await choose(shop, outside, AIMode.ASSIST)
+    await say(shop, UNDERSTOOD, ai=True)
+    for minute in (4, 6):
+        if minute == 6:
+            assert await work(shop, outside, 5) is JobResult.FELL_BACK
+        async with shop.sessions() as session:
+            draft = await make_decision(session, recovery_case_id=case_id, as_of=at(minute))
+        assert "customer_message_open" in draft.decision.selected.reasons
+        assert _ai(draft, None)["changed_the_decision"] is False
 
 
 @pytest.mark.asyncio

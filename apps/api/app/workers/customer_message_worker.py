@@ -134,7 +134,11 @@ async def _beside_the_rules(
 
     async def readings() -> Metrics:
         if outside is None:
-            results["switched_off"] = await close_waiting_jobs(session_factory, now=clock())
+            results["switched_off"] = await close_waiting_jobs(
+                session_factory,
+                now=clock(),
+                pause_limit=timedelta(hours=settings.customer_message_pause_hours),
+            )
             return {}
         policy = policy_from(settings)
         for _ in range(READINGS_PER_PASS):

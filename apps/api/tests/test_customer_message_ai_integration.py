@@ -113,6 +113,7 @@ async def say(
     message_id: str | None = None,
     limits: MessageLimits | None = None,
     ai: bool = False,
+    model_may_add_care: bool = True,
 ) -> IngestedMessage:
     async with shop.sessions.begin() as session:
         return await ingest_customer_message(
@@ -129,6 +130,7 @@ async def say(
             retention=RETENTION,
             limits=limits,
             compare_with_ai=timedelta(hours=1) if ai else None,
+            model_may_add_care=model_may_add_care,
         )
 
 

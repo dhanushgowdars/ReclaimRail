@@ -3180,3 +3180,29 @@ A join cannot meet the reminder: while it waits, the rules refuse the reminder. 
 **Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The new test file runs in the backend parts of CI by itself, with its time in the list.
 
 **Not run:** the web app (its types accept more fields; no page asks for a period), a model, Razorpay, e-mail or SMS, EFF-05, Stage 2.6.
+
+## 31 December 2026: the tool for the small comparison of models
+
+**Start:** owner, 31 December 2026 (`DEC-297`). Base `650176e`, the merge of 66 to 68, the same files as the tested `a37747f`; GitHub Actions [52989489821](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52989489821) passed. Branch `claude/t-182-evaluation-tool`. Requirements AR-14, AR-17; T-182. T-180 (b) was worked on beside it, with its own worktree and database.
+
+**The change.** `compare_limits.py` is new: reserve, count, one process, one folder. `compare_plan.py`, `compare_run.py`, `scoring.py`, `side_by_side.py`: plan, run and report. `draft-2.json` is the new draft; `draft-1.json` stays as a record. In the product's own code there are only options that a comparison sets.
+
+**What was asked for, and where it is tested** (TEST, invented providers):
+
+| Point | Result |
+| --- | --- |
+| the same input and scoring for rules, Groq and Gemini | right before; the rules read the stored text, because they ask nobody |
+| privacy | right before; over 212 messages: 208 sent, 4 kept here |
+| invalid answers, failures of the provider | both providers get the same treatment now, also for "too much", a wrong key, 408 and a timeout |
+| missed stops, needless holds, claims about payments and debits | numbers with n and the names of the messages; certainty and doubt are new |
+| time, tokens, cost | measured and reserved stand apart; time also over every message that was sent |
+| limits | requests, tokens, money, minute and day; also after a crash and with two processes |
+| stop and resume | Ctrl+C, a killed process, a used-up day; other code, instructions or plan are refused |
+
+**Checks:** 146 tests of the comparison and the handover; about 400 of the neighbours, among them the reader in the product with AI switched on in tests. 48 cases of the product give the same requests, versions and results as at `650176e`. `ruff`, `mypy app`: clean. The rehearsal of the 40 messages ran to its end.
+
+**The independent review** (one other session) could not start a run without approval and found nothing private in what is sent. It found nine faults, all corrected with tests: use above the reserve that nobody noticed, a wrong key counted against Gemini, an outside run that went on with other instructions, the room for the answer missing in the version, a sign that broke the log, an emptied count, a weaker ceiling for "free", a time that flattered slow models, and a shorter rest of the product.
+
+**Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The new test file runs in the backend parts of CI by itself, with its time in the list.
+
+**Not run:** a model, a key, protected messages, Razorpay, e-mail or SMS, EFF-05, Stage 2.6.

@@ -11,6 +11,7 @@ from app.core.database import (
     close_database,
     get_session_factory,
 )
+from app.domain.customer_messages.ai_modes import AIMode
 from app.domain.recovery import DEFAULT_REMINDER_POLICY
 from app.integrations.razorpay.orders import create_razorpay_order_provider
 from app.integrations.razorpay.payment_customers import (
@@ -25,6 +26,7 @@ from app.integrations.resend.recovery_email import (
     create_resend_recovery_email_provider,
 )
 from app.integrations.shop_messages import ShopMessenger
+from app.services.awaited_readings import hold_what_is_still_to_be_read
 from app.services.contact_permission_service import contact_key
 from app.services.customer_message_ai_service import hand_over_abandoned_readings
 from app.services.original_order_address import AddressLookResult, look_after_addresses
@@ -111,6 +113,9 @@ async def hand_over(session_factory: async_sessionmaker[AsyncSession], settings:
 
     If this fails, contact with these customers goes on waiting, and everything else goes on.
     """
+    if AIMode(settings.customer_message_ai_mode).adds_care:
+        # Before anything is sent in this round, and if it fails nothing is.
+        await hold_what_is_still_to_be_read(session_factory)
     try:
         return await hand_over_abandoned_readings(
             session_factory,

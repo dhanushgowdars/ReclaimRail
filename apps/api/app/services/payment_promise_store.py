@@ -218,6 +218,14 @@ async def without_long_waits(session: AsyncSession) -> AsyncIterator[None]:
         await session.execute(select(func.set_config("lock_timeout", before, True)))
 
 
+async def lock_reader_choice(session: AsyncSession, account_id: str, *, to_change: bool) -> None:
+    """Until the transaction ends. A message that comes in while a person lets a model help is
+    seen by one of the two: it finds the new mode, or the change finds its job."""
+    lock = func.pg_advisory_xact_lock if to_change else func.pg_advisory_xact_lock_shared
+    name = f"message_reader_mode:{account_id}"
+    await session.execute(select(lock(func.hashtextextended(name, 0))))
+
+
 class StoredModes:
     """In one session: ``AIModes.answered`` keeps an answer, counts and goes back in the
     transaction of its caller, with the row of the mode locked from the first step on."""
@@ -249,6 +257,7 @@ class StoredModes:
         if mode.part is AIPart.MESSAGE_READER and mode.mode.adds_care:
             # Contact waits for what is still to be read, too. The jobs before the mode, as in
             # ``add_answer``.
+            await lock_reader_choice(self._session, mode.account_id, to_change=True)
             await self._session.execute(
                 update(CustomerMessageAIJob)
                 .where(

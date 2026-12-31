@@ -16,16 +16,16 @@ from datetime import datetime
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, false, or_, select
+from sqlalchemy import ColumnElement, and_, exists, false, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.customer_message import CustomerMessage, CustomerMessageAIJob
 from app.db.models.payment_promise import AIPartModeRecord
 from app.db.models.purchase import Purchase
 from app.domain.customer_messages.ai_modes import AIMode, AIPart
 from app.services.contact_permission_service import written_by_one_of
-from app.services.payment_promise_store import without_long_waits
+from app.services.payment_promise_store import lock_reader_choice, without_long_waits
 
 LOGGER: Final = logging.getLogger("reclaimrail.customer-messages")
 
@@ -51,6 +51,7 @@ async def shop_lets_a_model_add_care(session: AsyncSession, account_id: str) -> 
     """Asked once, when the message comes in. In doubt: yes, so contact waits."""
     try:
         async with without_long_waits(session):
+            await lock_reader_choice(session, account_id, to_change=False)
             mode = await session.scalar(
                 select(AIPartModeRecord.mode).where(
                     AIPartModeRecord.account_id == account_id,
@@ -61,6 +62,48 @@ async def shop_lets_a_model_add_care(session: AsyncSession, account_id: str) -> 
         LOGGER.error("Whether contact waits cannot be read: %s", type(error).__name__)
         return True
     return mode is not None and AIMode(mode).adds_care
+
+
+async def hold_what_is_still_to_be_read(session_factory: async_sessionmaker[AsyncSession]) -> int:
+    """The installation lets a model add care now, and did not when these messages came in.
+
+    Called before anything is sent, only with that setting. A job that somebody works on is left
+    out: whoever claims it says the same.
+    """
+    unread = and_(
+        CustomerMessageAIJob.holds_contact.is_(False),
+        CustomerMessageAIJob.state.in_(("queued", "running")),
+    )
+    assisting = CustomerMessageAIJob.message_id.in_(
+        select(CustomerMessage.id)
+        .join(AIPartModeRecord, AIPartModeRecord.account_id == CustomerMessage.account_id)
+        .where(
+            AIPartModeRecord.part == AIPart.MESSAGE_READER.value,
+            AIPartModeRecord.mode.in_([mode.value for mode in AIMode if mode.adds_care]),
+        )
+    )
+
+    async def hold(session: AsyncSession, which: ColumnElement[bool]) -> int:
+        free = (
+            select(CustomerMessageAIJob.id).where(which).with_for_update(skip_locked=True)
+        ).scalar_subquery()
+        held = await session.scalars(
+            update(CustomerMessageAIJob)
+            .where(CustomerMessageAIJob.id.in_(free))
+            .values(holds_contact=True)
+            .returning(CustomerMessageAIJob.id)
+            .execution_options(synchronize_session=False)
+        )
+        return len(held.all())
+
+    async with session_factory.begin() as session:
+        try:
+            async with without_long_waits(session):
+                return await hold(session, and_(unread, assisting))
+        except SQLAlchemyError as error:
+            # Nobody can say which shop chose it. In doubt contact waits.
+            LOGGER.error("The shops that let a model help: %s", type(error).__name__)
+            return await hold(session, unread)
 
 
 async def _is_awaited(session: AsyncSession, which: ColumnElement[bool]) -> bool:

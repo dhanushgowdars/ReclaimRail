@@ -22,6 +22,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import close_database, get_session_factory
 from app.db.models.customer_message import AIProviderCircuit, CustomerMessage
 from app.domain.customer_messages.claims import PauseState
+from app.services.awaited_readings import hold_what_is_still_to_be_read
 from app.services.customer_message_ai_modes import Gates, no_gate_has_passed
 from app.services.customer_message_ai_service import (
     OutsideReader,
@@ -140,6 +141,8 @@ async def _beside_the_rules(
                 pause_limit=timedelta(hours=settings.customer_message_pause_hours),
             )
             return {}
+        if outside.mode.adds_care:
+            await hold_what_is_still_to_be_read(session_factory)
         policy = policy_from(settings)
         for _ in range(READINGS_PER_PASS):
             result = await run_next_reading(

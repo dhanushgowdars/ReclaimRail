@@ -3098,11 +3098,17 @@ F-06, F-24, F-27, EFF-10, AR-05, AR-11, EFF-03, EFF-08; T-135, T-137, T-173. Bas
 **Before** (the code of `3f2650e`, a prepared "stop" that only a model sees): switched off by the shop, by the setting, or moved to `shadow`: one letter left each time. Dead worker: nothing left, but the list was empty and a person got "This message is not waiting for a person".
 
 **Checks** (TEST, PostgreSQL, clock handed over, prepared answers):
-- `test_abandoned_readings_integration.py`, 18 passed: worker dead before, during and after the request; three deaths in a row; a silent provider; five hand-overs at once; a person before a late answer; a late answer after the hand-over; five ways to switch off, and one while the model reads; an installation that only compares; other customers and shops; one message that fails beside another.
+- `test_abandoned_readings_integration.py`, 23 passed: worker dead before, during and after the request; three deaths in a row; a silent provider; five hand-overs at once; a person before a late answer; a late answer after the hand-over; five ways to switch off, and one while the model reads; an installation that only compares; other customers and shops; one message that fails beside another.
 - The migration with existing data, up, down and up: what waited still waits; going back gives it to a person first. `alembic check` finds nothing.
 - Neighbours: messages, assist, waits for the model, decisions, policy, promises, approvals, supervision, start of the processes and configuration, about 860 tests, passed. The whole suite: GitHub Actions only.
 
 **Assertions that changed, and why.** Four tests expected that a missing gate or switching off lets the rules act alone. That was the choice of `DEC-289`; the owner decided otherwise. They now expect a person, which is stricter: `test_with_every_setting_and_a_stored_mode_nobody_is_asked`, `test_one_missing_gate_and_nobody_is_asked`, `test_the_mode_is_asked_again_right_before_the_effect`, `test_switched_off_a_person_reads_what_the_model_did_not` (its name was `test_switched_off_by_a_person_the_rules_apply_alone`), and one example of `test_message_assist_demonstration_integration.py`. That nobody is asked is checked as before.
+
+**The independent review** (one other session, no part in the writing) read both changes and tried its doubts against PostgreSQL. **T-177: nothing found.** **T-178, two real faults of the first form, both reproduced, both corrected with tests:**
+- A message that came in while the installation only compared was not marked. After the setting was raised, its job could end at a used-up limit without a person, and one letter left. The older code had held it. Now it is marked at the first look, and before `recovery-message` sends anything.
+- A message that came in while a person chose `assist` was seen by neither side and never held. Now one waits for the other: an advisory lock for each shop, taken after the lock of the purchase and before the jobs.
+- Small: the history named a person as "agent". Older and left open: a hand-over that fails each time blocks the readings behind it; it is safe, see T-178.
+- It checked and found right: the order of locks, 12 rounds of changes, workers and decisions at once without a deadlock (no message came in meanwhile), late answers, limits, gates, the migration, and that every changed expectation is stricter.
 
 **Only read, nothing changed or called:** what a real reading of messages still needs, what decides about recovery today, and which answers the pages of Stage 4 miss. Missing for the pages: a list of all receipts, pages and a total for customer messages, the order number of the shop in the list of cases, a period, and one label of the kind of evidence on totals.
 

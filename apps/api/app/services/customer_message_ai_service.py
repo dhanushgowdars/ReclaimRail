@@ -94,6 +94,7 @@ from app.services.customer_message_readers import (
 )
 from app.services.customer_message_service import (
     DEFAULT_PAUSE_LIMIT,
+    NO_READER,
     add_caution,
     audit_message,
     check_all,
@@ -360,6 +361,8 @@ async def _claim(
             in_force = await modes.message_reader(
                 message.account_id, reader_version=outside.version
             )
+        # Chosen after the message came in: from now on contact waits for this answer, too.
+        job.holds_contact = job.holds_contact or in_force.mode.adds_care
         if in_force.mode is AIMode.OFF:
             return await fall_back(in_force.why_off or "switched_off")
         if now >= job.give_up_at:
@@ -396,8 +399,6 @@ async def _claim(
         )
         if over is not None:
             return await fall_back(f"limit_reached:{over.name}")
-        # Chosen after the message came in: from now on contact waits for this answer, too.
-        job.holds_contact = job.holds_contact or in_force.mode.adds_care
         job.attempt_count += 1
         job.state, job.reason, job.lease_token = "running", None, uuid4()
         job.lease_expires_at = job.next_attempt_at = now + policy.timeout + LEASE_MARGIN
@@ -769,9 +770,6 @@ async def run_next_reading(
     )
 
 
-NO_MODEL: Final = "no_model"
-
-
 async def _hand_over(
     session_factory: SessionFactory,
     *,
@@ -808,7 +806,7 @@ async def _hand_over(
         )
         try:
             result = await _end_without_answer(
-                session_factory, over=over, reader=NO_MODEL, pause_limit=pause_limit, now=now
+                session_factory, over=over, reader=NO_READER, pause_limit=pause_limit, now=now
             )
         except Exception as error:
             # Contact goes on waiting, and the next round tries again.

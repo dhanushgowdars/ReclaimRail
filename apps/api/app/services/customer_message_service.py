@@ -740,6 +740,7 @@ async def add_caution(
     caution: Caution,
     at: datetime,
     pause_limit: timedelta,
+    actor: RecoveryAuditActor = RecoveryAuditActor.AGENT,
 ) -> tuple[str, ...]:
     """What another reader asks for beyond the rules. It returns what that changed, if anything.
 
@@ -774,7 +775,7 @@ async def add_caution(
         session,
         cases=subject.cases,
         event_type="customer.message.caution_added",
-        actor=RecoveryAuditActor.AGENT,
+        actor=actor,
         data={
             "message_id": str(message_id),
             "reader": reader,
@@ -786,6 +787,9 @@ async def add_caution(
     return changed
 
 
+NO_READER: Final = "no_model"
+
+
 async def give_to_a_person(
     session: AsyncSession,
     *,
@@ -794,6 +798,7 @@ async def give_to_a_person(
     subject: Subject,
     at: datetime,
     pause_limit: timedelta,
+    actor: RecoveryAuditActor = RecoveryAuditActor.SYSTEM,
 ) -> None:
     """Contact waited for an answer that did not come. Nothing new if it is held anyway."""
     message = await session.get_one(CustomerMessage, message_id, with_for_update=True)
@@ -811,6 +816,7 @@ async def give_to_a_person(
         ),
         at=at,
         pause_limit=pause_limit,
+        actor=actor,
     )
 
 
@@ -1301,7 +1307,7 @@ async def _stop_seen_with_an_effect(session: AsyncSession, message_id: UUID) -> 
 
 
 async def _end_the_wait_for_a_model(
-    session: AsyncSession, *, message_id: UUID, subject: Subject, by: str, at: datetime
+    session: AsyncSession, *, message_id: UUID, subject: Subject, at: datetime
 ) -> None:
     """A person does not have to wait for a model. Nothing if they were asked to read it anyway."""
     # ``lock_subject`` keeps everybody else away from this message.
@@ -1318,7 +1324,13 @@ async def _end_the_wait_for_a_model(
     job.lease_token = job.lease_expires_at = None
     # A stored decision of a person names what it was about.
     await give_to_a_person(
-        session, message_id=message_id, reader=by, subject=subject, at=at, pause_limit=timedelta(0)
+        session,
+        message_id=message_id,
+        reader=NO_READER,
+        subject=subject,
+        at=at,
+        pause_limit=timedelta(0),
+        actor=RecoveryAuditActor.OPERATOR,
     )
 
 
@@ -1349,9 +1361,7 @@ async def resolve_customer_message(
         raise LookupError("There is no such customer message")
     subject = await lock_subject(session, purchase_id)
     # Before the message, as everywhere. A model that still reads it is too late from now on.
-    await _end_the_wait_for_a_model(
-        session, message_id=message_id, subject=subject, by=operator, at=resolved_at
-    )
+    await _end_the_wait_for_a_model(session, message_id=message_id, subject=subject, at=resolved_at)
     stored = await session.get_one(CustomerMessage, message_id, with_for_update=True)
     if not stored.review_reasons or stored.resolved_at is not None:
         raise MessageConflictError("This message is not waiting for a person")

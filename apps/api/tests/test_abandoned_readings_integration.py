@@ -12,12 +12,14 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.models.customer_message import CustomerMessageAIJob, CustomerMessageReading
 from app.db.models.payment_promise import AIPartModeRecord
 from app.domain.customer_messages.ai_modes import AIMode, AIPart
+from app.services.awaited_readings import hold_what_is_still_to_be_read
 from app.services.customer_message_ai_modes import AIModes
 from app.services.customer_message_ai_service import (
     LEASE_MARGIN,
@@ -27,8 +29,11 @@ from app.services.customer_message_ai_service import (
     close_waiting_jobs,
     hand_over_abandoned_readings,
 )
+from app.services.customer_message_limits import MessageLimits
 from app.services.customer_message_service import (
+    IncomingCustomerMessage,
     MessageConflictError,
+    ingest_customer_message,
     list_customer_messages,
 )
 from app.services.payment_promise_store import StoredModes
@@ -56,7 +61,7 @@ from tests.test_customer_message_ai_integration import (
     stored,
     work,
 )
-from tests.test_customer_message_integration import resolve
+from tests.test_customer_message_integration import RETENTION, resolve
 from tests.test_message_assist_integration import (
     UNDERSTOOD,
     MovedMeanwhile,
@@ -365,6 +370,120 @@ async def test_an_installation_that_only_compares_holds_nobody(razorpay: Razorpa
     assert await hand_over(razorpay.shop, OVER) == 0
 
 
+async def test_after_the_setting_is_raised_nothing_leaves_before_the_answer(
+    razorpay: Razorpay,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The message came in while the installation only compared. The reading worker is gone."""
+    await razorpay.link_is_ready()
+    await assist(razorpay.shop)
+    message_id = (
+        await say(razorpay.shop, UNDERSTOOD, 2.5, ai=True, model_may_add_care=False)
+    ).message_id
+    settings = Settings(app_env="test").model_copy(update={"customer_message_ai_mode": "assist"})
+    monkeypatch.setattr(recovery_message_worker, "utc_now", lambda: at(3))
+    assert await recovery_message_worker.hand_over(razorpay.shop.sessions, settings) == 0
+    await razorpay.messages(3)
+    assert razorpay.sent == []
+    assert await hand_over(razorpay.shop, OVER) == 1
+    await is_with_a_person_until_they_decide(razorpay, message_id, OVER + 1)
+
+
+async def test_the_setting_is_raised_and_the_budget_is_used_up(razorpay: Razorpay) -> None:  # noqa: F811
+    """The first look at the job ends it before any request. It waits for a person all the same."""
+    await razorpay.link_is_ready()
+    outside = await assist(razorpay.shop)
+    message_id = (
+        await say(razorpay.shop, UNDERSTOOD, 2.5, ai=True, model_may_add_care=False)
+    ).message_id
+    nothing_left = AIReadingPolicy(limits=MessageLimits(ai_calls_per_shop=0))
+    assert await work(razorpay.shop, outside, 4, nothing_left) is JobResult.FELL_BACK
+    assert (await job_of(razorpay.shop, message_id)).attempt_count == 0
+    await is_with_a_person_until_they_decide(razorpay, message_id, 5)
+
+
+async def test_when_nobody_can_say_who_chose_it_what_is_unread_waits(
+    razorpay: Razorpay,  # noqa: F811
+) -> None:
+    message_id = (
+        await say(razorpay.shop, UNDERSTOOD, 2.5, ai=True, model_may_add_care=False)
+        if await razorpay.shop.failed_case()
+        else None
+    )
+    assert message_id is not None
+    assert await hold_what_is_still_to_be_read(razorpay.shop.sessions) == 0, "nobody chose it"
+    async with razorpay.shop.sessions.begin() as session:
+        await session.execute(text("ALTER TABLE ai_part_modes RENAME TO ai_part_modes_away"))
+    try:
+        assert await hold_what_is_still_to_be_read(razorpay.shop.sessions) == 1
+    finally:
+        async with razorpay.shop.sessions.begin() as session:
+            await session.execute(text("ALTER TABLE ai_part_modes_away RENAME TO ai_part_modes"))
+
+
+@pytest.mark.parametrize("first", ["the_message", "the_choice"])
+async def test_a_message_beside_the_choice_of_a_person_is_held(
+    razorpay: Razorpay,  # noqa: F811
+    first: str,
+) -> None:
+    """One of the two waits for the other, so one of them sees it."""
+    await razorpay.shop.failed_case()
+    outside = assisting(FakeProvider())
+    await choose(razorpay.shop, outside, AIMode.SHADOW)
+
+    async def message(session: AsyncSession) -> UUID:
+        return (
+            await ingest_customer_message(
+                session,
+                account_id=razorpay.shop.account_id,
+                message=IncomingCustomerMessage(
+                    message_id="beside",
+                    order_id=razorpay.shop.order_id,
+                    channel="whatsapp",
+                    text=UNDERSTOOD,
+                    sent_at=at(3),
+                ),
+                received_at=at(3),
+                retention=RETENTION,
+                compare_with_ai=timedelta(hours=1),
+            )
+        ).message_id
+
+    async def choice(session: AsyncSession) -> None:
+        await let_it_assist(session, razorpay.shop, outside)
+
+    begins, follows = (message, choice) if first == "the_message" else (choice, message)
+
+    async def second() -> object:
+        async with razorpay.shop.sessions.begin() as session:
+            return await follows(session)
+
+    async with razorpay.shop.sessions.begin() as session:
+        one: object = await begins(session)
+        other = asyncio.create_task(second())
+        await asyncio.sleep(0.05)
+        assert not other.done()
+    two = await other
+    message_id = one if isinstance(one, UUID) else two
+    assert isinstance(message_id, UUID)
+    assert (await job_of(razorpay.shop, message_id)).holds_contact is True
+
+
+async def let_it_assist(session: AsyncSession, shop: Shop, outside: OutsideReader) -> None:  # noqa: F811
+    await AIModes(
+        StoredModes(session), ceiling=AIMode.ASSIST, gates=every_gate(outside.version)
+    ).set_mode(
+        shop.account_id,
+        AIPart.MESSAGE_READER,
+        AIMode.ASSIST,
+        reader_version=outside.version,
+        expected_version=1,
+        by="asha",
+        reason="a test",
+        now=at(2.8),
+    )
+
+
 async def test_what_waits_already_holds_contact_once_the_shop_lets_a_model_help(
     razorpay: Razorpay,  # noqa: F811
 ) -> None:
@@ -373,18 +492,7 @@ async def test_what_waits_already_holds_contact_once_the_shop_lets_a_model_help(
     outside = assisting(FakeProvider(FOUND_A_STOP))
     await choose(razorpay.shop, outside, AIMode.SHADOW)
     async with razorpay.shop.sessions.begin() as session:
-        await AIModes(
-            StoredModes(session), ceiling=AIMode.ASSIST, gates=every_gate(outside.version)
-        ).set_mode(
-            razorpay.shop.account_id,
-            AIPart.MESSAGE_READER,
-            AIMode.ASSIST,
-            reader_version=outside.version,
-            expected_version=1,
-            by="asha",
-            reason="a test",
-            now=at(2.8),
-        )
+        await let_it_assist(session, razorpay.shop, outside)
     await razorpay.messages(3)
     assert razorpay.sent == []
     assert await work(razorpay.shop, outside, 4) is JobResult.COMPARED

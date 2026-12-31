@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
-from typing import Final, Literal, Self
+from typing import Any, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -113,6 +113,23 @@ class Example(_Strict):
     @property
     def kinds(self) -> frozenset[ClaimKind]:
         return frozenset(claim.kind for claim in self.claims)
+
+    @model_validator(mode="before")
+    @classmethod
+    def copied_words_get_their_place(cls, data: Any) -> Any:
+        """People copy the words of a claim. Nobody has to count letters."""
+        if not (isinstance(data, dict) and isinstance(data.get("raw_text"), str)):
+            return data
+        if not isinstance(data.get("claims"), list):
+            return data
+        text, claims = redact_message(data["raw_text"]).text, []
+        for claim in data["claims"]:
+            if isinstance(claim, dict) and "start" not in claim and claim.get("quote"):
+                if text.count(str(claim["quote"])) != 1:
+                    raise ValueError("copied words must stand in the cleaned text exactly once")
+                claim = {**claim, "start": text.index(str(claim["quote"]))}
+            claims.append(claim)
+        return {**data, "claims": claims}
 
     @model_validator(mode="after")
     def labels_fit_together(self) -> Self:

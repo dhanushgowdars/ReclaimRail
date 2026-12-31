@@ -7,7 +7,8 @@ python -m app.evaluation.messages.compare report PLAN FOLDER   from the saved fi
 
 ``estimate`` and ``rehearse`` need no key and contact nobody. ``run`` needs the hash of exactly
 its plan in ``live.APPROVED_PLAN``, the one lock of every real run. For messages of other people
-``run`` and ``report`` also get ``--external THEIR_FOLDER --seal seal.json``.
+``run`` and ``report`` also get ``--external THEIR_FOLDER --seal seal.json``. The protected ones
+have a second lock, ``protected.PROTECTED_SET_OPEN``, and are handed over with ``handover``.
 """
 
 import argparse
@@ -60,7 +61,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         if chosen.command == "run":
             check_approval(plan)  # Before a key is read.
         others = {}
-        if plan.dataset == "external":
+        if plan.seal_sha256 is not None:
             if chosen.external is None or chosen.seal is None:
                 parser.error("this plan needs --external and --seal")
             others = {
@@ -68,13 +69,13 @@ def main(arguments: Sequence[str] | None = None) -> int:
                 "sealed": json.loads(chosen.seal.read_text("utf-8")),
             }
         if chosen.command == "run":
-            asking = play_external if others else play
+            asking = play_external if plan.dataset == "external" else play
             print(asyncio.run(asking(plan, chosen.folder, Settings().ai_provider_keys(), **others)))
             return 0
         found = (
             report_external(plan, chosen.folder, **others)
-            if others
-            else asyncio.run(report(plan, chosen.folder))
+            if plan.dataset == "external"
+            else asyncio.run(report(plan, chosen.folder, **others))
         )
     print(json.dumps(found, ensure_ascii=False, indent=2))
     return 0

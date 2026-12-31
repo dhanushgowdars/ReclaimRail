@@ -29,6 +29,7 @@ from app.evaluation.messages.compare_plan import (
 )
 from app.evaluation.messages.dataset import Dataset, load_development, load_second
 from app.evaluation.messages.gate import RequestGate
+from app.evaluation.messages.handover import opened
 from app.evaluation.messages.invented_providers import invented_provider
 from app.evaluation.messages.pilot import (
     LONGEST_READING,
@@ -243,7 +244,13 @@ def _configuration(plan: ComparisonPlan) -> str:
     return f"{plan.fingerprint()}/{code.hexdigest()}"
 
 
-def dataset_of(plan: ComparisonPlan) -> Dataset:
+def dataset_of(
+    plan: ComparisonPlan, *, external: Path | None = None, sealed: Mapping[str, Any] | None = None
+) -> Dataset:
+    if plan.dataset == "protected" and external is not None and sealed is not None:
+        if plan.seal_sha256 != seal_sha256(sealed):
+            raise ExternalSetError("The plan names another seal")
+        return opened(external, sealed)
     known = {"development-v1": load_development, "development-v2": load_second}
     if plan.dataset not in known:
         raise ValueError("Messages of other people stand in their own folder")
@@ -260,11 +267,18 @@ async def play(
     folder: Path,
     keys: Mapping[str, SecretStr | None],
     *,
+    external: Path | None = None,
+    sealed: Mapping[str, Any] | None = None,
     instead: Mapping[str, httpx2.AsyncBaseTransport] | None = None,
     sleep: Callable[[float], None] = time.sleep,
     gate_options: Mapping[str, Any] | None = None,
 ) -> str:
-    dataset = dataset_of(plan)
+    """``external`` and ``sealed``: only for the protected messages, which have their own lock."""
+    if instead is None:
+        check_approval(plan)
+    if plan.dataset == "protected":
+        folder = _outside(folder)
+    dataset = dataset_of(plan, external=external, sealed=sealed)
     names = _names((example.id, example.text) for example in dataset.examples)
     connections = connect(
         plan, keys, folder, names=names, instead=instead, gate_options=gate_options
@@ -286,15 +300,37 @@ async def play(
     return "finished"
 
 
-async def report(plan: ComparisonPlan, folder: Path) -> dict[str, Any]:
+def _origin(dataset: Dataset) -> dict[str, Any]:
+    """Which messages these are, so that no number is taken for evidence of another kind."""
+    origin = dataset.provenance
+    return {
+        "split": origin.split,
+        "invented": origin.synthetic,
+        "labelled_by_people_outside_the_project": origin.split == "protected"
+        and origin.independently_reviewed,
+        # By whoever handed them over. Code cannot prove it.
+        "origin_is_declared_only": True,
+    }
+
+
+async def report(
+    plan: ComparisonPlan,
+    folder: Path,
+    *,
+    external: Path | None = None,
+    sealed: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Counts only. Whether a candidate is good enough is a decision of the owner."""
     header, results = read_log(folder / "results.jsonl")
     if not str(header.get("configuration")).startswith(plan.fingerprint()):
         raise OtherRunError("This log belongs to another plan")
+    dataset = dataset_of(plan, external=external, sealed=sealed)
     return {
         "run": header,
         "plan": plan.model_dump(mode="json"),
+        "origin_of_the_messages": _origin(dataset),
         **await side_by_side(
-            dataset_of(plan).examples,
+            dataset.examples,
             results,
             prices={one.name: one.price for one in plan.candidates if one.price is not None},
         ),

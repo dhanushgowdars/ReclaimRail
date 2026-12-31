@@ -43,6 +43,12 @@ def kappa(first: Sequence[Hashable], second: Sequence[Hashable]) -> float | None
     return None if chance == 1 else round((seen - chance) / (1 - chance), 4)
 
 
+def meaning(example: Example) -> Hashable:
+    """What two people must agree on, or a third one settles it."""
+    claims = frozenset((claim.kind, claim.certainty) for claim in example.claims)
+    return claims, example.contact, example.pause
+
+
 class Agreement(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -65,10 +71,6 @@ def compare_labels(first: Dataset, second: Dataset) -> Agreement:
     def of(label: Callable[[Example], Hashable]) -> float | None:
         return kappa([label(e) for e in first.examples], [label(e) for e in second.examples])
 
-    def labels(example: Example) -> Hashable:
-        claims = frozenset((claim.kind, claim.certainty) for claim in example.claims)
-        return claims, example.contact, example.pause
-
     return Agreement(
         messages=len(first.examples),
         per_kind={
@@ -80,7 +82,7 @@ def compare_labels(first: Dataset, second: Dataset) -> Agreement:
         disagreements=tuple(
             a.id
             for a, b in zip(first.examples, second.examples, strict=True)
-            if labels(a) != labels(b)
+            if meaning(a) != meaning(b)
         ),
     )
 

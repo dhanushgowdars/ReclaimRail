@@ -33,6 +33,8 @@ def build_settings() -> SimpleNamespace:
         recovery_reminder_enabled=True,
         contact_hours=HOURS,
         contact_fingerprint_key=None,
+        customer_message_ai_mode="off",
+        customer_message_pause_hours=24,
     )
 
 
@@ -51,7 +53,56 @@ def reminders(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
         "look_after_addresses",
         AsyncMock(return_value=AddressLookResult()),
     )
+    monkeypatch.setattr(
+        recovery_message_worker, "hand_over_abandoned_readings", AsyncMock(return_value=0)
+    )
     return run
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["off", "shadow", "assist"])
+async def test_nothing_is_sent_before_unread_messages_are_held(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    """In each round. If that fails in "assist", this round sends nothing (T-178)."""
+    settings = build_settings()
+    settings.customer_message_ai_mode = mode
+    done: list[str] = []
+
+    def noted(name: str, result: object = 0, error: Exception | None = None) -> AsyncMock:
+        async def part(*_: object, **__: object) -> object:
+            done.append(name)
+            if error is not None:
+                raise error
+            return result
+
+        return AsyncMock(side_effect=part)
+
+    parts = {
+        "get_settings": MagicMock(return_value=settings),
+        "get_session_factory": MagicMock(),
+        "create_razorpay_payment_customer_provider": MagicMock(),
+        "create_razorpay_payment_link_notification_provider": MagicMock(),
+        "close_database": AsyncMock(),
+        "hold_what_is_still_to_be_read": noted("hold"),
+        "hand_over_abandoned_readings": noted("hand over"),
+        "run_recovery_message_batch": noted("send", build_result(discovered=0)),
+    }
+    for name, part in parts.items():
+        monkeypatch.setattr(recovery_message_worker, name, part)
+    await recovery_message_worker.run_recovery_message_worker(run_once=True)
+    assert done == [*(["hold"] if mode == "assist" else []), "hand over", "send"]
+
+    done.clear()
+    monkeypatch.setattr(
+        recovery_message_worker,
+        "hold_what_is_still_to_be_read",
+        noted("hold", error=RuntimeError("the database is away")),
+    )
+    if mode == "assist":
+        with pytest.raises(RuntimeError, match="the database is away"):
+            await recovery_message_worker.run_recovery_message_worker(run_once=True)
+        assert done == ["hold"]
 
 
 def build_result(

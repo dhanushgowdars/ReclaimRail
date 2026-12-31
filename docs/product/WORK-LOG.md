@@ -3110,6 +3110,8 @@ F-06, F-24, F-27, EFF-10, AR-05, AR-11, EFF-03, EFF-08; T-135, T-137, T-173. Bas
 - Small: the history named a person as "agent". Older and left open: a hand-over that fails each time blocks the readings behind it; it is safe, see T-178.
 - It checked and found right: the order of locks, 12 rounds of changes, workers and decisions at once without a deadlock (no message came in meanwhile), late answers, limits, gates, the migration, and that every changed expectation is stricter.
 
+**Failed on GitHub first** (`c55cb9e`, part 6): two unit tests of `recovery-message` use made-up settings without the new field. They were not run again after the review. The made-up settings have it now, and a new test checks the order of a round: hold, hand over, send; if holding fails in `assist`, nothing is sent.
+
 **Only read, nothing changed or called:** what a real reading of messages still needs, what decides about recovery today, and which answers the pages of Stage 4 miss. Missing for the pages: a list of all receipts, pages and a total for customer messages, the order number of the shop in the list of cases, a period, and one label of the kind of evidence on totals.
 
 **Setup lines checked** (`AGENTS.md`): the migration, up, down and up with data; the new number in the health of `recovery-message`; the time of the new test file. No setting, worker, dependency or image is new. AI stays off.

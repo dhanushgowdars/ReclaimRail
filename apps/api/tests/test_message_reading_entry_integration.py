@@ -83,7 +83,7 @@ async def test_one_message_shows_both_readings_our_verdict_and_what_is_open(
     rules, ai = found["readings"]
     assert (rules["source"]["kind"], rules["shadow"]) == ("rules", False)
     assert (ai["source"]["kind"], ai["shadow"], ai["outcome"]) == ("ai_reading", True, "read")
-    assert ai["reader"].startswith("single_call/p1+v2:fake-")
+    assert ai["reader"].startswith("single_call/p2+v2:fake-")
     # The rules stay on top. What only the AI read stands in its own reading.
     assert [claim["kind"] for claim in found["claims"]] == ["payment_made"]
     assert rules["claims"] == found["claims"]

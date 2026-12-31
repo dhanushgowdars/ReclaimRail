@@ -20,6 +20,9 @@ Payments, Razorpay and links are simulated.
 | `possible-stop-in-assist.json` | the same | goes on | **held:** the model saw a possible stop, and a person decides | **no** |
 | `as-in-the-product-no-gate.json` | the same | goes on | one gate is missing: nobody is asked | yes |
 
+`dispute.json` was made again on 31 December 2026: the privacy step `p2` no longer hides "fraud" (T-170), so the written answer quotes the whole
+sentence. What the product did is the same as before.
+
 `a_person_sees` in each file is what `GET /recovery/customer-messages` shows as `explanation`. Its sentences are fixed and chosen by
 code. `acknowledgement` may be shown to the customer where they wrote; nobody sends it.
 

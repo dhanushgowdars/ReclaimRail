@@ -29,7 +29,7 @@ from app.domain.customer_messages.claims import (
 )
 from app.domain.customer_messages.redaction import redact_message
 
-PRIVACY_VERSION: Final = "p1"
+PRIVACY_VERSION: Final = "p2"
 # A long letter holds more that nobody foresaw. A person reads it.
 MAXIMUM_TEXT_TO_SEND: Final = 1_000
 
@@ -44,13 +44,20 @@ class NotSafeToSendError(ValueError):
 
 _WORD: Final = r"[^\W\d_][\w\u0900-\u097F'.-]*"
 _HINDI: Final = r"[\u0900-\u0963\u0966-\u097F]+"
-# Words that follow a cue such as "I am" and are no name.
-_NO_NAME: Final = (
-    r"(?!(?:not|now|the|a|an|very|so|still|just|also|already|really|sure|done|getting|going|waiting|"
-    r"trying|unable|able|sorry|here|in|on|at|from|your|my|to|and|or|is|was|hai|tha|nahi|nahin|"
-    r"fed|tired|sick|angry|happy|paying|facing|asking|writing|calling|unsure|confused|out|back|with|"
-    r"for|about|no|yet|too|stuck|using|travelling|traveling|busy|late|broke)\b)"
+# Words that follow a cue such as "I am" and are no name. What comes after them is not looked at.
+_NO_NAME_WORDS: Final = (
+    "not|now|the|a|an|very|so|still|just|also|already|really|sure|done|getting|going|waiting|"
+    "trying|unable|able|sorry|here|in|on|at|from|your|my|to|and|or|is|was|hai|tha|nahi|nahin|"
+    "fed|tired|sick|angry|happy|paying|facing|asking|writing|calling|unsure|confused|out|back|with|"
+    "for|about|no|yet|too|stuck|using|travelling|traveling|busy|late|broke"
 )
+_NO_NAME: Final = rf"(?!(?:{_NO_NAME_WORDS})\b)"
+_WHO: Final = (
+    _NO_NAME + r"([a-z][a-z'.-]+(?:\s+(?!hai\b|hoon\b|hun\b|and\b|from\b|my\b)[a-z][a-z'.-]+)?)"
+    r"(?=\s+(?:hai|hoon|hun|here|speaking|bol|from|and)\b|\s*[,.!;:\n]|\s*$)"
+)
+# These begin an introduction or any other sentence: "I am Rahul", "I am blocking you".
+_MAYBE_WHO: Final = re.compile(r"\b(?:this\s+is|i\s+am|i'm|main|mai)\s+" + _WHO, re.IGNORECASE)
 # Each pattern has one group, the part to hide. The words before it stay, so the sense stays.
 _HIDDEN: Final[tuple[tuple[str, re.Pattern[str]], ...]] = tuple(
     (kind, re.compile(pattern, flags))
@@ -80,11 +87,8 @@ _HIDDEN: Final[tuple[tuple[str, re.Pattern[str]], ...]] = tuple(
         (
             "name",
             re.IGNORECASE,
-            r"\b(?:my\s+name\s+is|name\s*[:=-]|name\s+is|mera\s+naam|mera\s+nam|naam\s+hai|this\s+is|i\s+am|i'm|main|"
-            r"mai)\s+"
-            + _NO_NAME
-            + r"([a-z][a-z'.-]+(?:\s+(?!hai\b|hoon\b|hun\b|and\b|from\b|my\b)[a-z][a-z'.-]+)?)"
-            r"(?=\s+(?:hai|hoon|hun|here|speaking|bol|from|and)\b|\s*[,.!;:\n]|\s*$)",
+            r"\b(?:my\s+name\s+is|name\s*[:=-]|name\s+is|mera\s+naam|mera\s+nam|naam\s+hai)\s+"
+            + _WHO,
         ),
         (
             "name",
@@ -161,6 +165,30 @@ mummy maa bhaiya uncle aunty don't can't won't already just have amount money ac
 someone nobody everyone first second third every last after before
 """
 _KNOWN: Final = frozenset(_KNOWN_WORDS.split())
+# "This is fraud", "I am blocking you", "main hi bharunga" (T-170). These stay, and the word beside
+# them is still hidden: "this is fraud Sharma". Only words that are no name in India may stand
+# here. Left out for that reason, among others: abhi, dukhi, kal, kar, khush, sach, sahi, wahi.
+_PLAIN_WORDS: Final = """
+fraud frauds fraudulent scam scams scammed scammer scammers cheat cheats cheated cheater cheaters
+cheating theft stolen robbery robbed loot looted looting fake false illegal unauthorised
+unauthorized unfair wrong incorrect unacceptable ridiculous disgusting harassment harassed spam
+urgent emergency serious double duplicate twice charge charged debit debited deducted deduction
+transaction payment refund order mistake error problem issue complaint complaining reporting
+police unhappy upset worried disappointed frustrated annoyed helpless scared interested ready free
+blocking cancelling canceling leaving refusing disputing requesting demanding stop please you me
+galat galti dhokha dhoka farzi nakli jhooth jhoot jhuth jhootha jhoota jhutha chori chor thag thagi
+pareshan naraz naraaz shikayat bhi hi yahi
+karunga karungi dunga dungi doonga doongi bharunga bharungi
+"""
+_PLAIN: Final = frozenset(_PLAIN_WORDS.split())
+_CAPITAL_AND_NO_NAME: Final = _KNOWN | _PLAIN
+_NEVER_A_NAME: Final = _PLAIN | frozenset(_NO_NAME_WORDS.split("|"))
+# "5th Oct". Without a number before it "Jan" may be a person.
+_SHORT_MONTHS: Final = re.compile(
+    r"jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec",
+    re.IGNORECASE,
+)
+_DAY_BEFORE: Final = re.compile(r"\b\d{1,2}(?:st|nd|rd|th)?\s+$", re.IGNORECASE)
 # At least one small letter after the first, so shouting ("TXN SUCCESS") is no name.
 _CAPITALISED: Final = re.compile(
     r"(?<![\w\u0900-\u097F'\[])[A-Z][A-Za-z']*[a-z][A-Za-z']*(?:\s+[A-Z][A-Za-z']*[a-z][A-Za-z']*)*"
@@ -242,6 +270,20 @@ class PreparedText:
         return validate_reading(self.original, reading.model_copy(update={"claims": tuple(claims)}))
 
 
+def _introduced(text: str) -> list[tuple[int, int]]:
+    """Who follows "I am" or "this is". Plain words stay, and every other word goes."""
+    found: list[tuple[int, int]] = []
+    for match in _MAYBE_WHO.finditer(text):
+        for word in re.finditer(r"\S+", match[1]):
+            if word[0].lower().strip(".'-") in _NEVER_A_NAME:
+                continue
+            start, end = match.start(1) + word.start(), match.start(1) + word.end()
+            if found and text[found[-1][1] : start].isspace():
+                start = found.pop()[0]  # First name and surname are one name.
+            found.append((start, end))
+    return found
+
+
 def _capitalised_names(text: str) -> list[tuple[int, int]]:
     """Capitalised words inside a sentence. "Rahul Sharma" and "Kochi" go, "Google Pay" stays."""
     found: list[tuple[int, int]] = []
@@ -259,7 +301,13 @@ def _capitalised_names(text: str) -> list[tuple[int, int]]:
                 )
             ):
                 continue  # Any other word can open a sentence.
-            if word.group().lower() not in _KNOWN:
+            if (
+                _SHORT_MONTHS.fullmatch(word.group())
+                and not (following and following[0] not in _KNOWN)
+                and _DAY_BEFORE.search(text, 0, match.start() + word.start())
+            ):
+                continue  # "5th Oct", but not "5 Jan Mohammad".
+            if word.group().lower() not in _CAPITAL_AND_NO_NAME:
                 start, end = match.start() + word.start(), match.start() + word.end()
                 if found and not text[found[-1][1] : start].strip():
                     start = found.pop()[0]  # First name and surname are one name.
@@ -299,7 +347,7 @@ def prepare_for_model(text: str) -> PreparedText:
         # An amount of money is needed. It goes only as part of an address.
         if kind == "address" or not any(a < match.end(1) and match.start(1) < b for a, b in amounts)
     ]
-    spans += [(start, end, "name") for start, end in _capitalised_names(text)]
+    spans += [(*place, "name") for place in (*_introduced(text), *_capitalised_names(text))]
     spans = [span for span in spans if not any(a <= span[0] and span[1] <= b for a, b in kept)]
     pieces: list[tuple[int, int, int, int, bool]] = []
     parts: list[str] = []

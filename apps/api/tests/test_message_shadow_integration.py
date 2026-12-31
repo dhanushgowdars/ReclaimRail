@@ -206,9 +206,11 @@ assert OTHER_MODEL is not None
         {"gate": Gate.OWNER},
         {"gate": Gate.QUALITY},
         {"version": OTHER_MODEL.version},
-        {"version": "single_call/p1+v1:groq:openai/gpt-oss-120b"},
-        {"version": "single_call/p1+v2:groq:openai/gpt-oss-20b"},
-        {"version": "p1+v2:groq:openai/gpt-oss-120b"},
+        {"version": "single_call/p2+v1:groq:openai/gpt-oss-120b"},
+        {"version": "single_call/p2+v2:groq:openai/gpt-oss-20b"},
+        {"version": "p2+v2:groq:openai/gpt-oss-120b"},
+        # The privacy step before T-170: what a model is sent has changed since.
+        {"version": "single_call/p1+v2:groq:openai/gpt-oss-120b"},
     ],
     ids=str,
 )
@@ -217,7 +219,7 @@ async def test_a_gate_of_another_part_kind_or_reader_does_not_count(
 ) -> None:
     settings = everything_set()
     version = reader(settings).version
-    assert version == "single_call/p1+v2:groq:openai/gpt-oss-120b", (
+    assert version == "single_call/p2+v2:groq:openai/gpt-oss-120b", (
         "privacy step, instructions, provider and model"
     )
     outside = reader(settings, passed(**({"version": version} | wrong)))

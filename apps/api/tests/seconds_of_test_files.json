@@ -269,6 +269,8 @@
   "test_wider_random_stories_integration.py": 420.0,
   "test_worker_supervision_config.py": 1.5,
   "test_worker_supervision_service.py": 2.2,
+  "test_a_join_beside_a_waiting_case_integration.py": 8.2,
   "test_a_join_beside_the_ledger_worker_integration.py": 6.0,
+  "test_a_reminder_beside_a_shop_report_integration.py": 8.4,
   "test_abandoned_readings_integration.py": 36.0
 }

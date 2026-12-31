@@ -446,6 +446,21 @@ async def _look_now_at_disputed_messages(
             action.execute_after = reference_time
 
 
+async def _lock_waits_if_free(session: AsyncSession, recovery_case_id: UUID) -> bool:
+    """Lock the waits of a case whose lock the caller holds. False: somebody holds one of them.
+
+    The application takes an action before its case. Whoever holds the wait asks for this case
+    next, so waiting for them with the case in hand would end one of the two (T-180).
+    """
+    waits = select(RecoveryAction.id).where(
+        RecoveryAction.recovery_case_id == recovery_case_id,
+        RecoveryAction.action_type == RecoveryActionType.WAIT.value,
+        RecoveryAction.status == RecoveryActionStatus.SCHEDULED.value,
+    )
+    free = (await session.scalars(waits.with_for_update(skip_locked=True))).all()
+    return len(free) == len((await session.scalars(waits)).all())
+
+
 async def _claim_case(
     session: AsyncSession,
     *,
@@ -473,6 +488,9 @@ async def _claim_case(
     if recovery_case.status == RecoveryCaseStatus.WAITING.value and not await dispute_is_reported(
         session, recovery_case.purchase_id
     ):
+        if not await _lock_waits_if_free(session, recovery_case.id):
+            # Somebody works on this case. It stays due, so the next round takes it.
+            return False
         if await keep_unchanged_hold(
             session,
             recovery_case,

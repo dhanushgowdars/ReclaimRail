@@ -3,12 +3,15 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
 from app.core.cache import close_redis
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.database import (
     close_database,
     get_session_factory,
 )
+from app.domain.customer_messages.ai_modes import AIMode
 from app.domain.recovery import DEFAULT_REMINDER_POLICY
 from app.integrations.razorpay.orders import create_razorpay_order_provider
 from app.integrations.razorpay.payment_customers import (
@@ -23,7 +26,9 @@ from app.integrations.resend.recovery_email import (
     create_resend_recovery_email_provider,
 )
 from app.integrations.shop_messages import ShopMessenger
+from app.services.awaited_readings import hold_what_is_still_to_be_read
 from app.services.contact_permission_service import contact_key
+from app.services.customer_message_ai_service import hand_over_abandoned_readings
 from app.services.original_order_address import AddressLookResult, look_after_addresses
 from app.services.original_order_service import original_order_limits, original_order_rules
 from app.services.pre_contact_check import PreContactProviders
@@ -101,6 +106,25 @@ def _log_original_order(addresses: AddressLookResult, messages: ShopDeliveryResu
             messages.repeated,
             messages.needs_person,
         )
+
+
+async def hand_over(session_factory: async_sessionmaker[AsyncSession], settings: Settings) -> int:
+    """What no model read in time goes to a person. Here too: the other worker may be gone.
+
+    If this fails, contact with these customers goes on waiting, and everything else goes on.
+    """
+    if AIMode(settings.customer_message_ai_mode).adds_care:
+        # Before anything is sent in this round, and if it fails nothing is.
+        await hold_what_is_still_to_be_read(session_factory)
+    try:
+        return await hand_over_abandoned_readings(
+            session_factory,
+            now=utc_now(),
+            pause_limit=timedelta(hours=settings.customer_message_pause_hours),
+        )
+    except Exception as error:
+        LOGGER.error("Unread messages were not handed over: %s", type(error).__name__)
+        return 0
 
 
 async def run_recovery_message_worker(
@@ -185,6 +209,7 @@ async def run_recovery_message_worker(
     try:
         while True:
             try:
+                handed_over = await hand_over(session_factory, settings)
                 result = await run_recovery_message_batch(
                     session_factory,
                     customer_provider=customer_provider,
@@ -258,6 +283,7 @@ async def run_recovery_message_worker(
                     "shop_messages_repeated": shop_messages.repeated,
                     "shop_messages_needs_person": shop_messages.needs_person,
                     "shop_messages_failed": shop_messages.failed,
+                    "readings_given_to_person": handed_over,
                 },
             )
 

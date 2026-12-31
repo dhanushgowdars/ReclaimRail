@@ -369,7 +369,7 @@ async def test_a_refusal_stays_with_the_person_whatever_the_model_says(razorpay:
     assert razorpay.sent == []
 
 
-async def test_switched_off_by_a_person_the_rules_apply_alone(razorpay: Razorpay) -> None:  # noqa: F811
+async def test_switched_off_a_person_reads_what_the_model_did_not(razorpay: Razorpay) -> None:  # noqa: F811
     await razorpay.link_is_ready()
     await assist(razorpay.shop)
     message_id = await writes(razorpay.shop, UNDERSTOOD, ai=True)(2.5)
@@ -381,6 +381,11 @@ async def test_switched_off_by_a_person_the_rules_apply_alone(razorpay: Razorpay
             select(CustomerMessageAIJob).where(CustomerMessageAIJob.message_id == message_id)
         )
     assert job is not None and job.reason == "switched_off"
+    # Until T-178 the rules acted alone here, and nobody looked for the stop any more.
+    for minute in (6, 8):
+        await later(razorpay.shop, razorpay, minute)
+    assert razorpay.sent == []
+    await read_by_a_person(razorpay.shop, message_id, 10)
     for minute in (20, 40):
         await later(razorpay.shop, razorpay, minute)
     assert len(razorpay.sent) == 1

@@ -195,6 +195,11 @@ class CustomerMessageAIJob(Base):
             "next_attempt_at",
             postgresql_where=sql_text("state IN ('queued', 'running')"),
         ),
+        Index(
+            "ix_customer_message_ai_jobs_holding",
+            "give_up_at",
+            postgresql_where=sql_text("holds_contact AND state IN ('queued', 'running')"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
@@ -211,6 +216,11 @@ class CustomerMessageAIJob(Base):
     )
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     give_up_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Nothing is sent to this customer while the job is open: a model that may add care reads it.
+    # It is written with the job, so no change of a mode and no restart ends the wait.
+    holds_contact: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sql_text("false")
+    )
     # Only the holder of the lease may finish the job. A late answer is counted and not used.
     lease_token: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
     lease_expires_at: Mapped[datetime | None] = mapped_column(

@@ -121,6 +121,8 @@ class MessagePause:
     shadow_answers: tuple[str, ...] = ()
     # The rules alone would hold the purchase, too. False: only the care a model asked for does.
     rules_hold: bool = False
+    # A model did ask for care. Not so while it still reads, or if it never answered.
+    model_holds: bool = False
 
 
 @dataclass(frozen=True)
@@ -137,12 +139,13 @@ class DraftDecision:
     investigator: InvestigatorWork | None = None
 
 
-async def _rules_hold(
+async def _who_holds(
     session: AsyncSession, purchase_id: UUID, orders: Select[tuple[UUID]]
-) -> bool:
-    """A message holds this purchase for a reason that the rules saw (see ``recovery_limits``).
+) -> tuple[bool, bool]:
+    """A message holds this purchase for a reason that the rules saw, and that a model saw.
 
-    Its own messages do, and those of the same person elsewhere if they may be a stop.
+    Its own messages do, and those of the same person elsewhere if they may be a stop (see
+    ``recovery_limits``).
     """
     own = CustomerMessage.purchase_id.in_(orders)
     theirs = written_by_one_of(
@@ -166,11 +169,17 @@ async def _rules_hold(
             CustomerMessage.resolved_at.is_(None),
         )
     )
-    return any(
-        by_rules and (is_own or by_rules & set(MAY_BE_A_STOP))
-        for by_rules, is_own in (
-            (set(reasons) - set(by_model), is_own) for reasons, by_model, is_own in rows.tuples()
-        )
+    found = rows.tuples().all()
+
+    def holds(reasons: set[str], is_own: bool) -> bool:
+        return bool(reasons) and (is_own or bool(reasons & set(MAY_BE_A_STOP)))
+
+    return (
+        any(holds(set(reasons) - set(by_model), is_own) for reasons, by_model, is_own in found),
+        any(
+            holds(set(by_model) - {ReviewReason.MODEL_GAVE_NO_ANSWER}, is_own)
+            for _, by_model, is_own in found
+        ),
     )
 
 
@@ -201,8 +210,10 @@ async def _messages(session: AsyncSession, purchase_id: str | None) -> MessagePa
             )
         )
         answers.append(str((receipt or {}).get("shadow_answer") or "no_reading"))
+    rules_hold, model_holds = await _who_holds(session, UUID(purchase_id), orders)
     return MessagePause(
-        rules_hold=await _rules_hold(session, UUID(purchase_id), orders),
+        rules_hold=rules_hold,
+        model_holds=model_holds,
         waiting=len(kinds),
         language_only=bool(kinds) and all(kind is PauseKind.LANGUAGE_ONLY for kind in kinds),
         shadow_answers=tuple(answers),
@@ -492,6 +503,7 @@ def _ai(draft: DraftDecision, planner: Mapping[str, object] | None) -> dict[str,
         # The rules decide. A model can only have asked for the care that holds the purchase
         # ("assist"). This is stored so that nobody has to guess.
         "changed_the_decision": "customer_message_open" in draft.decision.selected.reasons
+        and messages.model_holds
         and not messages.rules_hold,
         # What came from a model, what code confirmed, and what that added to the rules.
         "record": describe_contribution(

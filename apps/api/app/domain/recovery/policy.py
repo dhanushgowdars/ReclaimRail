@@ -539,7 +539,7 @@ def build_recovery_policy_checks(
         )
         append(
             "no_open_customer_message",
-            "No customer message waiting for a person",
+            "No customer message waiting to be read",
             "One is waiting" if case.customer_message_open else "None waiting",
             "A customer who says something important is read before being asked to pay again",
             not case.customer_message_open,
@@ -610,7 +610,7 @@ def build_recovery_policy_checks(
             ("purchase_orders_joined", "Orders for the purchase are joined"),
             ("uncertain_failure_hold", "Hold after an uncertain failure"),
             ("no_dispute_reported", "No dispute on the purchase"),
-            ("no_open_customer_message", "No customer message waiting for a person"),
+            ("no_open_customer_message", "No customer message waiting to be read"),
             ("reported_orders_checked", "Every order the shop reported is checked"),
             ("payment_sources_agree", "Sources about every payment agree"),
             ("no_new_order_started", "No new order started a moment ago"),

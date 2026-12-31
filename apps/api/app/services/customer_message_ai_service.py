@@ -34,7 +34,7 @@ from typing import Final
 from uuid import UUID, uuid4
 
 import httpx2
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -54,7 +54,6 @@ from app.domain.customer_messages.claims import (
     MessageReader,
     MessageReading,
     ReadingRequest,
-    ReviewReason,
     caution_for,
     pause_kind,
     with_added_caution,
@@ -73,8 +72,7 @@ from app.domain.customer_messages.privacy import (
 from app.domain.customer_messages.shadow import ShadowAnswer, shadow_answer
 from app.integrations.recorded_answers import RecordedTransport
 from app.integrations.structured_output import StructuredTransport
-from app.services.awaited_readings import is_held_for_its_reading
-from app.services.contact_permission_service import MAY_BE_A_STOP
+from app.services.awaited_readings import reading_is_abandoned
 from app.services.customer_message_ai_modes import (
     AIModes,
     AnswerRecord,
@@ -96,10 +94,11 @@ from app.services.customer_message_readers import (
 )
 from app.services.customer_message_service import (
     DEFAULT_PAUSE_LIMIT,
-    Subject,
+    NO_READER,
     add_caution,
     audit_message,
     check_all,
+    give_to_a_person,
     load_payment_facts,
     lock_subject,
     save_reading,
@@ -294,6 +293,8 @@ class _NoAnswer:
     message_id: UUID
     purchase_id: UUID
     reason: str
+    # Also before its next try is due: nobody will make one.
+    anyway: bool = False
 
 
 def expected_tokens(text: str, policy: AIReadingPolicy) -> int:
@@ -305,6 +306,20 @@ def expected_tokens(text: str, policy: AIReadingPolicy) -> int:
 def _end(job: CustomerMessageAIJob, *, state: str, reason: str | None, at: datetime) -> None:
     job.state, job.reason, job.finished_at = state, reason, at
     job.lease_token = job.lease_expires_at = None
+
+
+async def _worker_disappeared(
+    session: AsyncSession, job: CustomerMessageAIJob, *, at: datetime
+) -> None:
+    """A request that nobody finished. Whether the provider answered is not known."""
+    await session.execute(
+        update(CustomerMessageAIAttempt)
+        .where(
+            CustomerMessageAIAttempt.job_id == job.id,
+            CustomerMessageAIAttempt.outcome == "started",
+        )
+        .values(outcome="unknown", failure="worker_disappeared", finished_at=at),
+    )
 
 
 async def _claim(
@@ -329,20 +344,13 @@ async def _claim(
             return None
         if job.state == "running":
             # Its lease is over: the next attempt of a running job is due when the lease ends.
-            await session.execute(
-                update(CustomerMessageAIAttempt)
-                .where(
-                    CustomerMessageAIAttempt.job_id == job.id,
-                    CustomerMessageAIAttempt.outcome == "started",
-                )
-                .values(outcome="unknown", failure="worker_disappeared", finished_at=now),
-            )
+            await _worker_disappeared(session, job, at=now)
             job.state, job.reason = "queued", "worker_disappeared"
             job.lease_token = job.lease_expires_at = None
         message = await session.get_one(CustomerMessage, job.message_id)
 
         async def fall_back(reason: str) -> _NoAnswer | JobResult:
-            if await _contact_waits_for_it(session, message.id, outside=outside):
+            if job.holds_contact:
                 # The purchase is locked before the job, everywhere. So this needs a new start.
                 return _NoAnswer(job.id, message.id, message.purchase_id, reason)
             _end(job, state="fell_back", reason=reason[:200], at=now)
@@ -353,6 +361,8 @@ async def _claim(
             in_force = await modes.message_reader(
                 message.account_id, reader_version=outside.version
             )
+        # Chosen after the message came in: from now on contact waits for this answer, too.
+        job.holds_contact = job.holds_contact or in_force.mode.adds_care
         if in_force.mode is AIMode.OFF:
             return await fall_back(in_force.why_off or "switched_off")
         if now >= job.give_up_at:
@@ -425,73 +435,33 @@ async def _claim(
 # --- 3. Finish. --------------------------------------------------------------------------------
 
 
-async def _contact_waits_for_it(
-    session: AsyncSession, message_id: UUID, *, outside: OutsideReader
-) -> bool:
-    """Asked while the job is still open.
-
-    A gate that is missing, or a person who switched the mode off, is a decision to let the rules
-    act alone. Nothing is handed over then.
-    """
-    return (
-        outside.mode.adds_care
-        and not outside.missing()
-        and await is_held_for_its_reading(session, message_id)
-    )
-
-
 async def _end_without_answer(
     session_factory: SessionFactory,
     *,
     over: _NoAnswer,
-    outside: OutsideReader,
-    policy: AIReadingPolicy,
+    reader: str,
+    pause_limit: timedelta,
     now: datetime,
 ) -> JobResult:
     """The wait ends, and in the same transaction the message waits for a person instead."""
     async with session_factory.begin() as session:
         subject = await lock_subject(session, over.purchase_id)
         job = await session.get_one(CustomerMessageAIJob, over.job_id, with_for_update=True)
-        if job.state != "queued" or job.next_attempt_at > now:
+        if job.finished_at is not None or not (over.anyway or job.next_attempt_at <= now):
             return JobResult.TOO_LATE
+        if job.lease_expires_at is not None and job.lease_expires_at > now:
+            return JobResult.TOO_LATE  # Somebody works on it.
+        await _worker_disappeared(session, job, at=now)
         _end(job, state="fell_back", reason=over.reason[:200], at=now)
-        await _give_to_a_person(
+        await give_to_a_person(
             session,
             message_id=over.message_id,
-            outside=outside,
+            reader=reader,
             subject=subject,
             at=now,
-            pause_limit=policy.pause_limit,
+            pause_limit=pause_limit,
         )
         return JobResult.FELL_BACK
-
-
-async def _give_to_a_person(
-    session: AsyncSession,
-    *,
-    message_id: UUID,
-    outside: OutsideReader,
-    subject: Subject,
-    at: datetime,
-    pause_limit: timedelta,
-) -> None:
-    """Contact waited for an answer that did not come. Nothing new if it is held anyway."""
-    message = await session.get_one(CustomerMessage, message_id, with_for_update=True)
-    if message.contact_stopped or set(message.review_reasons) & set(MAY_BE_A_STOP):
-        return
-    await add_caution(
-        session,
-        message_id=message_id,
-        reader=outside.version,
-        subject=subject,
-        caution=Caution(
-            stop_contact=False,
-            check_payment=False,
-            review=(ReviewReason.MODEL_GAVE_NO_ANSWER,),
-        ),
-        at=at,
-        pause_limit=pause_limit,
-    )
 
 
 def _side(
@@ -680,9 +650,7 @@ async def _finish(
         ai_checked = checked(reading)
         assists = reading is not None and await _may_add_care(session, claim=claim, outside=outside)
         # The answer is missing or may not count, and contact waited for it.
-        unanswered = not assists and await _contact_waits_for_it(
-            session, claim.message_id, outside=outside
-        )
+        unanswered = not assists and job.holds_contact
         await save_reading(
             session,
             message_id=claim.message_id,
@@ -703,10 +671,10 @@ async def _finish(
         )
         changed: tuple[str, ...] = ()
         if unanswered:
-            await _give_to_a_person(
+            await give_to_a_person(
                 session,
                 message_id=claim.message_id,
-                outside=outside,
+                reader=outside.version,
                 subject=subject,
                 at=now,
                 pause_limit=policy.pause_limit,
@@ -782,7 +750,11 @@ async def run_next_reading(
     claim = await _claim(session_factory, outside=outside, policy=policy, now=clock())
     if isinstance(claim, _NoAnswer):
         return await _end_without_answer(
-            session_factory, over=claim, outside=outside, policy=policy, now=clock()
+            session_factory,
+            over=claim,
+            reader=outside.version,
+            pause_limit=policy.pause_limit,
+            now=clock(),
         )
     if not isinstance(claim, _Claim):
         return claim
@@ -798,13 +770,92 @@ async def run_next_reading(
     )
 
 
-async def close_waiting_jobs(session_factory: SessionFactory, *, now: datetime) -> int:
-    """The comparison was switched off: nothing keeps waiting for an AI that nobody asks."""
+async def _hand_over(
+    session_factory: SessionFactory,
+    *,
+    which: ColumnElement[bool],
+    why: str | None,
+    now: datetime,
+    pause_limit: timedelta,
+    batch_size: int,
+) -> int:
+    """Each one in its own transaction, so one that fails holds up no other."""
+    async with session_factory() as session:
+        found = (
+            await session.execute(
+                select(
+                    CustomerMessageAIJob.id,
+                    CustomerMessage.id,
+                    CustomerMessage.purchase_id,
+                    CustomerMessageAIJob.reason,
+                )
+                .join(CustomerMessage, CustomerMessage.id == CustomerMessageAIJob.message_id)
+                .where(which)
+                .order_by(CustomerMessageAIJob.give_up_at, CustomerMessageAIJob.id)
+                .limit(batch_size)
+            )
+        ).tuples()
+    handed_over = 0
+    for job_id, message_id, purchase_id, reason in found:
+        over = _NoAnswer(
+            job_id,
+            message_id,
+            purchase_id,
+            why or f"gave_up_after:{reason or 'waiting'}",
+            anyway=True,
+        )
+        try:
+            result = await _end_without_answer(
+                session_factory, over=over, reader=NO_READER, pause_limit=pause_limit, now=now
+            )
+        except Exception as error:
+            # Contact goes on waiting, and the next round tries again.
+            LOGGER.error("Message %s was not handed over: %s", message_id, type(error).__name__)
+            continue
+        handed_over += result is JobResult.FELL_BACK
+    return handed_over
+
+
+async def hand_over_abandoned_readings(
+    session_factory: SessionFactory,
+    *,
+    now: datetime,
+    pause_limit: timedelta = DEFAULT_PAUSE_LIMIT,
+    batch_size: int = 50,
+) -> int:
+    """Messages that nobody read in time go to a person. It never lets contact go on.
+
+    Called by the worker that writes to customers. The worker of the readings does the same when it
+    comes to such a job, but it may be the one that stands still.
+    """
+    return await _hand_over(
+        session_factory,
+        which=reading_is_abandoned(now),
+        why=None,
+        now=now,
+        pause_limit=pause_limit,
+        batch_size=batch_size,
+    )
+
+
+async def close_waiting_jobs(
+    session_factory: SessionFactory,
+    *,
+    now: datetime,
+    pause_limit: timedelta = DEFAULT_PAUSE_LIMIT,
+    batch_size: int = 50,
+) -> int:
+    """The reader was switched off: nothing keeps waiting for an AI that nobody asks.
+
+    Where contact waited for it, a person gets the message. Switching off is no answer.
+    """
+    is_open = CustomerMessageAIJob.state.in_(["queued", "running"])
     async with session_factory.begin() as session:
         closed = await session.scalars(
             update(CustomerMessageAIJob)
             .where(
-                CustomerMessageAIJob.state.in_(["queued", "running"]),
+                is_open,
+                CustomerMessageAIJob.holds_contact.is_(False),
                 CustomerMessageAIJob.next_attempt_at <= now,
             )
             .values(
@@ -816,4 +867,19 @@ async def close_waiting_jobs(session_factory: SessionFactory, *, now: datetime) 
             )
             .returning(CustomerMessageAIJob.id),
         )
-        return len(closed.all())
+        count = len(closed.all())
+    return count + await _hand_over(
+        session_factory,
+        which=and_(
+            is_open,
+            CustomerMessageAIJob.holds_contact.is_(True),
+            or_(
+                CustomerMessageAIJob.lease_expires_at.is_(None),
+                CustomerMessageAIJob.lease_expires_at <= now,
+            ),
+        ),
+        why="switched_off",
+        now=now,
+        pause_limit=pause_limit,
+        batch_size=batch_size,
+    )

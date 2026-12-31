@@ -15,7 +15,7 @@ from typing import Final, Literal, Self
 from uuid import UUID, uuid4
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import String, cast, func, or_, select, update
+from sqlalchemy import String, cast, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -65,7 +65,11 @@ from app.domain.customer_messages.redaction import MAXIMUM_MESSAGE_LENGTH, redac
 from app.domain.investigation import InvestigationToolObservation
 from app.domain.promises.promise import HOLDING, PromiseReason, PromiseState
 from app.domain.recovery.contracts import PaymentTruthState
-from app.services.awaited_readings import is_held_for_its_reading
+from app.services.awaited_readings import (
+    is_held_for_its_reading,
+    reading_is_abandoned,
+    shop_lets_a_model_add_care,
+)
 from app.services.contact_permission_service import (
     MAY_BE_A_STOP,
     newer_yes,
@@ -400,11 +404,13 @@ async def ingest_customer_message(
     limits: MessageLimits | None = None,
     pause_limit: timedelta = DEFAULT_PAUSE_LIMIT,
     compare_with_ai: timedelta | None = None,
+    model_may_add_care: bool = True,
 ) -> IngestedMessage:
     """Store a message once and act on it in the same transaction, without any provider.
 
     ``account_id`` is the shop that signed the request. ``compare_with_ai`` also queues the message
     for the AI reader, for that long at most. The rules have acted before anybody looks at it.
+    ``model_may_add_care``: false if this installation only compares, whatever the shop chose.
     """
     _require_aware(received_at)
     if message.sent_at > received_at + MAXIMUM_CLOCK_DIFFERENCE:
@@ -496,6 +502,9 @@ async def ingest_customer_message(
                 state="queued",
                 next_attempt_at=received_at,
                 give_up_at=received_at + compare_with_ai,
+                holds_contact=(
+                    model_may_add_care and await shop_lets_a_model_add_care(session, account_id)
+                ),
                 created_at=received_at,
             ),
         )
@@ -731,6 +740,7 @@ async def add_caution(
     caution: Caution,
     at: datetime,
     pause_limit: timedelta,
+    actor: RecoveryAuditActor = RecoveryAuditActor.AGENT,
 ) -> tuple[str, ...]:
     """What another reader asks for beyond the rules. It returns what that changed, if anything.
 
@@ -765,7 +775,7 @@ async def add_caution(
         session,
         cases=subject.cases,
         event_type="customer.message.caution_added",
-        actor=RecoveryAuditActor.AGENT,
+        actor=actor,
         data={
             "message_id": str(message_id),
             "reader": reader,
@@ -775,6 +785,39 @@ async def add_caution(
         occurred_at=at,
     )
     return changed
+
+
+NO_READER: Final = "no_model"
+
+
+async def give_to_a_person(
+    session: AsyncSession,
+    *,
+    message_id: UUID,
+    reader: str,
+    subject: Subject,
+    at: datetime,
+    pause_limit: timedelta,
+    actor: RecoveryAuditActor = RecoveryAuditActor.SYSTEM,
+) -> None:
+    """Contact waited for an answer that did not come. Nothing new if it is held anyway."""
+    message = await session.get_one(CustomerMessage, message_id, with_for_update=True)
+    if message.contact_stopped or set(message.review_reasons) & set(MAY_BE_A_STOP):
+        return
+    await add_caution(
+        session,
+        message_id=message_id,
+        reader=reader,
+        subject=subject,
+        caution=Caution(
+            stop_contact=False,
+            check_payment=False,
+            review=(ReviewReason.MODEL_GAVE_NO_ANSWER,),
+        ),
+        at=at,
+        pause_limit=pause_limit,
+        actor=actor,
+    )
 
 
 # --- When a pause waits too long. ---------------------------------------------------------------
@@ -1005,7 +1048,14 @@ async def list_customer_messages(
         query = query.where(moved_up)
     if open_only:
         query = query.where(
-            func.cardinality(CustomerMessage.review_reasons) > 0,
+            or_(
+                func.cardinality(CustomerMessage.review_reasons) > 0,
+                # No model answered in time, and no worker has handed it over yet.
+                exists().where(
+                    CustomerMessageAIJob.message_id == CustomerMessage.id,
+                    reading_is_abandoned(viewed_at),
+                ),
+            ),
             CustomerMessage.resolved_at.is_(None),
         )
     if recovery_case_id is not None:
@@ -1256,6 +1306,34 @@ async def _stop_seen_with_an_effect(session: AsyncSession, message_id: UUID) -> 
     return [f"{name}/{version}" for name, version in rows.tuples()]
 
 
+async def _end_the_wait_for_a_model(
+    session: AsyncSession, *, message_id: UUID, subject: Subject, at: datetime
+) -> None:
+    """A person does not have to wait for a model. Nothing if they were asked to read it anyway."""
+    # ``lock_subject`` keeps everybody else away from this message.
+    if (await session.get_one(CustomerMessage, message_id, populate_existing=True)).review_reasons:
+        return
+    job = await session.scalar(
+        select(CustomerMessageAIJob)
+        .where(CustomerMessageAIJob.message_id == message_id)
+        .with_for_update()
+    )
+    if job is None or not job.holds_contact or job.finished_at is not None:
+        return
+    job.state, job.reason, job.finished_at = "fell_back", "a_person_was_faster", at
+    job.lease_token = job.lease_expires_at = None
+    # A stored decision of a person names what it was about.
+    await give_to_a_person(
+        session,
+        message_id=message_id,
+        reader=NO_READER,
+        subject=subject,
+        at=at,
+        pause_limit=timedelta(0),
+        actor=RecoveryAuditActor.OPERATOR,
+    )
+
+
 async def resolve_customer_message(
     session: AsyncSession,
     *,
@@ -1282,6 +1360,8 @@ async def resolve_customer_message(
     if purchase_id is None:
         raise LookupError("There is no such customer message")
     subject = await lock_subject(session, purchase_id)
+    # Before the message, as everywhere. A model that still reads it is too late from now on.
+    await _end_the_wait_for_a_model(session, message_id=message_id, subject=subject, at=resolved_at)
     stored = await session.get_one(CustomerMessage, message_id, with_for_update=True)
     if not stored.review_reasons or stored.resolved_at is not None:
         raise MessageConflictError("This message is not waiting for a person")

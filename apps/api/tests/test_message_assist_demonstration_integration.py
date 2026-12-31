@@ -145,12 +145,12 @@ EXAMPLES: Final = (
         changed=["held:unsure_stop"],
     ),
     Example(
+        # The shop chose "assist", so contact waited. Nobody may be asked: a person reads it.
         "as-in-the-product-no-gate",
         ONLY_A_MODEL_SEES_MORE,
         quoting(("stop_contact", MORE)),
         (),
-        (),
-        link=True,
+        ("model_gave_no_answer",),
         changed=None,
         without_gate=Gate.QUALITY,
     ),

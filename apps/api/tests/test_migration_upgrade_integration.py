@@ -848,3 +848,75 @@ async def test_a_part_that_assists_goes_back_to_shadow_and_its_history_stays(cop
     # Nobody is moved up again by an upgrade.
     assert await copy.read(modes) == {"old": "shadow 1", "acc": "shadow 2"}
     assert await copy.read(answers) == {"one": "assist"}
+
+
+@pytest.mark.asyncio
+async def test_no_change_of_the_version_ends_a_wait_for_a_model(copy: Copy) -> None:
+    before = "a4d7e1c95b38"
+    copy.alembic("upgrade", before)
+    async with copy.engine.begin() as connection:
+        for account, mode, notice in (
+            ("assists", "assist", None),
+            ("sent_back", "shadow", "too_many_answers_refused"),
+            ("compares", "shadow", None),
+        ):
+            await connection.execute(
+                text(
+                    "INSERT INTO ai_part_modes (account_id, part, mode, reader_version, "
+                    "changed_at, changed_by, reason, version, open_notice) VALUES "
+                    "(:account, 'message_reader', :mode, 'v2', now(), 'asha', 'a test', 1, :notice)"
+                ),
+                {"account": account, "mode": mode, "notice": notice},
+            )
+
+    async def job(account: str, state: str = "queued", **message: Any) -> UUID:
+        purchase = await copy.add(
+            "purchases", status="unpaid", reference_type="order", currency="INR", amount_minor=500
+        )
+        written = await copy.add(
+            "customer_messages",
+            purchase_id=purchase,
+            account_id=account,
+            channel="sms",
+            text_expires_at=NOW + timedelta(days=30),
+            **message,
+        )
+        over = {"reason": "a test", "finished_at": NOW} if state == "fell_back" else {}
+        return await copy.add("customer_message_ai_jobs", message_id=written, state=state, **over)
+
+    waits = {await job("assists"), await job("sent_back")}
+    paid = {"review_reasons": ["says_paid"], "pause_state": "waiting"}
+    waits.add(await job("assists", **paid))
+    free = {await job("compares"), await job("assists", "fell_back"), await job("nobody_chose")}
+    copy.alembic("upgrade", "head")
+    held = await copy.read("SELECT id, holds_contact FROM customer_message_ai_jobs")
+    assert held == dict.fromkeys(waits, True) | dict.fromkeys(free, False)
+
+    # The older code would forget the wait together with "assist".
+    copy.alembic("downgrade", before)
+    reasons = {
+        (account, tuple(why), state, due is not None)
+        for account, why, state, due in (
+            await _rows(
+                copy,
+                "SELECT account_id, review_reasons, pause_state, pause_due_at "
+                "FROM customer_messages",
+            )
+        )
+    }
+    assert reasons == {
+        ("assists", ("not_understood",), "waiting", True),
+        ("sent_back", ("not_understood",), "waiting", True),
+        # It had no clock: a claim of a payment waits for a person anyway.
+        ("assists", ("says_paid", "not_understood"), "waiting", False),
+        ("assists", (), "none", False),
+        ("compares", (), "none", False),
+        ("nobody_chose", (), "none", False),
+    }
+    copy.alembic("upgrade", "head")
+    copy.alembic("check")
+
+
+async def _rows(copy: Copy, query: str) -> list[tuple[Any, ...]]:
+    async with copy.engine.connect() as connection:
+        return [tuple(row) for row in await connection.execute(text(query))]

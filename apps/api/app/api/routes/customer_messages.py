@@ -15,7 +15,7 @@ from app.api.reviewer_access import require_reviewer_access
 from app.api.routes.recovery_approvals import OperatorTokenHeader, require_operator_access
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session, get_session_factory
-from app.domain.customer_messages.ai_modes import ReaderOutcome
+from app.domain.customer_messages.ai_modes import AIMode, ReaderOutcome
 from app.services.customer_message_limits import limits_from
 from app.services.customer_message_service import (
     IncomingCustomerMessage,
@@ -135,6 +135,7 @@ async def receive_customer_message(
                     if settings.customer_message_ai_mode != "off"
                     else None
                 ),
+                model_may_add_care=AIMode(settings.customer_message_ai_mode).adds_care,
             )
     except UnknownPurchaseError as error:
         raise HTTPException(

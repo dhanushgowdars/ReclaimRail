@@ -210,7 +210,7 @@ _POSITIVE: Final[tuple[tuple[ClaimKind, re.Pattern[str]], ...]] = (
             r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|salary|bill|you|amount|rest)){0,5}",
             r"pay(?:ing)?\s+(?:it\s+|you\s+)?(?:tomorrow|later|tonight|soon|next\s+(?:week|month))",
             rf"(?:(?:kal|aaj|parso|shaam|sham|raat|subah|baad|abhi|jaldi|thodi|der|tak|ko|me|mein|main|कल|आज|"
-            rf"परसों|शाम|रात|बाद|अभी|में|को|तक|मैं)\s+){{0,5}}(?:{_PAY}|{_MONEY_HI})?\s*(?:kar\s+|de\s+|bhej\s+|"
+            rf"परसों|शाम|रात|बाद|अभी|में|को|तक|मैं)\s+){{0,5}}(?:(?:{_PAY}|{_MONEY_HI})\s*)?(?:kar\s+|de\s+|bhej\s+|"
             r"कर\s+|दे\s+|भेज\s+)?(?:karunga|karungi|karenge|karduga|kardunga|dunga|dungi|doonga|doongi|"
             r"denge|करूंगा|करूँगा|करूंगी|करूँगी|करेंगे|दूंगा|दूँगा|दूंगी|दूँगी|देंगे)",
         ),
@@ -235,9 +235,9 @@ _ASKS: Final = re.compile(
     re.IGNORECASE,
 )
 # "Will it end if I pay?" is no clear request to stop. A person decides.
-# "Can I stop messages later?" asks whether it is possible. "Can you stop?" is a request.
+# "Can I stop messages later?" asks about later. "Can I unsubscribe?" is a request.
 _DOUBTFUL_STOP: Final = re.compile(
-    r"^\W*(?:should|why|did|how|what)\b|^\W*(?:can|could|may)\s+i\s+(?:also\s+)?(?:stop|unsubscribe|opt)\b|"
+    r"^\W*(?:should|why|did|how|what)\b|\b(?:can|could|may)\s+i\b.*\b(?:later|in\s+future|any\s?time)\b|"
     r"\b(?:if|agar|yadi)\b|(?:अगर|यदि)\s",
     re.IGNORECASE,
 )
@@ -266,7 +266,7 @@ _NO: Final = _rule(r"(?:please\s+)?no(?:\s+(?:no|thank\s+you|thanks?|thx|ty|plea
 # "Order no. 4821" is a number, and "no idea" is a guess.
 _NO_REFUSAL: Final = _rule(
     r"(?:order|phone|mobile|contact|account|a/?c|card|bill|invoice|ref(?:erence)?|txn|transaction|upi|utr|id)"
-    r"\s+no",
+    r"\s+no(?=\s*[.:#\[\d-]|\s*$|\s+(?:is|hai)\b)",
     r"no(?=\s*[.:#-]?\s*[\d\[])",
     _UNSURE.pattern,
 )
@@ -282,6 +282,7 @@ _NO_AS_AN_ANSWER: Final = re.compile(
     r"^\W*no(?:\W+(?:sir|madam|ma'?am|bhai|bhaiya|yaar|ji))*\W*$", re.IGNORECASE
 )
 _SAYS_NOT: Final = frozenset({ClaimKind.PAYMENT_NOT_MADE, ClaimKind.MONEY_NOT_DEBITED})
+_LONGEST_QUOTE: Final = 500  # As ``CustomerClaim`` allows.
 _FILLER: Final = re.compile(
     r"\[[a-z ]+\]|\b(?:pay|order|plink|rfnd)_[A-Za-z0-9]+\b|₹|[^\w\u0900-\u097F]+|\d+",
     re.IGNORECASE,
@@ -400,7 +401,7 @@ def read_by_rules(text: str) -> MessageReading:
                         if kind is ClaimKind.STOP_CONTACT and not _DOUBTFUL_STOP.search(clause)
                         else certainty
                     ),
-                    quote=text[offset + begin : offset + end],
+                    quote=text[offset + begin : offset + end][:_LONGEST_QUOTE],
                     start=offset + begin,
                     amount_minor=(
                         local[0]
@@ -425,7 +426,8 @@ def read_by_rules(text: str) -> MessageReading:
                 CustomerClaim(
                     kind=ClaimKind.STOP_CONTACT,
                     certainty=Certainty.UNSURE,
-                    quote=refusal.group(),
+                    # Words that a rule used are blanks in ``left``, so the text itself is quoted.
+                    quote=text[offset + refusal.start() : offset + refusal.end()][:_LONGEST_QUOTE],
                     start=offset + refusal.start(),
                 )
             )
@@ -435,7 +437,9 @@ def read_by_rules(text: str) -> MessageReading:
     ):
         # In "No, please stop" the stop says it all.
         claims += refusals
-    claims = sorted(claims, key=lambda claim: claim.start)[:20]
+    # A stop at the end of a very long message is never the one left out.
+    claims.sort(key=lambda claim: (claim.kind is not ClaimKind.STOP_CONTACT, claim.start))
+    claims = sorted(claims[:20], key=lambda claim: claim.start)
     if not claims and not complete:
         return MessageReading(
             outcome=ReadingOutcome.ABSTAINED,

@@ -226,7 +226,6 @@ async def load_purchase_recovery_limits(
     reported = await load_registered_orders(session, purchase_id=purchase_id)
     outside = await load_outside_collection(session, purchase_id)
     contacts = [at for at in (last_contact, outside.last_message_at) if at is not None]
-    own_message = await customer_message_is_open(session, purchase_id)
     # Razorpay's answer may have left the payment without the name of its shop.
     shop_id = account_id or await session.scalar(
         select(Purchase.account_id).where(Purchase.id == purchase_id)
@@ -235,6 +234,12 @@ async def load_purchase_recovery_limits(
         *(await known_people(session, purchase_id)),
         *((writing_to,) if writing_to is not None else ()),
     )
+    # Asked before what the answer leaves behind. The other way round, an answer stored between the
+    # two questions would be seen by neither of them.
+    awaited = await a_reading_is_awaited(
+        session, purchase_id=purchase_id, account_id=shop_id, people=people
+    )
+    own_message = await customer_message_is_open(session, purchase_id)
     return PurchaseRecoveryLimits(
         recovery_attempt_count=int(attempts),
         last_customer_contact_at=max(contacts, default=None),
@@ -247,11 +252,9 @@ async def load_purchase_recovery_limits(
         join_pending=bool(join_pending) or await shop_is_not_proven(session, purchase_id),
         customer_message_count=int(messages or 0) + int(asked_the_shop or 0) + outside.messages,
         dispute_reported=await dispute_is_reported(session, purchase_id),
-        customer_message_open=own_message
-        or await possible_stop_waits(session, account_id=shop_id, people=people)
-        or await a_reading_is_awaited(
-            session, purchase_id=purchase_id, account_id=shop_id, people=people
-        ),
+        customer_message_open=awaited
+        or own_message
+        or await possible_stop_waits(session, account_id=shop_id, people=people),
         own_message_open=own_message,
         customer_asked_to_stop=await _customer_asked_to_stop(session, purchase_id),
         payment_evidence_conflict=await _payment_evidence_conflict(

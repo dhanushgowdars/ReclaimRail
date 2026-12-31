@@ -17,6 +17,7 @@ from app.db.models.customer_message import CustomerMessageAIJob
 from app.domain.customer_messages import explanation
 from app.domain.customer_messages.ai_modes import AIMode
 from app.domain.customer_messages.claims import ReviewReason
+from app.services import recovery_limits
 from app.services.customer_message_ai_service import (
     AIReadingPolicy,
     JobResult,
@@ -93,6 +94,15 @@ async def test_before_recovery_no_link_is_made(razorpay: Razorpay, says: Says) -
     await says(1)
     await later(razorpay.shop, razorpay, 2)
     assert (razorpay.sent, "create" in razorpay.shop.links.calls) == ([], False)
+
+
+async def test_a_refusal_around_other_words_is_stored_and_holds(razorpay: Razorpay) -> None:  # noqa: F811
+    """Such a message was refused as a whole, so nobody saw it and contact went on."""
+    await razorpay.link_is_ready()
+    message_id = await writes(razorpay.shop, "No already paid thanks", ai=False)(2.5)
+    await razorpay.messages(3)
+    reasons = (await stored(razorpay.shop, message_id)).review_reasons
+    assert (razorpay.sent, "unsure_stop" in reasons) == ([], True)
 
 
 async def test_after_the_link_no_first_message_leaves(razorpay: Razorpay, says: Says) -> None:  # noqa: F811
@@ -187,6 +197,39 @@ async def test_a_stop_that_only_the_model_saw_was_never_overtaken(razorpay: Razo
     for minute in (20, 40, 60):
         await later(razorpay.shop, razorpay, minute)
     assert razorpay.sent == []
+
+
+async def test_an_answer_between_two_questions_is_not_overlooked(
+    razorpay: Razorpay,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Whether a model reads, and what it left behind, are two questions. It answers in between."""
+    await razorpay.first_message()
+    outside = await assist(razorpay.shop, FOUND_A_STOP)
+    await writes(razorpay.shop, UNDERSTOOD, ai=True)(10)
+    async with another_order(razorpay.shop) as other:
+        # The same person, so no lock of this purchase keeps the answer out.
+        second = Razorpay(other, phone=razorpay.phone)
+        await second.link_is_ready()
+        answered: list[str] = []
+
+        def then_it_answers(name: str) -> None:
+            ask = getattr(recovery_limits, name)
+
+            async def asked(*args: Any, people: Any, **more: Any) -> Any:
+                found = await ask(*args, people=people, **more)
+                # Before Razorpay named the customer, nobody knows that it is the same person.
+                if people and not answered:
+                    answered.append(name)
+                    assert await work(razorpay.shop, outside, 29) is JobResult.COMPARED
+                return found
+
+            monkeypatch.setattr(recovery_limits, name, asked)
+
+        then_it_answers("a_reading_is_awaited")
+        then_it_answers("possible_stop_waits")
+        await second.messages(30)
+        assert (answered, second.sent) == (["a_reading_is_awaited"], [])
 
 
 @pytest.mark.parametrize(

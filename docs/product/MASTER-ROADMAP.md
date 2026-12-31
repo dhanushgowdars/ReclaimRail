@@ -480,7 +480,7 @@ After B4, C4 and A5; before the Test Mode run. Session A. Rows: F-27, F-34, AR-1
 | new checks | no "allow" for another agent after a stop, an end or a payment; at most one credit; returned money of ledger and second calculation agree |
 | size | about 60 new seeds, so that each new step really happens at least 20 times; it is counted, not assumed. The 27 old seeds pass unchanged. Before that a search over 300 to 500 more seeds; every fault found stays as a seed |
 | time | the new seeds about 4 to 6 minutes in CI, the search 25 to 40 minutes. Estimates from 3 seconds for a story today |
-| needs | step 1 as judge (built; T-173 corrected). No key, provider, model or frozen data |
+| needs | step 1 as judge (built). After a failed refund it may say `cannot_be_checked` (T-173, a limit). No key, provider, model or frozen data |
 | known limits it must name and not hide | T-137: the way of a payment may be `cannot_be_checked`. T-135: all refund events are kept in these stories, because a lost one is a known open error. T-174: answers of the simulated Razorpay are current |
 | the owner's | the start. And a fault that touches a rule about money is reported before it is corrected |
 

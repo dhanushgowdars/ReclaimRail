@@ -132,10 +132,7 @@ async def beside_another_purchase(shop: Shop) -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "story",
-    [on_the_link, on_the_link_and_returned, on_the_link_and_the_refund_failed, twice],
-)
+@pytest.mark.parametrize("story", [on_the_link, on_the_link_and_returned, twice])
 async def test_a_right_story_matches(shop: Shop, story: Callable[[Shop], Awaitable[None]]) -> None:
     await story(shop)
     (check,) = await no_difference(shop, LATER)
@@ -486,6 +483,16 @@ async def test_no_single_missing_event_ever_leads_to_right(shop: Shop) -> None:
         "payment.captured": Verdict.MATCHES,
         "refund.processed": Verdict.DIFFERENCE,
     }
+
+
+@pytest.mark.asyncio
+async def test_a_failed_refund_that_we_looked_at_is_left_to_a_person(shop: Shop) -> None:
+    """T-173: every amount is right, but the stored words would be the same if another refund had
+    been made and its events were lost. So it is not called right."""
+    await on_the_link_and_the_refund_failed(shop)
+    (check,) = await money_of(shop, LATER)
+    assert check.verdict is Verdict.CANNOT_BE_CHECKED
+    assert codes([check]) == {Doubt.NEWEST_ANSWER_MAY_BE_OLD}
 
 
 @pytest.mark.asyncio

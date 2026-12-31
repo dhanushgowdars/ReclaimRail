@@ -444,8 +444,9 @@ how often our programs asked Razorpay. It writes `verify-<time>.json` beside `ev
 | the order of 5.3: paid Rs 3,499.00, recovered Rs 0.00, `already_paid (valid)` | the same |
 | the order of 5.4: recovered Rs 3,499.00, 1 entry, `recovered (valid)`. The shop has no part in it | the same, if the refund of Rs 24.68 failed |
 
-- `matches`: both calculations say the same. `cannot_be_checked`: nobody can tell yet, for example while a worker is still at it.
-  Wait 15 minutes and run it again. It is no fault, and no proof.
+- `matches`: both calculations say the same. `cannot_be_checked`: nobody can tell yet, for example while a worker is still at it, or after a failed refund (T-173).
+  Wait 15 minutes and run it again. After the failed refund of 5.6 it can stay for good: then compare with the list of refunds that `look` shows. It is no fault, and no proof.
+- **`matches` is no proof that every event arrived.** Compare the refunds with `look` too.
 - **One known false alarm (T-174):** `difference` right after the refund of 5.6 failed can come from an answer that was read in the same moment. Treat it as a `PROBLEM`
   all the same: stop, keep everything, report it. It says nothing about the ledger yet.
 - `PROBLEM` or `NOT IN ORDER`: **stop, change nothing, keep everything,** and report it.

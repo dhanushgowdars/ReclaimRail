@@ -30,9 +30,8 @@ from app.services import (
 from app.services.recovery_incident_context import Rail
 from app.services.recovery_limits import PurchaseRecoveryLimits
 
-# Measured in CI: the mean of the runs 52282468450 and 52282476946 of 28 December 2026. To
-# `test_whole_runtime_integration.py` the 65 seconds of its newest test were added. A wrong or
-# missing number makes a part longer. It never loses a test.
+# Measured in CI: the mean of the runs 52977939914, 52989489821, 52995446792 and 52995456736 of
+# 31 December 2026. A wrong or missing number makes a part longer. It never loses a test.
 SECONDS_OF_FILES: dict[str, float] = json.loads(
     Path(__file__).with_name("seconds_of_test_files.json").read_text(encoding="utf-8")
 )

@@ -5,165 +5,102 @@ request, no repeat by us, the same instructions, structure and checks. A real ru
 approval of exactly its plan; a rehearsal and the tests bring their own place for the requests.
 """
 
+import asyncio
 import hashlib
 import json
 import re
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Final
 
 import httpx2
 from pydantic import SecretStr
 
+from app.core.config import Settings
 from app.domain.customer_messages.claims import MessageReader, ReadingRequest
-from app.domain.customer_messages.privacy import MAXIMUM_TEXT_TO_SEND, PrivateReader
+from app.domain.customer_messages.model_output import prompt_fingerprint
+from app.domain.customer_messages.privacy import PrivateReader
 from app.domain.customer_messages.redaction import redact_message
 from app.evaluation.guard.pairs import counted
+from app.evaluation.messages import compare_limits
+from app.evaluation.messages.compare_limits import (
+    CountedConnection,
+    Ledger,
+    Line,
+    begin,
+    cut_torn_end,
+    has_asked,
+    note_the_folder,
+    only_one,
+    runs_here,
+    summary,
+)
 from app.evaluation.messages.compare_plan import (
     Candidate,
     ComparisonPlan,
-    careful_input_tokens,
     check_approval,
     sent_text,
 )
 from app.evaluation.messages.dataset import Dataset, load_development, load_second
-from app.evaluation.messages.gate import RequestGate
 from app.evaluation.messages.handover import opened
-from app.evaluation.messages.invented_providers import invented_provider
-from app.evaluation.messages.pilot import (
-    LONGEST_READING,
-    REQUESTS_PER_MINUTE,
-    TOKENS_PER_MINUTE,
-)
+from app.evaluation.messages.invented_providers import invented_limits, invented_provider
+from app.evaluation.messages.pilot import LONGEST_READING
 from app.evaluation.messages.runner import (
     APP,
+    MEASURED_CODE,
     Approach,
     OtherRunError,
     Source,
     StopRunError,
     read_log,
     run,
+    saved_lines,
 )
-from app.evaluation.messages.side_by_side import side_by_side
+from app.evaluation.messages.side_by_side import NothingToCompareError, side_by_side
 from app.evaluation.messages.situations import CASE_ID
 from app.evaluation.messages.stand_ins import answer_like_rules
 from app.evaluation.missed_stops.external import ExternalSetError, read_folder, score, usable
 from app.evaluation.missed_stops.hearing import Noticed, noticed_in
 from app.evaluation.missed_stops.measure import Stop
-from app.integrations.investigator import EvidenceInvestigatorProviderError
-from app.integrations.structured_output import StructuredAnswer, StructuredTransport
-from app.services.customer_message_readers import NotAskedError, SingleCallReader, attempt_reading
-from app.services.provider_requests import connection_to
+from app.integrations.structured_output import StructuredTransport
+from app.services.customer_message_readers import SingleCallReader, attempt_reading
+from app.services.provider_requests import MEASURED_EFFORT, connection_to
 
 # What the runner does not cover with its own hash.
 MORE_CODE: Final = (
     "domain/customer_messages/privacy.py",
     "services/provider_requests.py",
+    "evaluation/messages/compare_limits.py",
     "evaluation/messages/compare_plan.py",
     "evaluation/messages/compare_run.py",
+    "evaluation/missed_stops/hearing.py",
 )
-# After one of these the next request would fail too.
-ENDS_THE_RUN: Final = frozenset({"quota_exhausted", "access_denied", "configuration"})
-# So a request that a provider never accepts, or cuts off each time, does not use up the plan.
-WITHOUT_AN_ANSWER_IN_A_ROW: Final = 2
-
-
-class CountedConnection:
-    """One candidate: counted, limited and written down in the same way for every provider.
-
-    A request is written down before it leaves, so it still counts after a crash.
-    """
-
-    def __init__(
-        self,
-        inner: StructuredTransport,
-        log: Path,
-        *,
-        candidate: Candidate,
-        max_output_tokens: int,
-        gate: RequestGate | None = None,
-    ) -> None:
-        self.provider_name, self.model_name = inner.provider_name, inner.model_name
-        self._inner, self._log, self._candidate = inner, log, candidate
-        self._max_output_tokens, self._gate = max_output_tokens, gate
-        self.requests = self.tokens = 0
-        self._in_a_row = 0
-        self._refused: str | None = None
-        for line in log.read_text("utf-8").splitlines() if log.exists() else ():
-            entry = json.loads(line)
-            self.requests += entry["event"] == "request"
-            self.tokens += entry["counted_tokens"]
-
-    @property
-    def waited(self) -> float:
-        return self._gate.waited if self._gate is not None else 0.0
-
-    def why_not(self, prompt_length: int = 2 * MAXIMUM_TEXT_TO_SEND) -> str | None:
-        """Why the next request may not leave."""
-        one, gate = self._candidate, self._gate
-        needed = careful_input_tokens("x" * prompt_length) + self._max_output_tokens
-        if gate is not None and gate.closed:
-            return gate.closed
-        # The gate repeats a request once if the provider names a short wait.
-        if max(self.requests, gate.requests if gate is not None else 0) >= one.max_requests:
-            return "The approved number of requests is used up"
-        if self.tokens + needed > one.max_tokens:
-            return "The next message could go over the approved tokens"
-        left = gate.headers.get("x-ratelimit-remaining-requests", "") if gate is not None else ""
-        if left.isdigit() and int(left) < 2:
-            return "The requests of this day are used up"
-        if self._refused is not None:
-            return f"The provider refuses: {self._refused}"
-        if self._in_a_row >= WITHOUT_AN_ANSWER_IN_A_ROW:
-            return "The last requests brought no answer"
-        return None
-
-    def _write(self, **entry: object) -> None:
-        self._log.parent.mkdir(parents=True, exist_ok=True)
-        with self._log.open("a", encoding="utf-8") as file:
-            file.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
-
-    async def ask(
-        self, *, instruction: str, prompt: str, schema: Mapping[str, object]
-    ) -> StructuredAnswer:
-        if (reason := self.why_not(len(prompt))) is not None:
-            raise NotAskedError(reason)
-        reserved = careful_input_tokens(prompt) + self._max_output_tokens
-        self.requests += 1
-        self.tokens += reserved
-        self._write(event="request", number=self.requests, prompt=prompt, counted_tokens=reserved)
-        try:
-            answer = await self._inner.ask(instruction=instruction, prompt=prompt, schema=schema)
-        except BaseException as error:
-            kind = type(error).__name__
-            if isinstance(error, EvidenceInvestigatorProviderError):
-                kind = error.kind.value
-            self._refused = kind if kind in ENDS_THE_RUN else None
-            self._in_a_row += 1
-            # Nobody says what it used, so all of it stays counted.
-            self._write(event="no_answer", number=self.requests, kind=kind, counted_tokens=0)
-            raise
-        self._in_a_row = 0
-        used = reserved
-        if answer.input_tokens is not None and answer.output_tokens is not None:
-            used = answer.input_tokens + answer.output_tokens
-        self.tokens += used - reserved
-        self._write(
-            event="answer",
-            number=self.requests,
-            text=answer.text,
-            served_model=answer.served_model,
-            input_tokens=answer.input_tokens,
-            output_tokens=answer.output_tokens,
-            counted_tokens=used - reserved,
-        )
-        return answer
+# With this room for an answer the product asks, unless an operator sets another one.
+PRODUCT_ROOM: Final = Settings.model_fields["customer_message_ai_max_output_tokens"].default
+# The provider took no message, so nothing is known about the candidate. It is asked again later.
+NOT_TAKEN: Final = frozenset(
+    {"provider_quota_exhausted", "provider_access_denied", "provider_configuration"}
+)
 
 
 def reader_for(connection: StructuredTransport) -> MessageReader:
     """As the product builds it (``outside_reader``): the privacy step and one request."""
     return PrivateReader(SingleCallReader(connection, retries=0))
+
+
+def _variant(plan: ComparisonPlan, one: Candidate) -> str | None:
+    """How a candidate is asked otherwise than by the product: thinking, and room for the answer.
+    It stands in the reader's version, so the result counts for no reader of the product."""
+    usual = MEASURED_EFFORT.get(one.model) if one.provider == "groq" else None
+    other: list[str] = [one.thinking] if one.thinking != usual else []
+    other += [str(plan.max_output_tokens)] if plan.max_output_tokens != PRODUCT_ROOM else []
+    return ":".join(other) or None
+
+
+def _ledger_of(folder: Path, one: Candidate) -> Path:
+    return folder / f"{re.sub(r'[^a-z0-9.]+', '-', one.name.lower())}.jsonl"
 
 
 def connect(
@@ -173,29 +110,22 @@ def connect(
     *,
     names: Mapping[str, str],
     instead: Mapping[str, httpx2.AsyncBaseTransport] | None = None,
-    gate_options: Mapping[str, Any] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, CountedConnection]:
     """``instead``: where the requests of each candidate go in place of the network.
 
-    Without it this is a real run, and nothing is built before the approval was checked. Groq
-    then passes the gate of the earlier runs too, which also ends a run that may cost money.
+    Without it this is a real run, and nothing is built before the approval was checked.
     """
     if instead is None:
         check_approval(plan)
     connections = {}
     for one in plan.candidates:
-        file = re.sub(r"[^a-z0-9.]+", "-", one.name.lower())
-        gate = None
-        if instead is None and one.provider == "groq":
-            gate = RequestGate(
-                folder / f"{file}.http.jsonl",
-                most_requests=one.max_requests,
-                most_tokens=one.max_tokens,
-                requests_per_minute=REQUESTS_PER_MINUTE,
-                tokens_per_minute=TOKENS_PER_MINUTE,
-                names=names,
-                **(gate_options or {}),
-            )
+        line = Line(
+            compare_limits.over_the_network
+            if instead is None
+            else instead[one.name].handle_async_request,
+            seconds=plan.timeout_seconds,
+        )
         connections[one.name] = CountedConnection(
             connection_to(
                 one.provider,
@@ -203,14 +133,25 @@ def connect(
                 keys,
                 max_output_tokens=plan.max_output_tokens,
                 timeout_seconds=plan.timeout_seconds,
-                http=gate if instead is None else instead[one.name],
+                thinking=one.thinking,
+                http=line,
             ),
-            folder / f"{file}.jsonl",
+            line,
+            _ledger_of(folder, one),
             candidate=one,
             max_output_tokens=plan.max_output_tokens,
-            gate=gate,
+            names=names,
+            variant=_variant(plan, one),
+            sleep=sleep,
         )
     return connections
+
+
+def _end_by_hand() -> None:
+    """Ctrl+C can be lost while an answer arrives: Python 3.11 then returns the answer instead."""
+    task = asyncio.current_task()
+    if task is not None and task.cancelling():
+        raise asyncio.CancelledError
 
 
 class _Pace:
@@ -227,19 +168,53 @@ class _Pace:
         self._last: dict[str, float] = {}
 
     def before_each(self, name: str) -> None:
+        _end_by_hand()
         if (reason := self._connections[name].why_not()) is not None:
             raise StopRunError(f"{name}: {reason}")
         if name in self._last:
             self._sleep(max(0.0, self._last[name] + self._gap - time.monotonic()))
+            _end_by_hand()
         self._last[name] = time.monotonic()
+
+    def left_open(self, name: str, failure: str | None) -> str | None:
+        """Why this message stays open and the run ends."""
+        if failure is None or not (failure in NOT_TAKEN or failure.startswith("not_asked:")):
+            return None
+        reason = failure.removeprefix("not_asked:")
+        return f"{name}: {self._connections[name].why_not() or reason}"
 
     def clock(self) -> float:
         return time.perf_counter() - sum(item.waited for item in self._connections.values())
 
 
+@contextmanager
+def _alone(plan: ComparisonPlan, folder: Path, log: Path, *, real: bool) -> Iterator[None]:
+    """The only process of this run, in the only folder of this plan."""
+    ledgers = [_ledger_of(folder, one) for one in plan.candidates]
+    with only_one(folder):
+        for file in (log, *ledgers):
+            cut_torn_end(file)
+        if log.exists() and not log.stat().st_size:
+            log.unlink()  # Not even its first line was finished.
+        if log.exists():
+            header = json.loads(saved_lines(log)[0])
+            if header.get("configuration") != _configuration(plan):
+                raise OtherRunError("This log belongs to other code or to another plan")
+        known = real and runs_here(plan, folder)
+        if not (known or log.exists() or any(map(has_asked, ledgers))):
+            for ledger in ledgers:
+                begin(ledger)
+        for ledger in ledgers:
+            Ledger(ledger)  # Refuses a run whose counts are gone.
+        if real and not known:
+            note_the_folder(plan, folder)
+        yield
+
+
 def _configuration(plan: ComparisonPlan) -> str:
-    code = hashlib.sha256()
-    for name in MORE_CODE:
+    """The plan, what a model is told, and all code that can change a result."""
+    code = hashlib.sha256(prompt_fingerprint().encode())
+    for name in (*MEASURED_CODE, *MORE_CODE):
         code.update(name.encode() + (APP / name).read_bytes().replace(b"\r\n", b"\n"))
     return f"{plan.fingerprint()}/{code.hexdigest()}"
 
@@ -271,7 +246,6 @@ async def play(
     sealed: Mapping[str, Any] | None = None,
     instead: Mapping[str, httpx2.AsyncBaseTransport] | None = None,
     sleep: Callable[[float], None] = time.sleep,
-    gate_options: Mapping[str, Any] | None = None,
 ) -> str:
     """``external`` and ``sealed``: only for the protected messages, which have their own lock."""
     if instead is None:
@@ -280,23 +254,24 @@ async def play(
         folder = _outside(folder)
     dataset = dataset_of(plan, external=external, sealed=sealed)
     names = _names((example.id, example.text) for example in dataset.examples)
-    connections = connect(
-        plan, keys, folder, names=names, instead=instead, gate_options=gate_options
-    )
-    pace = _Pace(plan, connections, sleep)
     source = Source.LIVE_MODEL if instead is None else Source.STAND_IN
-    try:
-        await run(
-            dataset,
-            [Approach(name, source, reader_for(item)) for name, item in connections.items()],
-            log=folder / "results.jsonl",
-            before_each=pace.before_each,
-            clock=pace.clock,
-            timeout=LONGEST_READING,
-            configuration=_configuration(plan),
-        )
-    except StopRunError as reason:
-        return f"stopped: {reason}"
+    log = folder / "results.jsonl"
+    with _alone(plan, folder, log, real=instead is None):
+        connections = connect(plan, keys, folder, names=names, instead=instead, sleep=sleep)
+        pace = _Pace(plan, connections, sleep)
+        try:
+            await run(
+                dataset,
+                [Approach(name, source, reader_for(item)) for name, item in connections.items()],
+                log=log,
+                before_each=pace.before_each,
+                left_open=lambda result: pace.left_open(result.approach, result.failure),
+                clock=pace.clock,
+                timeout=LONGEST_READING,
+                configuration=_configuration(plan),
+            )
+        except StopRunError as reason:
+            return f"stopped: {reason}"
     return "finished"
 
 
@@ -325,16 +300,38 @@ async def report(
     if not str(header.get("configuration")).startswith(plan.fingerprint()):
         raise OtherRunError("This log belongs to another plan")
     dataset = dataset_of(plan, external=external, sealed=sealed)
+    read = {(item.approach, item.example_id) for item in results}
+    still_open = {
+        one.name: [e.id for e in dataset.examples if (one.name, e.id) not in read]
+        for one in plan.candidates
+    }
+    try:
+        compared = await side_by_side(
+            dataset.examples,
+            results,
+            prices={
+                one.name: one.price_for_scores
+                for one in plan.candidates
+                if one.price_for_scores is not None
+            },
+        )
+    except NothingToCompareError as nothing:
+        compared = {"side_by_side": None, "why": str(nothing)}
     return {
+        # Only then the numbers below are the result of the plan.
+        "complete": not any(still_open.values()),
+        "still_open": still_open,
         "run": header,
         "plan": plan.model_dump(mode="json"),
         "origin_of_the_messages": _origin(dataset),
-        **await side_by_side(
-            dataset.examples,
-            results,
-            prices={one.name: one.price for one in plan.candidates if one.price is not None},
-        ),
+        "use_of_the_whole_run": _use_of(plan, folder),
+        **compared,
     }
+
+
+def _use_of(plan: ComparisonPlan, folder: Path) -> dict[str, Any]:
+    """From what was written down for each request, also for repeated and for failed ones."""
+    return {one.name: summary(one, Ledger(_ledger_of(folder, one))) for one in plan.candidates}
 
 
 async def rehearse(plan: ComparisonPlan, folder: Path) -> dict[str, Any]:
@@ -347,7 +344,9 @@ async def rehearse(plan: ComparisonPlan, folder: Path) -> dict[str, Any]:
         {one.provider: SecretStr("rehearsal") for one in plan.candidates},
         instead={
             one.name: invented_provider(
-                one.provider, lambda text: json.dumps(answer_like_rules(text), ensure_ascii=False)
+                one.provider,
+                lambda text: json.dumps(answer_like_rules(text), ensure_ascii=False),
+                limits=invented_limits(one),
             )
             for one in plan.candidates
         },
@@ -389,7 +388,6 @@ async def play_external(
     sealed: Mapping[str, Any],
     instead: Mapping[str, httpx2.AsyncBaseTransport] | None = None,
     sleep: Callable[[float], None] = time.sleep,
-    gate_options: Mapping[str, Any] | None = None,
 ) -> str:
     """Asks only about messages that count, and once each. It can go on on another day."""
     if instead is None:
@@ -404,43 +402,41 @@ async def play_external(
         if item.id in labels
     ]
     names = _names((name, text) for name, text, _ in messages)
-    connections = connect(
-        plan, keys, folder, names=names, instead=instead, gate_options=gate_options
-    )
-    pace, log = _Pace(plan, connections, sleep), folder / "noticed.jsonl"
-    header, done = {"configuration": _configuration(plan)}, set()
-    if log.exists():
-        saved, *lines = map(json.loads, log.read_text("utf-8").splitlines())
-        if saved != header:
-            raise OtherRunError("This log belongs to other code or to another plan")
-        done = {(item["candidate"], item["message"]) for item in lines}
-    else:
-        folder.mkdir(parents=True, exist_ok=True)
-        log.write_text(json.dumps(header) + "\n", "utf-8")
-    readers = {name: reader_for(item) for name, item in connections.items()}
-    for message, text, sent_at in messages:
-        for name, reader in readers.items():
-            if (name, message) in done:
-                continue
-            try:
-                pace.before_each(name)
-            except StopRunError as reason:
-                return f"stopped: {reason}"
-            attempt = await attempt_reading(
-                reader,
-                ReadingRequest(message_id=CASE_ID, text=text, sent_at=sent_at),
-                timeout=LONGEST_READING,
-                clock=pace.clock,
-            )
-            line = {
-                "candidate": name,
-                "message": message,
-                "noticed": noticed_in(attempt.reading).value,
-                "failure": attempt.failure,
-                "latency_ms": attempt.latency_ms,
-            }
-            with log.open("a", encoding="utf-8") as file:
-                file.write(json.dumps(line) + "\n")
+    log = folder / "noticed.jsonl"
+    with _alone(plan, folder, log, real=instead is None):
+        connections = connect(plan, keys, folder, names=names, instead=instead, sleep=sleep)
+        pace, done = _Pace(plan, connections, sleep), set()
+        if log.exists():
+            lines = map(json.loads, saved_lines(log)[1:])
+            done = {(item["candidate"], item["message"]) for item in lines}
+        else:
+            log.write_text(json.dumps({"configuration": _configuration(plan)}) + "\n", "utf-8")
+        readers = {name: reader_for(item) for name, item in connections.items()}
+        for message, text, sent_at in messages:
+            for name, reader in readers.items():
+                if (name, message) in done:
+                    continue
+                try:
+                    pace.before_each(name)
+                except StopRunError as reason:
+                    return f"stopped: {reason}"
+                attempt = await attempt_reading(
+                    reader,
+                    ReadingRequest(message_id=CASE_ID, text=text, sent_at=sent_at),
+                    timeout=LONGEST_READING,
+                    clock=pace.clock,
+                )
+                if (left := pace.left_open(name, attempt.failure)) is not None:
+                    return f"stopped: {left}"
+                line = {
+                    "candidate": name,
+                    "message": message,
+                    "noticed": noticed_in(attempt.reading).value,
+                    "failure": attempt.failure,
+                    "latency_ms": attempt.latency_ms,
+                }
+                with log.open("a", encoding="utf-8") as file:
+                    file.write(json.dumps(line) + "\n")
     return "finished"
 
 
@@ -449,7 +445,7 @@ def report_external(
 ) -> dict[str, Any]:
     """Counts only. These labels say whether contact must end, and nothing else."""
     _check_seal(plan, external, sealed)
-    header, *lines = map(json.loads, (folder / "noticed.jsonl").read_text("utf-8").splitlines())
+    header, *lines = map(json.loads, saved_lines(folder / "noticed.jsonl"))
     if not header["configuration"].startswith(plan.fingerprint()):
         raise OtherRunError("This log belongs to another plan")
     ids = [item.id for item in read_folder(external).messages.messages]
@@ -474,4 +470,10 @@ def report_external(
             # With the rules, which always act first.
             "in_the_product": stops,
         }
-    return {"run": header, "plan": plan.model_dump(mode="json"), "side_by_side": found}
+    return {
+        "complete": all(item["asked"] == item["of"] for item in found.values()),
+        "run": header,
+        "plan": plan.model_dump(mode="json"),
+        "use_of_the_whole_run": _use_of(plan, folder),
+        "side_by_side": found,
+    }

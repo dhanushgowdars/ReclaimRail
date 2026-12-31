@@ -79,9 +79,11 @@ def connection_to(
     *,
     max_output_tokens: int,
     timeout_seconds: float,
+    thinking: str | None = None,
     http: httpx2.AsyncBaseTransport | None = None,
 ) -> StructuredTransport:
-    """Building it asks nobody. ``http`` is for tests."""
+    """Building it asks nobody. ``thinking`` is for a comparison: the product names no level.
+    ``http`` is for tests."""
     secret = keys.get(provider or "")
     if provider is None or model is None or secret is None:
         raise ValueError("A provider, its model and its key are needed")
@@ -91,6 +93,7 @@ def connection_to(
             model_name=model,
             max_output_tokens=max_output_tokens,
             timeout_seconds=timeout_seconds,
+            thinking_level=thinking,
             transport=http,
         )
     if provider != "groq":
@@ -100,7 +103,7 @@ def connection_to(
         model_name=model,
         max_output_tokens=max_output_tokens,
         timeout_seconds=timeout_seconds,
-        reasoning_effort=MEASURED_EFFORT.get(model),
+        reasoning_effort=thinking or MEASURED_EFFORT.get(model),
         transport=http,
     )
 

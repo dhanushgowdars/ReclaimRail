@@ -27,6 +27,7 @@ from app.integrations.structured_output import (
     groq_transport,
 )
 from app.services.customer_message_readers import (
+    CUT_OFF,
     MAXIMUM_READER_LOOKUPS,
     READING_TASK,
     SingleCallReader,
@@ -134,6 +135,7 @@ def _unusable(result: Result) -> bool:
     return result.approach == "single_call" and result.failure in {
         "invalid_reading",
         "malformed_answer",
+        CUT_OFF,
     }
 
 

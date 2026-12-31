@@ -1,0 +1,55 @@
+{
+  "decision": null,
+  "reason": "Which model reads customer messages best beside the written rules, on the way the product uses: privacy step, one request, our checks?",
+  "dataset": "development-v2",
+  "seal_sha256": null,
+  "max_output_tokens": 4096,
+  "timeout_seconds": 20,
+  "seconds_between_messages": 8,
+  "candidates": [
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "thinking": "medium",
+      "max_requests": 45,
+      "max_tokens": 150000,
+      "spending_limit": null,
+      "access": "free",
+      "limits": {
+        "source": "requests a day and tokens a minute: answers of our own run of 24 December 2026 (message-pilots/round-2/start.json). The two others: summary of console.groq.com/docs/rate-limits",
+        "read_on": "2026-12-31",
+        "confirmed_by_owner": false,
+        "requests_per_minute": 10,
+        "requests_per_day": 100,
+        "tokens_per_minute": 8000,
+        "tokens_per_day": 200000
+      },
+      "price": {
+        "source": "the higher of two prices in conflict, as a careful assumption: summary of console.groq.com/docs/model/openai/gpt-oss-120b. An older copy says 0.15 and 0.60",
+        "read_on": "2026-12-31",
+        "confirmed_by_owner": false,
+        "currency": "USD",
+        "input_per_million": 0.33,
+        "output_per_million": 0.71
+      }
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.6-flash",
+      "thinking": "medium",
+      "max_requests": 45,
+      "max_tokens": 220000,
+      "spending_limit": 1.5,
+      "access": "paid",
+      "limits": null,
+      "price": {
+        "source": "from 1 January 2027: summary of ai.google.dev/gemini-api/docs/pricing",
+        "read_on": "2026-12-31",
+        "confirmed_by_owner": false,
+        "currency": "USD",
+        "input_per_million": 1.5,
+        "output_per_million": 7.5
+      }
+    }
+  ]
+}

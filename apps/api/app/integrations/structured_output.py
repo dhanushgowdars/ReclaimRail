@@ -19,6 +19,7 @@ from google.genai import types as genai_types
 
 from app.integrations.gemini.evidence_investigator import (
     _classify_provider_error,
+    _thinking_level,
     billed_output_tokens,
 )
 from app.integrations.groq.evidence_investigator import GROQ_BASE_URL, _error
@@ -206,6 +207,8 @@ class GeminiTransport:
         model_name: str,
         max_output_tokens: int = 1024,
         timeout_seconds: float = 20.0,
+        # None leaves it to the provider's default, as the product does.
+        thinking_level: str | None = None,
         client: genai.Client | None = None,
         # For tests and rehearsals: every request goes here and not over the network.
         transport: httpx2.AsyncBaseTransport | None = None,
@@ -216,6 +219,11 @@ class GeminiTransport:
         self._api_key, self._timeout = api_key.strip(), timeout_seconds
         self._max_output_tokens, self._given_client = max_output_tokens, client
         self._transport = transport
+        self._thinking = (
+            genai_types.ThinkingConfig(thinking_level=_thinking_level(thinking_level))
+            if thinking_level is not None
+            else None
+        )
 
     def _client(self) -> genai.Client:
         here = httpx2.AsyncClient(transport=self._transport) if self._transport else None
@@ -242,6 +250,7 @@ class GeminiTransport:
                     config=genai_types.GenerateContentConfig(
                         system_instruction=instruction,
                         max_output_tokens=self._max_output_tokens,
+                        thinking_config=self._thinking,
                         seed=0,
                         automatic_function_calling=genai_types.AutomaticFunctionCallingConfig(
                             disable=True

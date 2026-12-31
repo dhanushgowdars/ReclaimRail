@@ -6,7 +6,9 @@ python -m app.evaluation.messages.compare run PLAN FOLDER      real models: refu
 python -m app.evaluation.messages.compare report PLAN FOLDER   from the saved files
 
 ``estimate`` and ``rehearse`` need no key and contact nobody. ``run`` needs the hash of exactly
-its plan in ``live.APPROVED_PLAN``, the one lock of every real run. For messages of other people
+its plan in ``live.APPROVED_PLAN``, the one lock of every real run, and in the plan the prices and
+limits that the owner has read. It can be ended with Ctrl+C and started again; a plan has one
+folder. For messages of other people
 ``run`` and ``report`` also get ``--external THEIR_FOLDER --seal seal.json``. The protected ones
 have a second lock, ``protected.PROTECTED_SET_OPEN``, and are handed over with ``handover``.
 """
@@ -70,8 +72,13 @@ def main(arguments: Sequence[str] | None = None) -> int:
             }
         if chosen.command == "run":
             asking = play_external if plan.dataset == "external" else play
-            print(asyncio.run(asking(plan, chosen.folder, Settings().ai_provider_keys(), **others)))
-            return 0
+            keys = Settings().ai_provider_keys()
+            try:
+                ended = asyncio.run(asking(plan, chosen.folder, keys, **others))
+            except KeyboardInterrupt:
+                ended = "stopped: by hand. What was asked is counted. The same command goes on"
+            print(ended)
+            return 0 if ended == "finished" else 2
         found = (
             report_external(plan, chosen.folder, **others)
             if plan.dataset == "external"

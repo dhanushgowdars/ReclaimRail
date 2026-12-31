@@ -14,6 +14,7 @@ import httpx2
 import pytest
 from pydantic import SecretStr
 
+from app.domain.customer_messages import model_output
 from app.evaluation.messages import compare, handover, live, protected
 from app.evaluation.messages.compare_plan import DRAFT, ComparisonPlan, estimate, sent_text
 from app.evaluation.messages.compare_run import play, report, seal_sha256
@@ -23,6 +24,7 @@ from app.evaluation.messages.live import LiveCallsLockedError
 from app.evaluation.messages.protected import ProtectedSetLockedError
 from app.evaluation.missed_stops.external import ExternalSetError
 
+FREE = {"x-ratelimit-limit-requests": "100", "x-ratelimit-limit-tokens": "8000"}
 GROQ, GEMINI = "groq:openai/gpt-oss-120b", "gemini:gemini-3.6-flash"
 KEYS = {"groq": SecretStr("k"), "gemini": SecretStr("k")}
 Files = dict[str, Any]
@@ -288,7 +290,12 @@ def test_a_folder_in_a_repository_is_refused() -> None:
 
 
 def plan(sealed: dict[str, Any], **changes: Any) -> ComparisonPlan:
+    """As if the owner had read and confirmed every price and limit."""
     draft = json.loads(DRAFT.read_text("utf-8"))
+    groq, gemini = draft["candidates"]
+    gemini["limits"] = dict(groq["limits"])
+    for number in (groq["limits"], groq["price"], gemini["limits"], gemini["price"]):
+        number["confirmed_by_owner"] = True
     ours = {"dataset": "protected", "seal_sha256": seal_sha256(sealed)}
     return ComparisonPlan.model_validate(draft | ours | changes)
 
@@ -312,7 +319,7 @@ def answers(right: bool, asked: list[str]) -> Callable[[str], str]:
 
 def places(asked: list[str]) -> dict[str, httpx2.AsyncBaseTransport]:
     return {
-        GROQ: invented_provider("groq", answers(True, asked)),
+        GROQ: invented_provider("groq", answers(True, asked), limits=FREE),
         GEMINI: invented_provider("gemini", answers(False, asked)),
     }
 
@@ -369,6 +376,10 @@ def test_after_the_owner_opened_it_every_candidate_gets_all_scores(
     ours = plan(sealed)
     # The second time nothing is asked again.
     assert go(ours) == go(ours) == "finished" and len(asked) == 10
+    with monkeypatch.context() as other:
+        other.setattr(model_output, "INSTRUCTION", model_output.INSTRUCTION + " Be brief.")
+        with pytest.raises(ProtectedSetLockedError, match="instructions changed"):
+            go(ours)
     for name, content in (("plan", ours.model_dump(mode="json")), ("seal", sealed)):
         (tmp_path / f"{name}.json").write_text(json.dumps(content), "utf-8")
     seal_file = str(tmp_path / "seal.json")
@@ -412,6 +423,7 @@ async def test_a_known_set_never_looks_independent(tmp_path: Path) -> None:
         name: invented_provider(
             name.split(":")[0],
             lambda text: '{"understood":"nothing","languages":[],"claims":[],"unread":[]}',
+            limits=FREE,
         )
         for name in (GROQ, GEMINI)
     }

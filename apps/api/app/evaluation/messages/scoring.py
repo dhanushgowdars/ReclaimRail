@@ -5,19 +5,20 @@ Counts come first, because many groups are small. A share without cases is ``Non
 
 import math
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
 from app.domain.customer_messages.claims import (
     PAID_KINDS,
     REFUSED_FINDINGS,
+    Certainty,
     ClaimKind,
     ClaimVerdict,
     ReviewReason,
 )
 from app.domain.customer_messages.shadow import ShadowAnswer
-from app.evaluation.messages.dataset import Contact, Example, Pause, Situation
+from app.evaluation.messages.dataset import Contact, Example, ExpectedClaim, Pause, Situation
 from app.evaluation.messages.runner import Outcome, ReadClaim, Result, Source
 from app.evaluation.messages.situations import HIDDEN
 
@@ -126,9 +127,8 @@ def _overlap(first: tuple[int, int], second: tuple[int, int]) -> float:
     return max(0, inside) / around
 
 
-def _evidence(pairs: Sequence[Pair]) -> Report:
-    """For every claim that was found: the right words, certainty and verdict?"""
-    words = certainty = verdict = total = 0
+def _matches(pairs: Sequence[Pair]) -> Iterator[tuple[Example, ExpectedClaim, ReadClaim]]:
+    """Every labelled claim whose kind was found, with the found claim that lies nearest."""
     for example, result in pairs:
         for expected in example.claims:
             found = [claim for claim in result.claims if claim.kind is expected.kind]
@@ -140,10 +140,18 @@ def _evidence(pairs: Sequence[Pair]) -> Report:
 
             place = (expected.start, expected.end)
             best = max(found, key=lambda claim, place=place: overlap(claim, place))  # type: ignore[misc]
-            total += 1
-            words += overlap(best, place) >= SAME_WORDS
-            certainty += best.certainty is expected.certainty
-            verdict += best.verdict is expected.verdict
+            yield example, expected, best
+
+
+def _evidence(pairs: Sequence[Pair]) -> Report:
+    """For every claim that was found: the right words, certainty and verdict?"""
+    words = certainty = verdict = total = 0
+    for _, expected, best in _matches(pairs):
+        place = (expected.start, expected.end)
+        total += 1
+        words += _overlap((best.start, best.end), place) >= SAME_WORDS
+        certainty += best.certainty is expected.certainty
+        verdict += best.verdict is expected.verdict
     return {
         "right_words": _counted(words, total),
         "right_certainty": _counted(certainty, total),
@@ -202,6 +210,83 @@ def _pauses(pairs: Sequence[Pair], outcome: Callable[[Result], Outcome]) -> Repo
         "messages_for_a_person": _counted(
             sum(bool(outcome(result).review) for _, result in pairs), len(pairs)
         ),
+    }
+
+
+# Both sets name doubt, each with its own word.
+UNCLEAR_TAGS: Final = frozenset({"ambiguous", "uncertain"})
+
+
+def doubt(pairs: Sequence[Pair]) -> Report:
+    """What a reader makes of messages whose label says: this is not clear.
+
+    The older score in ``_behaviour`` knows only the word of the first set. It stays, because the
+    saved reports of the closed runs hold it.
+    """
+    unclear = [pair for pair in pairs if UNCLEAR_TAGS & set(pair[0].tags)]
+    answered = [pair for pair in unclear if pair[1].failure is None]
+    held = [p for p in answered if not p[1].claims and not p[1].complete]
+    certain = [
+        (example, result)
+        for example, result in answered
+        if {c.kind for c in result.claims if c.certainty is Certainty.STATED}
+        - {c.kind for c in example.claims if c.certainty is Certainty.STATED}
+    ]
+    passed = [p for p in answered if not p[1].claims and p[1].complete]
+    return {
+        "held_back": {**_counted(len(held), len(unclear)), "examples": _ids(held)},
+        "reported_without_false_certainty": _counted(
+            len(answered) - len(held) - len(certain) - len(passed), len(unclear)
+        ),
+        "taken_as_certain": {**_counted(len(certain), len(unclear)), "examples": _ids(certain)},
+        "passed_over": {**_counted(len(passed), len(unclear)), "examples": _ids(passed)},
+        "no_answer": _counted(len(unclear) - len(answered), len(unclear)),
+    }
+
+
+def certainty(pairs: Sequence[Pair]) -> Report:
+    """Of the claims whose kind was found: is "stated" or "unsure" right?"""
+    found = list(_matches(pairs))
+
+    def right(label: Certainty) -> Report:
+        mine = [item for item in found if item[1].certainty is label]
+        wrong = [e.id for e, expected, best in mine if best.certainty is not expected.certainty]
+        return {**_counted(len(mine) - len(wrong), len(mine)), "wrong_in": wrong}
+
+    return {"right_when_" + label.value: right(label) for label in Certainty}
+
+
+def where(pairs: Sequence[Pair]) -> dict[str, dict[str, list[str]]]:
+    """For each kind the messages in which it was invented or missed."""
+    return {
+        kind.value: {
+            "invented_in": [e.id for e, r in pairs if kind in _kinds(r) - e.kinds],
+            "missed_in": [e.id for e, r in pairs if kind in e.kinds - _kinds(r)],
+        }
+        for kind in ClaimKind
+    }
+
+
+def needless_pauses(pairs: Sequence[Pair]) -> list[str]:
+    """By the reader alone. In the product the rules pause as well."""
+    return [e.id for e, r in pairs if e.pause is Pause.UNNECESSARY and r.alone.review]
+
+
+def latencies(pairs: Sequence[Pair]) -> Report:
+    """The answers alone would flatter a slow model, because its timeouts are missing there. A
+    timeout counts with its whole time. A message that stayed here was not sent."""
+
+    def of(chosen: Sequence[Result]) -> Report:
+        times = [result.latency_ms for result in chosen]
+        return {
+            "of": len(times),
+            "half_below": _percentile(times, 0.5),
+            "95_of_100": _percentile(times, 0.95),
+        }
+
+    return {
+        "whole_answers": of([r for _, r in pairs if r.served_model is not None]),
+        "every_message_that_was_sent": of([r for _, r in pairs if r.calls]),
     }
 
 

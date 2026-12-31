@@ -4,14 +4,17 @@ Only in "assist". The rules understood the message, and a model may find a stop 
 answered we write to this customer about nothing. The queue of the model is the only record, so
 nothing has to be released: the hold ends in the same transaction in which the answer is stored, or
 the message is given to a person because no usable answer came. A person who switches the mode off
-ends the hold, and the rules apply alone. Other customers never wait.
+ends the hold, and the rules apply alone. Other customers never wait: the table of the modes is read
+only if a job of this customer is open, so recovery without AI does not depend on it.
 """
 
+import logging
 from collections.abc import Collection
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, false, or_, select
+from sqlalchemy import ColumnElement, false, or_, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.customer_message import CustomerMessage, CustomerMessageAIJob
@@ -19,26 +22,49 @@ from app.db.models.payment_promise import AIPartModeRecord
 from app.db.models.purchase import Purchase
 from app.domain.customer_messages.ai_modes import AIMode, AIPart
 from app.services.contact_permission_service import written_by_one_of
+from app.services.payment_promise_store import without_long_waits
 
-_MODE: Final = AIPartModeRecord
-_JOB: Final = CustomerMessageAIJob
+LOGGER: Final = logging.getLogger("reclaimrail.customer-messages")
 
 
-def reading_is_awaited() -> ColumnElement[bool]:
-    """For a query about messages. A person who read the message was faster."""
-    return and_(
-        CustomerMessage.resolved_at.is_(None),
-        exists().where(
-            _JOB.message_id == CustomerMessage.id,
-            _JOB.state.in_(("queued", "running")),
-            _MODE.account_id == CustomerMessage.account_id,
-            _MODE.part == AIPart.MESSAGE_READER.value,
-            or_(
-                _MODE.mode == AIMode.ASSIST.value,
-                # Sent back by itself because of bad answers. What came before that still waits.
-                and_(_MODE.open_notice.is_not(None), _JOB.created_at <= _MODE.changed_at),
-            ),
-        ),
+async def _is_awaited(session: AsyncSession, which: ColumnElement[bool]) -> bool:
+    """Whether a model may still add care to one of these messages. In doubt: yes."""
+    waiting = (
+        await session.execute(
+            select(CustomerMessage.account_id, CustomerMessageAIJob.created_at)
+            .join(CustomerMessageAIJob, CustomerMessageAIJob.message_id == CustomerMessage.id)
+            .where(
+                CustomerMessageAIJob.state.in_(("queued", "running")),
+                # A person who read the message was faster.
+                CustomerMessage.resolved_at.is_(None),
+                which,
+            )
+        )
+    ).all()
+    if not waiting:
+        return False
+    try:
+        async with without_long_waits(session):
+            modes = {
+                row.account_id: row
+                for row in await session.scalars(
+                    select(AIPartModeRecord).where(
+                        AIPartModeRecord.account_id.in_({account_id for account_id, _ in waiting}),
+                        AIPartModeRecord.part == AIPart.MESSAGE_READER.value,
+                    )
+                )
+            }
+    except SQLAlchemyError as error:
+        LOGGER.error("Whether contact waits cannot be read: %s", type(error).__name__)
+        return True
+    return any(
+        (mode := modes.get(account_id)) is not None
+        and (
+            mode.mode == AIMode.ASSIST.value
+            # Sent back by itself because of bad answers. What came before that still waits.
+            or (mode.open_notice is not None and created_at <= mode.changed_at)
+        )
+        for account_id, created_at in waiting
     )
 
 
@@ -54,24 +80,14 @@ async def a_reading_is_awaited(
         or_(Purchase.id == purchase_id, Purchase.joined_into_id == purchase_id)
     )
     theirs = written_by_one_of(account_id=account_id, people=people)
-    return bool(
-        await session.scalar(
-            select(
-                exists().where(
-                    reading_is_awaited(),
-                    or_(
-                        CustomerMessage.purchase_id.in_(orders),
-                        theirs if theirs is not None else false(),
-                    ),
-                )
-            )
-        )
+    return await _is_awaited(
+        session,
+        or_(
+            CustomerMessage.purchase_id.in_(orders),
+            theirs if theirs is not None else false(),
+        ),
     )
 
 
 async def is_held_for_its_reading(session: AsyncSession, message_id: UUID) -> bool:
-    return bool(
-        await session.scalar(
-            select(exists().where(CustomerMessage.id == message_id, reading_is_awaited()))
-        )
-    )
+    return await _is_awaited(session, CustomerMessage.id == message_id)

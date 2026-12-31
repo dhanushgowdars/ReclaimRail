@@ -49,7 +49,11 @@ SHOP_RECORDER: Final = "shop-order-note"
 PLACEHOLDER_EMAILS: Final = frozenset({"void@razorpay.com"})
 # The causes for which a message waits although it may say "stop". The other causes are about the
 # payment: such a message was understood.
-MAY_BE_A_STOP: Final = (ReviewReason.UNSURE_STOP.value, ReviewReason.NOT_UNDERSTOOD.value)
+MAY_BE_A_STOP: Final = (
+    ReviewReason.UNSURE_STOP.value,
+    ReviewReason.NOT_UNDERSTOOD.value,
+    ReviewReason.MODEL_GAVE_NO_ANSWER.value,
+)
 
 
 @dataclass(frozen=True, slots=True)

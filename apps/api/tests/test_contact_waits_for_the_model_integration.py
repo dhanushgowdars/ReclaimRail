@@ -11,11 +11,12 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.db.models.customer_message import CustomerMessageAIJob
 from app.domain.customer_messages import explanation
 from app.domain.customer_messages.ai_modes import AIMode
+from app.domain.customer_messages.claims import ReviewReason
 from app.services.customer_message_ai_service import (
     AIReadingPolicy,
     JobResult,
@@ -216,11 +217,11 @@ async def test_without_an_answer_a_person_gets_it_and_nothing_leaves_before(
     assert razorpay.sent == []
     assert (await job_of(razorpay.shop, message_id)).state == "fell_back"
     message = await stored(razorpay.shop, message_id)
-    assert message.review_reasons == message.ai_review_reasons == ["not_understood"]
+    assert message.review_reasons == message.ai_review_reasons == ["model_gave_no_answer"]
     assert (message.pause_state, message.contact_stopped) == ("waiting", False)
     assert message.pause_due_at is not None
     (why,) = (await shown(razorpay.shop, message_id)).explanation.why_a_person
-    assert why.endswith("No answer of the model could be used, so a person looks.")
+    assert why == explanation.WHY[ReviewReason.MODEL_GAVE_NO_ANSWER]
 
     # The person ends it, and nobody else.
     await read_by_a_person(razorpay.shop, message_id, tries[-1] + 5)
@@ -267,6 +268,28 @@ async def test_razorpay_is_not_asked_again_and_again_while_a_word_waits(
         for minute in (4, 7, 10, 13):
             await world.deliver(minute)
         assert (kinds(world), asked) == ([], [])
+
+
+async def test_when_the_modes_cannot_be_read_only_this_customer_waits(razorpay: Razorpay) -> None:  # noqa: F811
+    """Recovery without AI must not depend on a table of the AI."""
+    await razorpay.first_message()
+    await assist(razorpay.shop)
+    await writes(razorpay.shop, UNDERSTOOD, ai=True)(10)
+
+    async def rename(now: str, then: str) -> None:
+        async with razorpay.shop.sessions.begin() as session:
+            await session.execute(text(f"ALTER TABLE {now} RENAME TO {then}"))
+
+    async with another_order(razorpay.shop) as other:
+        stranger = Razorpay(other, phone=OTHER_PHONE)
+        await stranger.link_is_ready()
+        await rename("ai_part_modes", "ai_part_modes_away")
+        try:
+            await stranger.messages(30)
+            await razorpay.reminders(MORNING)
+        finally:
+            await rename("ai_part_modes_away", "ai_part_modes")
+        assert (len(stranger.sent), len(razorpay.sent)) == (1, 1)
 
 
 # --- Where nothing may change. --------------------------------------------------------------------

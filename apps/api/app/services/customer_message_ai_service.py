@@ -74,6 +74,7 @@ from app.domain.customer_messages.shadow import ShadowAnswer, shadow_answer
 from app.integrations.recorded_answers import RecordedTransport
 from app.integrations.structured_output import StructuredTransport
 from app.services.awaited_readings import is_held_for_its_reading
+from app.services.contact_permission_service import MAY_BE_A_STOP
 from app.services.customer_message_ai_modes import (
     AIModes,
     AnswerRecord,
@@ -95,6 +96,7 @@ from app.services.customer_message_readers import (
 )
 from app.services.customer_message_service import (
     DEFAULT_PAUSE_LIMIT,
+    Subject,
     add_caution,
     audit_message,
     check_all,
@@ -426,19 +428,16 @@ async def _claim(
 async def _contact_waits_for_it(
     session: AsyncSession, message_id: UUID, *, outside: OutsideReader
 ) -> bool:
-    """Asked while the job is still open. In doubt: yes.
+    """Asked while the job is still open.
 
     A gate that is missing, or a person who switched the mode off, is a decision to let the rules
     act alone. Nothing is handed over then.
     """
-    if not outside.mode.adds_care or outside.missing():
-        return False
-    try:
-        async with without_long_waits(session):
-            return await is_held_for_its_reading(session, message_id)
-    except SQLAlchemyError as error:
-        LOGGER.error("Whether contact waits cannot be read: %s", type(error).__name__)
-        return True
+    return (
+        outside.mode.adds_care
+        and not outside.missing()
+        and await is_held_for_its_reading(session, message_id)
+    )
 
 
 async def _end_without_answer(
@@ -456,22 +455,43 @@ async def _end_without_answer(
         if job.state != "queued" or job.next_attempt_at > now:
             return JobResult.TOO_LATE
         _end(job, state="fell_back", reason=over.reason[:200], at=now)
-        await add_caution(
+        await _give_to_a_person(
             session,
             message_id=over.message_id,
-            reader=outside.version,
+            outside=outside,
             subject=subject,
-            caution=NOBODY_READ_IT,
             at=now,
             pause_limit=policy.pause_limit,
         )
         return JobResult.FELL_BACK
 
 
-# As if the model had said that it did not understand.
-NOBODY_READ_IT: Final = Caution(
-    stop_contact=False, check_payment=False, review=(ReviewReason.NOT_UNDERSTOOD,)
-)
+async def _give_to_a_person(
+    session: AsyncSession,
+    *,
+    message_id: UUID,
+    outside: OutsideReader,
+    subject: Subject,
+    at: datetime,
+    pause_limit: timedelta,
+) -> None:
+    """Contact waited for an answer that did not come. Nothing new if it is held anyway."""
+    message = await session.get_one(CustomerMessage, message_id, with_for_update=True)
+    if message.contact_stopped or set(message.review_reasons) & set(MAY_BE_A_STOP):
+        return
+    await add_caution(
+        session,
+        message_id=message_id,
+        reader=outside.version,
+        subject=subject,
+        caution=Caution(
+            stop_contact=False,
+            check_payment=False,
+            review=(ReviewReason.MODEL_GAVE_NO_ANSWER,),
+        ),
+        at=at,
+        pause_limit=pause_limit,
+    )
 
 
 def _side(
@@ -682,17 +702,22 @@ async def _finish(
             .values(promise_looked_at=None),
         )
         changed: tuple[str, ...] = ()
-        if unanswered or assists:
+        if unanswered:
+            await _give_to_a_person(
+                session,
+                message_id=claim.message_id,
+                outside=outside,
+                subject=subject,
+                at=now,
+                pause_limit=policy.pause_limit,
+            )
+        elif reading is not None and assists:
             changed = await add_caution(
                 session,
                 message_id=claim.message_id,
                 reader=outside.version,
                 subject=subject,
-                caution=(
-                    NOBODY_READ_IT
-                    if unanswered or reading is None
-                    else caution_for(reading, ai_checked)
-                ),
+                caution=caution_for(reading, ai_checked),
                 at=now,
                 pause_limit=policy.pause_limit,
             )

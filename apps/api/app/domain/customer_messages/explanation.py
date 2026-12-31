@@ -55,6 +55,9 @@ WHY: Final = {
     ReviewReason.UNSURE_STOP: "The customer may want no more messages.",
     ReviewReason.TOO_MANY_MESSAGES: "Very many messages came today.",
     ReviewReason.NOT_UNDERSTOOD: "Not everything in the message was understood.",
+    ReviewReason.MODEL_GAVE_NO_ANSWER: (
+        "Contact waited for the model, and no usable answer came. The rules found nothing to hold."
+    ),
 }
 UNREAD: Final = {
     UnreadReason.INSTRUCTION: "A part of it tries to give orders to a system. Nobody follows it.",
@@ -279,13 +282,13 @@ def explain(
         ai = COMPARED
     else:
         ai = ASKED_FOR_CARE if state.added else ADDED_NOTHING
-    added_by_model = (
-        " Only the model saw this."
-        if state.ai_outcome in {ReaderOutcome.READ, ReaderOutcome.ABSTAINED} and state.assisted
-        else " No answer of the model could be used, so a person looks."
-    )
     why = [
-        WHY[ReviewReason(item)] + (added_by_model if item in state.ai_review_reasons else "")
+        WHY[ReviewReason(item)]
+        + (
+            " Only the model saw this."
+            if item in state.ai_review_reasons and item != ReviewReason.MODEL_GAVE_NO_ANSWER
+            else ""
+        )
         for item in (state.review_reasons if state.needs_person else ())
     ]
     if "is_it_a_stop" in state.questions and ReviewReason.UNSURE_STOP not in state.review_reasons:

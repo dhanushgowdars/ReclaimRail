@@ -427,7 +427,7 @@ async def test_without_a_usable_answer_a_person_reads_the_message(shop: Shop, st
     message = await stored(shop, message_id)
     # Contact waited for the model (T-175). Its silence is no "nothing found", so a person looks.
     assert by_rules.review_reasons == []
-    assert message.review_reasons == message.ai_review_reasons == ["not_understood"]
+    assert message.review_reasons == message.ai_review_reasons == ["model_gave_no_answer"]
     assert message.payment_check_requested is by_rules.payment_check_requested
     assert (await job_of(shop, message_id)).state == "fell_back"
     # What the rules hold stays held when the model fails.
@@ -480,7 +480,7 @@ async def test_the_mode_is_asked_again_right_before_the_effect(
     await work(shop, outside, 4)
     # Only while the shop still assists did contact wait for an answer that may not count now.
     assert (await stored(shop, message_id)).review_reasons == (
-        ["not_understood"] if happened == "changed_again" else []
+        ["model_gave_no_answer"] if happened == "changed_again" else []
     )
     model = (await readings(shop, message_id))[outside.reader.name]
     assert model.shadow is True

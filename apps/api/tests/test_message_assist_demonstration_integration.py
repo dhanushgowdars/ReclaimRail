@@ -124,7 +124,7 @@ EXAMPLES: Final = (
         ONLY_A_MODEL_SEES_MORE,
         INVENTED,
         (),
-        ("not_understood",),
+        ("model_gave_no_answer",),
         changed=None,
     ),
     Example(

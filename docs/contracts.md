@@ -1221,7 +1221,7 @@ Built and off. **Not switched on anywhere, and it cannot be today** (`DEC-284`).
 - No answer, a refused one, or a quote that is not in the text adds nothing that the model said; what happens then stands below. Many refused answers send the part back to `shadow` and leave a notice.
 - **Contact waits for the answer** (T-175, `DEC-289`). While the job of a message is `queued` or `running`, and the shop's stored mode is `assist`, nothing is sent to this customer: no link, message, reminder or word to the shop, for this purchase or another one at the same shop. The rules for a new contact answer `customer_message_open`, and the message shows `contact: "waits"`. Other customers never wait. If the modes cannot be read, only a customer with an open job waits.
 - **No usable answer** (time over, limit used up, refused, text deleted, nothing for 60 minutes): the message gets the reason `model_gave_no_answer` in the transaction that ends the job, and waits for a person like every possible stop. If the part went back to `shadow` by itself, what came before still waits. A person who switches the mode off, or a gate that is missing, ends the wait: the rules apply alone.
-- With a worker that stands still this one customer waits until it runs again.
+- With a worker that stands still this one customer waits until it runs again, and a person cannot end it (T-178, open).
 - A stored decision has `changed_the_decision: true` if only such care holds the purchase, and the recovery receipt names the reasons `asked_for_by_a_model`.
 - The receipt says `mode` and what was `changed`, for example `["payment_check", "held:says_paid"]`. `shadow: false` on a reading means "could add care"; **who** read stands in `reader`.
 

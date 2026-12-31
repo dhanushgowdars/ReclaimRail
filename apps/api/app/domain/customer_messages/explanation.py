@@ -55,9 +55,7 @@ WHY: Final = {
     ReviewReason.UNSURE_STOP: "The customer may want no more messages.",
     ReviewReason.TOO_MANY_MESSAGES: "Very many messages came today.",
     ReviewReason.NOT_UNDERSTOOD: "Not everything in the message was understood.",
-    ReviewReason.MODEL_GAVE_NO_ANSWER: (
-        "Contact waited for the model, and no usable answer came. The rules found nothing to hold."
-    ),
+    ReviewReason.MODEL_GAVE_NO_ANSWER: ("Contact waited for the model, and no usable answer came."),
 }
 UNREAD: Final = {
     UnreadReason.INSTRUCTION: "A part of it tries to give orders to a system. Nobody follows it.",

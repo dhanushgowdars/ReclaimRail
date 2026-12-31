@@ -1,5 +1,7 @@
 """Customer messages without a database: hiding details, reading by rules, checking claims."""
 
+import random
+import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -23,7 +25,7 @@ from app.domain.customer_messages.claims import (
     check_claim,
     validate_reading,
 )
-from app.domain.customer_messages.redaction import redact_message
+from app.domain.customer_messages.redaction import MAXIMUM_MESSAGE_LENGTH, redact_message
 from app.domain.recovery.contracts import PaymentTruthState
 
 NOW = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)
@@ -207,6 +209,15 @@ def _effect(text: str) -> tuple[str, list[ClaimKind]]:
         ("Can I stop messages later?", HELD, [STOP]),
         ("Can I unsubscribe later?", HELD, [STOP]),
         ("Can you please stop messaging me?", ENDS, [STOP]),
+        ("Can I unsubscribe?", ENDS, [STOP]),
+        ("Can I stop these messages please", ENDS, [STOP]),
+        ("Could I opt out please?", ENDS, [STOP]),
+        # A rule already used the words in the middle.
+        ("No already paid thanks", HELD, [STOP, PAID]),
+        ("NO paid plz", HELD, [STOP, PAID]),
+        # "order no" is a number only with one behind it.
+        ("order no thanks", HELD, [STOP]),
+        ("my order no is 4821", GOES_ON, []),
         # Hindi and Hinglish
         ("nahi chahiye", HELD, []),
         ("Nahi, thanks", HELD, []),
@@ -220,6 +231,51 @@ def _effect(text: str) -> tuple[str, list[ClaimKind]]:
 )
 def test_what_a_no_means(text: str, effect: str, kinds: list[ClaimKind]) -> None:
     assert _effect(text) == (effect, kinds)
+
+
+WORDS = [
+    *("no", "no", "no", "thanks", "thank", "you", "please", "paid", "already", "payment", "failed"),
+    *("done", "not", "stop", "will", "pay", "kal", "karunga", "money", "refund", "order", "12"),
+    *(
+        ".",
+        ",",
+        "?",
+        "can",
+        "i",
+        "think",
+        "later",
+        "problem",
+        "nahi",
+        "paise",
+        "kat",
+        "dunga",
+        "ty",
+    ),
+]
+
+
+def test_no_message_is_lost_because_of_its_words() -> None:
+    """A reading that does not fit its text is refused, and with it the message of the customer."""
+    chance = random.Random(175)
+    for _ in range(6_000):
+        text = " ".join(chance.choice(WORDS) for _ in range(chance.randint(1, 12)))
+        text = redact_message(text).text
+        assert validate_reading(text, read_by_rules(text))
+
+
+@pytest.mark.parametrize("words", ["no ", "stop ", "no thanks ", "will pay ", "No, will pay "])
+def test_a_very_long_message_is_read_at_once(words: str) -> None:
+    text = (words * MAXIMUM_MESSAGE_LENGTH)[:MAXIMUM_MESSAGE_LENGTH].strip()
+    begun = time.perf_counter()
+    reading = validate_reading(text, read_by_rules(text))
+    # 28 seconds before, for "will pay". The purchase is locked meanwhile.
+    assert time.perf_counter() - begun < 5
+    assert reading.claims
+
+
+def test_a_stop_after_many_claims_is_not_left_out() -> None:
+    text = "I paid. " * 25 + "Stop messaging me."
+    assert _effect(text)[0] == ENDS
 
 
 @pytest.mark.parametrize("text", ["No thanks.", "Please no", "No, I will pay tomorrow"])

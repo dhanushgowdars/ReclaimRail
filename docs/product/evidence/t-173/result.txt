@@ -1,0 +1,16 @@
+SIMULATION | all events, answers at most 1 s old: 14852 stories
+  before | certain 9845 | certain and wrong 20 | truth outside 21
+  after  | certain 10557 | certain and wrong 20 | truth outside 21
+  only this doubt is gone in 713, of these certain and wrong now 0 | wider range in 0 | anything else changed in 0
+SIMULATION | all events, answers up to 30 s old: 14852 stories
+  before | certain 9642 | certain and wrong 145 | truth outside 156
+  after  | certain 10265 | certain and wrong 145 | truth outside 156
+  only this doubt is gone in 627, of these certain and wrong now 0 | wider range in 0 | anything else changed in 0
+SIMULATION | all events, answers up to 290 s old: 14852 stories
+  before | certain 8824 | certain and wrong 564 | truth outside 583
+  after  | certain 9381 | certain and wrong 564 | truth outside 583
+  only this doubt is gone in 563, of these certain and wrong now 0 | wider range in 0 | anything else changed in 0
+SIMULATION | 30% of the refund events lost, up to 30 s old: 14852 stories
+  before | certain 10070 | certain and wrong 2484 | truth outside 3043
+  after  | certain 10412 | certain and wrong 2506 | truth outside 3043
+  only this doubt is gone in 357, of these certain and wrong now 22 | wider range in 0 | anything else changed in 0

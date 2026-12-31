@@ -24,11 +24,13 @@ from app.reconciliation import Verdict, check_page, compare, read_only
 from app.reconciliation import check as check_module
 from app.reconciliation.money import Doubt
 from app.reconciliation.report import MEANING
+from app.services.payment_truth_reconciliation import project_provider_payment
 from tests.money_check import codes, findings, money_of, no_difference
 from tests.test_missing_payments_integration import paid_link
 from tests.test_original_order_recovery_integration import World, ready, world
 from tests.test_purchase_recovery_integration import AMOUNT, Shop, at, shop
 from tests.test_refund_finality_integration import (
+    answer_of,
     link_order,
     one_round,
     recovered_and_told,
@@ -102,6 +104,22 @@ async def on_the_link_and_returned(shop: Shop) -> None:
     await one_round(shop, 18)
 
 
+async def look(shop: Shop, total: int, minute: float) -> None:
+    """Our own question about the payment on the link, and Razorpay's answer. It is new to us."""
+    answer = answer_of(shop, "link", total).model_copy(update={"order_id": link_order(shop)})
+    async with shop.sessions.begin() as session:
+        assert await project_provider_payment(session, payment=answer, observed_at=at(minute))
+    await one_round(shop, minute)
+
+
+async def on_the_link_and_the_refund_failed(shop: Shop) -> None:
+    """T-173: a refund counted, then it failed, and within 5 minutes we asked by ourselves."""
+    await on_the_link_and_returned(shop)
+    await refund(shop, "link", "failed", 19, made=16, order_id=link_order(shop))
+    await one_round(shop, 19.5)
+    await look(shop, 0, 20)
+
+
 async def twice(shop: Shop) -> None:
     await on_the_link(shop)
     await shop.webhook("b", "captured", 14)
@@ -114,7 +132,10 @@ async def beside_another_purchase(shop: Shop) -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("story", [on_the_link, on_the_link_and_returned, twice])
+@pytest.mark.parametrize(
+    "story",
+    [on_the_link, on_the_link_and_returned, on_the_link_and_the_refund_failed, twice],
+)
 async def test_a_right_story_matches(shop: Shop, story: Callable[[Shop], Awaitable[None]]) -> None:
     await story(shop)
     (check,) = await no_difference(shop, LATER)
@@ -171,6 +192,12 @@ LEDGER_FAULTS = (
         "credit_returned_amount_differs",
         (LEDGER.format("status = 'recovered', reversed_minor = 0"),),
         on_the_link_and_returned,
+    ),
+    Fault(
+        "a return that failed and stays in the ledger",
+        "credit_returned_amount_differs",
+        (LEDGER.format("status = 'reversed', reversed_minor = gross_recovered_minor"),),
+        on_the_link_and_the_refund_failed,
     ),
     Fault(
         "a return that is only half taken back",
@@ -459,6 +486,16 @@ async def test_no_single_missing_event_ever_leads_to_right(shop: Shop) -> None:
         "payment.captured": Verdict.MATCHES,
         "refund.processed": Verdict.DIFFERENCE,
     }
+
+
+@pytest.mark.asyncio
+async def test_a_lower_total_that_only_we_saw_is_no_failed_refund(shop: Shop) -> None:
+    """The word about the failure never came. Our own look alone does not settle it."""
+    await on_the_link_and_returned(shop)
+    await look(shop, 0, 20)
+    (check,) = await money_of(shop, LATER)
+    assert check.verdict is Verdict.CANNOT_BE_CHECKED, check.findings
+    assert {Doubt.NEWEST_ANSWER_MAY_BE_OLD, Doubt.TOTAL_WENT_DOWN} <= codes([check])
 
 
 @pytest.mark.asyncio

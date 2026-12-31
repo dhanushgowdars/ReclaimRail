@@ -136,6 +136,14 @@ def _may_be_old(told: Sequence[_Told], place: int) -> bool:
     )
 
 
+def _first_of_the_doubtful(told: Sequence[_Told]) -> int:
+    """Where the answers begin, at the end of the list, that may all be old."""
+    first = len(told)
+    while first and _may_be_old(told, first - 1):
+        first -= 1
+    return first
+
+
 @dataclass(slots=True)
 class _Reading:
     low: int
@@ -237,10 +245,16 @@ def returned_money(words: Sequence[PaymentWord], *, paid: int, currency: str) ->
         or told[place + 1].total <= item.total
     ]
     found = _read(told, refunds, paid)
-    if told and _may_be_old(told, len(told) - 1):
-        before = _read(told[:-1], refunds, paid)
-        found.low, found.high = min(found.low, before.low), max(found.high, before.high)
-        found.doubts.add(Doubt.NEWEST_ANSWER_MAY_BE_OLD)
+    if told and (first := _first_of_the_doubtful(told)) < len(told):
+        without = [_read(told[:place], refunds, paid) for place in range(first, len(told))]
+        # Razorpay's own signed word named this very total just before, for example because a refund
+        # failed. Then our answer adds nothing, and nothing depends on how old it is (T-173).
+        signed = told[first - 1]
+        repeats_it = not signed.asked and all(item.total == signed.total for item in told[first:])
+        if not repeats_it or any(reading != found for reading in without):
+            found.low = min(found.low, *(reading.low for reading in without))
+            found.high = max(found.high, *(reading.high for reading in without))
+            found.doubts.add(Doubt.NEWEST_ANSWER_MAY_BE_OLD)
     unclear = sum(refund.amount for refund in refunds if refund.state == "unclear")
     if unclear:
         found.doubts.add(Doubt.REFUND_AGAINST_ITSELF)

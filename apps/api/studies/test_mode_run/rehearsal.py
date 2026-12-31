@@ -48,6 +48,8 @@ os.environ |= {
 NO_MONEY = {"error_reason": "insufficient_funds", "error_source": "customer"}
 VAGUE = {"error_reason": "payment_failed", "error_source": "bank"}
 FAILING_REFUND = 2_468
+# Two refunds side by side, together the whole Rs 499.00 (section 5.5).
+SIDE_BY_SIDE = (19_900, 30_000)
 WAIT = 420
 Processes = dict[str, tuple[Any, ...]]
 
@@ -195,10 +197,10 @@ class Rehearsal:
 
     def label(self, name: str) -> str:
         lines = (self.files / ".runtime/test-mode-run/names.jsonl").read_text("utf-8").splitlines()
-        found = [each["label"] for each in map(json.loads, lines) if each["name"] == name]
+        found = {each["label"] for each in map(json.loads, lines) if each["name"] == name}
         if len(found) != 1:
             raise play.NotAsTold("the door did not name what it saw")
-        return str(found[0])
+        return str(found.pop())
 
     # --- The scenarios. ---
 
@@ -323,21 +325,29 @@ class Rehearsal:
         self.tool("look", self.label(paid["order_id"]))
         return case_id, paid
 
-    def refund(self, payment: dict[str, Any], amount: int, end: str) -> None:
-        """Before, during and after. The person presses the button in the Dashboard."""
-        label = self.label(payment["id"])
-        address = f"{self.demo.razorpay}/simulate/refunds"
-        self.tool("look", label, "before")
-        about = {"payment_id": payment["id"], "amount": amount}
-        made = self.demo.send(address, about | {"status": "created"})
-        self.tool("look", label, "during")
-        time.sleep(1.1)  # Razorpay names whole seconds. The end shall not be in the same one.
-        self.demo.send(address, about | {"status": end, "refund_id": made["id"]})
-        self.tool("look", label, "after")
+    def tell_refund(
+        self, payment: dict[str, Any], amount: int, status: str, refund_id: str | None = None
+    ) -> str:
+        """The person presses the button in the Dashboard, or Razorpay goes on with the refund."""
+        about = {"payment_id": payment["id"], "amount": amount, "status": status}
+        made = self.demo.send(
+            f"{self.demo.razorpay}/simulate/refunds",
+            about | ({"refund_id": refund_id} if refund_id else {}),
+        )
+        return str(made["id"])
 
     def full_refund(self, story: play.Recovered, paid: dict[str, Any]) -> None:
-        say("SCENARIO 5: the recovered payment is given back in full")
-        self.refund(paid, paid["amount"], "processed")
+        say("SCENARIO 5: the recovered payment is given back in full, in two refunds side by side")
+        if sum(SIDE_BY_SIDE) != paid["amount"]:
+            raise play.NotAsTold("the two refunds are not the whole payment")
+        label = self.label(paid["id"])
+        self.tool("look", label, "before")
+        made = [(amount, self.tell_refund(paid, amount, "created")) for amount in SIDE_BY_SIDE]
+        self.tool("look", label, "during")
+        for amount, name in made:
+            time.sleep(1.1)  # Razorpay names whole seconds. The end shall not be in the same one.
+            self.tell_refund(paid, amount, "processed", name)
+            self.tool("look", label, "after")
         play.wait_for(
             "the ledger without this money",
             lambda: not self.demo.ledger("recovered", story.case_id),
@@ -359,7 +369,13 @@ class Rehearsal:
 
     def failing_refund(self, case_id: str, paid: dict[str, Any]) -> None:
         say("SCENARIO 6: a refund of Rs 24.68 fails")
-        self.refund(paid, FAILING_REFUND, "failed")
+        label = self.label(paid["id"])
+        self.tool("look", label, "before")
+        name = self.tell_refund(paid, FAILING_REFUND, "created")
+        self.tool("look", label, "during")
+        time.sleep(1.1)
+        self.tell_refund(paid, FAILING_REFUND, "failed", name)
+        self.tool("look", label, "after")
         time.sleep(play.LOOK_AGAIN_AFTER)
         self.demo.checked(
             [each["amount_minor"] for each in self.demo.ledger("recovered", case_id)]
@@ -451,11 +467,14 @@ class Rehearsal:
         say('SCENARIO 8: "stop" ends contact, played as in the simulated demo')
         play.stop(demo)
         still_silent()
-        say("What the tool answers from this evidence:")
-        self.tool("answers")
+        # More than five minutes after the failure only if the scenarios between took that long. The
+        # tool looks at the times and says which it was.
+        self.tool("look", self.label(on_link["id"]), "later")
         play.money_matches(demo)
         say("What the ledger, the receipts and the shop say in the end:")
         self.verified()
+        say("What the tool answers from this evidence:")
+        self.tool("answers")
         self.evidence_is_clean()
 
     def run(self) -> int:

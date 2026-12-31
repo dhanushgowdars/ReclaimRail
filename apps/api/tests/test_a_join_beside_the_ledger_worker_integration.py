@@ -42,6 +42,7 @@ LOCKS_ACTION_OR_CASE = re.compile(r"FROM recovery_(actions|cases)\b.*\bFOR (NO K
 class Meeting:
     """The session that holds its first lock on an action or a case, and waits to go on."""
 
+    at: re.Pattern[str] = LOCKS_ACTION_OR_CASE
     holds: asyncio.Event = field(default_factory=asyncio.Event)
     go_on: asyncio.Event = field(default_factory=asyncio.Event)
     # The connection of that session.
@@ -51,13 +52,21 @@ class Meeting:
 class StopsAtItsFirstLock(AsyncSession):
     async def execute(self, statement: Any, *args: Any, **kwargs: Any) -> Any:
         result = await super().execute(statement, *args, **kwargs)
+        await self._stop_after(statement)
+        return result
+
+    async def scalar(self, statement: Any, *args: Any, **kwargs: Any) -> Any:
+        result = await super().scalar(statement, *args, **kwargs)
+        await self._stop_after(statement)
+        return result
+
+    async def _stop_after(self, statement: Any) -> None:
         meeting: Meeting = self.info["meeting"]
         sql = str(statement.compile(dialect=postgresql.dialect()))
-        if not meeting.holds.is_set() and LOCKS_ACTION_OR_CASE.search(sql):
+        if not meeting.holds.is_set() and meeting.at.search(sql):
             meeting.pid = (await super().execute(select(func.pg_backend_pid()))).scalar_one()
             meeting.holds.set()
             await meeting.go_on.wait()
-        return result
 
 
 @pytest_asyncio.fixture
@@ -74,13 +83,20 @@ async def stopping() -> AsyncIterator[tuple[Meeting, async_sessionmaker[AsyncSes
     await engine.dispose()
 
 
-async def until_blocked_by(shop: Shop, pid: int, other: asyncio.Future[Any]) -> None:
-    """Return once PostgreSQL says that somebody waits for a lock of this connection."""
+async def until_blocked_by(
+    shop: Shop, pid: int, other: asyncio.Future[Any], *, or_done: bool = False
+) -> None:
+    """Return once PostgreSQL says that somebody waits for a lock of this connection.
+
+    ``or_done``: also when the other one ended meanwhile, because it does not wait.
+    """
     async with asyncio.timeout(20), shop.sessions() as session:
         while not await session.scalar(
             text("SELECT count(*) FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid))"),
             {"pid": pid},
         ):
+            if or_done and other.done():
+                return
             assert not other.done(), "both have to meet, or this test shows nothing"
             await session.rollback()
             await asyncio.sleep(0.01)

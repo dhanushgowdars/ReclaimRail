@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import Select, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.payment import PaymentAttempt
@@ -159,6 +159,23 @@ async def discover_due_reminder_case_ids(
     return tuple(result.all())
 
 
+def _first_message(recovery_case_id: UUID) -> Select[tuple[RecoveryAction]]:
+    return (
+        select(RecoveryAction)
+        .where(
+            RecoveryAction.recovery_case_id == recovery_case_id,
+            RecoveryAction.action_type == RecoveryActionType.SEND_RECOVERY_MESSAGE.value,
+            RecoveryAction.reminder_of_action_id.is_(None),
+            or_(
+                RecoveryAction.status == RecoveryActionStatus.SUCCEEDED.value,
+                RecoveryAction.delivery_started_at.is_not(None),
+            ),
+        )
+        .order_by(RecoveryAction.completed_at.desc())
+        .limit(1)
+    )
+
+
 async def _load_facts(
     session: AsyncSession,
     *,
@@ -170,6 +187,17 @@ async def _load_facts(
     recipient: Recipient | None,
 ) -> _Facts | None:
     """Lock the case, its payment and its purchase, and judge the reminder."""
+    # Action, then case: the order of the application. The row of the reminder points at the first
+    # message, which takes this same light lock. Taken only then, with the case in hand, it would
+    # wait for somebody who holds the action and waits for the case (T-180).
+    first_id = await session.scalar(
+        _first_message(recovery_case_id).with_only_columns(RecoveryAction.id)
+    )
+    await session.execute(
+        select(RecoveryAction.id)
+        .where(RecoveryAction.id == first_id)
+        .with_for_update(read=True, key_share=True),
+    )
     recovery_case = await session.scalar(
         select(RecoveryCase)
         .where(RecoveryCase.id == recovery_case_id, RecoveryCase.reminder_status == "waiting")
@@ -182,22 +210,12 @@ async def _load_facts(
         .where(PaymentAttempt.id == recovery_case.payment_attempt_id)
         .with_for_update(),
     )
-    first_message = await session.scalar(
-        select(RecoveryAction)
-        .where(
-            RecoveryAction.recovery_case_id == recovery_case_id,
-            RecoveryAction.action_type == RecoveryActionType.SEND_RECOVERY_MESSAGE.value,
-            RecoveryAction.reminder_of_action_id.is_(None),
-            or_(
-                RecoveryAction.status == RecoveryActionStatus.SUCCEEDED.value,
-                RecoveryAction.delivery_started_at.is_not(None),
-            ),
-        )
-        .order_by(RecoveryAction.completed_at.desc())
-        .limit(1),
-    )
+    first_message = await session.scalar(_first_message(recovery_case_id))
     if attempt is None or first_message is None or first_message.channel is None:
         raise RuntimeError(f"Recovery case {recovery_case_id} has a reminder without a message")
+    if first_message.id != first_id:
+        # It changed while we waited, and the new one is not locked. The next round looks again.
+        return None
     purchase = await lock_purchase_for_attempt(session, attempt, observed_at=now)
     await lock_against_other_agents(session, purchase.id)
     link = await session.scalar(

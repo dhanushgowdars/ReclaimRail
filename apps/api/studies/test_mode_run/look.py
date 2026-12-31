@@ -7,6 +7,7 @@ for ten minutes.
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx2
@@ -21,12 +22,14 @@ MAX_QUESTIONS = 90
 QUIET = timedelta(minutes=10)
 # What is asked about each kind, by the letter of its label.
 PATHS = {
-    "P": ("/v1/payments/{}", "/v1/payments/{}/refunds"),
+    # The payment twice: only if its total is the same before and after the list of the refunds, the
+    # two can be compared.
+    "P": ("/v1/payments/{}", "/v1/payments/{}/refunds", "/v1/payments/{}"),
     "L": ("/v1/payment_links/{}",),
     "O": ("/v1/orders/{}", "/v1/orders/{}/payments"),
     "R": ("/v1/refunds/{}",),
 }
-MOMENTS = ("before", "during", "after")
+MOMENTS = ("before", "during", "after", "later")
 
 
 class NotAsked(RuntimeError):
@@ -46,7 +49,8 @@ def may_ask(store: Store, number: int, now: datetime) -> None:
 
 
 async def look(store: Store, settings: Settings, label: str, moment: str | None) -> list[str]:
-    """``moment``: before, during or after a refund. It is what the person says, not a finding."""
+    """``moment``: before, during, after or later than a refund. It is what the person says, not a
+    finding."""
     name = store.known().get(label)
     if name is None:
         raise NotAsked(f"{label} is not known. 'list' shows what the door has seen")
@@ -56,6 +60,8 @@ async def look(store: Store, settings: Settings, label: str, moment: str | None)
     paths = PATHS[label[0]]
     may_ask(store, len(paths), datetime.now(UTC))
     said = []
+    # The number of the first question. The answers of one look belong together.
+    number = 1 + sum(line["what"] == "question" for line in store.lines())
     async with httpx2.AsyncClient(
         base_url=RAZORPAY_API_BASE_URL,
         auth=httpx2.BasicAuth(*credentials),
@@ -63,7 +69,12 @@ async def look(store: Store, settings: Settings, label: str, moment: str | None)
         follow_redirects=False,
     ) as client:
         for path in paths:
-            asked = {"label": label, "path": path.format("..."), "moment": moment}
+            asked: dict[str, Any] = {
+                "look": number,
+                "label": label,
+                "path": path.format("..."),
+                "moment": moment,
+            }
             store.add("question", **asked)
             try:
                 answer = await client.get(path.format(name))
@@ -73,14 +84,28 @@ async def look(store: Store, settings: Settings, label: str, moment: str | None)
                 said.append(f"{label}: no usable answer ({type(error).__name__})")
                 break
             remember(store, raw)
-            copy = redaction.answer(raw)
-            store.add("answer", **asked, status=answer.status_code, redacted_copy=copy)
+            copy = redaction.answer(raw, store.label)
+            store.add(
+                "answer",
+                **asked,
+                status=answer.status_code,
+                their_time=their_time(answer.headers.get("Date")),
+                redacted_copy=copy,
+            )
             said.append(
                 f"{label}: {path.format('...')} answered {answer.status_code}. {told(copy)}"
             )
             if answer.status_code != 200:
                 break
     return said
+
+
+def their_time(said: str | None) -> str | None:
+    """When Razorpay answered, by its own clock, in whole seconds. Its events use that clock too."""
+    try:
+        return parsedate_to_datetime(said or "").astimezone(UTC).isoformat()
+    except ValueError:
+        return None
 
 
 def remember(store: Store, raw: Any) -> None:

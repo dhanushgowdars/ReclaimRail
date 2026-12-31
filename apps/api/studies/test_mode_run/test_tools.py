@@ -31,6 +31,10 @@ sys.path.insert(0, str(own_files.ROOT))
 
 from demo.razorpay import PersistentRazorpay  # noqa: E402
 
+from tests.test_purchase_recovery_integration import AMOUNT, Shop, shop  # noqa: E402
+
+__all__ = ["shop"]
+
 ACCOUNT = "acc_Invented0001"
 KEY, KEY_SECRET = "rzp_test_Invented000001", "invented-key-secret-1"
 PRODUCT_SECRET, SHOP_SECRET = "invented-product-secret", "invented-shop-secret"
@@ -63,6 +67,26 @@ def payment(number: int = 1, **changed: Any) -> dict[str, Any]:
         "amount_refunded": 0,
         "created_at": 1_798_000_000,
         **PERSONAL,
+    } | changed
+
+
+FAILED_AT = 1_798_711_536  # 31 December 2026, 10:05:36 UTC
+
+
+def refund(number: int = 1, **changed: Any) -> dict[str, Any]:
+    return {
+        "id": f"rfnd_Invented{number:06}",
+        "entity": "refund",
+        "payment_id": "pay_Invented000001",
+        "amount": 2_468,
+        "currency": "INR",
+        "notes": [],
+        "receipt": None,
+        "acquirer_data": {"rrn": "123456789012"},
+        "created_at": FAILED_AT - 60,
+        "status": "processed",
+        "speed_requested": "normal",
+        "speed_processed": "normal",
     } | changed
 
 
@@ -113,6 +137,56 @@ def test_a_known_field_with_personal_content_is_not_copied(field: str) -> None:
     assert redaction.entity({"notes": {"purchase_id": "9812345678"}})["notes"] == {
         "purchase_id": redaction.REMOVED
     }
+
+
+# As Razorpay's documentation shows it: "#" and the number of the link without "plink_".
+NAMED = "#Invented000001"
+
+
+def test_a_payment_names_its_link_by_label_and_nothing_of_the_text_is_kept(tmp_path: Path) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    copy = redaction.entity(payment(description=NAMED), kept.label)
+    assert copy["description"] == "#L1"
+    assert kept.known()["L1"] == "plink_Invented000001"
+    # Later the link itself comes, and has the same label.
+    assert kept.label(link()["id"]) == "L1"
+    assert redaction.entity(payment(description="#QflcnnZqCekuvL"), kept.label)["description"] == (
+        "#L2"
+    )
+    # Only of a payment, and only where somebody can give a label.
+    assert redaction.entity(link(description=NAMED), kept.label)["description"] == redaction.REMOVED
+    assert redaction.entity(payment(description=NAMED))["description"] == redaction.REMOVED
+    assert set(kept.known()) == {"L1", "L2"}
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        *("someone@example.com", "#someone@example", "+919812345678", "#+919812345678"),
+        # Fourteen digits, small letters or capital letters are no number of Razorpay.
+        *("#00919812345678", "#inventedperson", "#INVENTEDPERSON", "#invented000001"),
+        *("Invented Person", "#Invented Person", "#Invented_Perso", "#Invented-Perso"),
+        *("#QflcnnZqCekuv", "#QflcnnZqCekuvLL", "QflcnnZqCekuvL", "##QflcnnZqCekuvL"),
+        *("#QflcnnZqCekuvL\n", "\n#QflcnnZqCekuvL", "#Qflcnn\nZqCekuv", " #QflcnnZqCekuvL"),
+        *("#QflcnnZqCekuvL ", "Shirt #QflcnnZqCekuvL", "#QflcnnZqCekuvL for Invented Person"),
+        *("#QflcnnZqCekuvL #QflcnnZqCekuvM", "#QflcnnZqCekuvL,9812345678"),
+        # Letters and digits of other alphabets, and a letter that only looks like a Latin one.
+        *(
+            "#Qflcnn\u0416qCekuvL",
+            "#QflcnnZqCekuv\u0661",
+            "#QflcnnZqCekuv\u0430",
+            "#\uff31flcnnZqCekuvL",
+        ),
+        *(["#QflcnnZqCekuvL"], {"#QflcnnZqCekuvL": 1}, 14),
+    ],
+)
+def test_any_other_description_stays_hidden_and_gets_no_label(
+    tmp_path: Path, description: Any
+) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    copy = redaction.entity(payment(description=description), kept.label)
+    assert copy["description"] == redaction.REMOVED
+    assert kept.known() == {}
 
 
 def test_a_reason_that_looks_like_a_name_stays_readable() -> None:
@@ -202,19 +276,39 @@ def test_the_door_refuses_what_is_not_signed_for_this_way(opened: tuple[Store, i
     assert kept.lines()[-1]["original"]["answer"] == 502
 
 
+def test_the_door_knows_the_link_from_the_text_of_the_payment(tmp_path: Path) -> None:
+    kept = Store(tmp_path / "kept", TEST_MODE)
+    nobody = {capture.PRODUCT: capture.Way("product", "127.0.0.1:9", PRODUCT_SECRET)}
+    door = capture.Door(kept, nobody, ACCOUNT)
+    paid = payment(description=NAMED, amount_refunded=0)
+    headers, body = signed("payment", "captured", paid, ACCOUNT, PRODUCT_SECRET)
+    assert "its text names link L1" in door.take(capture.PRODUCT, headers, body)[1]
+    headers, body = signed("payment_link", "paid", link(), ACCOUNT, PRODUCT_SECRET, payment=paid)
+    door.take(capture.PRODUCT, headers, body)
+    first, second = kept.lines()
+    assert first["redacted_copy"]["payload"]["payment"]["description"] == "#L1"
+    assert second["labels"]["payment_link"] == "L1"
+    assert NAMED[1:] not in kept.evidence.read_text("utf-8")
+    said = "\n".join(answers.answers(kept.lines()))
+    assert "payment, event: description filled in 1 of 1: #L1" in said
+    assert "payment, event: description names this link (L1) in 1 of 1" in said
+    assert "payment, answer: description names this link NOT SEEN" in said
+
+
 # --- The questions ---
 
 
 class Answering(httpx2.AsyncClient):
     replies: dict[str, tuple[int, Any]] = {}
     asked: list[str] = []
+    headers_of_razorpay: dict[str, str] = {}
 
     def __init__(self, **options: Any) -> None:
         def answer(request: httpx2.Request) -> httpx2.Response:
             assert request.method == "GET"
             self.asked.append(request.url.path)
             status, body = self.replies[request.url.path]
-            return httpx2.Response(status, json=body)
+            return httpx2.Response(status, json=body, headers=self.headers_of_razorpay)
 
         super().__init__(**options, transport=httpx2.MockTransport(answer))
 
@@ -223,6 +317,7 @@ class Answering(httpx2.AsyncClient):
 def asking(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Store, Any]:
     monkeypatch.setattr(Answering, "asked", [])
     monkeypatch.setattr(Answering, "replies", {})
+    monkeypatch.setattr(Answering, "headers_of_razorpay", {})
     monkeypatch.setattr(look.httpx2, "AsyncClient", Answering)
     monkeypatch.delenv("SIMULATED_HOSTS", raising=False)
     settings = preflight.FromTheFile(_env_file=None, razorpay_key_id=KEY, razorpay_key_secret="s")
@@ -239,6 +334,51 @@ def test_a_question_about_a_link_names_its_payment(asking: tuple[Store, Any]) ->
     assert set(kept.known()) == {"L1", "O1", "P1"}
     assert [line["what"] for line in kept.lines()] == ["question", "answer"]
     assert not any(leak in kept.evidence.read_text() for leak in (*LEAKS, KEY))
+
+
+def test_a_look_at_a_payment_keeps_total_list_and_times(asking: tuple[Store, Any]) -> None:
+    kept, settings = asking
+    kept.label("pay_Invented000001")
+    Answering.headers_of_razorpay = {"Date": "Thu, 31 Dec 2026 10:05:36 GMT"}
+    Answering.replies = {
+        "/v1/payments/pay_Invented000001": (
+            200,
+            payment(amount_refunded=2_468, description=NAMED),
+        ),
+        "/v1/payments/pay_Invented000001/refunds": (
+            200,
+            {"entity": "collection", "count": 1, "items": [refund(status="pending")]},
+        ),
+    }
+    said = look.ask(kept, settings, "P1", "later")
+    assert "returned in all Rs 24.68" in said[0] and "pending Rs 24.68" in said[1]
+    answered = [line for line in kept.lines() if line["what"] == "answer"]
+    assert [line["path"].rpartition("/")[2] for line in answered] == ["...", "refunds", "..."]
+    assert {line["look"] for line in answered} == {1}
+    assert answered[0]["redacted_copy"]["description"] == "#L1"
+    assert {line["moment"] for line in answered} == {"later"}
+    assert {line["their_time"] for line in answered} == {"2026-12-31T10:05:36+00:00"}
+    assert answered[1]["redacted_copy"]["items"] == [
+        {
+            "id": "rfnd_***000001",
+            "entity": "refund",
+            "payment_id": "pay_***000001",
+            "amount": 2_468,
+            "currency": "INR",
+            "status": "pending",
+            "speed_requested": "normal",
+            "speed_processed": "normal",
+            "created_at": FAILED_AT - 60,
+            "notes": [],
+            "other fields, not copied": ["acquirer_data"],
+        }
+    ]
+    assert kept.known()["R1"] == "rfnd_Invented000001"
+    assert not any(leak in kept.evidence.read_text() for leak in LEAKS)
+    # The next look is another one. A time that cannot be read is no time.
+    Answering.headers_of_razorpay = {"Date": "soon"}
+    look.ask(kept, settings, "P1", None)
+    assert (kept.lines()[-1]["look"], kept.lines()[-1]["their_time"]) == (4, None)
 
 
 def test_after_too_many_requests_nothing_is_asked_for_a_while(asking: tuple[Store, Any]) -> None:
@@ -307,12 +447,12 @@ def test_a_failed_refund_shows_whether_the_total_goes_back(
     tmp_path: Path, last: int, expected: str
 ) -> None:
     kept = Store(tmp_path, TEST_MODE)
-    refund = {"id": "rfnd_Invented0001", "payment_id": "pay_Invented000001", "amount": 2_468}
+    about = {"id": "rfnd_Invented0001", "payment_id": "pay_Invented000001", "amount": 2_468}
     event(
         kept,
         "refund.created",
         payment=payment(amount_refunded=1_000),
-        refund=refund | {"status": "pending"},
+        refund=about | {"status": "pending"},
     )
     said = "\n".join(answers.answers(kept.lines()))
     assert "or one that nobody named: Rs 10.00" in said
@@ -321,9 +461,197 @@ def test_a_failed_refund_shows_whether_the_total_goes_back(
         kept,
         "refund.failed",
         payment=payment(amount_refunded=last),
-        refund=refund | {"status": "failed"},
+        refund=about | {"status": "failed"},
     )
     assert expected in "\n".join(answers.answers(kept.lines()))
+
+
+def told(kept: Store, kind: str, second: int, total: int, about: dict[str, Any]) -> None:
+    """An event about a refund, this many seconds after the failure."""
+    raw = {
+        "event": f"refund.{kind}",
+        "created_at": FAILED_AT + second,
+        "payload": {
+            "payment": {"entity": payment(amount_refunded=total)},
+            "refund": {"entity": about},
+        },
+    }
+    kept.add("event", to="product", redacted_copy=redaction.event(raw))
+
+
+def looked(
+    kept: Store,
+    number: int,
+    second: int,
+    moment: str,
+    totals: tuple[int, int],
+    *listed: dict[str, Any],
+) -> None:
+    """The three answers of one look, by Razorpay's clock."""
+    at = datetime.fromtimestamp(FAILED_AT + second, UTC)
+    for body in (
+        payment(amount_refunded=totals[0]),
+        {"items": list(listed)},
+        payment(amount_refunded=totals[1]),
+    ):
+        copy = redaction.answer(body)
+        kept.add(
+            "answer",
+            look=number,
+            label="P1",
+            moment=moment,
+            status=200,
+            their_time=at.isoformat(),
+            redacted_copy=copy,
+        )
+
+
+def said_about(kept: Store, *verified: dict[str, Any]) -> str:
+    # The invented times are not the ones at which this test runs. So both clocks are made equal.
+    lines = [
+        line | {"at": line["their_time"]} if line.get("their_time") else line
+        for line in kept.lines()
+    ]
+    return "\n".join(answers.answers(lines, list(verified)))
+
+
+def test_two_refunds_side_by_side_are_told_apart_in_every_total(tmp_path: Path) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    small = refund(1, amount=19_900, status="pending", created_at=FAILED_AT)
+    large = refund(2, amount=30_000, status="pending", created_at=FAILED_AT + 4)
+    told(kept, "created", 0, 19_900, small)
+    looked(kept, 1, 5, "during", (19_900, 19_900), small, large)
+    # It comes late. Its own time puts it in its place.
+    told(kept, "created", 4, 19_900, large)
+    told(kept, "processed", 9, 49_900, small | {"status": "processed"})
+    told(kept, "processed", 12, 49_900, large | {"status": "processed"})
+    said = said_about(kept)
+    one, other = "rfnd_***000001", "rfnd_***000002"
+    assert f"refund {one} of Rs 199.00, made 10:05:36: pending, then processed" in said
+    assert f"10:05:40 UTC  event refund.created: Rs 199.00, holds {one}\n" in said
+    assert f"10:05:48 UTC  event refund.processed: Rs 499.00, holds {one} and {other}" in said
+    assert f"{one} and {other} open side by side: yes" in said
+    assert "a total with only one of these two, after both were made: seen 3 times" in said
+    assert "or one that nobody named: none in what was seen" in said
+    assert said.index("10:05:40 UTC") < said.index("10:05:41 UTC") < said.index("10:05:45 UTC")
+    assert "NOT SEEN: no failed refund" in said
+
+
+def test_a_total_from_the_second_of_the_other_refund_proves_nothing(tmp_path: Path) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    told(kept, "created", 0, 19_900, refund(1, amount=19_900, created_at=FAILED_AT))
+    told(kept, "created", 0, 49_900, refund(2, amount=30_000, created_at=FAILED_AT))
+    said = said_about(kept)
+    assert "after both were made: NOT SEEN. Of 1 more it cannot be said: the same second" in said
+
+
+@pytest.mark.parametrize(
+    ("ended", "expected"),
+    [(3, "NOT SEEN, one had ended before"), (4, "cannot be said"), (5, "yes")],
+)
+def test_two_refunds_were_side_by_side_only_if_the_times_say_so(
+    tmp_path: Path, ended: int, expected: str
+) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    told(kept, "processed", ended, 19_900, refund(1, amount=19_900, created_at=FAILED_AT))
+    told(kept, "processed", 9, 49_900, refund(2, amount=30_000, created_at=FAILED_AT + 4))
+    assert f"open side by side: {expected}" in said_about(kept)
+
+
+def test_equal_refunds_are_not_told_apart(tmp_path: Path) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    told(kept, "failed", 0, 2_468, refund(1, status="failed"))
+    told(kept, "processed", 2, 2_468, refund(2))
+    looked(kept, 1, 5, "after", (2_468, 2_468), refund(1, status="failed"), refund(2))
+    said = said_about(kept)
+    assert "it can be explained with and without the refund that failed" in said
+    assert "whether list and total agree cannot be said: more than one mix" in said
+    assert "NOT SEEN in 1 answers. That does not say that it never happens. Of 1 more it" in said
+
+
+@pytest.mark.parametrize(
+    ("totals", "state", "expected"),
+    [
+        ((0, 0), "failed", "list and total agree"),
+        ((2_468, 2_468), "failed", "DO NOT AGREE: rfnd_***000001 failed and is in it"),
+        ((0, 0), "processed", "DO NOT AGREE: rfnd_***000001 is processed and is not in it"),
+        ((0, 0), "pending", "agree; rfnd_***000001 (pending) is not in it"),
+        ((2_468, 2_468), "pending", "agree; rfnd_***000001 (pending) is in it"),
+        ((2_468, 0), "failed", "cannot be said: the total changed to Rs 0.00 while we asked"),
+        ((1_000, 1_000), "failed", "DO NOT AGREE: no mix of whole refunds makes this total"),
+    ],
+)
+def test_list_and_total_are_compared_and_doubt_is_said(
+    tmp_path: Path, totals: tuple[int, int], state: str, expected: str
+) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    told(kept, "failed", 0, 0, refund(status="failed"))
+    looked(kept, 1, 40, "after", totals, refund(status=state))
+    line = next(line for line in said_about(kept).splitlines() if "look 'after'" in line)
+    assert "0:40 after the failure" in line and line.endswith(expected), line
+
+
+def own_question(second: float, total: int) -> dict[str, Any]:
+    at = datetime.fromtimestamp(FAILED_AT + second, UTC)
+    return {
+        "heard_at": at.isoformat(timespec="milliseconds"),
+        "asked_by_us": True,
+        "redacted_copy": {"payload": {"payment": {"amount_refunded": total}}},
+    }
+
+
+def verified(*words: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "at": "2026-12-31T10:20:00+00:00",
+        "kind": TEST_MODE,
+        "purchases": [
+            {
+                "verdict": "cannot_be_checked",
+                "findings": ["newest_answer_may_be_old"],
+                "refunds": [{"id": "pay_***000001", "words": list(words)}],
+            }
+        ],
+    }
+
+
+def test_what_was_asked_around_a_failure_is_shown_with_its_times(tmp_path: Path) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    told(kept, "created", -60, 2_468, refund(status="pending"))
+    looked(kept, 1, -70, "before", (0, 0))
+    looked(kept, 2, -50, "during", (2_468, 2_468), refund(status="pending"))
+    told(kept, "failed", 0, 0, refund(status="failed"))
+    # Razorpay names whole seconds. In the same one nobody knows which was first.
+    looked(kept, 3, 0, "after", (2_468, 2_468), refund(status="pending"))
+    looked(kept, 4, 3, "after", (0, 0), refund(status="failed"))
+    said = said_about(kept)
+    assert "failed at 10:05:36 UTC, says the event" in said
+    assert "look 'before', 1:10 before the failure: total Rs 0.00, list: empty" in said
+    assert "look 'after', 0:00 from the failure, which was first cannot be said" in said
+    assert "0:03 after the failure: total Rs 0.00, list: rfnd_***000001 failed" in said
+    assert "(T-174): NOT SEEN in 1 answers" in said
+    assert "5 minutes after the failure (T-173): NOT SEEN" in said
+    assert "ReclaimRail's own questions: NOT SEEN, run 'verify' first" in said
+
+    looked(kept, 5, 361, "later", (0, 0), refund(status="failed"))
+    said = said_about(kept, verified(own_question(0.4, 2_468), own_question(20, 2_468)))
+    assert "(T-173): yes, the last total was Rs 0.00" in said
+    assert "question began, 0:00 from the failure, which was first cannot be said" in said
+    assert "question began, 0:20 after the failure: total Rs 24.68, holds rfnd_***000001" in said
+    assert "(T-174): 1 of 3, the last one 20 s after it" in said
+    assert "10:20:00 UTC  verify: cannot_be_checked (newest_answer_may_be_old)" in said
+
+
+def test_without_the_time_of_a_failure_or_of_razorpay_no_order_is_claimed(tmp_path: Path) -> None:
+    kept = Store(tmp_path / "one", TEST_MODE)
+    looked(kept, 1, 5, "after", (0, 0), refund(status="failed"))
+    assert "when it failed: NOT SEEN, no event refund.failed" in said_about(kept)
+
+    kept = Store(tmp_path / "two", TEST_MODE)
+    told(kept, "failed", 0, 0, refund(status="failed"))
+    said = said_about(kept, verified(own_question(60, 2_468)))
+    assert "of this computer and of Razorpay: NOT SEEN" in said
+    assert "1:00 from the failure, which was first cannot be said: total Rs 24.68" in said
+    assert "(T-174): NOT SEEN in 0 answers" in said
 
 
 def test_nothing_seen_is_not_a_no_and_kinds_are_never_mixed(tmp_path: Path) -> None:
@@ -645,6 +973,65 @@ def test_the_result_is_kept_beside_the_evidence_and_nothing_else_changes(
     assert "No problem in 0 purchases" in capsys.readouterr().out
     (kept,) = (owner / FOLDER).glob("verify-*.json")
     assert json.loads(kept.read_text("utf-8"))["kind"] == SIMULATED
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif("RECLAIMRAIL_DATABASE_URL" not in os.environ, reason="needs PostgreSQL")
+async def test_the_answers_to_the_products_own_questions_are_kept(
+    shop: Shop, tmp_path: Path
+) -> None:
+    """The clean-up of the run deletes the database, and nothing else holds these answers."""
+    # Not above: it starts the application, and on the owner's computer `prepare` has already made
+    # its settings, still without the keys.
+    from tests.test_reconciliation_integration import on_the_link_and_the_refund_failed
+
+    await on_the_link_and_the_refund_failed(shop)
+    settings = preflight.FromTheFile(
+        _env_file=None,
+        database_url=os.environ["RECLAIMRAIL_DATABASE_URL"],
+        razorpay_account_id=shop.account_id,
+    )
+    name = shop.payment_id("link")
+    (row,) = [
+        each for each in await verify.of_product(settings, {"P1": name}, {}) if each["refunds"]
+    ]
+    assert row["findings"] == ["newest_answer_may_be_old"]
+    (about,) = row["refunds"]
+    assert (about["payment"], about["id"]) == ("P1", redaction.short(name))
+    assert about["stored"] == {
+        "returned_minor": 0,
+        "started_minor": 0,
+        "unclear_minor": 0,
+        "unclear_reason": None,
+        "newest_total_minor": 0,
+    }
+    words = [
+        (
+            each["asked_by_us"],
+            each["redacted_copy"]["event"],
+            each["redacted_copy"]["payload"]["payment"].get("amount_refunded"),
+        )
+        for each in about["words"]
+    ]
+    assert words[-3:] == [
+        (False, "refund.processed", AMOUNT),
+        (False, "refund.failed", 0),
+        (True, "payment.captured", 0),
+    ]
+    assert all(each["state"] == "processed" for each in about["words"])
+    # The invented name has not the form of a real one, so it is hidden in every word.
+    assert name not in json.dumps(about["words"]) and shop.account_id not in json.dumps(row)
+
+    row["problems"] = verify.problems(row)
+    kept = Store(tmp_path, TEST_MODE)
+    result = {"at": "2026-12-31T10:20:00+00:00", "kind": TEST_MODE, "purchases": [row]}
+    (tmp_path / "verify-20261231T102000Z.json").write_text(json.dumps(result), encoding="utf-8")
+    assert verify.kept_results(kept) == [result]
+    said = "\n".join(
+        verify.lines_of(result | {"requests_to_razorpay_in_the_logs": {}, "too_many_requests": 0})
+    )
+    assert "payment P1: stored as returned Rs 0.00" in said
+    assert "1 new answers to our own questions" in said
 
 
 def test_a_database_elsewhere_is_not_looked_at(owner: Path, tmp_path: Path) -> None:

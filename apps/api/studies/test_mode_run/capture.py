@@ -89,7 +89,7 @@ class Door:
     def _keep(self, way: Way, headers: Mapping[str, str], body: bytes, status: int) -> str:
         raw = json.loads(body)
         labels = {kind: self.store.label(name) for kind, name in names_in(raw).items()}
-        copy = redaction.event(raw)
+        copy = redaction.event(raw, self.store.label)
         ours = raw.get("account_id") == self.account_id
         self.store.add(
             "event",
@@ -109,6 +109,8 @@ class Door:
         more = [f"{kind} {label}" for kind, label in labels.items() if label]
         if isinstance(payment.get("amount"), int):
             more.append(f"Rs {payment['amount'] / 100:,.2f}")
+        if str(payment.get("description")).startswith("#L"):
+            more.append(f"its text names link {payment['description'][1:]}")
         if payment.get("error_reason"):
             more.append(f"reason {payment['error_reason']}, source {payment.get('error_source')}")
         if isinstance(payment.get("amount_refunded"), int) and "refund" in copy["payload"]:

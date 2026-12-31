@@ -31,7 +31,9 @@ def parse(arguments: list[str] | None) -> argparse.Namespace:
     looked.add_argument("moment", nargs="?", choices=look.MOMENTS)
     again = commands.add_parser("reopen", help="a page that opens Checkout for a known order")
     again.add_argument("label")
-    commands.add_parser("answers", help="what the evidence says about T-135 and T-137")
+    commands.add_parser(
+        "answers", help="what the evidence says about T-135, T-137, T-173 and T-174"
+    )
     commands.add_parser("verify", help="do ledger, receipts and shop agree; asks nobody")
     commands.add_parser("restore", help="delete the files of the run and put yours back")
     return parser.parse_args(arguments)
@@ -108,7 +110,7 @@ def run(options: argparse.Namespace) -> int:
         print(f"{kept.kind} | Kept without personal data: {path}")
         return 1 if any(row["problems"] for row in result["purchases"]) else 0
     elif options.command == "answers":
-        print("\n".join(answers.answers(kept.lines())))
+        print("\n".join(answers.answers(kept.lines(), verify.kept_results(kept))))
     else:
         for line in kept.lines():
             if line["what"] == "event":

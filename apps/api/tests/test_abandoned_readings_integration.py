@@ -33,6 +33,7 @@ from app.services.customer_message_limits import MessageLimits
 from app.services.customer_message_service import (
     IncomingCustomerMessage,
     MessageConflictError,
+    count_customer_messages,
     ingest_customer_message,
     list_customer_messages,
 )
@@ -109,6 +110,10 @@ async def held_message(
 async def open_messages(shop: Shop, minute: float) -> list[UUID]:  # noqa: F811
     async with shop.sessions() as session:
         found = await list_customer_messages(
+            session, viewed_at=at(minute), open_only=True, account_id=shop.account_id
+        )
+        # The total of the pages counts them in the same way.
+        assert len(found) == await count_customer_messages(
             session, viewed_at=at(minute), open_only=True, account_id=shop.account_id
         )
         return [item.message_id for item in found]

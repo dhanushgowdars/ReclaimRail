@@ -11,11 +11,11 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Final, Literal, Self
+from typing import Final, Literal, Self, TypedDict, Unpack
 from uuid import UUID, uuid4
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import String, cast, exists, func, or_, select, update
+from sqlalchemy import ColumnElement, Select, String, cast, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -1016,7 +1016,26 @@ class CustomerMessageView:
     resolution: str | None
 
 
-async def list_customer_messages(
+class MessageOrder(StrEnum):
+    # Those moved up first, then the longest waiting.
+    URGENT_FIRST = "urgent_first"
+    OLDEST_FIRST = "oldest_first"
+    NEWEST_FIRST = "newest_first"
+
+
+def _moved_up() -> ColumnElement[bool]:
+    return CustomerMessage.pause_state.in_([PauseState.ESCALATED.value, PauseState.OVERDUE.value])
+
+
+class AskedMessages(TypedDict, total=False):
+    open_only: bool
+    escalated_only: bool
+    recovery_case_id: UUID | None
+    message_id: UUID | None
+    account_id: str | None
+
+
+async def _asked_messages(
     session: AsyncSession,
     *,
     viewed_at: datetime,
@@ -1025,27 +1044,21 @@ async def list_customer_messages(
     recovery_case_id: UUID | None = None,
     message_id: UUID | None = None,
     account_id: str | None = None,
-    limit: int = 50,
-) -> list[CustomerMessageView]:
-    """Messages for a person: those moved up first, then the longest waiting.
+) -> Select[tuple[CustomerMessage]] | None:
+    """The messages that a list shows and a total counts, so both always mean the same ones.
 
-    ``message_id`` names one message, whether it still waits or not. ``account_id`` leaves out
-    every other shop.
+    None: there is no such case. ``message_id`` names one message, whether it still waits or not.
+    ``account_id`` leaves out every other shop.
     """
     _require_aware(viewed_at)
-    moved_up = CustomerMessage.pause_state.in_(
-        [PauseState.ESCALATED.value, PauseState.OVERDUE.value]
-    )
-    query = select(CustomerMessage).order_by(
-        moved_up.desc(), CustomerMessage.received_at, CustomerMessage.id
-    )
+    query = select(CustomerMessage)
     if account_id is not None:
         query = query.where(CustomerMessage.account_id == account_id)
     if message_id is not None:
         query = query.where(CustomerMessage.id == message_id)
         open_only = escalated_only = False
     if escalated_only:
-        query = query.where(moved_up)
+        query = query.where(_moved_up())
     if open_only:
         query = query.where(
             or_(
@@ -1063,14 +1076,49 @@ async def list_customer_messages(
             select(RecoveryCase.purchase_id).where(RecoveryCase.id == recovery_case_id),
         )
         if purchase_id is None:
-            return []
+            return None
         query = query.where(
             CustomerMessage.purchase_id.in_(await _whole_purchase(session, purchase_id)),
         )
+    return query
+
+
+async def list_customer_messages(
+    session: AsyncSession,
+    *,
+    viewed_at: datetime,
+    order: MessageOrder = MessageOrder.URGENT_FIRST,
+    limit: int = 50,
+    offset: int = 0,
+    **asked: Unpack[AskedMessages],
+) -> list[CustomerMessageView]:
+    """Messages for a person, by default only those that wait for one."""
+    query = await _asked_messages(session, viewed_at=viewed_at, **asked)
+    if query is None:
+        return []
+    # The ID decides between equals, so that no message is on two pages or on none.
+    waiting = (CustomerMessage.received_at, CustomerMessage.id)
+    query = query.order_by(
+        *{
+            MessageOrder.URGENT_FIRST: (_moved_up().desc(), *waiting),
+            MessageOrder.OLDEST_FIRST: waiting,
+            MessageOrder.NEWEST_FIRST: tuple(column.desc() for column in waiting),
+        }[order]
+    )
     return [
         await _view(session, stored, viewed_at=viewed_at)
-        for stored in (await session.scalars(query.limit(limit))).all()
+        for stored in (await session.scalars(query.limit(limit).offset(offset))).all()
     ]
+
+
+async def count_customer_messages(
+    session: AsyncSession, *, viewed_at: datetime, **asked: Unpack[AskedMessages]
+) -> int:
+    """How many messages the list has on all its pages together."""
+    query = await _asked_messages(session, viewed_at=viewed_at, **asked)
+    if query is None:
+        return 0
+    return await session.scalar(select(func.count()).select_from(query.subquery())) or 0
 
 
 def _needs_person(stored: CustomerMessage) -> bool:

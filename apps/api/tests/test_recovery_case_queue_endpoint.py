@@ -10,10 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.routes import recovery_dashboard
 from app.core.database import get_database_session
 from app.main import app
+from app.services.evidence_origin import EvidenceOrigin
 from app.services.recovery_case_queue_service import (
     RecoveryCaseQueueItem,
     RecoveryCaseQueuePage,
 )
+from app.services.shop_order_numbers import ShopNumbers
 
 REVIEWER_HEADERS = {"X-ReclaimRail-Reviewer-Token": "reviewer-secret"}
 
@@ -27,7 +29,18 @@ async def override_database_session() -> AsyncIterator[AsyncSession]:
 
 
 @pytest.fixture(autouse=True)
-def database_session_override() -> AsyncIterator[None]:
+def database_session_override(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[None]:
+    # They have queries of their own. ``test_lists_for_pages_integration.py`` asks the real ones.
+    monkeypatch.setattr(
+        recovery_dashboard,
+        "load_shop_numbers",
+        AsyncMock(return_value={CASE_ID: ShopNumbers("acc_1", ("ORD-1", "ORD-1b"))}),
+    )
+    monkeypatch.setattr(
+        recovery_dashboard,
+        "load_origins",
+        AsyncMock(return_value={CASE_ID: EvidenceOrigin.PROVIDER_EVENTS}),
+    )
     app.dependency_overrides[get_database_session] = override_database_session
 
     yield
@@ -113,6 +126,10 @@ def test_lists_pii_safe_recovery_cases_from_real_queue_service(
             "latest_approval_decided_at": None,
             "latest_approval_decided_by": None,
             "outcome_status": "payment_link_pending",
+            "account_id": "acc_1",
+            "order_number": "ORD-1",
+            "order_numbers": ["ORD-1", "ORD-1b"],
+            "evidence_kind": "provider_events",
         },
     ]
     assert "email" not in response.text

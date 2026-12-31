@@ -11,18 +11,21 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.api.reviewer_access import require_reviewer_access
+from app.api.reviewer_access import ShopQuery, require_reviewer_access
 from app.api.routes.recovery_approvals import OperatorTokenHeader, require_operator_access
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session, get_session_factory
 from app.domain.customer_messages.ai_modes import AIMode, ReaderOutcome
 from app.services.customer_message_limits import limits_from
 from app.services.customer_message_service import (
+    AskedMessages,
     IncomingCustomerMessage,
     MessageConflictError,
     MessageFinding,
     MessageLimitError,
+    MessageOrder,
     UnknownPurchaseError,
+    count_customer_messages,
     ingest_customer_message,
     list_customer_messages,
     resolve_customer_message,
@@ -36,6 +39,7 @@ SettingsDependency = Annotated[Settings, Depends(get_settings)]
 MAXIMUM_BODY_BYTES = 32_768
 # How old a signed request may be. A request sent again within it is recognised by its ID.
 SIGNATURE_LIFETIME = timedelta(minutes=5)
+MAXIMUM_OFFSET = 10_000
 
 merchant_router = APIRouter(prefix="/merchant", tags=["customer-messages"])
 operator_router = APIRouter(prefix="/recovery/customer-messages", tags=["customer-messages"])
@@ -287,6 +291,10 @@ class CustomerMessageResponse(_View):
 
 class CustomerMessageListResponse(BaseModel):
     messages: list[CustomerMessageResponse]
+    # All messages that fit the question, on every page together.
+    total_count: int = Field(ge=0)
+    limit: int = Field(ge=1, le=100)
+    offset: int = Field(ge=0, le=MAXIMUM_OFFSET)
 
 
 @operator_router.get(
@@ -301,23 +309,29 @@ async def get_customer_messages(
     escalated_only: bool = False,
     recovery_case_id: UUID | None = None,
     message_id: UUID | None = None,
-    account_id: Annotated[str | None, Query(min_length=1, max_length=128)] = None,
+    account_id: ShopQuery = None,
+    order: MessageOrder = MessageOrder.URGENT_FIRST,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=MAXIMUM_OFFSET)] = 0,
 ) -> CustomerMessageListResponse:
+    viewed_at = datetime.now(UTC)
+    asked = AskedMessages(
+        open_only=open_only,
+        escalated_only=escalated_only,
+        recovery_case_id=recovery_case_id,
+        message_id=message_id,
+        account_id=account_id,
+    )
     return CustomerMessageListResponse(
         messages=[
             CustomerMessageResponse.model_validate(view)
             for view in await list_customer_messages(
-                session,
-                viewed_at=datetime.now(UTC),
-                open_only=open_only,
-                escalated_only=escalated_only,
-                recovery_case_id=recovery_case_id,
-                message_id=message_id,
-                account_id=account_id,
-                limit=limit,
+                session, viewed_at=viewed_at, order=order, limit=limit, offset=offset, **asked
             )
         ],
+        total_count=await count_customer_messages(session, viewed_at=viewed_at, **asked),
+        limit=limit,
+        offset=offset,
     )
 
 

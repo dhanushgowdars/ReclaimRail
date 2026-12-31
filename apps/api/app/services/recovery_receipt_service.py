@@ -6,13 +6,13 @@ the audit chain of the case, which is the anchor that a check compares it with.
 """
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Final
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
@@ -361,10 +361,78 @@ async def list_receipts(
     purchase_id: UUID | None = None,
     order_id: str | None = None,
     account_id: str | None = None,
+    limit: int = LISTED,
+    offset: int = 0,
 ) -> tuple[RecoveryReceipt, ...]:
-    """Every version for one case, purchase or order, the newest first."""
-    if [recovery_case_id, purchase_id, order_id].count(None) != 2:
-        raise ValueError("Name exactly one of a case, a purchase or an order")
+    """The newest first. For one case, purchase or order every version, for a shop the newest one
+    of each receipt."""
+    return tuple(
+        await session.scalars(
+            _asked_receipts(
+                recovery_case_id=recovery_case_id,
+                purchase_id=purchase_id,
+                order_id=order_id,
+                account_id=account_id,
+            )
+            .order_by(
+                RecoveryReceipt.issued_at.desc(),
+                RecoveryReceipt.receipt_number.desc(),
+                RecoveryReceipt.id.desc(),
+            )
+            .limit(limit)
+            .offset(offset)
+        )
+    )
+
+
+async def count_receipts(
+    session: AsyncSession,
+    *,
+    recovery_case_id: UUID | None = None,
+    purchase_id: UUID | None = None,
+    account_id: str | None = None,
+) -> int:
+    """How many receipts the same list has on all its pages together."""
+    asked = _asked_receipts(
+        recovery_case_id=recovery_case_id, purchase_id=purchase_id, account_id=account_id
+    )
+    return await session.scalar(asked.with_only_columns(func.count())) or 0
+
+
+def subjects_of_receipts(receipt_ids: Collection[UUID]) -> Select[Any]:
+    """What a receipt is about, as ``evidence_origin`` and ``shop_order_numbers`` ask for it.
+
+    A receipt names the purchase of its time. If that was joined since, its payments moved.
+    """
+    return (
+        select(
+            RecoveryReceipt.id.label("key"),
+            func.coalesce(Purchase.joined_into_id, RecoveryReceipt.purchase_id).label(
+                "purchase_id"
+            ),
+            RecoveryCase.payment_attempt_id.label("payment_id"),
+        )
+        .select_from(RecoveryReceipt)
+        .outerjoin(Purchase, Purchase.id == RecoveryReceipt.purchase_id)
+        .outerjoin(RecoveryCase, RecoveryCase.id == RecoveryReceipt.recovery_case_id)
+        .where(RecoveryReceipt.id.in_(receipt_ids))
+    )
+
+
+def _asked_receipts(
+    *,
+    recovery_case_id: UUID | None = None,
+    purchase_id: UUID | None = None,
+    order_id: str | None = None,
+    account_id: str | None = None,
+) -> Select[tuple[RecoveryReceipt]]:
+    subjects = 3 - [recovery_case_id, purchase_id, order_id].count(None)
+    if subjects > 1 or (subjects == 0 and account_id is None):
+        raise ValueError("Name exactly one of a case, a purchase or an order, or a shop")
+    if subjects == 0:
+        return select(RecoveryReceipt).where(
+            RecoveryReceipt.account_id == account_id, RecoveryReceipt.superseded_at.is_(None)
+        )
     if recovery_case_id is not None:
         subject = RecoveryReceipt.recovery_case_id == recovery_case_id
     else:
@@ -394,13 +462,7 @@ async def list_receipts(
     query = select(RecoveryReceipt).where(subject)
     if account_id is not None:
         query = query.where(RecoveryReceipt.account_id == account_id)
-    return tuple(
-        await session.scalars(
-            query.order_by(
-                RecoveryReceipt.issued_at.desc(), RecoveryReceipt.receipt_number.desc()
-            ).limit(LISTED)
-        )
-    )
+    return query
 
 
 async def load_receipt(

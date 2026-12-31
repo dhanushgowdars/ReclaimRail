@@ -1,7 +1,7 @@
 import secrets
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Query, status
 
 from app.core.config import Settings, get_settings
 
@@ -9,6 +9,11 @@ SettingsDependency = Annotated[Settings, Depends(get_settings)]
 ReviewerTokenHeader = Annotated[
     str | None,
     Header(alias="X-ReclaimRail-Reviewer-Token"),
+]
+# The shop that a list is about: its Razorpay account. A reviewer may name any shop.
+ShopQuery = Annotated[
+    str | None,
+    Query(min_length=1, max_length=128, pattern=r"^[^\x00-\x1f]+$"),
 ]
 
 

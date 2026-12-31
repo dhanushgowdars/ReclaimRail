@@ -843,27 +843,26 @@ Worked out when the case is planned **and again at the moment of the request**, 
 |---|---|---|
 | `GET` | `/health/live` | Process liveness |
 | `GET` | `/health/ready` | Database and Redis readiness |
-| `GET` | `/api/v1/incidents` | List incidents |
-| `GET` | `/api/v1/incidents/{id}` | Incident timeline and affected payments |
-| `GET` | `/api/v1/recovery-cases` | Prioritised recovery queue |
-| `GET` | `/api/v1/recovery-cases/{id}` | Full recovery and agent trace |
+| `GET` | `/recovery/dashboard/incidents` | Incidents |
+| `GET` | `/recovery/dashboard/cases` | Recovery queue with total and pages; by shop and order number (section 32) |
+| `GET` | `/recovery/dashboard/cases/{id}` | One case |
+| `GET` | `/recovery/dashboard/summary`, `/recovery/dashboard/ledger` | Totals, and the purchases behind one total; also for a period (section 32) |
+| `GET` | `/recovery/dashboard/outcomes` | Outcomes, the newest first |
+| `GET` | `/recovery/dashboard/receipts` | Receipts of a shop, a case or a purchase (sections 32 and 33) |
 | `GET` | `/recovery/approvals` | List the protected operator approval queue |
 | `POST` | `/recovery/approvals/{id}/decision` | Approve or reject one gated action |
 | `POST` | `/merchant/customer-messages` | Signed by the shop: what a customer wrote about one purchase (section 28) |
-| `GET` | `/recovery/customer-messages` | Messages waiting for a person, or one (`message_id`, `account_id`): the reading of the rules and of an AI with the quoted words from our text, our verdict on each claim, what came of asking an AI (`ai_outcome`), and what a person still decides (`person_decides`, `contact`) |
+| `GET` | `/recovery/customer-messages` | Messages waiting for a person, or one (`message_id`, `account_id`): the reading of the rules and of an AI with the quoted words from our text, our verdict on each claim, what came of asking an AI (`ai_outcome`), and what a person still decides (`person_decides`, `contact`). Pages, order and total: section 32 |
 | `POST` | `/recovery/customer-messages/{id}/resolve` | A person has read the message; the pause ends. `finding: "harmless"` says more: it was no stop (section 28) |
 | `GET` | `/recovery/dashboard/cases/{id}/investigations` | Investigations of a case with every checked and refused part (section 29) |
 | `GET` | `/recovery/dashboard/cases/{id}/decisions` | Decisions of a case with alternatives, sources and next look (section 30) |
 | `GET` | `/recovery/dashboard/outages`, `/recovery/dashboard/outages/{id}` | Outages with evidence, history, steps and cases; read only (section 31) |
 | `GET` | `/recovery/dashboard/decision-report` | What holds recovery, for how long, and why people are asked (section 30) |
 | `POST` | `/recovery/cases/{id}/contact-permission` | Record what the customer said: agreed to one channel, or stop |
-| `GET` | `/api/v1/metrics/recovery` | Recovery and safety metrics |
-| `POST` | `/api/v1/replay-runs` | Execute a seeded Replay Lab batch |
-| `GET` | `/api/v1/replay-runs/{id}` | Fetch replay comparison |
-| `POST` | `/api/v1/simulations/policy` | Simulate a plan against policy |
-| `POST` | `/api/v1/failure-injections` | Trigger a controlled demo failure |
 
 Mutating demonstration endpoints are disabled outside Test/Demo environments.
+
+The addresses `/api/v1/…` that stood here until 31 December 2026 were a plan and never existed.
 
 ## 23. Standard API Error Envelope
 
@@ -1530,8 +1529,29 @@ No page is built here (`DEC-133`). This is what Stage 4 can use and what is stil
 | --- | --- | --- |
 | Investigation Room (F-40) | `/recovery/dashboard/cases/{id}`, `.../purchase`, `.../investigations`, `.../decisions` | nothing in the backend is known to be missing |
 | Outage dashboard (F-41) | section 31 | nothing in the backend is known to be missing |
-| Recovery receipt (F-28, F-44) | section 33 | nothing in the backend is known to be missing |
+| Recovery receipt (F-28, F-44) | section 33, and the list of a shop below | nothing in the backend is known to be missing |
 | Two futures (feature 3) | section 34 | stored decision records inside the old runs; decisions are derived and marked so |
+
+### Lists, totals and periods (31 December 2026, T-183)
+
+All `GET`, with the reviewer token. Without the new parameters every answer is as before, with more fields.
+
+| Address | New parameters | New fields |
+| --- | --- | --- |
+| `/recovery/dashboard/receipts` | `account_id`, needed if no case or purchase is named; `limit` 1 to 100 (50), `offset` | `total_count`; for each receipt `account_id`, `amount_minor`, `currency`, `order_number`, `evidence_kind` |
+| `/recovery/customer-messages` | `offset`; `order`: `urgent_first` (as before), `oldest_first`, `newest_first` | `total_count`, `limit`, `offset` |
+| `/recovery/dashboard/cases` | `account_id`, `order_number` | `account_id`, `order_number`, `order_numbers`, `evidence_kind` |
+| `/recovery/dashboard/summary` | `since`, `until` | `since`, `until`, `period_basis`, `not_available`, `evidence_kind`, `evidence` for each total |
+| `/recovery/dashboard/ledger` | `since`, `until` | the same about the period; for each purchase `first_recorded_at`, `evidence_kind` |
+| `/recovery/dashboard/outcomes` | none | `evidence_kind` |
+
+- **Shop.** With `account_id` nothing of another shop is shown or counted. A purchase whose shop is not known is left out. The reviewer token itself is not tied to one shop (F-49).
+- **Receipts.** A shop gets the newest version of each receipt; a case or purchase gets all versions, as before. `amount_minor` is the amount of the purchase, not recovered money. **Do not add the amounts up:** after two orders were joined, a shop has two receipts of one purchase. If a receipt left its records out, these fields are null.
+- **Order number.** The search takes the beginning of a number, in any case; `%` and `_` are ordinary signs. All numbers of a joined purchase find its case. Shown first: the own number of the purchase, then one from a confirmed report of the shop, then one that a payment names.
+- **Period.** `since <= time < until`, each with a time zone, or 422. `period_basis` is `first_ledger_entry`: when the ledger first recorded the result. Amounts are the ones known now, so an old period can still change: a later refund lowers the amount, a full refund takes the purchase out, and so does a second payment for as long as nobody has settled it.
+- **Only known for now:** money at risk, possible double payments, open outcomes and incidents. With a period they are null, and `not_available` says `only_known_for_now`. The ledger refuses a period for them (422).
+- **`evidence_kind`:** `razorpay_test` (an order of a Test Mode run of the Payment Lab), `verified_replay`, `simulated_events`, `provider_events` (Razorpay reported it; **nothing stored says whether Test Mode or live**), `mixed`, `unknown`, or null for an empty total.
+- Pages move if something new comes in or is closed between two calls. The outcomes have no period.
 
 ## 33. Receipts of whole recoveries
 
@@ -1592,7 +1612,7 @@ All read only.
 
 | Address | Who |
 | --- | --- |
-| `GET /recovery/dashboard/receipts?recovery_case_id=…` or `?purchase_id=…` | reviewer token |
+| `GET /recovery/dashboard/receipts?account_id=…`, `?recovery_case_id=…` or `?purchase_id=…` | reviewer token |
 | `GET /recovery/dashboard/receipts/{id}` | reviewer token |
 | `GET /recovery/dashboard/receipts/{id}/verification?expected_sha256=…` | reviewer token |
 | `POST /merchant/recovery-receipts/query` with `{"question": "recovery_receipts", "order_id" or "receipt_id", "expected_sha256"}` | a shop, signed as in section 28. Only its own account |
@@ -1621,7 +1641,7 @@ bank and luck for every approach. Nothing was played again. The API reads only t
 
 ## 35. Why a payment failed
 
-Code: `app/domain/payments/diagnosis.py` (neutral) and `app/integrations/razorpay/error_catalog.py` (Razorpay's table, read on 25 December 2026). **No decision uses it yet** (`AR-02`, M4), and no address returns it.
+Code: `app/domain/payments/diagnosis.py` (neutral) and `app/integrations/razorpay/error_catalog.py` (Razorpay's table, read on 25 December 2026). **No decision uses it yet** (`AR-02`, M4). `GET /recovery/dashboard/cases/{id}/looks` shows it.
 
 | Part | Comes from | May never |
 | --- | --- | --- |

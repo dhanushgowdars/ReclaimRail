@@ -3138,3 +3138,27 @@ F-06, F-24, F-27, EFF-10, AR-05, AR-11, EFF-03, EFF-08; T-135, T-137, T-173. Bas
 **Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The tests run in the job for the studies.
 
 **Not run:** Razorpay, a model, e-mail or SMS, Windows, EFF-05, Stage 2.6.
+
+## 31 December 2026: the three places of T-180
+
+**Start:** owner, 31 December 2026 (`DEC-295`). Base `5a9c21b`, branch `claude/t-180-lock-order`; the branch of T-181 was joined with a normal merge for the documents. Requirements F-27, F-34; T-180.
+
+**Asked first: is it real?** Two real services, each stopped at its first lock; the test asks PostgreSQL whether the other one waits. All three places can end in a deadlock.
+
+| Place | Partner | Old code | Now |
+| --- | --- | --- | --- |
+| (a) round over waiting cases | join of two orders | 4 of 4 | 0 |
+| (c) reminder | look at a report of the shop | 3 of 4 | 0 |
+| (b) payment event, or the answer of a payment check | join, making a link, planning | 12 of 12 | not changed |
+
+A join cannot meet the reminder: while it waits, the rules refuse the reminder. This was run, too.
+
+**Why (b) is not changed.** With only the signed events taking the case first, the event and the payment check ended each other in 1 of 2 orders, where today it is 0 of 2. With both, the case stays locked while Razorpay is asked, up to 10 seconds, and a "stop" of the customer needs that lock. The reproduction is not committed, because it fails on purpose.
+
+**Checks** (TEST, PostgreSQL, simulated Razorpay): 9 new tests; at the end one state, one plan, right amounts, a valid audit chain, nothing left open. Neighbours, all passed: 46 files with 1,187 tests, and 113 of three more files that use the changed code. `ruff`, `mypy app`: clean.
+
+**The independent review** (one other session) found nothing wrong in (a) and (c), and agrees about (b). It found a fourth pair, (d), that is older. One new test waited without end on the old code; now it fails after 30 seconds.
+
+**Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The two new test files run in the backend parts of CI by themselves, with their times in the list.
+
+**Not run:** a model, Razorpay, e-mail or SMS, EFF-05, Stage 2.6, the random stories (GitHub Actions only).

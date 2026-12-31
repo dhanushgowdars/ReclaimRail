@@ -148,7 +148,8 @@ async def test_a_first_message_that_changed_meanwhile_is_left_to_the_next_round(
     changed = {"id": uuid4(), "sequence_number": 9, "idempotency_key": uuid4().hex}
     later = {name: getattr(first, name) for name in names} | changed | {"completed_at": at(5)}
 
-    async with shop.sessions() as holder:
+    # With the old order the reminder would hold the case and wait for us, and we for the case.
+    async with asyncio.timeout(30), shop.sessions() as holder:
         await holder.get_one(RecoveryAction, first.id, with_for_update=True)
         pid = await holder.scalar(select(func.pg_backend_pid()))
         assert pid is not None

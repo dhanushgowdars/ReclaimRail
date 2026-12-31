@@ -89,7 +89,7 @@ class Door:
     def _keep(self, way: Way, headers: Mapping[str, str], body: bytes, status: int) -> str:
         raw = json.loads(body)
         labels = {kind: self.store.label(name) for kind, name in names_in(raw).items()}
-        copy = redaction.event(raw, self.store.label)
+        copy = redaction.event(raw, self.store.label_of_text)
         ours = raw.get("account_id") == self.account_id
         self.store.add(
             "event",

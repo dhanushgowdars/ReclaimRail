@@ -667,7 +667,9 @@ The times are added up from the waiting times above. Nobody has measured them.
 Copy the whole block. Put the commit in the place of `<COMMIT>`: `main` at or after the merge that contains this section.
 
 **Was phase 0 done with a `main` from before T-181 was corrected** (its section 5.5 has only one refund)? It stays valid, but **do not begin phase 1 with that version**: its tools
-hide which link a payment names, know no `look P6 later`, and keep none of ReclaimRail's own answers. After the merge repeat only this, in the same folder:
+hide which link a payment names, know no `look P6 later`, and keep none of ReclaimRail's own answers. After the merge give the session on the laptop **the whole block below once more** and
+say that phase 0 was done before, with which commit. It must read the runbook again: the block that it holds knows neither the two refunds of 5.5 nor `look P6 later`. Then it repeats only
+this, in the same folder:
 
 1. 0.3: `git status --short --branch`, then `git pull --ff-only` on `main`. In a second folder of 2.1 (`git worktree`): `git fetch origin`, then `git switch --detach origin/main`.
 2. 0.4: `npm.cmd ci` and `uv sync --locked --group dev`. Other work may have been merged too.
@@ -679,6 +681,7 @@ hide which link a payment names, know no `look P6 later`, and keep none of Recla
 
 ````text
 You work in the repository ReclaimRail on my Windows laptop. Task: prepare and accompany ONE Razorpay Test Mode run.
+This text replaces every earlier version of it, and an earlier reading of the runbook does not count.
 The runbook is docs/product/TEST-MODE-RUN.md. Read it completely, then AGENTS.md and docs/INVARIANTS.md. The runbook has the
 exact commands; "R 2.3" below means section 2.3 there. Use Windows PowerShell. Expected commit: <COMMIT> or a later main.
 

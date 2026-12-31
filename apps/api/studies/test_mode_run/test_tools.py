@@ -374,6 +374,8 @@ def test_a_look_at_a_payment_keeps_total_list_and_times(asking: tuple[Store, Any
         }
     ]
     assert kept.known()["R1"] == "rfnd_Invented000001"
+    read = "\n".join(answers.answers(kept.lines()))
+    assert read.count("10:05:36 UTC  answer, later: Rs 24.68, holds rfnd_***000001") == 2
     assert not any(leak in kept.evidence.read_text() for leak in LEAKS)
     # The next look is another one. A time that cannot be read is no time.
     Answering.headers_of_razorpay = {"Date": "soon"}
@@ -487,32 +489,46 @@ def looked(
     totals: tuple[int, int],
     *listed: dict[str, Any],
 ) -> None:
-    """The three answers of one look, by Razorpay's clock."""
-    at = datetime.fromtimestamp(FAILED_AT + second, UTC)
+    """The three answers of one look."""
     for body in (
         payment(amount_refunded=totals[0]),
         {"items": list(listed)},
         payment(amount_refunded=totals[1]),
     ):
-        copy = redaction.answer(body)
-        kept.add(
-            "answer",
-            look=number,
-            label="P1",
-            moment=moment,
-            status=200,
-            their_time=at.isoformat(),
-            redacted_copy=copy,
-        )
+        answered(kept, number, moment, body, asked=second, came=second, their=int(second))
+
+
+def answered(
+    kept: Store,
+    number: int | None,
+    moment: str,
+    body: dict[str, Any],
+    *,
+    asked: float,
+    came: float,
+    their: int | None,
+    label: str = "P1",
+) -> None:
+    """One question and its answer. ``their``: the second that Razorpay named, if it named one.
+    ``number``: None as in an older version of the tool."""
+
+    def at(second: float) -> str:
+        return datetime.fromtimestamp(FAILED_AT + second, UTC).isoformat()
+
+    about = {"label": label, "moment": moment} | ({} if number is None else {"look": number})
+    kept.add("question", at=at(asked), **about)
+    kept.add(
+        "answer",
+        at=at(came),
+        status=200,
+        their_time=None if their is None else at(their),
+        redacted_copy=redaction.answer(body),
+        **about,
+    )
 
 
 def said_about(kept: Store, *verified: dict[str, Any]) -> str:
-    # The invented times are not the ones at which this test runs. So both clocks are made equal.
-    lines = [
-        line | {"at": line["their_time"]} if line.get("their_time") else line
-        for line in kept.lines()
-    ]
-    return "\n".join(answers.answers(lines, list(verified)))
+    return "\n".join(answers.answers(kept.lines(), list(verified)))
 
 
 def test_two_refunds_side_by_side_are_told_apart_in_every_total(tmp_path: Path) -> None:
@@ -527,7 +543,7 @@ def test_two_refunds_side_by_side_are_told_apart_in_every_total(tmp_path: Path) 
     told(kept, "processed", 12, 49_900, large | {"status": "processed"})
     said = said_about(kept)
     one, other = "rfnd_***000001", "rfnd_***000002"
-    assert f"refund {one} of Rs 199.00, made 10:05:36: pending, then processed" in said
+    assert f"refund {one} of Rs 199.00, made 10:05:36: seen as pending, processed" in said
     assert f"10:05:40 UTC  event refund.created: Rs 199.00, holds {one}\n" in said
     assert f"10:05:48 UTC  event refund.processed: Rs 499.00, holds {one} and {other}" in said
     assert f"{one} and {other} open side by side: yes" in said
@@ -542,7 +558,7 @@ def test_a_total_from_the_second_of_the_other_refund_proves_nothing(tmp_path: Pa
     told(kept, "created", 0, 19_900, refund(1, amount=19_900, created_at=FAILED_AT))
     told(kept, "created", 0, 49_900, refund(2, amount=30_000, created_at=FAILED_AT))
     said = said_about(kept)
-    assert "after both were made: NOT SEEN. Of 1 more it cannot be said: the same second" in said
+    assert "after both were made: NOT SEEN. Of 1 more it cannot be said: too close in time" in said
 
 
 @pytest.mark.parametrize(
@@ -566,7 +582,8 @@ def test_equal_refunds_are_not_told_apart(tmp_path: Path) -> None:
     said = said_about(kept)
     assert "it can be explained with and without the refund that failed" in said
     assert "whether list and total agree cannot be said: more than one mix" in said
-    assert "NOT SEEN in 1 answers. That does not say that it never happens. Of 1 more it" in said
+    assert "NOT SEEN in 2 answers. That does not say that it never happens" in said
+    assert "What 2 of them hold cannot be said" in said
 
 
 @pytest.mark.parametrize(
@@ -628,7 +645,8 @@ def test_what_was_asked_around_a_failure_is_shown_with_its_times(tmp_path: Path)
     assert "look 'before', 1:10 before the failure: total Rs 0.00, list: empty" in said
     assert "look 'after', 0:00 from the failure, which was first cannot be said" in said
     assert "0:03 after the failure: total Rs 0.00, list: rfnd_***000001 failed" in said
-    assert "(T-174): NOT SEEN in 1 answers" in said
+    assert "(T-174): NOT SEEN in 2 answers" in said
+    assert "Whether 2 more were asked for after it cannot be said" in said
     assert "5 minutes after the failure (T-173): NOT SEEN" in said
     assert "ReclaimRail's own questions: NOT SEEN, run 'verify' first" in said
 
@@ -637,7 +655,7 @@ def test_what_was_asked_around_a_failure_is_shown_with_its_times(tmp_path: Path)
     assert "(T-173): yes, the last total was Rs 0.00" in said
     assert "question began, 0:00 from the failure, which was first cannot be said" in said
     assert "question began, 0:20 after the failure: total Rs 24.68, holds rfnd_***000001" in said
-    assert "(T-174): 1 of 3, the last one 20 s after it" in said
+    assert "(T-174): 1 of 5, the last one at least 20 s after it" in said
     assert "10:20:00 UTC  verify: cannot_be_checked (newest_answer_may_be_old)" in said
 
 
@@ -652,6 +670,170 @@ def test_without_the_time_of_a_failure_or_of_razorpay_no_order_is_claimed(tmp_pa
     assert "of this computer and of Razorpay: NOT SEEN" in said
     assert "1:00 from the failure, which was first cannot be said: total Rs 24.68" in said
     assert "(T-174): NOT SEEN in 0 answers" in said
+
+
+def test_open_side_by_side_is_only_said_if_an_end_or_a_list_shows_it(tmp_path: Path) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    small = refund(1, amount=19_900, status="pending", created_at=FAILED_AT)
+    large = refund(2, amount=30_000, status="pending", created_at=FAILED_AT + 3 * 3600)
+    told(kept, "created", 0, 19_900, small)
+    told(kept, "created", 3 * 3600, 49_900, large)
+    # The end of the first may have been hours before, and its event was lost.
+    assert "open side by side: cannot be said" in said_about(kept)
+    looked(kept, 1, 3 * 3600 + 5, "during", (49_900, 49_900), small, large)
+    assert "open side by side: yes" in said_about(kept)
+    # An event says the opposite of the list.
+    told(kept, "processed", 60, 19_900, small | {"status": "processed"})
+    assert "open side by side: cannot be said" in said_about(kept)
+
+
+def test_a_total_that_was_read_a_moment_late_is_no_part_of_a_refund(tmp_path: Path) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    one = refund(1, amount=19_900, created_at=FAILED_AT)
+    told(kept, "created", 0, 49_900, one)
+    told(kept, "created", 4, 49_900, refund(2, amount=30_000, created_at=FAILED_AT + 4))
+    said = said_about(kept)
+    assert "or one that nobody named: none in what was seen" in said
+    assert (
+        "10:05:36 UTC  event refund.created: Rs 499.00, holds rfnd_***000001 and rfnd_***000002 "
+        "(made shortly after)" in said
+    )
+    # A minute is more than a moment.
+    kept = Store(tmp_path / "later", TEST_MODE)
+    told(kept, "created", 0, 49_900, one)
+    told(kept, "created", 60, 49_900, refund(2, amount=30_000, created_at=FAILED_AT + 60))
+    said = said_about(kept)
+    assert "what it holds cannot be said: only a refund that was made later would fit" in said
+    assert "or one that nobody named: none in what was seen" in said
+
+
+@pytest.mark.parametrize(
+    ("asked", "expected"),
+    [
+        (-0.5, "(T-174): NOT SEEN in 0 answers"),
+        # The failure is a whole second, so half a second is not certainly after it.
+        (0.5, "(T-174): NOT SEEN in 0 answers"),
+        (1.0, "(T-174): 1 of 1, the last one at least 1 s after it"),
+    ],
+)
+def test_only_a_question_that_left_after_the_failure_shows_an_old_answer(
+    tmp_path: Path, asked: float, expected: str
+) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    told(kept, "failed", 0, 0, refund(status="failed"))
+    body = payment(amount_refunded=2_468)
+    answered(kept, 1, "after", body, asked=asked, came=2.0, their=2)
+    said = said_about(kept)
+    assert expected in said
+    assert ("Whether 1 more were asked for after it cannot be said" in said) is (asked < 1)
+    assert ("which was first cannot be said: total Rs 24.68" in said) is (asked < 1)
+
+
+def test_a_total_that_changes_within_a_look_is_told_with_its_end(tmp_path: Path) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    told(kept, "failed", 0, 2_468, refund(status="failed"))
+    looked(kept, 1, 400, "later", (2_468, 0), refund(status="failed"))
+    said = said_about(kept)
+    assert "(T-173): yes, the last total was Rs 0.00. It changed while we asked" in said
+    assert "after the failure: total Rs 24.68, then Rs 0.00, list" in said
+    assert "(T-174): 1 of 2, the last one at least 400 s after it" in said
+
+
+def test_every_verify_counts_and_each_stored_answer_once(tmp_path: Path) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    told(kept, "failed", 0, 0, refund(status="failed"))
+    # So that the clocks can be compared.
+    looked(kept, 1, 3, "after", (0, 0), refund(status="failed"))
+    first = verified(own_question(20, 2_468), own_question(40, 0))
+    second = verified(own_question(40, 0))
+    # The same payment also stands in another purchase.
+    second["purchases"] *= 2
+    said = said_about(kept, first, second)
+    assert said.count("ReclaimRail's own question began") == 2
+    assert "(T-174): 1 of 4, the last one at least 20 s after it" in said
+
+
+def test_without_the_time_of_razorpay_a_look_is_not_put_beside_a_refund(tmp_path: Path) -> None:
+    """The clock of this computer is a minute ahead: the look came 30 seconds before R2."""
+    small = refund(1, amount=19_900, created_at=FAILED_AT)
+    large = refund(2, amount=30_000, created_at=FAILED_AT + 100)
+    body = payment(amount_refunded=19_900)
+    kept = Store(tmp_path, TEST_MODE)
+    told(kept, "created", 0, 19_900, small)
+    told(kept, "created", 100, 49_900, large)
+    answered(kept, 1, "during", body, asked=130, came=130.2, their=None)
+    said = said_about(kept)
+    assert "after both were made: NOT SEEN. Of 1 more it cannot be said" in said
+    assert "10:07:46 UTC (clock of this computer)  answer, during: Rs 199.00" in said
+    # Another look shows how far the clocks are apart. Then it was before.
+    answered(kept, 4, "during", body, asked=80, came=80.2, their=20)
+    assert "after both were made: NOT SEEN\n" in said_about(kept)
+
+
+def test_answers_that_do_not_name_their_look_are_not_mixed(tmp_path: Path) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    told(kept, "failed", 0, 0, refund(status="failed"))
+    other = {"id": "pay_Invented000002", "amount_refunded": 5_000}
+    for number, label, body in (
+        (None, "P1", payment(amount_refunded=0)),
+        (None, "P2", payment(**other)),
+        # Two windows at the same moment give both looks one number.
+        (7, "P1", payment(amount_refunded=0)),
+        (7, "P2", payment(**other)),
+        (7, "P1", {"items": [refund(status="failed")]}),
+        (7, "P1", payment(amount_refunded=0)),
+    ):
+        answered(kept, number, "after", body, asked=9, came=9, their=9, label=label)
+    said = said_about(kept)
+    assert said.count("look 'after'") == 1
+    assert "total Rs 0.00, list: rfnd_***000001 failed. list and total agree" in said
+    assert "Rs 50.00" not in said
+    assert "2 answers do not name their look, so their lists and totals cannot be compared" in said
+
+
+def test_a_total_from_before_a_failure_that_only_an_answer_shows_is_not_the_last_word(
+    tmp_path: Path,
+) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    looked(kept, 1, 5, "during", (2_468, 2_468), refund(status="pending"))
+    failed = refund(status="failed")
+    answered(kept, 4, "after", failed, asked=60, came=60, their=60, label="R1")
+    said = said_about(kept)
+    assert "still contains" not in said
+    assert "failed refund: NOT SEEN, no total is certainly from after it" in said
+    answered(kept, 5, "after", payment(amount_refunded=2_468), asked=60.1, came=60.2, their=60)
+    assert "the last total, Rs 24.68, still contains the refund that failed" in said_about(kept)
+
+
+def test_two_totals_close_in_time_have_no_last_one(tmp_path: Path) -> None:
+    kept = Store(tmp_path, TEST_MODE)
+    told(kept, "failed", 0, 0, refund(status="failed"))
+    looked(kept, 1, 3, "after", (2_468, 2_468), refund(status="failed"))
+    assert "which total after a failed refund is the last cannot be said" in said_about(kept)
+    looked(kept, 4, 60, "after", (0, 0), refund(status="failed"))
+    assert "the last total, Rs 0.00, can be explained without" in said_about(kept)
+
+
+@pytest.mark.parametrize("said", [None, "", "soon", "Fri, 31 Dec 9999 23:59:59 -1400"])
+def test_a_time_that_cannot_be_read_is_no_time(said: str | None) -> None:
+    assert look.their_time(said) is None
+
+
+def test_a_name_from_a_text_is_never_asked_for(asking: tuple[Store, Any]) -> None:
+    kept, settings = asking
+    # It has the form of a number of Razorpay, and a person may have written it.
+    gift = payment(description="#JohnSmithGift1")
+    assert redaction.entity(gift, kept.label_of_text)["description"] == "#L1"
+    with pytest.raises(look.NotAsked, match="only in the text of a payment"):
+        look.ask(kept, settings, "L1", None)
+    assert Answering.asked == [] and kept.lines() == []
+    # Once Razorpay itself shows the link, it is one.
+    assert kept.label("plink_JohnSmithGift1") == "L1"
+    assert kept.label_of_text("plink_JohnSmithGift1") == "L1"
+    assert (len(kept.known()), kept.only_in_a_text()) == (1, set())
+    Answering.replies = {"/v1/payment_links/plink_JohnSmithGift1": (200, link())}
+    look.ask(kept, settings, "L1", None)
+    assert len(Answering.asked) == 1
 
 
 def test_nothing_seen_is_not_a_no_and_kinds_are_never_mixed(tmp_path: Path) -> None:

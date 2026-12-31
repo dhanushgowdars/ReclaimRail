@@ -197,10 +197,10 @@ class Rehearsal:
 
     def label(self, name: str) -> str:
         lines = (self.files / ".runtime/test-mode-run/names.jsonl").read_text("utf-8").splitlines()
-        found = [each["label"] for each in map(json.loads, lines) if each["name"] == name]
+        found = {each["label"] for each in map(json.loads, lines) if each["name"] == name}
         if len(found) != 1:
             raise play.NotAsTold("the door did not name what it saw")
-        return str(found[0])
+        return str(found.pop())
 
     # --- The scenarios. ---
 

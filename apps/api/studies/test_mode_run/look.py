@@ -54,6 +54,9 @@ async def look(store: Store, settings: Settings, label: str, moment: str | None)
     name = store.known().get(label)
     if name is None:
         raise NotAsked(f"{label} is not known. 'list' shows what the door has seen")
+    if label in store.only_in_a_text():
+        # Whoever wrote the text, it is not proven to be the number of a link.
+        raise NotAsked(f"{label} stands only in the text of a payment. No link of Razorpay has it")
     credentials = test_mode_credentials(settings)
     if credentials is None:
         raise NotAsked("There is no Test Mode key with its secret in the settings")
@@ -84,7 +87,7 @@ async def look(store: Store, settings: Settings, label: str, moment: str | None)
                 said.append(f"{label}: no usable answer ({type(error).__name__})")
                 break
             remember(store, raw)
-            copy = redaction.answer(raw, store.label)
+            copy = redaction.answer(raw, store.label_of_text)
             store.add(
                 "answer",
                 **asked,
@@ -104,7 +107,7 @@ def their_time(said: str | None) -> str | None:
     """When Razorpay answered, by its own clock, in whole seconds. Its events use that clock too."""
     try:
         return parsedate_to_datetime(said or "").astimezone(UTC).isoformat()
-    except ValueError:
+    except (ValueError, OverflowError):
         return None
 
 

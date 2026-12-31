@@ -3,7 +3,9 @@
 In "recorded" and "shadow" it has no effect: only its own queue, receipts and counters change. In
 "assist" an answer can also add care: hold recovery of this purchase until a person has read the
 message, and ask for a look at the payment (``add_caution``). It never ends a pause or contact, and
-no payment, approval, amount or message is touched in any mode. What the rules did stays.
+no payment, approval, amount or message is touched in any mode. What the rules did stays. In
+"assist" contact with this customer also waits until the answer is there (``awaited_readings``). If
+no usable one comes, a person gets the message: silence of a provider is no "nothing found".
 
 **A reader that asks a provider needs a passed gate for exactly this reader**, and none has passed.
 ``gates`` is a parameter of the code. No setting, variable, table or request reaches it. It is asked
@@ -52,6 +54,7 @@ from app.domain.customer_messages.claims import (
     MessageReader,
     MessageReading,
     ReadingRequest,
+    ReviewReason,
     caution_for,
     pause_kind,
     with_added_caution,
@@ -70,6 +73,7 @@ from app.domain.customer_messages.privacy import (
 from app.domain.customer_messages.shadow import ShadowAnswer, shadow_answer
 from app.integrations.recorded_answers import RecordedTransport
 from app.integrations.structured_output import StructuredTransport
+from app.services.awaited_readings import is_held_for_its_reading
 from app.services.customer_message_ai_modes import (
     AIModes,
     AnswerRecord,
@@ -280,6 +284,16 @@ class _Claim:
     began: ReaderMode
 
 
+@dataclass(frozen=True, slots=True)
+class _NoAnswer:
+    """The job is over, and contact waited for it. So the message goes to a person."""
+
+    job_id: UUID
+    message_id: UUID
+    purchase_id: UUID
+    reason: str
+
+
 def expected_tokens(text: str, policy: AIReadingPolicy) -> int:
     """On the careful side: the second run used about 1,000 tokens for the fixed part."""
     fixed = len(INSTRUCTION) + len(json.dumps(ANSWER_SCHEMA))
@@ -297,7 +311,7 @@ async def _claim(
     outside: OutsideReader,
     policy: AIReadingPolicy,
     now: datetime,
-) -> _Claim | JobResult | None:
+) -> _Claim | _NoAnswer | JobResult | None:
     async with session_factory.begin() as session:
         job = await session.scalar(
             select(CustomerMessageAIJob)
@@ -325,7 +339,10 @@ async def _claim(
             job.lease_token = job.lease_expires_at = None
         message = await session.get_one(CustomerMessage, job.message_id)
 
-        def fall_back(reason: str) -> JobResult:
+        async def fall_back(reason: str) -> _NoAnswer | JobResult:
+            if await _contact_waits_for_it(session, message.id, outside=outside):
+                # The purchase is locked before the job, everywhere. So this needs a new start.
+                return _NoAnswer(job.id, message.id, message.purchase_id, reason)
             _end(job, state="fell_back", reason=reason[:200], at=now)
             return JobResult.FELL_BACK
 
@@ -335,13 +352,13 @@ async def _claim(
                 message.account_id, reader_version=outside.version
             )
         if in_force.mode is AIMode.OFF:
-            return fall_back(in_force.why_off or "switched_off")
+            return await fall_back(in_force.why_off or "switched_off")
         if now >= job.give_up_at:
-            return fall_back(f"gave_up_after:{job.reason or 'waiting'}")
+            return await fall_back(f"gave_up_after:{job.reason or 'waiting'}")
         if job.attempt_count >= policy.max_attempts:
-            return fall_back(job.reason or "no_attempts_left")
+            return await fall_back(job.reason or "no_attempts_left")
         if message.text is None or message.text_expires_at <= now:
-            return fall_back("text_deleted")
+            return await fall_back("text_deleted")
         if (rest := await resting(session, outside.provider, at=now)) is not None:
             until, job.reason = rest
             job.next_attempt_at = min(until, job.give_up_at)
@@ -349,7 +366,7 @@ async def _claim(
         try:
             prepared = prepare_for_model(message.text)
         except NotSafeToSendError as error:
-            return fall_back(f"not_sent:{error.reason}")
+            return await fall_back(f"not_sent:{error.reason}")
         root_id = await session.scalar(
             select(func.coalesce(Purchase.joined_into_id, Purchase.id)).where(
                 Purchase.id == message.purchase_id
@@ -369,7 +386,7 @@ async def _claim(
             at=now,
         )
         if over is not None:
-            return fall_back(f"limit_reached:{over.name}")
+            return await fall_back(f"limit_reached:{over.name}")
         job.attempt_count += 1
         job.state, job.reason, job.lease_token = "running", None, uuid4()
         job.lease_expires_at = job.next_attempt_at = now + policy.timeout + LEASE_MARGIN
@@ -404,6 +421,57 @@ async def _claim(
 
 
 # --- 3. Finish. --------------------------------------------------------------------------------
+
+
+async def _contact_waits_for_it(
+    session: AsyncSession, message_id: UUID, *, outside: OutsideReader
+) -> bool:
+    """Asked while the job is still open. In doubt: yes.
+
+    A gate that is missing, or a person who switched the mode off, is a decision to let the rules
+    act alone. Nothing is handed over then.
+    """
+    if not outside.mode.adds_care or outside.missing():
+        return False
+    try:
+        async with without_long_waits(session):
+            return await is_held_for_its_reading(session, message_id)
+    except SQLAlchemyError as error:
+        LOGGER.error("Whether contact waits cannot be read: %s", type(error).__name__)
+        return True
+
+
+async def _end_without_answer(
+    session_factory: SessionFactory,
+    *,
+    over: _NoAnswer,
+    outside: OutsideReader,
+    policy: AIReadingPolicy,
+    now: datetime,
+) -> JobResult:
+    """The wait ends, and in the same transaction the message waits for a person instead."""
+    async with session_factory.begin() as session:
+        subject = await lock_subject(session, over.purchase_id)
+        job = await session.get_one(CustomerMessageAIJob, over.job_id, with_for_update=True)
+        if job.state != "queued" or job.next_attempt_at > now:
+            return JobResult.TOO_LATE
+        _end(job, state="fell_back", reason=over.reason[:200], at=now)
+        await add_caution(
+            session,
+            message_id=over.message_id,
+            reader=outside.version,
+            subject=subject,
+            caution=NOBODY_READ_IT,
+            at=now,
+            pause_limit=policy.pause_limit,
+        )
+        return JobResult.FELL_BACK
+
+
+# As if the model had said that it did not understand.
+NOBODY_READ_IT: Final = Caution(
+    stop_contact=False, check_payment=False, review=(ReviewReason.NOT_UNDERSTOOD,)
+)
 
 
 def _side(
@@ -591,7 +659,11 @@ async def _finish(
 
         ai_checked = checked(reading)
         assists = reading is not None and await _may_add_care(session, claim=claim, outside=outside)
-        saved = await save_reading(
+        # The answer is missing or may not count, and contact waited for it.
+        unanswered = not assists and await _contact_waits_for_it(
+            session, claim.message_id, outside=outside
+        )
+        await save_reading(
             session,
             message_id=claim.message_id,
             reader=outside.reader.name,
@@ -609,20 +681,24 @@ async def _finish(
             .where(CustomerMessage.id == claim.message_id)
             .values(promise_looked_at=None),
         )
-        if reading is None:
-            _end(job, state="fell_back", reason=attempt.failure, at=now)
-            return JobResult.FELL_BACK
         changed: tuple[str, ...] = ()
-        if assists and saved:
+        if unanswered or assists:
             changed = await add_caution(
                 session,
                 message_id=claim.message_id,
                 reader=outside.version,
                 subject=subject,
-                caution=caution_for(reading, ai_checked),
+                caution=(
+                    NOBODY_READ_IT
+                    if unanswered or reading is None
+                    else caution_for(reading, ai_checked)
+                ),
                 at=now,
                 pause_limit=policy.pause_limit,
             )
+        if reading is None:
+            _end(job, state="fell_back", reason=attempt.failure, at=now)
+            return JobResult.FELL_BACK
         mode = AIMode.ASSIST if assists else AIMode.SHADOW
         rules = read_by_rules(claim.request.text)
         receipt: dict[str, object] = {
@@ -679,6 +755,10 @@ async def run_next_reading(
 ) -> JobResult | None:
     """Work on the job that waits longest. None: nothing is due."""
     claim = await _claim(session_factory, outside=outside, policy=policy, now=clock())
+    if isinstance(claim, _NoAnswer):
+        return await _end_without_answer(
+            session_factory, over=claim, outside=outside, policy=policy, now=clock()
+        )
     if not isinstance(claim, _Claim):
         return claim
     attempt = await attempt_reading(outside.reader, claim.request, timeout=policy.timeout)

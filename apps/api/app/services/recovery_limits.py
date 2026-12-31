@@ -47,6 +47,7 @@ from app.domain.recovery import (
     RecoveryPolicyDecision,
 )
 from app.domain.recovery.contracts import PaymentTruthState
+from app.services.awaited_readings import a_reading_is_awaited
 from app.services.contact_permission_service import known_people, possible_stop_waits
 from app.services.order_registration_facts import load_registered_orders
 from app.services.outage_resumption import load_outage_resume_at
@@ -134,9 +135,10 @@ class PurchaseRecoveryLimits:
     customer_message_count: int = 0
     dispute_reported: bool = False
     # A message waits for a person: one of this purchase, or one of the same customer about
-    # another purchase at this shop that may be a stop.
+    # another purchase at this shop that may be a stop. Or a model that may add care still reads
+    # one of them.
     customer_message_open: bool = False
-    # Only the first of the two.
+    # Only the first of these.
     own_message_open: bool = False
     customer_asked_to_stop: bool = False
     order_registration_open: bool = False
@@ -225,6 +227,14 @@ async def load_purchase_recovery_limits(
     outside = await load_outside_collection(session, purchase_id)
     contacts = [at for at in (last_contact, outside.last_message_at) if at is not None]
     own_message = await customer_message_is_open(session, purchase_id)
+    # Razorpay's answer may have left the payment without the name of its shop.
+    shop_id = account_id or await session.scalar(
+        select(Purchase.account_id).where(Purchase.id == purchase_id)
+    )
+    people = (
+        *(await known_people(session, purchase_id)),
+        *((writing_to,) if writing_to is not None else ()),
+    )
     return PurchaseRecoveryLimits(
         recovery_attempt_count=int(attempts),
         last_customer_contact_at=max(contacts, default=None),
@@ -238,15 +248,9 @@ async def load_purchase_recovery_limits(
         customer_message_count=int(messages or 0) + int(asked_the_shop or 0) + outside.messages,
         dispute_reported=await dispute_is_reported(session, purchase_id),
         customer_message_open=own_message
-        or await possible_stop_waits(
-            session,
-            # Razorpay's answer may have left the payment without the name of its shop.
-            account_id=account_id
-            or await session.scalar(select(Purchase.account_id).where(Purchase.id == purchase_id)),
-            people=(
-                *(await known_people(session, purchase_id)),
-                *((writing_to,) if writing_to is not None else ()),
-            ),
+        or await possible_stop_waits(session, account_id=shop_id, people=people)
+        or await a_reading_is_awaited(
+            session, purchase_id=purchase_id, account_id=shop_id, people=people
         ),
         own_message_open=own_message,
         customer_asked_to_stop=await _customer_asked_to_stop(session, purchase_id),

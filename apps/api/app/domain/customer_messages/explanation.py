@@ -79,6 +79,7 @@ REPLAYED: Final = "A saved answer was played back. No model was asked. It change
 STOP: Final = "Contact about this payment has ended."
 STOP_UNTIL_A_NEW_YES: Final = "This message ended contact. A person recorded a new yes later."
 WAITS_FOR_THE_DAY: Final = "Contact waits for the day that the customer named."
+WAITS_FOR_THE_MODEL: Final = "Contact waits until the model has answered."
 
 # For the place where the customer wrote, never as a new message. Nothing here confirms a payment
 # or promises a refund. The second sentence is the one that the sample shop shows already.
@@ -160,6 +161,8 @@ class MessageState:
     unread: tuple[str, ...]
     # A person has said whether it is a stop.
     decided_about_stop: bool = False
+    # Contact waits because a model that may add care has not answered.
+    waits_for_the_model: bool = False
 
 
 def _detected(rules: Sequence[ReadClaim], model: Sequence[ReadClaim]) -> tuple[Detected, ...]:
@@ -222,6 +225,8 @@ def _next_step(state: MessageState) -> str:
         return "Confirm the day that the customer names, or refuse it."
     if state.contact == "ended":
         return "Nothing. Contact about this payment has ended."
+    if state.waits_for_the_model and state.contact == "waits":
+        return "Nothing yet. If no usable answer comes, a person gets this message."
     if state.contact == "waits":
         return "Nothing. Contact waits for the day that the customer named."
     return "Nothing. The usual rules go on."
@@ -265,7 +270,7 @@ def explain(
     if state.needs_person:
         done.append("No new link or message for this purchase until a person has read it.")
     elif state.contact == "waits":
-        done.append(WAITS_FOR_THE_DAY)
+        done.append(WAITS_FOR_THE_MODEL if state.waits_for_the_model else WAITS_FOR_THE_DAY)
     if state.replayed:
         ai = REPLAYED
     elif state.ai_outcome is not ReaderOutcome.READ:
@@ -274,9 +279,13 @@ def explain(
         ai = COMPARED
     else:
         ai = ASKED_FOR_CARE if state.added else ADDED_NOTHING
+    added_by_model = (
+        " Only the model saw this."
+        if state.ai_outcome in {ReaderOutcome.READ, ReaderOutcome.ABSTAINED} and state.assisted
+        else " No answer of the model could be used, so a person looks."
+    )
     why = [
-        WHY[ReviewReason(item)]
-        + (" Only the model saw this." if item in state.ai_review_reasons else "")
+        WHY[ReviewReason(item)] + (added_by_model if item in state.ai_review_reasons else "")
         for item in (state.review_reasons if state.needs_person else ())
     ]
     if "is_it_a_stop" in state.questions and ReviewReason.UNSURE_STOP not in state.review_reasons:

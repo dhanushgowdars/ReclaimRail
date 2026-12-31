@@ -48,6 +48,7 @@ from tests.test_a_join_beside_a_waiting_case_integration import (
     CLAIMS_A_CASE,
     due_minute,
     look_again,
+    outage,
 )
 from tests.test_a_join_beside_the_ledger_worker_integration import (
     LOCKS_ACTION_OR_CASE,
@@ -62,8 +63,8 @@ from tests.test_a_payment_event_beside_a_recovery_integration import (
 )
 from tests.test_customer_message_integration import say
 from tests.test_payment_check_schedule_integration import listed
-from tests.test_purchase_investigation_integration import UNCERTAIN
 from tests.test_purchase_recovery_integration import (
+    AMOUNT,
     FakeOrders,
     Shop,
     at,
@@ -71,6 +72,7 @@ from tests.test_purchase_recovery_integration import (
     shop,
 )
 from tests.test_recovery_decision_integration import intake, my_case
+from tests.test_refund_finality_integration import answer_of, money, refund
 
 __all__ = ["shop", "stopping"]
 pytestmark = pytest.mark.asyncio
@@ -301,6 +303,20 @@ async def test_an_answer_that_is_ahead_of_the_event_counts(shop: Shop) -> None:
     assert (await shop.purchase()).status == "paid"
 
 
+async def test_an_older_answer_does_not_take_a_refund_back(shop: Shop) -> None:
+    """A refund of a part changes no state. Its time shows that the answer is older."""
+    await shop.webhook("a", "captured", 0)
+    await mark_orders_checked(shop)
+    provider = Razorpay(payments=(answer_of(shop, "a", 0),), sessions=shop.sessions)
+    half = AMOUNT // 2
+    provider.meanwhile = lambda: refund(
+        shop, "a", "processed", 3.1, amount=half, told=half, refund_id="a", made=3.1
+    )
+    await check(shop, provider, 3)
+    assert provider.asked == 1
+    assert await money(shop, "a") == ("captured", half, 0, 0)
+
+
 @pytest.mark.parametrize("asks", ["the check", "the lab"])
 async def test_an_older_answer_about_another_payment_of_the_order(shop: Shop, asks: str) -> None:
     await shop.webhook("a", "failed", 0)
@@ -442,12 +458,18 @@ async def test_an_event_and_an_answer_never_end_each_other(
         answered = asyncio.Event()
         provider.meanwhile = answered.wait
         checking = asyncio.ensure_future(check(shop, provider, 3))
-        while not provider.asked:
-            await asyncio.sleep(0.01)
+        async with asyncio.timeout(20):
+            while not provider.asked:
+                await asyncio.sleep(0.01)
         event = asyncio.ensure_future(stopped.webhook("a", "captured", 3.1))
-        await asyncio.wait_for(meeting.holds.wait(), 20)
-        answered.set()
-        done = await meet(shop, meeting, event, checking)
+        try:
+            await asyncio.wait_for(meeting.holds.wait(), 20)
+            answered.set()
+            done = await meet(shop, meeting, event, checking)
+        finally:
+            answered.set()
+            meeting.go_on.set()
+            await asyncio.wait({event, checking}, timeout=30)
     assert not [item for item in done if isinstance(item, BaseException)], done
     after = await stored(shop, case_id)
     # Both say the same. Each is written down once, and nothing is counted twice.
@@ -462,31 +484,35 @@ async def test_a_check_and_a_round_over_waiting_cases_never_end_each_other(
     shop: Shop, stopping: tuple[Meeting, Sessions], first: str
 ) -> None:
     """T-180, d: the round holds the case and wants the row of the checks. It needs two workers."""
-    await shop.webhook("a", "failed", 0, extra=UNCERTAIN)
-    await shop.allow_contact()
-    await intake(shop, 2)
-    case_id = await my_case(shop)
-    # Checked once, so there is a row that both want.
-    await check(shop, razorpay(shop, ("a", "failed")), 3)
-    minute = await due_minute(shop, case_id)
-    meeting, sessions = stopping
-    stopped, provider = replace(shop, sessions=sessions), razorpay(shop, ("a", "captured"))
-    if first == "the check":
-        meeting.at = LOCKS_THE_CHECKS
-        done = await meet(
-            shop,
-            meeting,
-            check(stopped, provider, minute),
-            look_again(shop.sessions, case_id, minute),
-        )
-    else:
-        meeting.at = CLAIMS_A_CASE
-        done = await meet(
-            shop,
-            meeting,
-            look_again(sessions, case_id, minute),
-            check(shop, provider, minute),
-        )
+    async with outage(shop):
+        await shop.webhook("a", "failed", 0)
+        await shop.allow_contact()
+        await intake(shop, 2)
+        case_id = await my_case(shop)
+        # Checked once, so there is a row that both want.
+        await check(shop, razorpay(shop, ("a", "failed")), 3)
+        # The case is decided anew with that answer. From then on it waits for the same reasons,
+        # and only then the round asks about the payments with the case in hand.
+        await look_again(shop.sessions, case_id, await due_minute(shop, case_id))
+        minute = await due_minute(shop, case_id)
+        meeting, sessions = stopping
+        stopped, provider = replace(shop, sessions=sessions), razorpay(shop, ("a", "captured"))
+        if first == "the check":
+            meeting.at = LOCKS_THE_CHECKS
+            done = await meet(
+                shop,
+                meeting,
+                check(stopped, provider, minute),
+                look_again(shop.sessions, case_id, minute),
+            )
+        else:
+            meeting.at = CLAIMS_A_CASE
+            done = await meet(
+                shop,
+                meeting,
+                look_again(sessions, case_id, minute),
+                check(shop, provider, minute),
+            )
     assert not [item for item in done if isinstance(item, BaseException)], done
     assert provider.asked == 1
     after = await stored(shop, case_id)

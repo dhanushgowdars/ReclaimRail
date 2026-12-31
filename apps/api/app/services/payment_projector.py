@@ -23,7 +23,7 @@ from app.domain.payments import (
     decide_settled_transition,
 )
 from app.domain.recovery.contracts import PaymentEvidenceSource, PaymentTruthState
-from app.services.original_order_credit import lock_recovery_of_order
+from app.services.payment_locks import lock_payment_after_its_recovery
 from app.services.payment_refund_service import hear_refunds
 from app.services.payment_truth_service import record_webhook_transition_truth
 from app.services.purchase_service import (
@@ -36,6 +36,10 @@ from app.services.shop_identity_service import let_the_event_name_the_shop
 
 class PaymentProjectionConflictError(ValueError):
     """Raised when events disagree about immutable payment identity."""
+
+
+class PaymentMovedOnError(RuntimeError):
+    """The payment is further now than this answer of Razorpay, which was asked for before."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -362,6 +366,8 @@ async def lock_payment_attempt(
             PaymentAttempt.provider_payment_id == event.payment_id,
         )
         .with_for_update()
+        # The lock may have been given back and taken again in this session.
+        .execution_options(populate_existing=True)
     )
 
     result = await session.execute(statement)
@@ -412,9 +418,14 @@ async def project_payment_lifecycle_event(
     processed_at: datetime,
     evidence_content_sha256: str | None = None,
     evidence_source: PaymentEvidenceSource = PaymentEvidenceSource.VERIFIED_WEBHOOK,
+    asked_at_version: int | None = None,
 ) -> PaymentProjectionResult:
     """
     Persist one payment event exactly once.
+
+    ``asked_at_version`` is for an answer of Razorpay: the version of the payment when the question
+    left, 0 if it was not stored. If the payment moved on since and the answer is behind it,
+    PaymentMovedOnError is raised. An answer that is ahead counts, whatever came first.
 
     The caller owns the surrounding transaction and must commit or roll back. After a
     PaymentProjectionConflictError it has to undo what was written here, for example with a
@@ -431,25 +442,29 @@ async def project_payment_lifecycle_event(
             duplicate=True,
         )
 
-    await lock_recovery_of_order(session, provider=event.provider, provider_order_id=event.order_id)
-    if event.account_id is not None and evidence_source is PaymentEvidenceSource.VERIFIED_WEBHOOK:
-        await let_the_event_name_the_shop(
-            session,
-            provider=event.provider,
-            reference=event.order_id or event.payment_id,
-            account_id=event.account_id,
-            named_at=processed_at,
-        )
-    await create_payment_attempt_if_missing(
-        session,
-        event,
-        processed_at=processed_at,
-    )
+    async def lock_payment() -> PaymentAttempt:
+        if (
+            event.account_id is not None
+            and evidence_source is PaymentEvidenceSource.VERIFIED_WEBHOOK
+        ):
+            await let_the_event_name_the_shop(
+                session,
+                provider=event.provider,
+                reference=event.order_id or event.payment_id,
+                account_id=event.account_id,
+                named_at=processed_at,
+            )
+        await create_payment_attempt_if_missing(session, event, processed_at=processed_at)
+        return await lock_payment_attempt(session, event)
 
-    attempt = await lock_payment_attempt(
+    attempt = await lock_payment_after_its_recovery(
         session,
-        event,
+        provider=event.provider,
+        provider_payment_id=event.payment_id,
+        provider_order_id=event.order_id,
+        lock_payment=lock_payment,
     )
+    assert attempt is not None
 
     existing_transition = await find_existing_transition(
         session,
@@ -461,6 +476,14 @@ async def project_payment_lifecycle_event(
             existing_transition,
             duplicate=True,
         )
+
+    if (
+        asked_at_version is not None
+        and attempt.state_version != asked_at_version
+        and decide_payment_transition(PaymentState(attempt.current_state), event.state).reason
+        in (PaymentTransitionReason.REGRESSION_BLOCKED, PaymentTransitionReason.TERMINAL_STATE)
+    ):
+        raise PaymentMovedOnError("The payment moved on while Razorpay was asked")
 
     # Before a refund is stored: one of another shop must leave nothing behind.
     validate_payment_identity(attempt, event)

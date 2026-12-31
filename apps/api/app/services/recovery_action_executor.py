@@ -43,6 +43,7 @@ from app.services.link_withdrawal import (
     withdraw_link_past_deadline,
 )
 from app.services.outside_collection import lock_against_other_agents
+from app.services.payment_check_service import razorpay_is_being_asked
 from app.services.purchase_service import (
     attach_recovery_link_order,
     lock_purchase_for_attempt,
@@ -539,6 +540,13 @@ async def recheck_locked_action(
         raise RecoveryActionPaymentNotFoundError(
             f"Payment attempt {recovery_case.payment_attempt_id} does not exist",
         )
+
+    if await razorpay_is_being_asked(
+        session, payment_attempt_id=payment_attempt.id, now=executed_at
+    ):
+        # The answer may say that it is paid. The check holds no lock while it waits for it, so
+        # this step comes back in the next round.
+        raise RecoveryActionNotDueError(f"The payment of recovery action {action.id} is checked")
 
     # Locking the purchase makes a success on another attempt either visible here
     # or strictly later, where the late-success guard withdraws the link.

@@ -14,7 +14,6 @@ from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase, PurchasePaidSource, PurchaseStatus
 from app.services import (
     payment_projector,
-    payment_truth_reconciliation,
     purchase_service,
     recovery_action_batch,
     recovery_action_executor,
@@ -97,14 +96,13 @@ PURCHASE_LOCKING_MODULES = (
 # unit tests get the answer for an ordinary, unrestricted purchase. Their real behaviour
 # is proven against PostgreSQL in the integration tests.
 SCRIPTED_ANSWERS: tuple[tuple[Any, str, Any], ...] = (
-    (payment_projector, "lock_recovery_of_order", None),
-    (payment_truth_reconciliation, "lock_recovery_of_order", None),
     (recovery_plan_service, "load_purchase_recovery_limits", PurchaseRecoveryLimits()),
     (recovery_action_executor, "load_purchase_recovery_limits", PurchaseRecoveryLimits()),
     (recovery_message_executor, "load_purchase_recovery_limits", PurchaseRecoveryLimits()),
     (recovery_incident_context, "load_rail", Rail()),
     (recovery_plan_service, "load_approval_facts", {"purchase.status": "unpaid"}),
     (recovery_action_executor, "lock_action_approval", None),
+    (recovery_action_executor, "razorpay_is_being_asked", False),
     (recovery_action_executor, "lock_against_other_agents", None),
     (recovery_message_executor, "lock_against_other_agents", None),
     (recovery_action_executor, "attach_recovery_link_order", None),
@@ -175,6 +173,19 @@ def purchase_for_scripted_sessions(monkeypatch: pytest.MonkeyPatch) -> None:
         if not isinstance(session, Mock):
             await real_lock_actions(session, recovery_case_id)
 
+    real_lock_payment = payment_projector.lock_payment_after_its_recovery
+
+    async def lock_payment(
+        session: AsyncSession,
+        *,
+        lock_payment: Callable[[], Awaitable[PaymentAttempt]],
+        **which: Any,
+    ) -> PaymentAttempt | None:
+        if isinstance(session, Mock):
+            return await lock_payment()
+        return await real_lock_payment(session, lock_payment=lock_payment, **which)
+
+    monkeypatch.setattr(payment_projector, "lock_payment_after_its_recovery", lock_payment)
     for module in PURCHASE_LOCKING_MODULES:
         monkeypatch.setattr(module, "lock_purchase_for_attempt", lock_purchase)
     monkeypatch.setattr(recovery_compensation_service, "lock_actions_before_case", lock_actions)

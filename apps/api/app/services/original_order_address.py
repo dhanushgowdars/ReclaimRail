@@ -56,12 +56,9 @@ from app.services.order_registration_facts import (
     check_registered_orders_soon,
     load_registered_orders,
 )
-from app.services.original_order_credit import (
-    MONEY_TAKEN,
-    lock_cases_with_actions,
-    lock_recovery_of_order,
-)
+from app.services.original_order_credit import MONEY_TAKEN, lock_cases_with_actions
 from app.services.original_order_service import OriginalOrderLimits, OriginalOrderRules
+from app.services.payment_locks import lock_payment_after_its_recovery
 from app.services.pre_contact_check import (
     Clock,
     FreshAnswer,
@@ -477,16 +474,11 @@ class AddressDesk:
         first = await session.get_one(ResumeSession, address_id)
         # Razorpay's event about this payment takes the same locks in the same order. So either
         # it is stored and seen here, or it comes later and sees this report.
-        await lock_recovery_of_order(
-            session, provider=first.provider, provider_order_id=first.provider_order_id
-        )
-        attempt = await session.scalar(
-            select(PaymentAttempt)
-            .where(
-                PaymentAttempt.provider == first.provider,
-                PaymentAttempt.provider_payment_id == payment_id,
-            )
-            .with_for_update()
+        attempt = await lock_payment_after_its_recovery(
+            session,
+            provider=first.provider,
+            provider_payment_id=payment_id,
+            provider_order_id=first.provider_order_id,
         )
         recovery_case = await session.get_one(
             RecoveryCase, first.recovery_case_id, populate_existing=True

@@ -1,9 +1,10 @@
 import hashlib
 import json
 import logging
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 from uuid import UUID, uuid4
 
 from sqlalchemy import and_, exists, func, or_, select, update
@@ -30,6 +31,7 @@ from app.domain.payments import (
 from app.domain.payments.refunds import SECOND_OF_AN_EVENT
 from app.domain.recovery.contracts import PaymentEvidenceSource, PaymentTruthState
 from app.integrations.razorpay.orders import (
+    RazorpayOrder,
     RazorpayOrderPayment,
     RazorpayOrderProvider,
     RazorpayOrderProviderError,
@@ -41,8 +43,9 @@ from app.integrations.razorpay.references import (
 )
 from app.services.contact_permission_service import record_shop_permission
 from app.services.order_registration_facts import check_registered_orders_soon
-from app.services.original_order_credit import lock_recovery_of_order
-from app.services.payment_projector import learn_the_shop
+from app.services.payment_check_service import QUESTION_STAYS_OPEN, question_is_open
+from app.services.payment_locks import lock_payment_after_its_recovery
+from app.services.payment_projector import PaymentMovedOnError, learn_the_shop
 from app.services.payment_truth_service import (
     PaymentEvidenceWrite,
     canonical_sha256,
@@ -115,6 +118,24 @@ class PaymentTruthReconciliationControlCounts:
 
 class ProviderEvidencePersistenceError(RuntimeError):
     """Provider responded, but the local evidence transaction did not commit."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Question:
+    """What was known when Razorpay was asked. No lock is held until the answer is there."""
+
+    payment_attempt_id: UUID
+    provider: str
+    provider_payment_id: str
+    provider_order_id: str
+    amount_minor: int
+    currency: str
+    state_version: int
+    asked_at: datetime
+    # When the check was due. Another value later means that somebody asked for one more check.
+    due_at: datetime | None
+    order_is_read: bool
+    versions: Mapping[str, int]
 
 
 def retry_delay(
@@ -197,11 +218,6 @@ async def _load_reconciliation_state(
     )
     if state is None:
         raise RuntimeError("Payment truth reconciliation state was not persisted")
-    if state.payment_state_version != attempt.state_version:
-        _reset_reconciliation_state(
-            state,
-            payment_state_version=attempt.state_version,
-        )
     return state
 
 
@@ -355,6 +371,13 @@ async def _candidate_ids(
         .where(
             PaymentAttempt.provider == "razorpay",
             PaymentAttempt.provider_order_id.is_not(None),
+            # The same as question_is_open, which decides under the lock.
+            or_(
+                control.last_attempt_at.is_(None),
+                control.last_attempt_at <= reference_time - QUESTION_STAYS_OPEN,
+                control.last_attempt_at
+                <= func.greatest(control.last_success_at, control.last_failure_at),
+            ),
             or_(
                 latest.c.id.is_(None),
                 latest.c.state.in_(UNDECIDED_TRUTH),
@@ -660,6 +683,7 @@ async def project_provider_payment(
     payment: RazorpayOrderPayment,
     observed_at: datetime,
     own_account_id: str | None = None,
+    asked_at_version: int | None = None,
 ) -> PaymentWebhookProcessingResult | None:
     """Store and project one payment read from Razorpay's API.
 
@@ -667,6 +691,8 @@ async def project_provider_payment(
     rejected because an earlier version built it wrongly is rebuilt once.
 
     ``own_account_id`` is the account of the key that asked. Without it the answer has no shop.
+    ``asked_at_version`` is the version of the payment when the question left. If the payment is
+    further than the answer by now, PaymentMovedOnError is raised and the caller has to roll back.
     """
     account_id = await account_of_our_key(
         session,
@@ -703,6 +729,7 @@ async def project_provider_payment(
         session,
         event.id,
         processed_at=observed_at,
+        asked_at_version=asked_at_version,
     )
 
 
@@ -715,17 +742,23 @@ async def _name_known_payment(
     """It was stored before its shop was proven, for example before the setting was there."""
     if account_id is None:
         return
-    await lock_recovery_of_order(session, provider="razorpay", provider_order_id=payment.order_id)
-    attempt = await session.scalar(
-        select(PaymentAttempt)
-        .where(
-            PaymentAttempt.provider == "razorpay",
-            PaymentAttempt.provider_payment_id == payment.payment_id,
-            PaymentAttempt.account_id.is_(None),
+    if not await session.scalar(
+        select(
+            exists().where(
+                PaymentAttempt.provider == "razorpay",
+                PaymentAttempt.provider_payment_id == payment.payment_id,
+                PaymentAttempt.account_id.is_(None),
+            )
         )
-        .with_for_update()
+    ):
+        return
+    attempt = await lock_payment_after_its_recovery(
+        session,
+        provider="razorpay",
+        provider_payment_id=payment.payment_id,
+        provider_order_id=payment.order_id,
     )
-    if attempt is not None:
+    if attempt is not None and attempt.account_id is None:
         await learn_the_shop(session, attempt, account_id, learned_at=observed_at)
 
 
@@ -740,10 +773,36 @@ async def payment_is_stored(session: AsyncSession, payment: RazorpayOrderPayment
     return told is None or (told == known.said_minor and told >= known.returned_minor)
 
 
+async def versions_of_order(
+    session: AsyncSession, *, provider: str, provider_order_id: str
+) -> dict[str, int]:
+    """The version of every stored payment of an order, to be read before Razorpay is asked."""
+    return {
+        row.provider_payment_id: row.state_version
+        for row in await session.execute(
+            select(PaymentAttempt.provider_payment_id, PaymentAttempt.state_version).where(
+                PaymentAttempt.provider == provider,
+                PaymentAttempt.provider_order_id == provider_order_id,
+            )
+        )
+    }
+
+
+async def _commit(session: AsyncSession) -> None:
+    """End this transaction. The next one reads everything anew, under its own locks."""
+    await session.commit()
+    session.expunge_all()
+
+
+async def _undo(session: AsyncSession) -> None:
+    await session.rollback()
+    session.expunge_all()
+
+
 async def _project_sibling_payments(
     session: AsyncSession,
     *,
-    attempt: PaymentAttempt,
+    question: _Question,
     payments: Collection[RazorpayOrderPayment],
     observed_at: datetime,
     own_account_id: str | None,
@@ -751,7 +810,7 @@ async def _project_sibling_payments(
     """Store other payments on the order that no webhook has told us about.
 
     Without this, a retry that succeeded while its webhook was lost would leave
-    the first failure looking recoverable.
+    the first failure looking recoverable. Each payment has a transaction of its own.
     """
     projected = 0
     for payment in sorted(
@@ -759,58 +818,82 @@ async def _project_sibling_payments(
         key=lambda item: (item.provider_created_at, item.payment_id),
     ):
         if (
-            payment.order_id != attempt.provider_order_id
-            or payment.payment_id == attempt.provider_payment_id
-            or payment.currency != attempt.currency
+            payment.order_id != question.provider_order_id
+            or payment.payment_id == question.provider_payment_id
+            or payment.currency != question.currency
         ):
             continue
         if await payment_is_stored(session, payment):
+            await _undo(session)
             continue
-        result = await project_provider_payment(
-            session, payment=payment, observed_at=observed_at, own_account_id=own_account_id
-        )
-        if result is None:
+        try:
+            result = await project_provider_payment(
+                session,
+                payment=payment,
+                observed_at=observed_at,
+                own_account_id=own_account_id,
+                asked_at_version=question.versions.get(payment.payment_id, 0),
+            )
+        except PaymentMovedOnError:
+            # An event about it was stored meanwhile. Its own check asks again.
+            await _undo(session)
             continue
-        if result.disposition is not PaymentWebhookDisposition.PROJECTED:
-            await session.rollback()
+        if result is not None and result.disposition is not PaymentWebhookDisposition.PROJECTED:
+            await _undo(session)
             raise ProviderEvidencePersistenceError(
                 "Another payment on the order could not be projected",
             )
-        projected += 1
+        await _commit(session)
+        projected += result is not None
     return projected
 
 
-async def _read_shop_reference(
+async def _order_is_read(
+    session: AsyncSession, *, provider: str, provider_order_id: str | None
+) -> bool:
+    return bool(
+        await session.scalar(
+            select(
+                exists().where(
+                    Purchase.provider == provider,
+                    Purchase.provider_reference == provider_order_id,
+                    Purchase.merchant_reference_checked_at.is_not(None),
+                ),
+            ),
+        )
+    )
+
+
+async def _ask_about_the_order(
+    provider: RazorpayOrderProvider, provider_order_id: str
+) -> RazorpayOrder | None:
+    try:
+        order = await provider.fetch_order(provider_order_id)
+    except RazorpayOrderProviderError as error:
+        LOGGER.warning("Could not read an order's shop reference: %s", error.kind.value)
+        return None
+    if order.order_id != provider_order_id:
+        LOGGER.error("Razorpay answered with a different order than the one asked for")
+        return None
+    return order
+
+
+async def _store_shop_reference(
     session: AsyncSession,
     *,
     attempt: PaymentAttempt,
-    provider: RazorpayOrderProvider,
+    order: RazorpayOrder,
     observed_at: datetime,
     own_account_id: str | None,
 ) -> None:
-    """Learn once per order which shop purchase it belongs to.
+    """Learn once per order which shop purchase it belongs to. The caller holds the payment.
 
     Until this has succeeded, recovery outside the Payment Lab does not start for the
     order, because another order may already be paying for the same purchase.
     """
-    checked = await session.scalar(
-        select(
-            exists().where(
-                Purchase.provider == attempt.provider,
-                Purchase.provider_reference == attempt.provider_order_id,
-                Purchase.merchant_reference_checked_at.is_not(None),
-            ),
-        ),
-    )
-    if checked or attempt.provider_order_id is None:
-        return
-    try:
-        order = await provider.fetch_order(attempt.provider_order_id)
-    except RazorpayOrderProviderError as error:
-        LOGGER.warning("Could not read an order's shop reference: %s", error.kind.value)
-        return
-    if order.order_id != attempt.provider_order_id:
-        LOGGER.error("Razorpay answered with a different order than the one asked for")
+    if attempt.provider_order_id is None or await _order_is_read(
+        session, provider=attempt.provider, provider_order_id=attempt.provider_order_id
+    ):
         return
     attempt.merchant_reference = attempt.merchant_reference or merchant_reference(
         order.notes,
@@ -907,6 +990,83 @@ async def _note_whether_listed(
     )
 
 
+async def _open_question(
+    session: AsyncSession, *, attempt_id: UUID, reference_time: datetime, asked_at: datetime
+) -> _Question | str:
+    """Decide whether Razorpay is asked about this payment, and store that it is. Or say why not."""
+    attempt = await session.scalar(
+        select(PaymentAttempt).where(PaymentAttempt.id == attempt_id).with_for_update(),
+    )
+    if attempt is None or attempt.provider_order_id is None:
+        return "unchanged"
+    state = await _load_reconciliation_state(session, attempt=attempt)
+    if question_is_open(state, now=asked_at):
+        return "deferred"
+    if state.payment_state_version != attempt.state_version:
+        _reset_reconciliation_state(state, payment_state_version=attempt.state_version)
+    defer_reason = _defer_reason(state, reference_time=reference_time)
+    if defer_reason is not None:
+        return defer_reason
+    if await _is_controlled_synthetic(session, attempt=attempt):
+        state.exhausted_at = reference_time
+        state.blocked_reason = "controlled_synthetic"
+        state.last_attempt_at = None
+        await _commit(session)
+        return "synthetic_blocked"
+    state.last_attempt_at = asked_at
+    question = _Question(
+        payment_attempt_id=attempt.id,
+        provider=attempt.provider,
+        provider_payment_id=attempt.provider_payment_id,
+        provider_order_id=attempt.provider_order_id,
+        amount_minor=attempt.amount_minor,
+        currency=attempt.currency,
+        state_version=attempt.state_version,
+        asked_at=asked_at,
+        due_at=state.next_retry_at,
+        order_is_read=await _order_is_read(
+            session, provider=attempt.provider, provider_order_id=attempt.provider_order_id
+        ),
+        versions=await versions_of_order(
+            session, provider=attempt.provider, provider_order_id=attempt.provider_order_id
+        ),
+    )
+    await _commit(session)
+    return question
+
+
+async def _lock_payment_asked_about(session: AsyncSession, question: _Question) -> PaymentAttempt:
+    attempt = await lock_payment_after_its_recovery(
+        session,
+        provider=question.provider,
+        provider_payment_id=question.provider_payment_id,
+        provider_order_id=question.provider_order_id,
+    )
+    if attempt is None:
+        raise RuntimeError("The payment that was asked about is gone")
+    return attempt
+
+
+async def _state_of_question(
+    session: AsyncSession, question: _Question
+) -> PaymentTruthReconciliationState | None:
+    """The row of the checks, locked. None: this question took too long and was asked again."""
+    state: PaymentTruthReconciliationState | None = await session.scalar(
+        select(PaymentTruthReconciliationState)
+        .where(PaymentTruthReconciliationState.payment_attempt_id == question.payment_attempt_id)
+        .with_for_update()
+    )
+    return state if state is not None and state.last_attempt_at == question.asked_at else None
+
+
+def _leave_to_the_next_round(state: PaymentTruthReconciliationState) -> None:
+    """The payment moved on, so this answer is not used and nobody may take it for a fresh one.
+
+    The payment has another version than this row. So its checks begin anew, as after every event.
+    """
+    state.last_attempt_at = None
+
+
 async def _reconcile_one(
     session: AsyncSession,
     *,
@@ -919,36 +1079,35 @@ async def _reconcile_one(
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
     circuit_failure_threshold: int = CIRCUIT_FAILURE_THRESHOLD,
     circuit_open_duration: timedelta = DEFAULT_CIRCUIT_OPEN_DURATION,
+    asked_at: datetime | None = None,
 ) -> str:
-    known = (
-        await session.execute(
-            select(PaymentAttempt.provider, PaymentAttempt.provider_order_id).where(
-                PaymentAttempt.id == attempt_id
-            )
-        )
-    ).first()
-    if known is not None:
-        await lock_recovery_of_order(
-            session, provider=known.provider, provider_order_id=known.provider_order_id
-        )
-    attempt = await session.scalar(
-        select(PaymentAttempt).where(PaymentAttempt.id == attempt_id).with_for_update(),
+    """Ask Razorpay about one payment and store the answer.
+
+    First the question is stored. Then Razorpay is asked, and no lock is held meanwhile. Then the
+    answer is stored in short transactions, each with the locks in the order of the whole
+    application. An answer that is behind what was stored meanwhile is not used.
+
+    ``asked_at`` is the real time of the question, where a round before it took long.
+    """
+    question = await _open_question(
+        session,
+        attempt_id=attempt_id,
+        reference_time=reference_time,
+        asked_at=asked_at or reference_time,
     )
-    if attempt is None or attempt.provider_order_id is None:
-        return "unchanged"
-    state = await _load_reconciliation_state(session, attempt=attempt)
-    defer_reason = _defer_reason(state, reference_time=reference_time)
-    if defer_reason is not None:
-        return defer_reason
-    if await _is_controlled_synthetic(session, attempt=attempt):
-        state.exhausted_at = reference_time
-        state.blocked_reason = "controlled_synthetic"
-        state.last_attempt_at = None
-        await session.commit()
-        return "synthetic_blocked"
+    if isinstance(question, str):
+        return question
     try:
-        payments = await provider.fetch_order_payments(attempt.provider_order_id)
+        payments = await provider.fetch_order_payments(question.provider_order_id)
     except RazorpayOrderProviderError as error:
+        attempt = await _lock_payment_asked_about(session, question)
+        state = await _state_of_question(session, question)
+        if state is None:
+            return "unavailable"
+        if attempt.state_version != question.state_version:
+            _leave_to_the_next_round(state)
+            await _commit(session)
+            return "unavailable"
         circuit_opened, exhausted = await _record_unavailable(
             session,
             attempt=attempt,
@@ -961,34 +1120,30 @@ async def _reconcile_one(
             circuit_failure_threshold=circuit_failure_threshold,
             circuit_open_duration=circuit_open_duration,
         )
-        await session.commit()
+        await _commit(session)
         if exhausted:
             return "unavailable_exhausted"
         if circuit_opened:
             return "unavailable_circuit"
         return "unavailable"
-
-    next_check_at = next_payment_check(
-        attempt.payment_created_at,
-        now=reference_time,
-        recovery_active=await _recovery_is_open(session, attempt),
+    order = (
+        None
+        if question.order_is_read
+        else await _ask_about_the_order(provider, question.provider_order_id)
     )
-    _record_provider_success(state, observed_at=reference_time, next_check_at=next_check_at)
 
-    async def finish_when_over() -> None:
-        if next_check_at is None:
-            await _finish_checks(session, attempt=attempt, state=state, finished_at=reference_time)
-
-    await _read_shop_reference(
-        session,
-        attempt=attempt,
-        provider=provider,
-        observed_at=reference_time,
-        own_account_id=own_account_id,
-    )
+    if order is not None:
+        await _store_shop_reference(
+            session,
+            attempt=await _lock_payment_asked_about(session, question),
+            order=order,
+            observed_at=reference_time,
+            own_account_id=own_account_id,
+        )
+        await _commit(session)
     siblings_projected = await _project_sibling_payments(
         session,
-        attempt=attempt,
+        question=question,
         payments=payments,
         observed_at=reference_time,
         own_account_id=own_account_id,
@@ -996,46 +1151,91 @@ async def _reconcile_one(
     matching = tuple(
         item
         for item in payments
-        if item.order_id == attempt.provider_order_id
-        and item.amount_minor == attempt.amount_minor
-        and item.currency == attempt.currency
-        and item.payment_id == attempt.provider_payment_id
+        if item.order_id == question.provider_order_id
+        and item.amount_minor == question.amount_minor
+        and item.currency == question.currency
+        and item.payment_id == question.provider_payment_id
     )
-    await _note_whether_listed(
-        session, attempt=attempt, listed=bool(matching), observed_at=reference_time
-    )
-    if not matching:
-        await finish_when_over()
-        await session.commit()
-        return "projected" if siblings_projected else "unchanged"
-
-    payment = max(matching, key=lambda item: item.provider_created_at)
     try:
-        processing_result = await project_provider_payment(
+        projected = await _store_own_answer(
             session,
-            payment=payment,
+            question=question,
+            payment=max(matching, key=lambda item: item.provider_created_at) if matching else None,
             observed_at=reference_time,
             own_account_id=own_account_id,
         )
-        if processing_result is None:
-            await finish_when_over()
-            await session.commit()
-            return "projected" if siblings_projected else "unchanged"
-        if processing_result.disposition is not PaymentWebhookDisposition.PROJECTED:
-            raise ProviderEvidencePersistenceError(
-                "Provider response could not be projected into canonical payment evidence"
-            )
-        await finish_when_over()
-        await session.commit()
     except ProviderEvidencePersistenceError:
-        await session.rollback()
+        await _undo(session)
         raise
     except Exception as error:
-        await session.rollback()
+        await _undo(session)
         raise ProviderEvidencePersistenceError(
             "Provider response received but payment evidence persistence failed"
         ) from error
-    return "projected"
+    return "projected" if projected or siblings_projected else "unchanged"
+
+
+async def _store_own_answer(
+    session: AsyncSession,
+    *,
+    question: _Question,
+    payment: RazorpayOrderPayment | None,
+    observed_at: datetime,
+    own_account_id: str | None,
+) -> bool:
+    """Store what Razorpay said about the payment itself, and when it is asked about next.
+
+    The row of the checks is locked last, as in every transaction that also needs a case.
+    """
+    projected, version = False, question.state_version
+    attempt: PaymentAttempt | None = None
+    if payment is not None:
+        try:
+            result = await project_provider_payment(
+                session,
+                payment=payment,
+                observed_at=observed_at,
+                own_account_id=own_account_id,
+                asked_at_version=question.state_version,
+            )
+        except PaymentMovedOnError:
+            await _undo(session)
+        else:
+            if result is not None:
+                if result.disposition is not PaymentWebhookDisposition.PROJECTED:
+                    raise ProviderEvidencePersistenceError(
+                        "Provider response could not be projected into canonical payment evidence"
+                    )
+                assert result.projection is not None
+                projected, version = True, result.projection.state_version
+                attempt = await session.get_one(PaymentAttempt, question.payment_attempt_id)
+    if attempt is None:
+        attempt = await _lock_payment_asked_about(session, question)
+    if attempt.state_version != version:
+        state = await _state_of_question(session, question)
+        if state is not None:
+            _leave_to_the_next_round(state)
+        await _commit(session)
+        return False
+    await _note_whether_listed(
+        session, attempt=attempt, listed=payment is not None, observed_at=observed_at
+    )
+    next_check_at = next_payment_check(
+        attempt.payment_created_at,
+        now=observed_at,
+        recovery_active=await _recovery_is_open(session, attempt),
+    )
+    state = await _state_of_question(session, question)
+    if state is not None:
+        # Somebody asked for one more check while this one was on its way.
+        again_at = state.next_retry_at if state.next_retry_at != question.due_at else None
+        _record_provider_success(state, observed_at=observed_at, next_check_at=next_check_at)
+        if again_at is not None and (next_check_at is None or again_at < next_check_at):
+            state.next_retry_at = again_at
+        elif next_check_at is None:
+            await _finish_checks(session, attempt=attempt, state=state, finished_at=observed_at)
+    await _commit(session)
+    return projected
 
 
 async def reconcile_payment_truth_batch(
@@ -1080,6 +1280,7 @@ async def reconcile_payment_truth_batch(
     projected = unchanged = unavailable = persistence_failures = consecutive_failures = 0
     deferred = exhausted = synthetic_blocked = provider_calls = checked = 0
     circuit_opened = False
+    started = monotonic()
     for attempt_id in candidate_ids:
         if consecutive_failures >= circuit_failure_threshold:
             circuit_opened = True
@@ -1098,6 +1299,7 @@ async def reconcile_payment_truth_batch(
                     max_attempts=max_attempts,
                     circuit_failure_threshold=circuit_failure_threshold,
                     circuit_open_duration=circuit_open_duration,
+                    asked_at=reference_time + timedelta(seconds=monotonic() - started),
                 )
         except RazorpayOrderProviderError:
             provider_calls += 1

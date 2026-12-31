@@ -14,7 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.db.models.payment_lab import PaymentLabRun, PaymentLabRunStatus
 from app.domain.payments import PROVIDER_API_EVIDENCE_LABEL
 from app.integrations.razorpay.orders import RazorpayOrderProvider
-from app.services.payment_truth_reconciliation import project_provider_payment
+from app.services.payment_projector import PaymentMovedOnError
+from app.services.payment_truth_reconciliation import project_provider_payment, versions_of_order
 from app.services.payment_webhook_processor import PaymentWebhookDisposition
 
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -72,25 +73,37 @@ async def _verify_one(
     reference_time: datetime,
     own_account_id: str | None = None,
 ) -> str:
+    """Ask about one run. No lock is held while Razorpay is asked, and each payment is stored in a
+    transaction of its own, so that its locks are taken in the order of the whole application."""
     result = await session.execute(
         select(PaymentLabRun).where(PaymentLabRun.id == payment_lab_run_id).with_for_update(),
     )
     run = result.scalar_one_or_none()
     if run is None or run.status not in VERIFIABLE_RUN_STATUSES or run.provider_order_id is None:
         return "skipped"
-
-    payments = await provider.fetch_order_payments(run.provider_order_id)
+    if (
+        run.provider_evidence_checked_at is not None
+        and run.provider_evidence_checked_at > reference_time - VERIFY_AFTER
+    ):
+        # Another worker took this question while we waited for the run.
+        return "skipped"
+    order_id, amount_minor, currency = run.provider_order_id, run.amount_minor, run.currency
+    versions = await versions_of_order(session, provider="razorpay", provider_order_id=order_id)
+    # Stored before the question, so that two workers do not ask it together.
     run.provider_evidence_checked_at = reference_time
+    await session.commit()
+    session.expunge_all()
+
+    payments = await provider.fetch_order_payments(order_id)
 
     matching = tuple(
         payment
         for payment in payments
-        if payment.order_id == run.provider_order_id
-        and payment.amount_minor == run.amount_minor
-        and payment.currency == run.currency
+        if payment.order_id == order_id
+        and payment.amount_minor == amount_minor
+        and payment.currency == currency
     )
     if not matching:
-        await session.commit()
         return "no_payment"
 
     # The customer may have tried more than once, so an older failure must not hide
@@ -100,19 +113,26 @@ async def _verify_one(
         matching,
         key=lambda item: (item.provider_created_at, item.payment_id),
     ):
-        result_for_payment = await project_provider_payment(
-            session,
-            payment=payment,
-            observed_at=reference_time,
-            own_account_id=own_account_id,
-        )
+        try:
+            async with session.begin():
+                result_for_payment = await project_provider_payment(
+                    session,
+                    payment=payment,
+                    observed_at=reference_time,
+                    own_account_id=own_account_id,
+                    asked_at_version=versions.get(payment.payment_id, 0),
+                )
+        except PaymentMovedOnError:
+            # An event was stored meanwhile. The next question gets a newer answer.
+            continue
+        finally:
+            session.expunge_all()
         if (
             result_for_payment is not None
             and result_for_payment.disposition is PaymentWebhookDisposition.PROJECTED
         ):
             projected = True
 
-    await session.commit()
     return "projected" if projected else "already_current"
 
 

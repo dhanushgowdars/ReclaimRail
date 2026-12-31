@@ -1,6 +1,7 @@
-"""Bring the next Razorpay check of a purchase forward when something depends on it."""
+"""Bring the next Razorpay check of a purchase forward, and see whether one is on its way."""
 
 from datetime import datetime, timedelta
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy import or_, select, update
@@ -9,6 +10,38 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models.payment import PaymentAttempt
 from app.db.models.payment_truth import PaymentTruthReconciliationState
 from app.services.order_registration_facts import check_registered_orders_soon
+
+# How long nobody else asks about a payment whose question has no answer yet. A check asks twice at
+# most, and each question gives up after about ten seconds. After a crash the payment is asked about
+# again when this time is over.
+QUESTION_STAYS_OPEN: Final = timedelta(minutes=1)
+
+
+def question_is_open(state: PaymentTruthReconciliationState, *, now: datetime) -> bool:
+    """Whether a worker asks Razorpay about this payment right now.
+
+    ``last_attempt_at`` is stored before the question. The answer, or its absence, brings the time
+    of the last success or failure up to it.
+    """
+    asked = state.last_attempt_at
+    return (
+        asked is not None
+        and asked > now - QUESTION_STAYS_OPEN
+        and all(
+            ended is None or ended < asked
+            for ended in (state.last_success_at, state.last_failure_at)
+        )
+    )
+
+
+async def razorpay_is_being_asked(
+    session: AsyncSession, *, payment_attempt_id: UUID, now: datetime
+) -> bool:
+    """The same for a payment whose lock the caller holds. Its answer may end the recovery."""
+    state = await session.get(
+        PaymentTruthReconciliationState, payment_attempt_id, populate_existing=True
+    )
+    return state is not None and question_is_open(state, now=now)
 
 
 async def check_purchase_payments_now(

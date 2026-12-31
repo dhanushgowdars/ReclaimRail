@@ -316,10 +316,20 @@ async def settle_recovery_refunds(
     for outcome_id in outcome_ids:
         with _alone(errors):
             async with session_factory.begin() as session:
-                case_id = await session.scalar(
-                    select(RecoveryOutcome.recovery_case_id).where(
-                        RecoveryOutcome.id == outcome_id
-                    ),
+                case_id, action_id = (
+                    await session.execute(
+                        select(
+                            RecoveryOutcome.recovery_case_id, RecoveryOutcome.recovery_action_id
+                        ).where(RecoveryOutcome.id == outcome_id),
+                    )
+                ).one()
+                # Action, then case: the order of the application. Writing the proof locks this
+                # action, and a join that holds it already would wait for the case (T-177). Only
+                # this one: somebody who holds the case may need another action of it.
+                await session.execute(
+                    select(RecoveryAction.id)
+                    .where(RecoveryAction.id == action_id)
+                    .with_for_update(),
                 )
                 await session.execute(
                     select(RecoveryCase.id).where(RecoveryCase.id == case_id).with_for_update(),
@@ -332,6 +342,10 @@ async def settle_recovery_refunds(
                 if due is None:
                     continue
                 outcome = await session.get_one(RecoveryOutcome, outcome_id)
+                if outcome.recovery_action_id != action_id:
+                    # It changed while we waited, and the new one is not locked. The row is still
+                    # due, so the next round writes it.
+                    continue
                 payment = await session.get_one(PaymentAttempt, due[1])
                 unclear = payment.refund_unclear_minor
                 reversed_minor = min(

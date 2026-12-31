@@ -3070,3 +3070,19 @@ F-06, F-24, F-27, EFF-10, AR-05, AR-11, EFF-03, EFF-08; T-135, T-137, T-173. Bas
 **Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new.
 
 **Not run:** a model, a protected or independent message, Razorpay, a tunnel, a deployment.
+
+## 31 December 2026: the order of locks in the ledger worker
+
+**Start:** owner, 31 December 2026 (`DEC-292`). Base `3f2650e`, branch `claude/t-177-lock-order`. Requirements F-27, F-34; T-177.
+
+**The change.** `settle_recovery_refunds` reads which action its ledger row names, locks that action, then the case, and reads everything again under the locks. Before, it locked the case and met the action only inside `persist_recovery_outcome_proof`. Every other place that writes to the ledger takes the action first already. No amount, rule, setting or migration changed.
+
+**Checks** (TEST, PostgreSQL, simulated Razorpay):
+- `test_a_join_beside_the_ledger_worker_integration.py`: each session stops at its first lock, and the test asks PostgreSQL whether the other one waits. Old code: 4 of 4 meetings end with `DeadlockDetectedError`, and the fifth test (the row names another action) fails too. New code: 5 passed, several times.
+- Neighbours, 564 passed: safe core, double payments, joins, refunds and their finality, original order, storage, receipts, purchases, link end, runtime configuration. The whole suite: GitHub Actions only.
+
+**Found beside it, not corrected:** T-180. **Looked at without a change** (only reading, no provider asked): which evidence of Razorpay could settle T-135, T-137, T-173 and T-174. Result: T-181 and the last cell of its row.
+
+**Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The new test file runs in the backend parts of CI by itself, with its time in the list.
+
+**Not run:** a model, Razorpay, e-mail or SMS, EFF-05, Stage 2.6, the wider search of random stories.

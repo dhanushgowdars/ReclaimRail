@@ -133,11 +133,16 @@ def _inside(folder: Path, other: Path) -> bool:
     return folder == other or other in folder.parents
 
 
-def read_folder(folder: Path) -> ExternalSet:
+def outside_every_repository(folder: Path) -> Path:
+    """Every checkout is refused, not only this one. A copy would be committed by accident."""
     place = folder.resolve()
-    # Every checkout is refused, not only this one. A copy would be committed by accident.
     if _inside(place, REPOSITORY) or any((up / ".git").exists() for up in (place, *place.parents)):
         raise ExternalSetError("These messages must stay outside every repository")
+    return place
+
+
+def read_folder(folder: Path) -> ExternalSet:
+    place = outside_every_repository(folder)
     if not (place / FILES[0]).is_file():
         raise ExternalSetError(f"There is no {FILES[0]}")
     found: dict[str, Any] = {}
@@ -223,7 +228,7 @@ def _disagreements(external: ExternalSet) -> tuple[str, ...]:
     return tuple(name for name in _both(external) if one[name].meaning != two[name].meaning)
 
 
-def _known_texts() -> tuple[str, ...]:
+def known_texts() -> tuple[str, ...]:
     """Everything that whoever wrote the rules could read before."""
     return (
         *(item.text for item in load_development().examples),
@@ -255,7 +260,7 @@ def usable(external: ExternalSet) -> Usable:
     }
     both, disagreed = set(_both(external)), set(_disagreements(external))
     settled = external.settled.labels if external.settled is not None else {}
-    known = _known_texts()
+    known = known_texts()
     left_out: dict[str, list[str]] = {
         "written_by_an_ai": [],
         "written_inside_the_project": [],

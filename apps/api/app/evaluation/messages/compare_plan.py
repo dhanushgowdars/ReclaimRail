@@ -17,7 +17,7 @@ from app.domain.customer_messages.privacy import NotSafeToSendError, prepare_for
 from app.evaluation.messages import live
 from app.evaluation.messages.dataset import load_development, load_second
 from app.evaluation.messages.pilot import REQUESTS_PER_MINUTE
-from app.evaluation.messages.protected import MINIMUM_CLEAR_STOPS
+from app.evaluation.messages.protected import MINIMUM_CLEAR_STOPS, MINIMUM_MESSAGES
 from app.evaluation.messages.runner import read_log
 from app.evaluation.messages.scoring import Price
 from app.evaluation.messages.situations import CASE_ID, SENT_AT
@@ -66,8 +66,9 @@ class ComparisonPlan(_Strict):
 
     decision: str | None = Field(pattern=r"^DEC-\d{3}$")
     reason: str = Field(min_length=20)
-    # ``external``: messages of other people, and then exactly the sealed set.
-    dataset: Literal["development-v1", "development-v2", "external"]
+    # Messages of other people, and then exactly the sealed set. ``external`` has labels about
+    # stops only, ``protected`` has every label.
+    dataset: Literal["development-v1", "development-v2", "external", "protected"]
     seal_sha256: str | None
     # The same for all candidates, or the comparison is not fair.
     max_output_tokens: int = Field(ge=256, le=4_096)
@@ -79,7 +80,7 @@ class ComparisonPlan(_Strict):
     def the_parts_fit_together(self) -> Self:
         if len({item.name for item in self.candidates}) != len(self.candidates):
             raise ValueError("A candidate is there twice")
-        if (self.dataset == "external") != (self.seal_sha256 is not None):
+        if (self.dataset in {"external", "protected"}) != (self.seal_sha256 is not None):
             raise ValueError("Exactly messages of other people have a seal")
         return self
 
@@ -197,14 +198,14 @@ def estimate(plan: ComparisonPlan) -> dict[str, Any]:
             },
         }
     # Nobody knows these texts, so each one counts like the longest known one.
-    sets[f"{INDEPENDENT_MESSAGES} independent messages"] = {
-        "messages": INDEPENDENT_MESSAGES,
-        "kept_here_by_the_privacy_step": "not known",
-        "candidates": {
-            one.name: _need(plan, one, INDEPENDENT_MESSAGES, INDEPENDENT_MESSAGES * longest)
-            for one in plan.candidates
-        },
-    }
+    for number, name in ((INDEPENDENT_MESSAGES, "independent"), (MINIMUM_MESSAGES, "protected")):
+        sets[f"{number} {name} messages"] = {
+            "messages": number,
+            "kept_here_by_the_privacy_step": "not known",
+            "candidates": {
+                one.name: _need(plan, one, number, number * longest) for one in plan.candidates
+            },
+        }
     return {
         "asked": "nobody. No key was read and no connection was opened",
         "may_run": is_approved(plan),

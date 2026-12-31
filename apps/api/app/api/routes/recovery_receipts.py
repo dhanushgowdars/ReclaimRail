@@ -10,10 +10,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.reviewer_access import require_reviewer_access
+from app.api.reviewer_access import ShopQuery, require_reviewer_access
 from app.api.routes.customer_messages import signed_shop_body
 from app.core.database import get_database_session
 from app.db.models.recovery_receipt import RecoveryReceipt
+from app.services.evidence_origin import EvidenceOrigin, load_origins
 from app.services.recovery_receipt_document import (
     CheckResult,
     ReceiptKind,
@@ -21,13 +22,19 @@ from app.services.recovery_receipt_document import (
     ReceiptStatus,
 )
 from app.services.recovery_receipt_service import (
+    LISTED,
     ReceiptVerification,
+    count_receipts,
     list_receipts,
     load_receipt,
+    subjects_of_receipts,
     verify_receipt,
 )
+from app.services.shop_order_numbers import ShopNumbers, load_shop_numbers
 
 DatabaseSessionDependency = Annotated[AsyncSession, Depends(get_database_session)]
+MAXIMUM_LIMIT = 100
+MAXIMUM_OFFSET = 10_000
 SHA256 = "^[0-9a-fA-F]{64}$"
 TRUST_BOUNDARY = (
     "The check finds a change of this receipt, of the records it binds and of the audit chain. "
@@ -71,6 +78,28 @@ class ReceiptListResponse(BaseModel):
     receipts: list[ReceiptSummary]
 
 
+class ReceiptListItem(ReceiptSummary):
+    """One line of a list for reviewers. The receipt itself holds none of these words."""
+
+    account_id: str | None
+    # What the case or the purchase is about, as the receipt says it. Not money that came back.
+    # Null, like the rest, where the receipt had to leave its records out.
+    amount_minor: int | None
+    currency: str | None
+    # From our records as they are now, not from the receipt.
+    order_number: str | None
+    evidence_kind: EvidenceOrigin
+
+
+class ReceiptPageResponse(BaseModel):
+    status: ReceiptStatus | None
+    reason: str | None
+    receipts: list[ReceiptListItem]
+    total_count: int = Field(ge=0)
+    limit: int = Field(ge=1, le=MAXIMUM_LIMIT)
+    offset: int = Field(ge=0, le=MAXIMUM_OFFSET)
+
+
 class ReceiptResponse(ReceiptSummary):
     document: dict[str, object]
 
@@ -102,6 +131,22 @@ def _listed(receipts: tuple[RecoveryReceipt, ...]) -> ReceiptListResponse:
     )
 
 
+def _item(receipt: RecoveryReceipt, shop: ShopNumbers, origin: EvidenceOrigin) -> ReceiptListItem:
+    sections = receipt.document.get("sections")
+    subject = sections.get("subject") if isinstance(sections, dict) else None
+    # Without its records nobody can say which shop they belong to. Then nothing of them is shown.
+    said = subject if isinstance(subject, dict) and subject.get("evidence_shown") else {}
+    same_shop = bool(said) and shop.account_id == receipt.account_id
+    return ReceiptListItem(
+        **ReceiptSummary.model_validate(receipt).model_dump(),
+        account_id=receipt.account_id,
+        amount_minor=said.get("amount_minor"),
+        currency=said.get("currency"),
+        order_number=shop.numbers[0] if same_shop and shop.numbers else None,
+        evidence_kind=origin if said else EvidenceOrigin.UNKNOWN,
+    )
+
+
 def _verified(receipt: RecoveryReceipt, result: ReceiptVerification) -> VerificationResponse:
     return VerificationResponse(
         receipt_id=receipt.id,
@@ -122,20 +167,58 @@ def _not_found() -> HTTPException:
 
 @router.get(
     "",
-    response_model=ReceiptListResponse,
-    summary="List every version of the receipt of one case or purchase",
+    response_model=ReceiptPageResponse,
+    summary="List every version of the receipt of one case or purchase, or the newest version of "
+    "each receipt of one shop",
 )
 async def get_receipts(
     session: DatabaseSessionDependency,
     recovery_case_id: Annotated[UUID | None, Query()] = None,
     purchase_id: Annotated[UUID | None, Query()] = None,
-) -> ReceiptListResponse:
-    if (recovery_case_id is None) == (purchase_id is None):
+    account_id: ShopQuery = None,
+    limit: Annotated[int, Query(ge=1, le=MAXIMUM_LIMIT)] = LISTED,
+    offset: Annotated[int, Query(ge=0, le=MAXIMUM_OFFSET)] = 0,
+) -> ReceiptPageResponse:
+    if recovery_case_id is not None and purchase_id is not None:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Name either a case or a purchase"
         )
-    return _listed(
-        await list_receipts(session, recovery_case_id=recovery_case_id, purchase_id=purchase_id)
+    if recovery_case_id is None and purchase_id is None and account_id is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Name a case, a purchase or the account_id of a shop",
+        )
+    receipts = await list_receipts(
+        session,
+        recovery_case_id=recovery_case_id,
+        purchase_id=purchase_id,
+        account_id=account_id,
+        limit=limit,
+        offset=offset,
+    )
+    total_count = await count_receipts(
+        session,
+        recovery_case_id=recovery_case_id,
+        purchase_id=purchase_id,
+        account_id=account_id,
+    )
+    subjects = subjects_of_receipts([item.id for item in receipts])
+    shops = await load_shop_numbers(session, subjects)
+    origins = await load_origins(session, subjects)
+    return ReceiptPageResponse(
+        status=None if total_count else ReceiptStatus.INCOMPLETE,
+        reason=None if total_count else "no_receipt_was_issued",
+        receipts=[
+            _item(
+                receipt,
+                shops.get(receipt.id, ShopNumbers()),
+                origins.get(receipt.id, EvidenceOrigin.UNKNOWN),
+            )
+            for receipt in receipts
+        ],
+        total_count=total_count,
+        limit=limit,
+        offset=offset,
     )
 
 

@@ -84,7 +84,18 @@ class Store:
     def known(self) -> dict[str, str]:
         return {line["label"]: line["name"] for line in self._lines(self.names)}
 
-    def label(self, name: Any) -> str | None:
+    def only_in_a_text(self) -> set[str]:
+        """Labels of names that no object and no ID field of Razorpay has shown yet."""
+        names = self._lines(self.names)
+        return {line["label"] for line in names} - {
+            line["label"] for line in names if not line.get("from_text")
+        }
+
+    def label_of_text(self, name: str) -> str | None:
+        """The same for a name that was put together from a text."""
+        return self.label(name, from_text=True)
+
+    def label(self, name: Any, *, from_text: bool = False) -> str | None:
         """P1, O1, L1, R1 in the order in which this tool first saw them."""
         found = _NAME.fullmatch(name) if isinstance(name, str) else None
         if found is None:
@@ -92,9 +103,10 @@ class Store:
         letter = LETTERS[found[1]]
         with self._alone():
             known = self.known()
-            for label, each in known.items():
-                if each == name:
-                    return label
-            label = f"{letter}{1 + sum(each.startswith(letter) for each in known)}"
-            self._append(self.names, {"label": label, "name": name, "short": short(name)})
+            label = next((label for label, each in known.items() if each == name), None)
+            if label is not None and (from_text or label not in self.only_in_a_text()):
+                return label
+            label = label or f"{letter}{1 + sum(each.startswith(letter) for each in known)}"
+            line = {"label": label, "name": name, "short": short(name)}
+            self._append(self.names, line | ({"from_text": True} if from_text else {}))
         return label

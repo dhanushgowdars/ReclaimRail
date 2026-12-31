@@ -403,6 +403,36 @@ Found by web search on 31 December 2026. **The pages of the providers themselves
 - Our request to Gemini sets a structure (`response_json_schema`), `seed` 0 and 2,048 tokens. It sets no temperature and no thinking level. Google's [page about thinking](https://docs.cloud.google.com/gemini/platform/models/capabilities/thinking)* names "medium" for 3.6 and 3.8, and thinking counts against the 2,048. **So answers may be cut off.** After two in a row the run ends.
 - **Take a Google project with billing switched on for Gemini.** Two reasons. On the free plan Google may use what is sent, and people may read it ([terms](https://ai.google.dev/gemini-api/terms)*): not acceptable for messages of other people. And with 20 requests a day one message is lost each day: the run learns of the limit only by the refusal, writes that message down as failed, never asks it again, and stops Groq too (tried offline with an invented provider).
 
+### Read again on 31 December 2026
+
+The pages of Groq and Google are still closed to this session. **[S]**: a summary of the provider's page by a web search. **[O]**: a file of the provider, read. **Not verified** means: open the page yourself.
+
+| | Groq `openai/gpt-oss-120b` | Google `gemini-3.6-flash` |
+| --- | --- | --- |
+| Available | yes, no end named [S] | yes, "previous generation", no end named [S]. `gemini-3.8-flash` is newer and costs the same [S] |
+| Price, 1 million tokens in / out | **in conflict:** $0.33 / $0.71 [S] or, in an older copy, $0.15 / $0.60. Not verified | $1.50 / $7.50 from 1 January 2027 [S]; thinking counts as output [S] |
+| Free plan | in our run of 24 December: 100 requests a day, 8,000 tokens a minute. The page may name other numbers. Not verified | 5 a minute and 20 a day only from a forum. Not verified |
+| Structure of the answer | strict mode fits our request [S] | fits our request [S]. Room for the answer includes thinking; Google advises far more than 2,048 [O] |
+| Use of what is sent | not for training; up to 30 days for faults and abuse [S] | **free: may be used, people may read it.** Paid: not for training, 55 days for abuse [S] |
+
+At $0.33 / $0.71 the 40 messages cost about $0.03 with Groq, at most $0.08; with room for 4,096 tokens at most $0.13, and with Gemini at most $1.31. Pages to open: `groq.com/pricing`, "Limits" in the console of Groq, `ai.google.dev/gemini-api/docs/pricing`, "Rate limits" in AI Studio.
+
+**What the 40 can show, and what not.** The numbers of GPT-OSS are from the real run of 24 December, without today's privacy step.
+
+| Question | Messages | Rules | GPT-OSS |
+| --- | --- | --- | --- |
+| Exactly right | 40 | 9 | 31 |
+| Missed stops: neither stop nor pause | 6 | 0 | 0 |
+| Contact ended without a clear stop | 34 | 1 | 1 |
+| Needless pauses, the reader alone | 15 | 15 | 5 |
+| "Money was taken": found; invented | 8 | 1; 0 | 7; 2 |
+| "I paid": found; invented | 5 | 2; 2 | 4; 4 |
+
+- **No pass mark.** 0 missed of 6 still allows up to 39%. Two candidates differ believably only if at least 6 messages separate them, all in one direction. A candidate that misses a clear stop is not looked at further.
+- Too few: clear stops (6), disputes (2), "not debited" (2), promises (3), conditional stops (1). About 48 more messages by people outside the project would help: 15 indirect stops with 15 harmless twins, 6 disputes, 4 conditional stops, 8 doubtful ones, 16 for each language. That is still no gate.
+- **Behind the rules a model does not end one needless pause:** 15 of 15 stay, because it may only add care (`DEC-109`).
+- What the tool still needs for this run: T-182.
+
 ### What it would need, for each candidate
 
 `estimate` prints requests, tokens and, for a price in the plan, the cost.

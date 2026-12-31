@@ -3117,3 +3117,24 @@ F-06, F-24, F-27, EFF-10, AR-05, AR-11, EFF-03, EFF-08; T-135, T-137, T-173. Bas
 **Setup lines checked** (`AGENTS.md`): the migration, up, down and up with data; the new number in the health of `recovery-message`; the time of the new test file. No setting, worker, dependency or image is new. AI stays off.
 
 **Not run:** a model, Razorpay, e-mail or SMS, EFF-05, Stage 2.6, a protected benchmark.
+
+## 31 December 2026: what the Test Mode run can show
+
+**Start:** owner, 31 December 2026 (`DEC-294`). Base `5a9c21b`, the merge of 64 and 65, the same files as the tested `c55e0db`; GitHub Actions [52977939914](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/52977939914) passed. Branch `claude/t-181-test-mode-evidence`. Requirements EFF-09, AR-15; T-181, for T-135, T-137, T-173 and T-174. Four pieces of work ran side by side with their own worktree and database; the other branches: T-180 and the lists for the pages.
+
+**What was wrong.** The tool hid the only text by which a payment may name its link. The run never made two refunds of one payment overlap and never looked again after 5 minutes. `answers` did not compare the list of the refunds with the total. What ReclaimRail itself heard from Razorpay would have been deleted with the database.
+
+**The change.** Only `studies/test_mode_run/` and `TEST-MODE-RUN.md`; nothing in `app/`. `redaction.py`: `#` and exactly 14 letters or digits become the label of the link, every other text stays "[there, not copied]". `look`: total, list, total, with Razorpay's own time, and a new moment `later`. `verify`: our own answers, redacted. `answers`: times are ranges; what they cannot decide is "cannot be said".
+
+**Checks** (TEST; no request to Razorpay):
+- `test_tools.py`: 146 passed. Without keys and without a database: 143 passed, 3 skipped, as on a new computer. The first version could not even be collected there; corrected.
+- The rehearsal (SIMULATED), twice, the second time after the correction: all scenarios as told, 9 purchases match. It says `NOT SEEN` for the look after 5 minutes, because it waits only 52 seconds.
+- `ruff` and `mypy app`: clean.
+
+**The independent review** (one other session) found no private text and no writing request, and nine claims that the evidence did not carry: an overlap without a seen end, a false "part of a refund", an old answer judged by the time of the reply alone, the first instead of the last total, own answers of an earlier `verify` left out, and four smaller ones. All corrected with 16 more tests; 17 fail on the first form. Five expected texts changed with it, each to a more careful one.
+
+**Only read** (AI, assignment D): models, prices and limits for the comparison of readers. Result: `MESSAGE-EVALUATION.md`, "Read again on 31 December 2026", and T-182.
+
+**Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The tests run in the job for the studies.
+
+**Not run:** Razorpay, a model, e-mail or SMS, Windows, EFF-05, Stage 2.6.

@@ -10,7 +10,7 @@ that two copies can still be compared.
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, Final
 
 _KINDS: Final = "pay|order|plink|rfnd|inv|acc|cust|token|disp"
@@ -24,7 +24,13 @@ _CHANNELS: Final = re.compile(r"(sms|email)(,(sms|email))*")
 _DESCRIPTION: Final = re.compile(
     rf"ReclaimRail recovery for payment pay_[A-Za-z0-9]{{8,40}}|#?(?:{_KINDS})_[A-Za-z0-9]{{8,40}}"
 )
+# How a payment names the link it was made on: "#" and the number of the link without "plink_"
+# (from Razorpay's documentation, not seen yet). Capital and small letters must both be there, so no
+# phone number and no word in one kind of letters fits.
+_LINK_NUMBER: Final = re.compile(r"#(?=[^a-z]*[a-z])(?=[^A-Z]*[A-Z])([A-Za-z0-9]{14})")
 REMOVED: Final = "[there, not copied]"
+# Gives the full name of an object its label, for example L1.
+Labels = Callable[[str], str | None]
 
 NUMBERS: Final = {
     *("amount", "amount_due", "amount_paid", "amount_refunded", "amount_captured", "base_amount"),
@@ -93,12 +99,25 @@ def _one(name: str, item: Any) -> Any:
     return REMOVED
 
 
-def entity(raw: Any) -> Any:
+def _link_of(raw: Mapping[str, Any], labels: Labels | None) -> str | None:
+    """The label of the link that a payment names in its description, and no character of the text.
+    So a text that only looks like such a number does not get into the copy either."""
+    text = raw.get("description")
+    found = _LINK_NUMBER.fullmatch(text) if isinstance(text, str) else None
+    if labels is None or found is None or not str(raw.get("id", "")).startswith("pay_"):
+        return None
+    label = labels(f"plink_{found[1]}")
+    return label and f"#{label}"
+
+
+def entity(raw: Any, labels: Labels | None = None) -> Any:
     """One object of Razorpay. Fields that are not known here are named together at the end."""
     if not isinstance(raw, Mapping):
         return None if raw is None else REMOVED
     known = NUMBERS | FLAGS | IDS | WORDS | {"notes", "reference_id", "description"}
     kept = {name: _one(name, raw[name]) for name in sorted(known & set(raw))}
+    if link := _link_of(raw, labels):
+        kept["description"] = link
     if "payments" in raw:
         payments = raw["payments"]
         listed = payments if isinstance(payments, list) else [payments] if payments else []
@@ -114,7 +133,7 @@ def entity(raw: Any) -> Any:
     return kept
 
 
-def event(raw: Mapping[str, Any]) -> dict[str, Any]:
+def event(raw: Mapping[str, Any], labels: Labels | None = None) -> dict[str, Any]:
     """The redacted copy of one event."""
     payload = raw.get("payload")
     payload = payload if isinstance(payload, Mapping) else {}
@@ -122,15 +141,15 @@ def event(raw: Mapping[str, Any]) -> dict[str, Any]:
         "event": _one("status", raw.get("event")),
         "created_at": _one("created_at", raw.get("created_at")),
         "payload": {
-            name: entity(payload[name].get("entity"))
+            name: entity(payload[name].get("entity"), labels)
             for name in OBJECTS
             if isinstance(payload.get(name), Mapping)
         },
     }
 
 
-def answer(raw: Any) -> Any:
+def answer(raw: Any, labels: Labels | None = None) -> Any:
     """The redacted copy of one answer of the API: one object, or a list of them."""
     if isinstance(raw, Mapping) and isinstance(raw.get("items"), list):
-        return {"items": [entity(each) for each in raw["items"]]}
-    return entity(raw)
+        return {"items": [entity(each, labels) for each in raw["items"]]}
+    return entity(raw, labels)

@@ -264,6 +264,7 @@
   "test_whole_runtime_integration.py": 135.0,
   "test_whole_shop_staff_integration.py": 22.4,
   "test_whole_way_integration.py": 120.0,
+  "test_wider_random_stories_integration.py": 420.0,
   "test_worker_supervision_config.py": 1.5,
   "test_worker_supervision_service.py": 2.2
 }

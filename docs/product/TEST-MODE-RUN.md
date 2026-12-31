@@ -17,8 +17,8 @@ moves. Never type a live key anywhere here. An agent can do the typing in PowerS
 
 **Why this computer and a tunnel** (`DEC-290`), and no server in the internet: no new account, password or cost, and the tools of this run expect `127.0.0.1`. The run needs the computer awake for about 2:30 to
 3:45 hours on day 1 and 1:00 to 2:20 hours on day 2 (**estimated**), and ReclaimRail is stopped in between. A server that runs all the time could use up the 9,000 requests of section 11 in under 10 hours (T-176).
-A small private server is the second choice, if Razorpay refuses every tunnel; it would need its own runbook and approval. T-177 does not block this run: the work is done again after 2 to 10 seconds from stored state
-(read in the code, not measured).
+A small private server is the second choice, if Razorpay refuses every tunnel; it would need its own runbook and approval. The owner confirmed the computer and the tunnel on 31 December 2026 (`DEC-292`).
+Two things that this run does not show yet: T-181.
 
 ## 1. What you need
 

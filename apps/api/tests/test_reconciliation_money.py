@@ -157,6 +157,75 @@ def test_an_answer_that_may_be_old_denies_nothing() -> None:
     )
 
 
+def test_after_a_failed_refund_our_own_look_leaves_the_doubt() -> None:
+    """T-173. The amounts are right here, and the doubt is still no fault: if one more refund was
+    made meanwhile and its events were lost, exactly the same words are stored."""
+    given = told(100, PAID, refund=("r1", "processed", PAID))
+    failed = told(160, 0, refund=("r1", "failed", PAID), made=99)
+    for looks in ([200], [200, 230]):
+        found = result(given, failed, *(told(second, 0, asked=True) for second in looks))
+        assert (found.low, found.high) == (0, 0)
+        assert found.doubts == (Doubt.NEWEST_ANSWER_MAY_BE_OLD,)
+
+
+@pytest.mark.parametrize(
+    ("words", "low", "high"),
+    [
+        pytest.param([told(100, PAID)], 0, PAID, id="no word about a failure at all"),
+        pytest.param(
+            [
+                told(100, PAID, refund=("r1", "processed", PAID)),
+                told(160, PAID, refund=("r1", "failed", PAID), made=99),
+            ],
+            0,
+            0,
+            id="failed, but the signed total still holds it",
+        ),
+        pytest.param(
+            [
+                told(10, 300, refund=("r1", "processed", 300)),
+                told(100, 800, refund=("r2", "processed", 500)),
+                told(160, 300, refund=("r2", "failed", 500), made=99),
+            ],
+            0,
+            300,
+            id="our answer is lower than the signed word",
+        ),
+    ],
+)
+def test_our_own_look_stays_doubtful_when_no_signed_word_confirms_it(
+    words: list[PaymentWord], low: int, high: int
+) -> None:
+    """Missing evidence is not a failed refund, and our own answer does not make it one."""
+    for looks in ([200], [200, 230]):
+        found = result(*words, *(told(second, 0, asked=True) for second in looks))
+        assert Doubt.NEWEST_ANSWER_MAY_BE_OLD in found.doubts
+        assert (found.low, found.high) == (low, high)
+
+
+def test_a_confirmed_answer_stays_doubtful_if_something_else_depends_on_it() -> None:
+    """The signed word names the same total, but one refund has no total. Only with our answer the
+    three fit together, so the doubt has to stay."""
+    words = [
+        told(90, PAID, refund=("r1", "processed", 500)),
+        told(90, PAID, refund=("r3", "processed", 500)),
+        told(100, 500, refund=("r3", "failed", 500), made=90),
+        told(160, 500, refund=("r1", "failed", 500), made=90),
+        told(300, None, refund=("r2", "processed", 500)),
+    ]
+    alone, found = result(*words), result(*words, told(350, 500, asked=True))
+    assert (alone.low, alone.high) == (found.low, found.high) == (500, 500)
+    assert alone.doubts and Doubt.NEWEST_ANSWER_MAY_BE_OLD in found.doubts
+
+
+def test_a_signed_fall_without_a_failed_refund_stays_a_contradiction() -> None:
+    """The signed word confirms our answer, but nobody told why the total fell."""
+    words = [told(100, PAID, refund=("r1", "processed", PAID)), told(160, 0)]
+    for found in (result(*words), result(*words, told(200, 0, asked=True))):
+        assert found.is_contradictory and Doubt.TOTAL_WENT_DOWN in found.doubts
+        assert found.low < found.high
+
+
 # --- Invented refunds whose truth is known. -----------------------------------------------------
 
 
@@ -268,6 +337,28 @@ def test_the_truth_is_never_outside_the_answer(part: int) -> None:
         assert found.doubts or unclear == 0, seed
     # A calculation that is never certain would be right in every story too.
     assert played > 1_500 and certain / played > 0.7
+
+
+def test_a_fall_that_our_own_look_repeats_is_never_called_certain() -> None:
+    """With and without lost events. A signed total does not prove that every event arrived, so
+    it takes no doubt away (T-173)."""
+    played = 0
+    for seed in range(12_000):
+        rng = random.Random(seed)
+        story = invented(rng, lost=rng.choice([0, 0.3]))
+        signed = [word for word in story[0] if not word.asked] if story else []
+        if not signed:
+            continue
+        last = max(signed, key=lambda word: word.at)
+        recent = [word.total or 0 for word in signed if last.at - word.at < timedelta(minutes=4)]
+        if last.total is None or max(recent) <= last.total:
+            continue
+        played += 1
+        after = (last.at - START).total_seconds()
+        look = told(after + rng.choice([2, 30, 50]), last.total, asked=True)
+        found = returned_money([*signed, look], paid=PAID, currency="INR")
+        assert Doubt.NEWEST_ANSWER_MAY_BE_OLD in found.doubts, seed
+    assert played > 100
 
 
 def test_a_return_that_the_product_overlooks() -> None:

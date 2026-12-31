@@ -1163,15 +1163,19 @@ Per UTC day, counted by one database statement, so parallel workers cannot pass 
 - An empty AI budget means "the rules alone". Payment checks do not use these limits.
 - **Gap:** "customer" means one purchase. We store no customer identity, so one person with many purchases is covered only by the shop's limit.
 
-### Privacy step before an outside model (`privacy.py`, `p1`)
+### Privacy step before an outside model (`privacy.py`, `p2`)
 
 The stored text was cleaned once. Before it leaves, a second step hides names, postal addresses, account endings, order and payment IDs, and the
 exact time (only the day goes). Found words are put back by our code, so claims still point at the stored text. **Nothing is sent** when the text is longer than 1,000
 characters, has letters other than Latin or Devanagari, spells out a long number, speaks of a password or an identity document, or has nothing left. Then the rules decide alone.
 
+**Since `p2` (T-170) plain words stay.** After "this is", "I am" or "main" anything may follow, not only a name. Words that are no name in India, such as "fraud", "wrong", "urgent", "blocking", "galat" or "naraz",
+stand on a short list and are sent. The word beside them is still hidden: "this is fraud Sharma" leaves as "this is fraud [name]". A word that is not on the list is hidden, and so are words that are also names ("abhi", "khush", "sahi").
+"My name is" hides whatever follows. "Oct" after a day is a date. A mode or a gate that was given to `p1` does not count for `p2`.
+
 Logs, history, receipts and error answers hold kinds and counts, never words. An error of a provider is stored as its kind, not as its message.
 
-**This is not anonymisation.** Not found reliably: names in small Latin letters or Hindi without a cue such as "my name is"; streets without a typical word;
+**This is not anonymisation.** Not found reliably: names in small Latin letters or Hindi without a cue such as "my name is", or more than two words after "this is"; streets without a typical word;
 a person described without a name; a health or family detail in the story. Letters in other scripts are never sent for that reason.
 
 ### Comparison with an AI, in shadow
@@ -1215,7 +1219,7 @@ Built and off. **Not switched on anywhere, and it cannot be today** (`DEC-284`).
 - **Gates:** the same five as `live`, for exactly this reader. None has passed. It follows on `shadow` only, and `live` follows on `shadow` only, so `assist` is no way around it. Gates and mode are asked before the request and **again in the transaction of the effect**; if they changed or cannot be read, the answer is only compared.
 - The pause of an answer has the clock of 24 hours (table above), and never ends by itself. If a person has read the message already, nothing is added.
 - No answer, a refused one, or a quote that is not in the text: the rules apply alone. Many refused answers send the part back to `shadow` and leave a notice.
-- **Limit:** contact is not held while the model is still reading. What the rules let go on can go on until the answer is there, normally some seconds.
+- **Limit:** contact is not held while the model is still reading. What the rules let go on can go on until the answer is there: normally some seconds, up to 60 minutes when a limit of the provider is used up, and without end if no answer comes (T-175).
 - A stored decision has `changed_the_decision: true` if only such care holds the purchase, and the recovery receipt names the reasons `asked_for_by_a_model`.
 - The receipt says `mode` and what was `changed`, for example `["payment_check", "held:says_paid"]`. `shadow: false` on a reading means "could add care"; **who** read stands in `reader`.
 
@@ -2301,7 +2305,8 @@ Each check has `kept_payments`: how many payments of the purchase succeeded and 
 **Limits:**
 
 - **Both calculations read the same stored events. A lost event stays unseen by both.** In 43,213 invented refund stories with every event the true amount was always inside the answer; with 30% of the refund events lost it was outside in 9,312.
-- After a failed refund, our own look within five minutes can leave `cannot_be_checked` (`newest_answer_may_be_old`) for good, although every amount is right (T-173).
+- After a failed refund, our own look within five minutes can leave `cannot_be_checked` (`newest_answer_may_be_old`) for good, although every amount is right (T-173). **This stays on purpose:** if another refund was made meanwhile and its events were lost, exactly the same words are stored. A signed total does not prove that every refund event arrived ([`evidence/t-173/`](product/evidence/t-173/README.md), `DEC-287`).
+- **The other direction is open (T-174):** an old answer that still names the higher total after a failed refund is taken for a new return, without a doubt. The check then tells a `difference` although the stored amounts may be right. In invented stories with many questions close to the refund events the true amount was outside the answer in 21 of 14,852 if answers are at most a second old, and in 583 if they are up to 290 seconds old ([`evidence/t-173/`](product/evidence/t-173/README.md)).
 - A stored refund whose event is missing is a `difference`, not `cannot_be_checked`, as long as other events of that payment exist: that is what an invented refund looks like too.
 - Which orders are one purchase is taken from `purchases`. A wrong join is not found.
 - An answer of Razorpay about a link is not kept as a raw event. So a credit that rests only on such an answer cannot be checked.

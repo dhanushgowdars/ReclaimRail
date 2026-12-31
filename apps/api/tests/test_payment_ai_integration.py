@@ -340,7 +340,7 @@ async def test_who_asks_the_desk_directly_is_refused_as_well(
         {"gate": Gate.QUALITY},
         {"version": "groq/openai/gpt-oss-20b/strategist-v1"},
         {"version": "groq/openai/gpt-oss-120b/strategist-v2"},
-        {"version": "single_call/p1+v2:groq:openai/gpt-oss-120b"},
+        {"version": "single_call/p2+v2:groq:openai/gpt-oss-120b"},
     ],
     ids=str,
 )

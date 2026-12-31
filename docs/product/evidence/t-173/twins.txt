@@ -1,0 +1,30 @@
+SIMULATION | 0% lost | not strict | right | 76
+SIMULATION | 0% lost | strict     | right | 547
+SIMULATION | 30% lost | not strict | WRONG | 16
+SIMULATION | 30% lost | not strict | right | 47
+SIMULATION | 30% lost | strict     | WRONG | 6
+SIMULATION | 30% lost | strict     | right | 273
+SIMULATION | the same words, once right and once wrong: 4 of 458 shapes
+  {'right': 1, 'WRONG': 1}
+    ('signed', 500, (0, 'processed', 500))
+    ('asked', 500, None)
+    ('signed', 0, (0, 'failed', 500))
+    ('asked', 0, None)
+  {'right': 10, 'WRONG': 1}
+    ('signed', 200, (0, 'created', 200))
+    ('signed', 200, (0, 'processed', 200))
+    ('signed', 0, (0, 'failed', 200))
+    ('asked', 0, None)
+    ('asked', 0, None)
+  {'right': 5, 'WRONG': 1}
+    ('signed', 0, (0, 'created', 500))
+    ('asked', 0, None)
+    ('signed', 500, (0, 'processed', 500))
+    ('signed', 0, (0, 'failed', 500))
+    ('asked', 0, None)
+  {'right': 1, 'WRONG': 1}
+    ('signed', 500, (0, 'created', 500))
+    ('asked', 500, None)
+    ('signed', 800, (1, 'created', 300))
+    ('signed', 500, (1, 'failed', 300))
+    ('asked', 500, None)

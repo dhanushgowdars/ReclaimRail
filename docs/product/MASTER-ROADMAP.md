@@ -471,6 +471,19 @@ After B4, C4 and A5; before the Test Mode run. Session A. Rows: F-27, F-34, AR-1
 
 **Limit:** both calculations read the same stored events. A lost event stays unseen by both. **Order inside:** the calculation first, because the stories then use it as judge.
 
+**What T-116 needs, exactly** (looked up on 31 December 2026; nothing was built or run). It is no finished test that only has to be started: **its new stories are not written.**
+
+| | |
+| --- | --- |
+| there today | 27 seeds, 18 kinds of steps, 45 steps each, two Razorpay orders of one purchase. Every step checks the rules; at the end the second calculation is the judge. 87 seconds on one computer |
+| to write, only in `test_random_event_sequences_integration.py` | eight steps: payment on the original order; end by the shop; new amount by the shop; a promise and its decision; a question of another agent; a part refund; a refund that is only started; a refund that fails. For each one a way exists already in the tests of its own feature. About 400 to 600 lines |
+| new checks | no "allow" for another agent after a stop, an end or a payment; at most one credit; returned money of ledger and second calculation agree |
+| size | about 60 new seeds, so that each new step really happens at least 20 times; it is counted, not assumed. The 27 old seeds pass unchanged. Before that a search over 300 to 500 more seeds; every fault found stays as a seed |
+| time | the new seeds about 4 to 6 minutes in CI, the search 25 to 40 minutes. Estimates from 3 seconds for a story today |
+| needs | step 1 as judge (built). After a failed refund it may say `cannot_be_checked` (T-173, a limit). No key, provider, model or frozen data |
+| known limits it must name and not hide | T-137: the way of a payment may be `cannot_be_checked`. T-135: all refund events are kept in these stories, because a lost one is a known open error. T-174: answers of the simulated Razorpay are current |
+| the owner's | the start. And a fault that touches a rule about money is reported before it is corrected |
+
 **What is left until the backend is accepted, and in which order.** Worked out by A5 from the existing rows. Only step 1 was approved (`DEC-254`); no gate is changed.
 
 | Step | Work | Rows | Needs first | Who | Can run beside the others? |

@@ -2980,3 +2980,26 @@ F-06, F-24, F-27, EFF-10, AR-05, AR-11, EFF-03, EFF-08; T-135, T-137, T-173. Bas
 **Mistake:** the database of the first failure was emptied before it was read. The failure was made again with two more plays.
 
 **Checked:** `studies` and the tests of the demo with PostgreSQL, 230 passed; 24 planted faults, each noticed at its own check; the sheet of E7 fails when a source or the sheet changes. **Not run:** Razorpay, a model, mail, a benchmark, EFF-05, T-116, Stage 2.6, and the whole suite on this computer.
+
+## 31 December 2026: T-173, T-170 and the preparation of the Test Mode run
+
+`DEC-285`, `DEC-286`; F-27, F-34, AR-14, AR-15, AR-17, EFF-09; T-116, T-135, T-137, T-170, T-173 to T-176. Base `c1176c0`, branch `claude/focused-meitner-wjawu8`. Three parts with their own worktrees and databases, then joined with normal merges.
+
+**A. Money** (`60cd9bf`, `1672da6`). The defect was made again with the real services: refund processed, refund failed, our own look a minute later. The correction is narrower than the idea of 30 December. The demo gave way to the old answer; it no longer does. Checks: 197 neighbouring tests (independence, money monitor and refunds 125, random stories 28, whole way and double payments 44), 149 of the second calculation and the demo's checks. On the old code 3 of the new tests fail.
+**One independent read,** read-only, at `60cd9bf`: safe to propose. 400,000 random lists of words: no range narrower, no other doubt gone, no influence of the order. It took out each condition once; one was noticed by nobody, so two tests were added, and two sentences were corrected. It confirmed T-174 as another defect that was there before.
+**T-116 was looked up, not built and not run:** its new stories are not written. Scope and time: `MASTER-ROADMAP.md`.
+
+**B. AI** (`32f1182`). The privacy step `p2`. Tests: assist, modes and parts 191; shadow, entries, payment AI and worker 152; readers, evaluation and neighbours 627. The five gates: none has passed, and no process can hand one over. `estimate` and `rehearse` work with invented answers; `run` ended with `LiveCallsLockedError`. Prices and limits of Groq and Google come from search results, because their own pages could not be opened from here.
+**The question of the owner, can a customer get a letter while a model still reads a possible stop: yes, for what the rules take for small talk** (T-175). Tried once with the real services and a stand-in, 17 cases; that test was not kept. Checked again by hand: `read_by_rules("No thanks")` is complete and has no claim.
+
+**C. Test Mode** (`bb70542`, `4f51809`). Every command and sentence of the runbook was compared with the code. Outdated: no inbox for letters, no permission or report of a letter, one phone number for all purchases, no look at uncommitted work. New: `verify`, "already paid", "stop", limits, approval sentence, instruction. Tools' tests 79, with neighbours 203. T-176 was found and its repetition corrected; 100 tests of the lab and the purchase passed.
+**Rehearsals, all SIMULATED,** with the stand-in for Razorpay: before the change 6 purchases match; after it, twice, 9 of 9; once more with all three parts joined (31 December, 05:37 to 05:42 UTC): all scenarios as told, 9 of 9 match, also the one whose refund failed, 71 requests, 0 of them refused.
+
+**Mistakes of this session:** the first form of the new lab test failed for its own reasons (a wrong start value and an open connection), not because of the product. The first extended rehearsal counted 0 requests, because `verify` did not know the address of the stand-in.
+
+**Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The new test file runs in the backend parts of CI by itself; `studies` runs in its own job.
+
+**Not run:** T-116, the whole suite on this computer, Razorpay, a model, e-mail or SMS, EFF-05, Stage 2.6, a benchmark, anything on Windows.
+
+**Later the same day: the correction of T-173 taken back** (`DEC-287`). The owner did not accept that 22 uncertain answers became certain although wrong. `twins.py` looked at every story in which the rule took the doubt away: the same stored words occur with a right and with a wrong amount, in 4 of 458 patterns; the strictest condition still left 6 of 22. So `money.py`, `demo/play.py` and `test_simulated_demo.py` were set back to `c1176c0`, byte for byte. Three tests of the withdrawn rule went with it; two new ones and one over 12,000 invented stories hold the doubt, one with the real services. The planted fault "a return that failed and stays in the ledger" is found with the old rule too.
+**Checks:** money 38, with the real services 48, checks of the demo 66, monitor, independence and refunds 125 passed; ruff and mypy clean. **Rehearsal (SIMULATED):** exit 0, "All scenarios ended as told". All 9 purchases match, none is uncertain. In the scenario with the failed refund, no answer of our own look left a doubt this time; in the real run it can (`TEST-MODE-RUN.md`).

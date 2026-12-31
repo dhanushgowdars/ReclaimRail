@@ -8,15 +8,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.payment_lab import PaymentLabRun, PaymentLabRunStatus
 from app.domain.payments import PROVIDER_API_EVIDENCE_LABEL
-from app.integrations.razorpay.orders import (
-    RazorpayOrderProvider,
-    RazorpayOrderProviderError,
-)
+from app.integrations.razorpay.orders import RazorpayOrderProvider
 from app.services.payment_truth_reconciliation import project_provider_payment
 from app.services.payment_webhook_processor import PaymentWebhookDisposition
 
@@ -119,6 +116,24 @@ async def _verify_one(
     return "projected" if projected else "already_current"
 
 
+async def _remember_the_question(
+    session_factory: SessionFactory, run_id: UUID, asked_at: datetime
+) -> None:
+    async with session_factory() as session:
+        await session.execute(
+            update(PaymentLabRun)
+            .where(
+                PaymentLabRun.id == run_id,
+                or_(
+                    PaymentLabRun.provider_evidence_checked_at.is_(None),
+                    PaymentLabRun.provider_evidence_checked_at < asked_at,
+                ),
+            )
+            .values(provider_evidence_checked_at=asked_at)
+        )
+        await session.commit()
+
+
 async def verify_payment_lab_provider_evidence_batch(
     session_factory: SessionFactory,
     *,
@@ -150,11 +165,11 @@ async def verify_payment_lab_provider_evidence_batch(
                     reference_time=reference_time,
                     own_account_id=own_account_id,
                 )
-        except RazorpayOrderProviderError:
-            failures += 1
-            continue
         except Exception:
+            # A question that failed was asked too. Without its time the next round, a second later,
+            # would ask again, also while Razorpay answers "too many requests" (T-176).
             failures += 1
+            await _remember_the_question(session_factory, run_id, reference_time)
             continue
         if outcome == "projected":
             projected += 1

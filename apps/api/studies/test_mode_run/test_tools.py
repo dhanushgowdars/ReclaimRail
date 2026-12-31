@@ -3,10 +3,12 @@
 import asyncio
 import json
 import os
+import re
 import shutil
 import sys
 import threading
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,7 +23,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.integrations.razorpay.webhooks import verify_webhook_signature
 from studies.test_mode_run import __main__ as tools
-from studies.test_mode_run import answers, capture, look, own_files, preflight, redaction
+from studies.test_mode_run import answers, capture, look, own_files, preflight, redaction, verify
 from studies.test_mode_run.store import FOLDER, SIMULATED, TEST_MODE, Store, kind_of
 from tests.simulated_razorpay import signed
 
@@ -407,6 +409,9 @@ def test_the_prepared_files_with_the_keys_are_ready(owner: Path) -> None:
         ("shop", "RAZORPAY_ACCOUNT_ID", "acc_Another00001", "the same account"),
         ("shop", "RAZORPAY_KEY_SECRET", "another-key-secret", "the same key secret"),
         ("shop", "SHARED_SECRET", "a" * 40, "the same secret between shop and product"),
+        ("shop", "TEST_INBOX", "", "a test inbox"),
+        ("shop", "PAY_PAGE_URL", "http://127.0.0.1:3001", "the page for payments of the product"),
+        ("api", "ORIGINAL_ORDER_MINIMUM_MINUTES_LEFT", "20", "MINUTES_LEFT must be 15"),
     ],
 )
 def test_each_problem_is_named_by_its_setting(
@@ -437,6 +442,18 @@ def test_the_check_looks_at_the_window_the_hours_and_the_public_address(owner: P
         "https://shop.example/webhooks/razorpay",
     ):
         assert not checked(owner, public_address=wrong)[1], wrong
+
+
+@pytest.mark.usefixtures("no_databases")
+def test_a_shop_with_letters_or_orders_of_an_earlier_run_is_not_ready(owner: Path) -> None:
+    folder = (owner / own_files.SHOP).parent
+    for old in (folder / own_files.INBOX / "A-1001-0.eml", folder / "test-mode-run.sqlite3"):
+        old.parent.mkdir(parents=True, exist_ok=True)
+        old.touch()
+        said, ready = checked(owner)
+        assert not ready and said.count("WRONG") == 1, said
+        old.unlink()
+    assert checked(owner)[1]
 
 
 def test_the_check_looks_into_no_database_elsewhere(owner: Path) -> None:
@@ -472,6 +489,15 @@ def test_an_empty_table_is_empty_and_a_row_is_not() -> None:
     assert state == "WRONG" and "not empty" in what
 
 
+def test_the_rehearsal_finds_the_databases_of_this_computer(owner: Path) -> None:
+    from studies.test_mode_run.rehearsal import own_databases
+
+    put(owner, ".env", "POSTGRES_PASSWORD", "a@b/c")
+    database, redis = own_databases(owner)
+    assert database == "postgresql+asyncpg://reclaimrail:a%40b%2Fc@127.0.0.1:5432/postgres"
+    assert redis == "redis://127.0.0.1:6379/14"
+
+
 def test_the_owners_own_files_come_back(tmp_path: Path, owner: Path) -> None:
     with pytest.raises(own_files.NotDone, match="already made for a run"):
         own_files.prepare(ACCOUNT, owner)
@@ -503,6 +529,139 @@ def test_before_the_keys_are_typed_in_the_tools_say_so_in_one_line(
     assert tools.main() == 2
     said = capsys.readouterr()
     assert said.out == "" and said.err.count("\n") == 1 and "Run 'check'" in said.err
+
+
+# --- Do ledger, receipts and shop agree? ---
+
+
+def purchase(**changed: Any) -> dict[str, Any]:
+    receipt = {
+        "kind": "recovered",
+        "stage": "closed",
+        "sha256": "a" * 64,
+        "integrity": "valid",
+        "newest": True,
+        "the_shop_holds_this_hash": True,
+    }
+    return {
+        "purchase": "A-1001",
+        "verdict": "matches",
+        "findings": [],
+        "paid_minor": 49_900,
+        "returned_minor": 0,
+        "credited_minor": 49_900,
+        "ledger": {"recovered": [49_900]},
+        "case": {"is": "recovered", "because": None},
+        "receipts": [receipt | changed.pop("receipt", {})],
+        "shop_receipt_sha256": "a" * 64,
+        "deliveries": 1,
+        "letters": [{"state": "sent", "at": 100}],
+        "customer_wrote": [],
+    } | changed
+
+
+STOPPED = {
+    "at": 90,
+    "contact_stopped": True,
+    "payment_checked_again": False,
+    "waits_for_a_person": False,
+}
+
+
+@pytest.mark.parametrize(
+    ("changed", "named"),
+    [
+        ({}, None),
+        ({"returned_minor": 49_900, "ledger": {}}, None),
+        ({"verdict": "cannot_be_checked", "findings": ["newest_answer_may_be_old"]}, None),
+        ({"customer_wrote": [STOPPED | {"at": 110}]}, None),
+        ({"receipt": {"newest": False, "integrity": "modified_or_inconsistent"}}, None),
+        ({"verdict": "difference", "findings": ["credit_missing"]}, "credit_missing"),
+        ({"ledger": {"recovered": [49_900, 49_900]}}, "more than once"),
+        ({"ledger": {}}, "another amount"),
+        # A second payment was given back, not the one that came through us.
+        ({"paid_minor": 99_800, "returned_minor": 49_900}, None),
+        ({"returned_minor": 2_468}, "another amount"),
+        ({"receipt": {"integrity": "modified_or_inconsistent"}}, "was changed"),
+        ({"receipt": {"the_shop_holds_this_hash": False}}, "that is not here"),
+        ({"letters": [{"state": "sent", "at": 1}, {"state": "unclear", "at": 2}]}, "more than one"),
+        ({"customer_wrote": [STOPPED]}, "after the customer's stop"),
+        ({"paid_minor": 0, "credited_minor": 0, "ledger": {}}, "without a payment"),
+    ],
+)
+def test_what_must_never_be_is_named(changed: dict[str, Any], named: str | None) -> None:
+    found = verify.problems(purchase(**changed))
+    assert (found == []) if named is None else any(named in each for each in found), found
+
+
+def test_requests_are_counted_by_kind_and_without_names(tmp_path: Path) -> None:
+    log = tmp_path / "worker.err.log"
+    ask = '2026-12-31 05:19:56,091 INFO httpx2 HTTP Request: {} https://{}/v1/{} "HTTP/1.1 {} X"\n'
+    log.write_text(
+        ask.format("GET", "api.razorpay.com", "orders/order_Invented000001/payments", 200)
+        + ask.format("GET", "api.razorpay.com", "orders/order_Invented000002/payments", 429)
+        + ask.format("GET", "api.razorpay.com", "payment_links?reference_id=rr_1", 200)
+        + ask.format("POST", "127.0.0.1:8100", "messages", 200)
+        + "a line of something else\n",
+        encoding="utf-8",
+    )
+    assert verify.requests([log]) == (
+        {"GET orders/.../payments": 2, "GET payment_links": 1},
+        1,
+    )
+
+
+@pytest.mark.skipif("RECLAIMRAIL_DATABASE_URL" not in os.environ, reason="needs PostgreSQL")
+def test_the_result_is_kept_beside_the_evidence_and_nothing_else_changes(
+    owner: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The whole command. The shop has one order, and ReclaimRail has not heard of it."""
+    put(owner, own_files.API, "RECLAIMRAIL_DATABASE_URL", os.environ["RECLAIMRAIL_DATABASE_URL"])
+    shop = preflight._sample_shop()
+    names = dotenv_values(owner / own_files.SHOP, interpolate=False)
+    place = (owner / own_files.SHOP).parent / str(names["SAMPLE_SHOP_DATABASE"])
+    config = shop.Config.from_environment(
+        {name: value or "" for name, value in names.items()}
+        | {
+            "SAMPLE_SHOP_DATABASE": str(place),
+            "SAMPLE_SHOP_TEST_INBOX": str(owner / "letters"),
+        }
+    )
+    with closing(shop.Shop(config)._connect()) as db, db:
+        db.execute(
+            "INSERT INTO orders (page_key, amount_minor, currency, may_be_contacted)"
+            " VALUES ('k', 49900, 'INR', 1)"
+        )
+        db.execute("INSERT INTO fulfilments VALUES (1, 'paid', 'pay_Invented000001', 5)")
+    before = place.read_bytes()
+    assert verify.of_shop(place) == {"A-1001": {"deliveries": 1, "letters": [], "receipt": None}}
+    assert place.read_bytes() == before
+    assert verify.of_shop(owner / "nothing.sqlite3") == {}
+
+    monkeypatch.setenv("SIMULATED_HOSTS", "{}")
+    monkeypatch.setenv("SIMULATED_RUN_ROOT", str(owner))
+    monkeypatch.setattr(sys, "argv", ["studies.test_mode_run", "verify"])
+    assert tools.main() == 0
+    assert "No problem in 0 purchases" in capsys.readouterr().out
+    (kept,) = (owner / FOLDER).glob("verify-*.json")
+    assert json.loads(kept.read_text("utf-8"))["kind"] == SIMULATED
+
+
+def test_a_database_elsewhere_is_not_looked_at(owner: Path, tmp_path: Path) -> None:
+    put(owner, own_files.API, "RECLAIMRAIL_DATABASE_URL", "postgresql+asyncpg://a:b@db.example/c")
+    settings = preflight.FromTheFile(_env_file=owner / own_files.API)
+    with pytest.raises(look.NotAsked, match="not on this computer"):
+        asyncio.run(verify.verify(Store(tmp_path / "kept", TEST_MODE), settings, owner))
+
+
+def test_the_runbook_names_only_commands_that_exist() -> None:
+    runbook = (own_files.ROOT / "docs/product/TEST-MODE-RUN.md").read_text(encoding="utf-8")
+    named = re.findall(r"^\s*uv run python -m studies\.test_mode_run (.+)$", runbook, re.MULTILINE)
+    assert {line.split()[0] for line in named} == {
+        *("prepare", "check", "door", "reopen", "look", "verify", "answers", "restore"),
+    }
+    for line in named:
+        tools.parse(line.split())
 
 
 # --- The stand-in, as far as only the rehearsal needs it ---

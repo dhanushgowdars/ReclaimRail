@@ -19,6 +19,8 @@ REDIS_NUMBER = 5
 MARK = "# Made for one Test Mode run by studies.test_mode_run. Its clean-up deletes this file."
 BEFORE = ".before-test-mode-run"
 EVIDENCE = ".runtime/test-mode-run/evidence.jsonl"
+INBOX = "inbox/test-mode-run"
+PAY_PAGE = "http://127.0.0.1:3000"
 API, WEB, SHOP = "apps/api/.env", "apps/web/.env.local", "apps/sample-shop/.env"
 EXAMPLES = {
     API: "apps/api/.env.example",
@@ -61,7 +63,7 @@ def contents(account: str, database_url: str, redis_url: str) -> dict[str, dict[
             "RECLAIMRAIL_ORIGINAL_ORDER_RECOVERY_ENABLED": "true",
             "RECLAIMRAIL_ORIGINAL_ORDER_LINK_FALLBACK_ENABLED": "false",
             "RECLAIMRAIL_ORIGINAL_ORDER_ADDRESS_KEY": _secret(),
-            "RECLAIMRAIL_ORIGINAL_ORDER_PAGE_URL": "http://127.0.0.1:3000",
+            "RECLAIMRAIL_ORIGINAL_ORDER_PAGE_URL": PAY_PAGE,
             "RECLAIMRAIL_ORIGINAL_ORDER_SHOP_URL": "http://127.0.0.1:8100/reclaimrail/messages",
             "RECLAIMRAIL_ORIGINAL_ORDER_SHOP_ACCOUNT_ID": account,
             "RECLAIMRAIL_ORIGINAL_ORDER_SHOP_NAME": "Sample Shop",
@@ -82,6 +84,8 @@ def contents(account: str, database_url: str, redis_url: str) -> dict[str, dict[
             "SAMPLE_SHOP_SHARED_SECRET": shared,
             "SAMPLE_SHOP_STAFF_PASSWORD": _secret(),
             "SAMPLE_SHOP_DATABASE": "test-mode-run.sqlite3",
+            "SAMPLE_SHOP_TEST_INBOX": INBOX,
+            "SAMPLE_SHOP_PAY_PAGE_URL": PAY_PAGE,
         },
     }
 

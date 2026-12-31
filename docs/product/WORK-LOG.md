@@ -3023,3 +3023,27 @@ F-06, F-24, F-27, EFF-10, AR-05, AR-11, EFF-03, EFF-08; T-135, T-137, T-173. Bas
 **Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The new file runs in the backend parts of CI by itself, with its time in the list.
 
 **Not run:** Razorpay, a model, e-mail or SMS, EFF-05, Stage 2.6, a protected benchmark, the whole suite on this computer.
+
+## 31 December 2026: T-175, a refusal and a message that is still being read
+
+**Start:** owner, 31 December 2026 (`DEC-289`). Base `70a050e`, branch `claude/t-175-refusals`, own worktree and databases; the branch of T-116 (`083ce99`) was joined with a normal merge. Requirements F-13, F-15, AR-14, AR-17.
+
+**What the code did before.** `_SMALL_TALK` held the word "no", so what was left of "No thanks" counted as understood. In `assist` the job of the model was no reason to wait anywhere, and a job that ended without an answer left no trace on the message.
+
+**A. The rules** (`baseline.py`, version `rules-v2`). A "no" that nothing explains is a possible stop. It explains itself beside "not paid" or "not debited" ("No, I haven't paid yet"), as a polite word that stands alone ("No problem, …", "koi baat nahi, …"), in "order no. 4821" and in "no idea". "Can I stop …?" and "Can I unsubscribe …?" are questions. Hindi and Hinglish refusals waited for a person before and still do.
+
+**B. The wait in `assist`** (`awaited_readings.py`). One question more in the limits that every contact asks already, and once more right before the word to the shop. The open job is the record. So it ends with the answer, or with the new reason `model_gave_no_answer`, in one transaction. No migration, setting or worker is new.
+
+**Checks** (TEST):
+- `test_what_a_no_means`, 36 messages: on the code of `70a050e` 16 fail, now all pass.
+- `test_contact_waits_for_the_model_integration.py`: a message before recovery, after the link, between the last question to Razorpay and the message or reminder, and before the word to the shop, each for a refusal without AI and for a model that still reads; slow, without quota, without access, unusable, nobody working for hours; other people and shops; modes without an effect. With the wait taken out 16 of 27 failed.
+- The 532 messages saved in `benchmarks/`, `missed_stops known` and `missed_stops pairs`: the same result with the old and the new rules. The protected or independent messages do not exist, and no label was changed.
+- Direct neighbours (messages, AI modes, assist, shadow, explanation, privacy, promises, possible stops): passed. The whole suite: GitHub Actions only, on the page of the pull request.
+
+**Assertions that changed, and why.** Three texts of the `assist` tests used "please no" as something that only a model could understand; the rules see it now, so they use "Fine, thank you". `test_without_a_usable_answer_the_rules_apply_alone` described the defect itself; it now expects a person. After a second change of the mode while a model thinks, the message goes to a person too. The tests about a missing gate and about switching off are unchanged: nothing is held then. The saved traces in `evidence/package-2/` are of the older product and stay as they are.
+
+**Mistakes of this session.** The first form of B read the table of the modes in every check. `test_when_the_mode_cannot_be_read_the_rules_answer_alone` failed: with that table locked, recovery would have stopped for everybody. Now it is read only if a job of this customer is open. The first form also stored "not understood" for a missing answer, which would have told people that a model had asked for care. Several local failures had other causes: a number of Redis that does not exist, a database that was left behind by a run cut off, and two copies of one test at the same time; each passed alone.
+
+**Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The new test file runs in the backend parts of CI by itself, with its time in the list.
+
+**Not run:** a model, Razorpay, e-mail or SMS, EFF-05, Stage 2.6, a protected benchmark, the whole suite on this computer.

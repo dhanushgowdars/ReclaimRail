@@ -65,7 +65,9 @@ from app.services.purchase_investigation_tools import PURCHASE_TOOL_NAMES
 from app.services.recovery_investigation_tools import all_tool_declarations
 
 # Set only by the commit that records the owner's approval of one exact plan in DECISIONS.md.
-SECOND_APPROVED_PLAN: Final[str | None] = None
+SECOND_APPROVED_PLAN: Final[str | None] = (
+    "602d01a4faf385b9f58f06a70835269d7d824016abb4349585c82c5b785561ea"
+)
 # Limits of the scoring and of the runner that the text of the cases does not name.
 FROZEN_RULES: Final[dict[str, object]] = {
     **SECOND_RULE,

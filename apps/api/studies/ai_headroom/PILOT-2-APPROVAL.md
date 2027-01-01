@@ -1,6 +1,6 @@
 # Second investigator pilot: approval and steps
 
-1 January 2027, session B, branch `claude/second-pilot-run` from `main` at `2a422f1`. **This file approves nothing, and no model was asked.**
+1 January 2027, session B, branch `claude/second-pilot-run` from `main` at `2a422f1`. **Approved on 1 January 2027 for one run (`DEC-310`); the lock is open. No model was asked yet.**
 Criteria, cases and limits stand in `INVESTIGATION-EVALUATION.md`, "Second pilot". They are not changed here.
 
 **It runs on the owner's computer with the owner's own Groq key.** A cloud session cannot use that key: its network replaces every key for
@@ -127,4 +127,4 @@ pilot has run or was put off, as session A planned it; otherwise the report may 
 - The trial of step 4 with an invented key, here on Linux. **Not tried on Windows.**
 - Steps 6, 7 and the report with the lock open in a copy and invented answers: 15 requests, finished; a second start asked nothing; the key is in no saved file; the 40 tests of
   the pilot pass with the lock open and the files present.
-- [`pilot-2-approval.patch`](pilot-2-approval.patch) is the one line that opens the lock. It is **not applied**.
+- [`pilot-2-approval.patch`](pilot-2-approval.patch) is the one line that opened the lock.

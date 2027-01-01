@@ -677,6 +677,8 @@ this, in the same folder:
 4. 0.8: the rehearsal, once, about six minutes. It covers exactly the parts that changed.
 5. 0.9: `check` without an address: the same six lines.
 
+**The same five steps once more** when T-180 (`DEC-298`) is merged: it changed how ReclaimRail asks about payments. Phase 1 begins only with a `main` that holds it. If they were not repeated since T-181, one repetition covers both.
+
 **Not again:** the account ID, `prepare` (it would refuse), the password and the empty database of 2.3. If `check` or the tools name a setting that is new, stop and tell the session.
 
 ````text

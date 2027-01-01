@@ -8,7 +8,7 @@ Locks are taken in this order: report, cases, purchase rows. None is held while 
 """
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -56,6 +56,7 @@ from app.services.order_registration_facts import (
     registration_is_open,
     registration_needs_person,
 )
+from app.services.payment_projector import PaymentMovedOnError
 from app.services.payment_truth_reconciliation import (
     CIRCUIT_FAILURE_THRESHOLD,
     CONTROLLED_SYNTHETIC_EVIDENCE_SOURCES,
@@ -65,6 +66,7 @@ from app.services.payment_truth_reconciliation import (
     payment_is_stored,
     project_provider_payment,
     retry_delay,
+    versions_of_order,
 )
 from app.services.payment_truth_service import canonical_sha256
 from app.services.payment_webhook_processor import PaymentWebhookDisposition
@@ -962,23 +964,35 @@ async def store_order_payments(
     session_factory: SessionFactory,
     payments: Sequence[RazorpayOrderPayment],
     *,
+    versions: Mapping[str, int],
     now: datetime,
     own_account_id: str | None = None,
 ) -> int:
-    """Hand each payment to the code that stores every payment. It alone decides what is paid."""
+    """Hand each payment to the code that stores every payment. It alone decides what is paid.
+
+    ``versions`` is versions_of_order from before the question. An answer that is behind what was
+    stored meanwhile is left out. That payment has a new version, so its own check asks again.
+    """
     stored = 0
     for payment in sorted(payments, key=lambda item: (item.provider_created_at, item.payment_id)):
-        async with session_factory.begin() as session:
-            if await payment_is_stored(session, payment):
-                continue
-            result = await project_provider_payment(
-                session, payment=payment, observed_at=now, own_account_id=own_account_id
-            )
-            if result is None:
-                continue
-            if result.disposition is not PaymentWebhookDisposition.PROJECTED:
-                raise ValueError("The stored evidence refused this payment")
-            stored += 1
+        try:
+            async with session_factory.begin() as session:
+                if await payment_is_stored(session, payment):
+                    continue
+                result = await project_provider_payment(
+                    session,
+                    payment=payment,
+                    observed_at=now,
+                    own_account_id=own_account_id,
+                    asked_at_version=versions.get(payment.payment_id, 0),
+                )
+                if result is None:
+                    continue
+                if result.disposition is not PaymentWebhookDisposition.PROJECTED:
+                    raise ValueError("The stored evidence refused this payment")
+                stored += 1
+        except PaymentMovedOnError:
+            continue
     return stored
 
 
@@ -1049,6 +1063,10 @@ async def check_registered_orders(
                     failures_in_a_row = 0
                     continue
                 verified += 1
+            async with session_factory() as session:
+                versions = await versions_of_order(
+                    session, provider=PROVIDER, provider_order_id=claim.order_id
+                )
             calls += 1
             payments = await provider.fetch_order_payments(claim.order_id)
             if any(item.order_id != claim.order_id for item in payments):
@@ -1059,7 +1077,11 @@ async def check_registered_orders(
                 )
             failures_in_a_row = 0
             stored += await store_order_payments(
-                session_factory, payments, now=reference_time, own_account_id=own_account_id
+                session_factory,
+                payments,
+                versions=versions,
+                now=reference_time,
+                own_account_id=own_account_id,
             )
             async with session_factory.begin() as session:
                 await _finish_check(

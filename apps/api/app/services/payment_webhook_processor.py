@@ -105,12 +105,14 @@ async def process_canonical_payment_webhook(
     webhook_event_id: UUID,
     *,
     processed_at: datetime,
+    asked_at_version: int | None = None,
 ) -> PaymentWebhookProcessingResult:
     """
     Normalize and project a canonical webhook inside the caller's transaction.
 
     Permanent payload failures are recorded as failed. Transient database
     failures are allowed to propagate so the worker can roll back and retry.
+    ``asked_at_version``: see project_payment_lifecycle_event.
     """
     webhook_event = await lock_canonical_webhook_event(
         session,
@@ -286,6 +288,7 @@ async def process_canonical_payment_webhook(
                 processed_at=processed_at,
                 evidence_content_sha256=webhook_event.payload_sha256,
                 evidence_source=evidence_source,
+                asked_at_version=asked_at_version,
             )
     except PaymentProjectionConflictError as error:
         return await complete_without_projection(

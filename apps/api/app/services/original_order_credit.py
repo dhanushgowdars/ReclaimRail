@@ -49,28 +49,6 @@ async def lock_cases_with_actions(session: AsyncSession, case_ids: Collection[UU
     )
 
 
-async def lock_recovery_of_order(
-    session: AsyncSession, *, provider: str, provider_order_id: str | None
-) -> None:
-    """Call this before a payment is locked. A payment on an order with an address writes a
-    credit, which points at the case. Taking the case only then would block an opening of the
-    page that holds the case and waits for the purchase."""
-    if provider_order_id is None:
-        return
-    case_ids = (
-        await session.scalars(
-            select(ResumeSession.recovery_case_id)
-            .where(
-                ResumeSession.provider == provider,
-                ResumeSession.provider_order_id == provider_order_id,
-            )
-            .distinct()
-        )
-    ).all()
-    if case_ids:
-        await lock_cases_with_actions(session, case_ids)
-
-
 async def find_address_payment(
     session: AsyncSession, *, purchase: Purchase, attempt: PaymentAttempt
 ) -> AddressPayment | None:

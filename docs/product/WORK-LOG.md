@@ -3208,3 +3208,36 @@ A join cannot meet the reminder: while it waits, the rules refuse the reminder. 
 **Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. The new test file runs in the backend parts of CI by itself, with its time in the list.
 
 **Not run:** a model, a key, protected messages, Razorpay, e-mail or SMS, EFF-05, Stage 2.6.
+
+## 31 December 2026: news about a payment beside everything that works on its recovery
+
+**Start:** owner, 31 December 2026 (`DEC-298`). Base `650176e`; the branch of [69](https://github.com/dhanushgowdars/ReclaimRail/pull/69) is joined with a normal merge, because both change the same documents and the parts of CI. Branch `claude/t-180b-payment-event-locks`. Requirements F-27, F-34; T-180 (b) and (d).
+
+**What was wrong.** A signed event and the check of a payment locked the payment and then its case. A join, a plan and the making of a link do it the other way round. And the check and the Payment Lab held their locks while Razorpay was asked.
+
+**The change**
+
+| Transaction | Before | Now |
+| --- | --- | --- |
+| signed event | payment, purchase, case, actions, approvals | approvals, actions, cases, payment, purchase |
+| check of a payment | payment, row of the check, **Razorpay**, purchase, case | question stored / Razorpay / the common order, row of the check last |
+| Payment Lab | run, **Razorpay**, payment, case | question stored / Razorpay / the common order |
+| name of the shop, report of an address | cases of the address, payment, purchase | the common order |
+| join, plan, link, approval, taking back, STOP | the common order | unchanged |
+
+If a case, an action or an approval appears while the payment is waited for, all locks are given back and taken again with it, at most three times. Before a link or an address is made, a payment whose question has no answer yet is left to the next round; before, the lock of the check had this effect. There is no migration.
+
+**Results** (TEST, PostgreSQL, simulated Razorpay)
+
+- (b) 12 of 12 meetings → 0. (d) reproduced, 2 of 2 → 0; in one of them the answer of the check was lost for that round.
+- `test_a_payment_event_beside_a_recovery_integration.py`: 23 passed; 21 of them fail on the code before.
+- `test_razorpay_is_asked_without_locks_integration.py`: 30 passed. Two workers, STOP, a link, a capture, a refund and an old answer during the question; a crash; a failed store; a Razorpay that never answers.
+- Neighbours on the last version: 629 (events, truth, Lab, registration, missing payments, schedule, refunds, decisions) and 144 (joins, reminder, guard, messages with a possible stop), and 7 of the wider stories. About 1,760 on the version before the review. `ruff`, `mypy app`: clean.
+
+**The independent review** (one other session) ran 15 to 18 services at once: no deadlock in 14 runs, and in 9 of 9 on the code before; 12 more with an original order, at most one credit. No finding had to stop the change. Corrected after it, with 7 cases of which 6 fail before: an expired question that wrote "not listed" over newer evidence; no hard end of a question; no check for old answers for reported orders and missing payments. Not corrected, written down as T-184: an answer that can never be stored.
+
+**Changed behaviour.** After a crash or a failed store the payment is asked about again after up to a minute, not in the next round. Other payments of an order can be stored a moment before the one that was asked about. A plan can be made during a question; the answer then ends it.
+
+**Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. Both test files have a time in the list and run in CI.
+
+**Not run:** Razorpay, a model, e-mail or SMS, Stage 2.6, EFF-05. Two machines with different clocks: only read in the code.

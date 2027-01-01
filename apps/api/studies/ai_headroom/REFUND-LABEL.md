@@ -3,6 +3,9 @@
 1 January 2027, `main` at `245dcad`. TEST. Nothing was corrected here: the frozen label and the results of pilot 2 stay as
 they are, and the product code belongs to session A.
 
+**Since then, the same day:** session A corrected the check of customer messages (`DEC-305`). Such a message now goes to a person, and the claim says that the money
+was returned, or that a refund is not clear. `PurchaseFacts.supports` and the frozen label are unchanged. What follows is the state before.
+
 ## 1. What is wrong
 
 A customer paid, the shop sent everything back, and the customer writes "Money was debited from my account". The customer

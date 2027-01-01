@@ -69,6 +69,8 @@ SessionFactory = async_sessionmaker[AsyncSession]
 RECONCILE_AFTER = SHORTEST_CHECK_GAP
 FINISHED_REASON = "checks_complete"
 UNDECIDED_REASON = "undecided_after_checks"
+# Razorpay answers, but what it says does not fit what is stored. A person has to look.
+NOT_STORED_REASON = "answer_not_stored"
 UNDECIDED_TRUTH = frozenset(
     {
         PaymentTruthState.OUTCOME_UNKNOWN.value,
@@ -108,6 +110,7 @@ class PaymentTruthReconciliationResult:
     synthetic_blocked_controls: int = 0
     finished_controls: int = 0
     undecided_controls: int = 0
+    not_stored_controls: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,10 +121,28 @@ class PaymentTruthReconciliationControlCounts:
     synthetic_blocked: int
     finished: int = 0
     undecided: int = 0
+    not_stored: int = 0
 
 
 class ProviderEvidencePersistenceError(RuntimeError):
-    """Provider responded, but the local evidence transaction did not commit."""
+    """Razorpay answered, but the answer, or a part of it, could not be stored.
+
+    ``projected``: another part of it was stored. ``exhausted``: the quick tries are used up.
+    """
+
+    def __init__(self, message: str, *, projected: bool = False, exhausted: bool = False) -> None:
+        super().__init__(message)
+        self.projected = projected
+        self.exhausted = exhausted
+
+
+@dataclass(frozen=True, slots=True)
+class _Tries:
+    """How often an answer that cannot be stored is asked for again."""
+
+    base_delay: timedelta
+    maximum_delay: timedelta
+    maximum: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -448,9 +469,20 @@ async def _control_counts(
             func.count().filter(
                 PaymentTruthReconciliationState.blocked_reason == UNDECIDED_REASON,
             ),
+            func.count().filter(
+                PaymentTruthReconciliationState.blocked_reason == NOT_STORED_REASON,
+            ),
         ),
     )
-    cooling_down, open_circuits, exhausted, synthetic_blocked, finished, undecided = result.one()
+    (
+        cooling_down,
+        open_circuits,
+        exhausted,
+        synthetic_blocked,
+        finished,
+        undecided,
+        not_stored,
+    ) = result.one()
     return PaymentTruthReconciliationControlCounts(
         cooling_down=int(cooling_down or 0),
         open_circuits=int(open_circuits or 0),
@@ -458,6 +490,7 @@ async def _control_counts(
         synthetic_blocked=int(synthetic_blocked or 0),
         finished=int(finished or 0),
         undecided=int(undecided or 0),
+        not_stored=int(not_stored or 0),
     )
 
 
@@ -554,6 +587,57 @@ async def _record_unavailable(
         resolved_at=observed_at,
     )
     return circuit_opened, exhausted
+
+
+def _count_unstored_answer(
+    state: PaymentTruthReconciliationState,
+    *,
+    attempt: PaymentAttempt,
+    question: _Question,
+    observed_at: datetime,
+    next_check_at: datetime | None,
+    tries: _Tries,
+) -> bool:
+    """Count an answer that could not be stored, in whole or in part. True: the tries are used up.
+
+    Razorpay did answer. So this is no evidence about the provider and no silence, and
+    ``consecutive_failures`` and the circuit end here. ``last_success_at`` stays as it was: who
+    reads it wants to know since when everything that Razorpay said is stored.
+    """
+    count = state.attempt_count + 1
+    exhausted = count >= tries.maximum
+    # Somebody asked for one more check while this one was on its way.
+    again_at = state.next_retry_at if state.next_retry_at != question.due_at else None
+    # What was stored of this answer may have given the payment a new version. The count stays.
+    state.payment_state_version = attempt.state_version
+    state.attempt_count = count
+    state.consecutive_failures = 0
+    state.circuit_open_until = None
+    state.last_attempt_at = observed_at
+    state.last_failure_at = observed_at
+    state.last_failure_fingerprint = canonical_sha256(
+        {"provider": "razorpay", "failure_kind": NOT_STORED_REASON}
+    )
+    state.exhausted_at = observed_at if exhausted else None
+    state.blocked_reason = NOT_STORED_REASON if exhausted else None
+    if exhausted:
+        # A fault of ours heals with the next slow try. After a week only an open recovery is a
+        # reason to go on, with the rare checks that it has for every payment.
+        state.next_retry_at = (
+            next_slow_retry(
+                attempt.payment_created_at,
+                now=observed_at,
+                failures_after_budget=count - tries.maximum,
+            )
+            or next_check_at
+        )
+    else:
+        state.next_retry_at = observed_at + retry_delay(
+            failure_count=count, base_delay=tries.base_delay, maximum_delay=tries.maximum_delay
+        )
+    if again_at is not None and (state.next_retry_at is None or again_at < state.next_retry_at):
+        state.next_retry_at = again_at
+    return exhausted
 
 
 def _provider_event(
@@ -810,13 +894,14 @@ async def _project_sibling_payments(
     payments: Collection[RazorpayOrderPayment],
     observed_at: datetime,
     own_account_id: str | None,
-) -> int:
+) -> tuple[int, int]:
     """Store other payments on the order that no webhook has told us about.
 
     Without this, a retry that succeeded while its webhook was lost would leave
-    the first failure looking recoverable. Each payment has a transaction of its own.
+    the first failure looking recoverable. Each payment has a transaction of its own, and one
+    that cannot be stored hides no other. Returns how many were stored and how many could not be.
     """
-    projected = 0
+    projected = unstored = 0
     for payment in sorted(
         payments,
         key=lambda item: (item.provider_created_at, item.payment_id),
@@ -827,10 +912,10 @@ async def _project_sibling_payments(
             or payment.currency != question.currency
         ):
             continue
-        if await payment_is_stored(session, payment):
-            await _undo(session)
-            continue
         try:
+            if await payment_is_stored(session, payment):
+                await _undo(session)
+                continue
             result = await project_provider_payment(
                 session,
                 payment=payment,
@@ -838,18 +923,31 @@ async def _project_sibling_payments(
                 own_account_id=own_account_id,
                 asked_at_version=question.versions.get(payment.payment_id, 0),
             )
+            if result is not None and result.disposition is not PaymentWebhookDisposition.PROJECTED:
+                raise ProviderEvidencePersistenceError(
+                    "Another payment on the order could not be projected",
+                )
+            await _commit(session)
         except PaymentMovedOnError:
             # An event about it was stored meanwhile. Its own check asks again.
             await _undo(session)
-            continue
-        if result is not None and result.disposition is not PaymentWebhookDisposition.PROJECTED:
+        except Exception as error:
             await _undo(session)
-            raise ProviderEvidencePersistenceError(
-                "Another payment on the order could not be projected",
-            )
-        await _commit(session)
-        projected += result is not None
-    return projected
+            unstored += 1
+            _log_unstored(question, "another payment of the order", error)
+        else:
+            projected += result is not None
+    return projected, unstored
+
+
+def _log_unstored(question: _Question, what: str, error: Exception) -> None:
+    # Only the kind of the error: its text can hold what Razorpay said.
+    LOGGER.warning(
+        "An answer of Razorpay could not be stored: payment_attempt=%s part=%s error_type=%s",
+        question.payment_attempt_id,
+        what,
+        type(error).__name__,
+    )
 
 
 async def _order_is_read(
@@ -1106,6 +1204,9 @@ async def _reconcile_one(
     answer is stored in short transactions, each with the locks in the order of the whole
     application. An answer that is behind what was stored meanwhile is not used.
 
+    One part of the answer that cannot be stored hides no other part. It is counted as a try, and
+    ProviderEvidencePersistenceError says so after everything else was stored.
+
     ``asked_at`` is the real time of the question, where a round before it took long.
     """
     question = await _open_question(
@@ -1151,16 +1252,23 @@ async def _reconcile_one(
         else await _ask_about_the_order(provider, question.provider_order_id)
     )
 
+    unstored = 0
     if order is not None:
-        await _store_shop_reference(
-            session,
-            attempt=await _lock_payment_asked_about(session, question),
-            order=order,
-            observed_at=reference_time,
-            own_account_id=own_account_id,
-        )
-        await _commit(session)
-    siblings_projected = await _project_sibling_payments(
+        try:
+            await _store_shop_reference(
+                session,
+                attempt=await _lock_payment_asked_about(session, question),
+                order=order,
+                observed_at=reference_time,
+                own_account_id=own_account_id,
+            )
+            await _commit(session)
+        except Exception as error:
+            # Recovery does not start for an order whose shop purchase is not known.
+            await _undo(session)
+            unstored += 1
+            _log_unstored(question, "the order", error)
+    siblings_projected, unstored_siblings = await _project_sibling_payments(
         session,
         question=question,
         payments=payments,
@@ -1175,23 +1283,79 @@ async def _reconcile_one(
         and item.currency == question.currency
         and item.payment_id == question.provider_payment_id
     )
+    unstored += unstored_siblings
+    tries = _Tries(retry_base_delay, retry_maximum_delay, max_attempts)
     try:
-        projected = await _store_own_answer(
+        projected, exhausted = await _store_own_answer(
             session,
             question=question,
             payment=max(matching, key=lambda item: item.provider_created_at) if matching else None,
             observed_at=reference_time,
             own_account_id=own_account_id,
+            unstored=unstored,
+            tries=tries,
         )
-    except ProviderEvidencePersistenceError:
-        await _undo(session)
-        raise
     except Exception as error:
         await _undo(session)
+        _log_unstored(question, "the payment itself", error)
         raise ProviderEvidencePersistenceError(
-            "Provider response received but payment evidence persistence failed"
+            "Provider response received but payment evidence persistence failed",
+            projected=bool(siblings_projected),
+            exhausted=await _count_the_try(
+                session, question=question, observed_at=reference_time, tries=tries
+            ),
         ) from error
+    if unstored:
+        raise ProviderEvidencePersistenceError(
+            "A part of the provider response could not be stored",
+            projected=projected or bool(siblings_projected),
+            exhausted=exhausted,
+        )
     return "projected" if projected or siblings_projected else "unchanged"
+
+
+async def _count_the_try(
+    session: AsyncSession, *, question: _Question, observed_at: datetime, tries: _Tries
+) -> bool:
+    """Count an answer about the payment itself that could not be stored. True: no tries are left.
+
+    If even this cannot be stored, the question stays open and is asked again after
+    QUESTION_STAYS_OPEN. Without a database no question can be stored, so none is asked either.
+    """
+    try:
+        attempt = await _lock_payment_asked_about(session, question)
+        next_check_at = await _next_check(session, attempt=attempt, observed_at=observed_at)
+        state = await _state_of_question(session, question)
+        if state is None:
+            return False
+        exhausted = False
+        if attempt.state_version != question.state_version:
+            _leave_to_the_next_round(state)
+        else:
+            exhausted = _count_unstored_answer(
+                state,
+                attempt=attempt,
+                question=question,
+                observed_at=observed_at,
+                next_check_at=next_check_at,
+                tries=tries,
+            )
+        await _commit(session)
+    except Exception as error:
+        await _undo(session)
+        _log_unstored(question, "the count of the tries", error)
+        return False
+    return exhausted
+
+
+async def _next_check(
+    session: AsyncSession, *, attempt: PaymentAttempt, observed_at: datetime
+) -> datetime | None:
+    return next_payment_check(
+        attempt.payment_created_at,
+        now=observed_at,
+        recovery_active=await _recovery_is_open(session, attempt),
+    )
 
 
 async def _store_own_answer(
@@ -1201,10 +1365,14 @@ async def _store_own_answer(
     payment: RazorpayOrderPayment | None,
     observed_at: datetime,
     own_account_id: str | None,
-) -> bool:
+    unstored: int,
+    tries: _Tries,
+) -> tuple[bool, bool]:
     """Store what Razorpay said about the payment itself, and when it is asked about next.
 
     The row of the checks is locked last, as in every transaction that also needs a case.
+    ``unstored``: so many other parts of the same answer could not be stored. Then this try counts
+    as one that failed. Returns whether something new was stored, and whether no tries are left.
     """
     projected, version = False, question.state_version
     attempt: PaymentAttempt | None = None
@@ -1233,23 +1401,29 @@ async def _store_own_answer(
     if not await _is_the_newest_question(session, question):
         # The newer answer says whether the payment is listed. This one counts only if it was ahead.
         await _commit(session)
-        return projected
+        return projected, False
     if attempt.state_version != version:
         state = await _state_of_question(session, question)
         if state is not None:
             _leave_to_the_next_round(state)
         await _commit(session)
-        return False
+        return False, False
     await _note_whether_listed(
         session, attempt=attempt, listed=payment is not None, observed_at=observed_at
     )
-    next_check_at = next_payment_check(
-        attempt.payment_created_at,
-        now=observed_at,
-        recovery_active=await _recovery_is_open(session, attempt),
-    )
+    next_check_at = await _next_check(session, attempt=attempt, observed_at=observed_at)
     state = await _state_of_question(session, question)
-    if state is not None:
+    exhausted = False
+    if state is not None and unstored:
+        exhausted = _count_unstored_answer(
+            state,
+            attempt=attempt,
+            question=question,
+            observed_at=observed_at,
+            next_check_at=next_check_at,
+            tries=tries,
+        )
+    elif state is not None:
         # Somebody asked for one more check while this one was on its way.
         again_at = state.next_retry_at if state.next_retry_at != question.due_at else None
         _record_provider_success(state, observed_at=observed_at, next_check_at=next_check_at)
@@ -1258,7 +1432,7 @@ async def _store_own_answer(
         elif next_check_at is None:
             await _finish_checks(session, attempt=attempt, state=state, finished_at=observed_at)
     await _commit(session)
-    return projected
+    return projected, exhausted
 
 
 async def reconcile_payment_truth_batch(
@@ -1329,9 +1503,11 @@ async def reconcile_payment_truth_batch(
             unavailable += 1
             consecutive_failures += 1
             continue
-        except ProviderEvidencePersistenceError:
+        except ProviderEvidencePersistenceError as error:
             provider_calls += 1
             persistence_failures += 1
+            projected += error.projected
+            exhausted += error.exhausted
             continue
         if outcome == "deferred":
             deferred += 1
@@ -1377,4 +1553,5 @@ async def reconcile_payment_truth_batch(
         synthetic_blocked_controls=control_counts.synthetic_blocked,
         finished_controls=control_counts.finished,
         undecided_controls=control_counts.undecided,
+        not_stored_controls=control_counts.not_stored,
     )

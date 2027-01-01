@@ -46,6 +46,7 @@ export function SafetyControlsPanel({ summary, cases, workerHealth }: { summary:
     ["Exhausted controls", displayMetric(metrics.truth_reconciliation_exhausted_controls), "Attempts whose bounded provider-read budget is exhausted."],
     ["Checks finished", displayMetric(metrics.truth_reconciliation_finished_controls), "Old payments with a known answer. They are not asked about any more."],
     ["Ended undecided", displayMetric(metrics.truth_reconciliation_undecided_controls), "Old payments Razorpay never gave a clear answer for. A person should look."],
+    ["Answers not stored", displayMetric(metrics.truth_reconciliation_not_stored_controls), "Razorpay answers, but the answer does not fit our records. A person has to compare them."],
     ["Synthetic blocks", displayMetric(metrics.truth_reconciliation_synthetic_blocked_controls), "Controlled synthetic identifiers stopped before a live adapter."],
   ] as const;
   return <div className="safety-policy">

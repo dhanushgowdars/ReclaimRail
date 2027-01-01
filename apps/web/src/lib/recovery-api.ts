@@ -187,7 +187,7 @@ export type RecoveryPurchase = {
     failure_kind: "definite" | "uncertain" | "unknown" | null;
     started_recovery: boolean;
     made_on_recovery_link: boolean;
-    /** active, retrying, finished, undecided, controlled_synthetic, or null before the first check. */
+    /** active, retrying, finished, undecided, not_stored, controlled_synthetic, or null before the first check. */
     checks: string | null;
     last_checked_at: string | null;
     next_check_at: string | null;

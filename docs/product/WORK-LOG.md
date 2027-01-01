@@ -3241,3 +3241,40 @@ If a case, an action or an approval appears while the payment is waited for, all
 **Setup lines checked** (`AGENTS.md`): no setting, worker, dependency, image or migration is new. Both test files have a time in the list and run in CI.
 
 **Not run:** Razorpay, a model, e-mail or SMS, Stage 2.6, EFF-05. Two machines with different clocks: only read in the code.
+
+## 1 January 2027: an answer of Razorpay that cannot be stored
+
+**Start:** owner, 1 January 2027 (`DEC-299`, `DEC-300`). Base `7d96f44`, the merge of 69 and 70; GitHub Actions [53091921130](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/53091921130) passed. Branch `claude/t-184-unstorable-answer`. Requirement F-05; T-184. It depends on nothing that is not in `main`.
+
+**Reproduced first, on the code of `main`** (PostgreSQL, simulated Razorpay). Two payments of one order are stored as failed. Razorpay says that both are captured, and the amount of the second one does not fit. 120 checks: 120 questions, count of tries 0, never used up, the first payment still "failed", the purchase "unpaid".
+
+**Cause.** `_project_sibling_payments` stores the other payments of the order first and raised `ProviderEvidencePersistenceError` at the first one that did not fit. Nothing after it was stored, no row was changed, and the open question ran out after a minute. Any other error at this place, or while the shop's reference was stored, was caught by nobody and ended the round of the worker.
+
+**The change**
+
+| Where | Before | Now |
+| --- | --- | --- |
+| another payment of the order, or the order itself | ends the whole answer | is left out and counted; everything else is stored |
+| the payment itself cannot be stored | nothing is written down | the try is counted in a transaction of its own |
+| count and pause | none | the same as for a silence: 15 s, 30 s, 1 min, 2 min, then used up after 5; then after 1, 2, 4, 8, 12 hours |
+| reason when used up | none | `answer_not_stored` (migration `b6e1d84f27a9`; going back turns it into `retry_budget_exhausted`) |
+| "last complete answer" (`last_success_at`) | not moved | not moved, and the payment does not count as freshly verified either, so the guard says "wait" |
+| wishes for a check | a wish ended the pause of such an answer | `check_purchase_payments_now` keeps the pause; a person, a customer's claim or the guard can still ask |
+| reported orders (`store_order_payments`) | the first payment that does not fit hides the later ones | the later ones are stored, then the error is raised as before |
+| page, health, log | nothing | `not_stored` with its own sentence on the purchase, "Answers not stored" beside the other counts, one warning in the log for each part |
+
+If even the count cannot be stored, the question stays open and is asked again after a minute, as before.
+
+**Results** (TEST)
+
+- `test_an_answer_that_cannot_be_stored_integration.py`: 19 passed; 15 of them fail on the code before. The other four describe what was right already.
+- The migration up, down and up again with stored rows, and `alembic check`: passed.
+- All 96 test files that reach the changed code: 2,623 passed. `ruff`, `mypy app`, `tsc`, `eslint`: clean. Two of these tests failed once while four runs shared the machine: the guard's own time limit for reading, and a database connection kept from another test file. Both files passed when they were run again. The whole run is the one of GitHub Actions, on the page of the pull request.
+
+**The page:** two texts changed (`purchase-safety.tsx`, `safety-controls-panel.tsx`). No screenshot was made; the look belongs to Stage 4 (`DEC-133`).
+
+**For session B:** `PaymentRecord.checks` in `domain/purchase_investigation/facts.py` can now be `not_stored`. The code needs no change; its comment does not name the new word.
+
+**Setup lines checked** (`AGENTS.md`): no setting, worker, dependency or image is new. Migration: checked as above. The new test file has a time in the list and runs in CI.
+
+**Not run:** Razorpay, a model, e-mail or SMS, Stage 2.6, the Test Mode run. Its clone on the owner's computer stays at `7d96f44`.

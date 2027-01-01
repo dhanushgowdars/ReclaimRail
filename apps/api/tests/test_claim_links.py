@@ -53,13 +53,27 @@ def test_the_six_known_cases_are_answered_and_stay_as_they_were() -> None:
     assert (right, wrong) == (4, 0)
 
 
-def test_nothing_in_the_product_uses_the_links() -> None:
-    users = [
+def _users_of(modules: str) -> set[str]:
+    return {
         path.relative_to(APP).as_posix()
         for path in APP.rglob("*.py")
-        if re.search(r"^\s*(?:from|import)\s.*claim_links", path.read_text("utf-8"), re.MULTILINE)
-    ]
-    assert users == []
+        if re.search(
+            rf"^\s*(?:from|import)\s.*(?:{modules})\b", path.read_text("utf-8"), re.MULTILINE
+        )
+    }
+
+
+def test_nothing_in_the_product_uses_the_links() -> None:
+    """The parts of P3 stand ready. Nobody calls them: no API, no worker and no other service."""
+    assert _users_of("claim_links") == {
+        "domain/purchase_investigation/link_records.py",
+        "domain/purchase_investigation/message_step.py",
+    }
+    assert _users_of("link_records") == {
+        "services/message_payment_links.py",
+        "evaluation/messages/shadow_records.py",
+    }
+    assert _users_of("message_payment_links|shadow_records") == set()
 
 
 def _message_check(text: str, paid: PaymentRecord) -> tuple[list[ClaimVerdict], bool]:

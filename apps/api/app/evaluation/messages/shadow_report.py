@@ -18,6 +18,7 @@ from typing import Any, Final, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.domain.purchase_investigation.message_step import Step as Step
 from app.evaluation.guard.pairs import counted
 
 REPORT_VERSION: Final = "shadow-report-v1"
@@ -46,14 +47,6 @@ class Evidence(StrEnum):
     REHEARSAL = "rehearsal"
     SAVED_ANSWERS = "saved_answers"
     REAL_MODEL = "real_model"
-
-
-class Step(StrEnum):
-    STOP = "stop"
-    PERSON = "person"
-    WAIT = "wait"
-    NOTHING = "nothing"
-    GO_ON = "go_on"
 
 
 PAUSES: Final = frozenset({Step.STOP, Step.PERSON})

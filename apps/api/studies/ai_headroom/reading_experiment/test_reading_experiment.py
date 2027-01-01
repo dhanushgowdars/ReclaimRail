@@ -15,6 +15,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.core.config import Settings
+from app.domain.purchase_investigation.past_way import past_way
 from app.evaluation.messages import live
 from app.evaluation.messages.compare_plan import is_approved, load_plan, missing_before_a_run
 from app.evaluation.messages.compare_run import reader_for
@@ -23,7 +24,7 @@ from app.services.customer_message_ai_service import reader_from
 from app.services.provider_requests import connection_to
 from studies.ai_headroom.reading_experiment import __main__ as command
 from studies.ai_headroom.reading_experiment import excel, kit, people
-from studies.ai_headroom.reading_experiment.arms import Arm, decide, way_named
+from studies.ai_headroom.reading_experiment.arms import Arm, decide
 from studies.ai_headroom.reading_experiment.cards import (
     LANGUAGES,
     RECIPE,
@@ -205,7 +206,7 @@ def test_a_changed_card_and_a_folder_in_the_repository_are_refused(tmp_path: Pat
     ],
 )
 def test_one_way_of_paying_is_named_or_none(words: str, way: str | None) -> None:
-    assert way_named(words) == way
+    assert past_way(words, 0, len(words)) == way
 
 
 def saved(text: str, *kinds: str, **more: Any) -> dict[str, Any]:

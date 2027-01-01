@@ -1,6 +1,7 @@
 # Columns for P3 and P4, and what the API leaves out
 
-For session A, 1 January 2027. **A specification. No table exists.** One migration, after T-190 and packages 1 and 3. Every switch is
+For session A, 1 January 2027. **A specification. No table exists.** The code of session B that fills these columns stands ready
+(section 6), and nobody calls it. One migration, after T-190 and packages 1 and 3. Every switch is
 off by default. No column holds words, names, telephone numbers or amounts.
 
 ## 1. `message_payment_links` (P3): which payment a claim is tied to
@@ -11,7 +12,7 @@ off by default. No column holds words, names, telephone numbers or amounts.
 | `account_id` | varchar(128) | no | as in the message |
 | `message_id` | uuid, `customer_messages.id`, on delete cascade | no | |
 | `reader`, `reader_version` | varchar(64) each | no | as in `customer_message_readings` |
-| `links_version` | varchar(32) | no | `CLAIM_LINKS_VERSION` |
+| `links_version` | varchar(64) | no | `LINKS_VERSION` in `link_records.py`. It names the links and the past way |
 | `claim_number` | smallint | no | from 1. 0: this reading holds no claim |
 | `claim_kind` | varchar(32) | yes | a word of `ClaimKind`; null only for number 0 |
 | `said_way` | varchar(16) | yes | way of the past payment: `upi`, `card`, `netbanking`, `wallet` |
@@ -20,12 +21,15 @@ off by default. No column holds words, names, telephone numbers or amounts.
 | `doubts` | varchar(40)[] | no | words of `Doubt`, may be empty |
 | `payment_ids` | varchar(64)[] | no | Razorpay IDs, as in the payment facts |
 | `money` | varchar(24) | yes | a word of `Money`, only with `one` |
+| `step` | varchar(8) | no | where this whole reading leads: `stop`, `person`, `wait`, `nothing`, `go_on`. The same in all rows of a reading |
 | `facts_as_of` | timestamptz | no | when the payment facts were read |
 | `created_at` | timestamptz | no | |
 
 - **Unique:** `message_id`, `reader`, `reader_version`, `links_version`, `claim_number`. A second worker writes nothing.
 - **Checks:** exactly one payment for `one`, two or more for `several`, none for `none`; `money` if and only if `one`; number 0 has no
   kind, `none` and `about_no_payment`.
+- **Why `step` is stored** (added after the first version of this page): it follows from the payments at that moment, and payments change.
+  When a person has decided, nobody could work it out again, and the report (P5) would have nothing to compare.
 - **Guard:** no row is changed. It goes only with its message.
 - **The call:** after the rules have read and acted, in a savepoint with a short wait, as for `shadow_jobs`. An error is logged by its
   type and loses nothing. For a model's reading the same call follows `save_reading`.
@@ -96,3 +100,20 @@ why contact waits.
 3. Two people open and decide at the same moment: one first opening, one first decision.
 4. A stop that only the model saw: decided, contact ends at once, and the model's reading is shown only then.
 5. Migration up, down and up again with messages, readings and reviews in the tables.
+
+## 6. What is ready in session B's files
+
+| For | Call | What it gives |
+| --- | --- | --- |
+| P3, the row | `LinkRow` in `domain/purchase_investigation/link_records.py` | one row with the checks of section 1, before the table |
+| P3, the call | `tie_to_payments(session, read=, cases=, save=, at=)` in `services/message_payment_links.py` | its own savepoint, at most 2 s for one statement and 0.5 s for a lock. `save` writes the rows and is yours. An error is logged by its type, and the message stays |
+| P3, the way | `past_way` in `domain/purchase_investigation/past_way.py` | the way of a *past* payment. `named_words` stays for wishes |
+| P4, the sample | `in_sample(message_id)` and `SAMPLE_RULE` in `domain/purchase_investigation/message_step.py` | one in ten, by the ID |
+| P5 | `shadow_record` in `evaluation/messages/shadow_records.py` | one record of the report from both readings and the first decision |
+
+- `cases` are those of `lock_subject`. `read.caution` is what `caution_for` gave for **this** reading, before "too many messages" is added.
+- **A purchase without a case gets no row:** nobody recovers it, and the payment facts are loaded through a case. Such a message does not
+  count in the report.
+- A model that read but was not tied counts as "no usable answer", never as "no payment".
+- **A limit:** the rules are tied when the message arrives and the model some seconds later. If a payment changes in between, the two saw
+  different facts. `facts_as_of` shows it.

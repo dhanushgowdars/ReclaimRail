@@ -4,16 +4,14 @@ Every arm runs through ``decide``. A reader gives claims; code checks them again
 ties them to one payment or to none, and names the step. Nothing here is used by the product.
 """
 
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final
 from uuid import NAMESPACE_URL, uuid5
 
-from app.domain.customer_messages.baseline import LETTER, read_by_rules
+from app.domain.customer_messages.baseline import read_by_rules
 from app.domain.customer_messages.claims import (
-    PAID_KINDS,
     Caution,
     Certainty,
     ClaimKind,
@@ -27,15 +25,19 @@ from app.domain.customer_messages.claims import (
 )
 from app.domain.customer_messages.redaction import redact_message
 from app.domain.purchase_investigation.claim_links import (
-    Fits,
-    Money,
     PaymentLink,
     Said,
     Why,
     link_payments,
-    money_of,
 )
-from app.domain.purchase_investigation.facts import PaymentStatus, PurchaseFacts
+from app.domain.purchase_investigation.facts import PurchaseFacts
+from app.domain.purchase_investigation.message_step import (
+    asks_for_a_person,
+    one_payment,
+    step_of,
+    step_without_links,
+)
+from app.domain.purchase_investigation.past_way import past_way
 from studies.ai_headroom.reading_experiment.cards import LOOKED_AT, Card
 from studies.ai_headroom.reading_experiment.people import (
     KIND_OF,
@@ -77,30 +79,17 @@ class Decided:
     answered: bool = True
 
 
-_WAYS: Final = {
-    way: re.compile(rf"(?<!{LETTER.pattern})(?:{words})(?!{LETTER.pattern})", re.IGNORECASE)
-    for way, words in {
-        "upi": r"upi|g\s?pay|google\s?pay|phone\s?pe|bhim|यूपीआई|गूगल\s?पे|फोन\s?पे",
-        "card": r"(?:credit\s|debit\s)?cards?|कार्ड",
-        "netbanking": r"(?:net|internet)[\s-]?banking|नेट\s?बैंकिंग",
-        "wallet": r"wallet|वॉलेट",
-    }.items()
-}
-
-
-def way_named(text: str) -> str | None:
-    """The one way of paying in these words. Two different ones name none."""
-    found = [way for way, words in _WAYS.items() if words.search(text)]
-    return found[0] if len(found) == 1 else None
-
-
 # --- Three kinds of readers, one form. ----------------------------------------------------------
 
 
 def _by_code(text: str, reading: MessageReading) -> Reading:
     """Amount and way are found by code in both readings, so neither reader gets more help."""
-    way = way_named(text)
-    return Reading(reading, tuple(way_named(claim.quote) or way for claim in reading.claims))
+    return Reading(
+        reading,
+        tuple(
+            past_way(text, claim.start, claim.start + len(claim.quote)) for claim in reading.claims
+        ),
+    )
 
 
 def cleaned(text: str) -> str:
@@ -194,38 +183,8 @@ def _caution(card: Card, reading: MessageReading) -> Caution:
     return caution_for(reading, checked)
 
 
-def _step(facts: PurchaseFacts, reading: MessageReading, caution: Caution) -> Step:
-    """A stop, a person, a promise, then what the payments say."""
-    if caution.stop_contact:
-        return Step.STOP
-    if caution.review:
-        return Step.PERSON
-    # A purchase that was paid once never goes back to unpaid (``purchase_service``).
-    if any(
-        item.status in {PaymentStatus.CAPTURED, PaymentStatus.REFUNDED} for item in facts.payments
-    ):
-        return Step.NOTHING
-    promised = any(claim.kind is ClaimKind.PROMISE_TO_PAY for claim in reading.claims)
-    return Step.WAIT if promised or facts.open_payments else Step.GO_ON
-
-
-def _asks_for_a_person(links: Sequence[PaymentLink]) -> bool:
-    """The only step that a link may add. It never takes one away.
-
-    "My money is gone" about a payment that was sent back, or about one of two that were kept,
-    counts as confirmed today, and nobody looks (REFUND-LABEL.md).
-    """
-    for link in links:
-        if link.said.kind not in PAID_KINDS:
-            continue
-        money = [money_of(payment) for payment in link.payments]
-        if link.fits is Fits.ONE and money[0] in {Money.RETURNED, Money.PARTLY_RETURNED}:
-            return True
-        if link.fits is Fits.SEVERAL and any(
-            item in {Money.KEPT, Money.RETURNED, Money.PARTLY_RETURNED} for item in money
-        ):
-            return True
-    return False
+def _step(card: Card, reading: MessageReading, caution: Caution) -> Step:
+    return step_without_links(card.facts, {claim.kind for claim in reading.claims}, caution)
 
 
 def _tied(card: Card, given: Reading) -> tuple[str, tuple[PaymentLink, ...]]:
@@ -246,18 +205,15 @@ def _tied(card: Card, given: Reading) -> tuple[str, tuple[PaymentLink, ...]]:
             )
         ),
     )
-    # Two claims about two payments name no single one.
-    found = {link.payment.payment_id for link in links if link.payment is not None}
-    letter = card.letter_of(found.pop()) if len(found) == 1 else NO_PAYMENT
+    found = one_payment(links)
+    letter = card.letter_of(found) if found is not None else NO_PAYMENT
     return letter, links
 
 
 def _linked(card: Card, given: Reading, caution: Caution, *, answered: bool = True) -> Decided:
     """The one way of every arm with links."""
     letter, links = _tied(card, given)
-    step = _step(card.facts, given.reading, caution)
-    if step is not Step.STOP and _asks_for_a_person(links):
-        step = Step.PERSON
+    step = step_of(card.facts, {claim.kind for claim in given.reading.claims}, caution, links)
     return Decided(Judgement(letter, step), tuple(link.why for link in links), answered)
 
 
@@ -275,7 +231,7 @@ def decide(case: Case, arm: Arm, saved: Mapping[str, Any] | None = None) -> Deci
         return Decided(
             Judgement(
                 named.pop() if len(named) == 1 else NO_PAYMENT,
-                _step(card.facts, rules.reading, careful),
+                _step(card, rules.reading, careful),
             )
         )
     if arm is Arm.LINKED:
@@ -292,7 +248,7 @@ def decide(case: Case, arm: Arm, saved: Mapping[str, Any] | None = None) -> Deci
         own = with_added_caution(careful, own)
         beside = _linked(card, given, own)
         # Care that the links add to the rules' own reading stays too.
-        if beside.answer.step is not Step.STOP and _asks_for_a_person(_tied(card, rules)[1]):
+        if beside.answer.step is not Step.STOP and asks_for_a_person(_tied(card, rules)[1]):
             return Decided(Judgement(beside.answer.payment, Step.PERSON), beside.why)
         return beside
     return _linked(card, given, own)

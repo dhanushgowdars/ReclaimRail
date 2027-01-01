@@ -165,3 +165,13 @@ frozen cases and plans, pilot 2 and the Test Mode clone are not touched. Each pa
 - **Too little evidence is "inconclusive",** never "met" and never a pass (owner: "Insufficient evidence must remain inconclusive").
 - **The quality rules of the report** are those of `SHADOW-PLAN.md`, section 4. A language with fewer than 20 messages is named as not
   judged, and the verdict does not cover it.
+
+## Ready for P3 to P5, without a table (1 January 2027)
+
+Built in session B's files and called by nobody: the way of a past payment, the rows of a link, the service with its savepoint, the
+sample, and the record of the report. Columns and calls: `SHADOW-TABLES.md`. Still open: table, switch, the call, the blind API (session
+A, after T-190 and packages 1 and 3) and the query of P5.
+
+- The reading experiment now uses the same code for the way, the link and the step. **So its way of paying changed before any run:** a
+  wish ("I want to pay by UPI") and a way that was not used ("not by card") no longer count as the way of the past payment. No arm has
+  run and no plan is approved, so no result changes.

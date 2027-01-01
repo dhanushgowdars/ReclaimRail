@@ -1,0 +1,42 @@
+"""The report follows from the saved logs, and its most important numbers stand in it."""
+
+import json
+from typing import Any
+
+import pytest
+
+from studies.incremental_value import build
+
+
+@pytest.fixture(scope="module")
+def saved() -> dict[str, Any]:
+    found: dict[str, Any] = json.loads(build.RESULTS.read_text("utf-8"))
+    return found
+
+
+def test_the_numbers_follow_from_the_saved_logs(saved: dict[str, Any]) -> None:
+    assert json.loads(json.dumps(build.build())) == saved
+
+
+def test_every_checkout_is_counted_once(saved: dict[str, Any]) -> None:
+    left = saved["what_the_best_reminder_leaves"]
+    assert sum(place["checkouts"] for place in left.values()) == 3_600
+    for parts in saved["gap_by_question_to_a_person"].values():
+        assert sum(part["checkouts"] for part in parts.values()) == 3_600
+
+
+def test_the_new_rules_and_the_fast_reminder_chose_the_same(saved: dict[str, Any]) -> None:
+    assert saved["choices_in_both"] == 1_604
+    assert saved["choices_that_differ"] == 0
+
+
+def test_the_report_shows_the_range_that_holds_zero(saved: dict[str, Any]) -> None:
+    gain = saved["advice_about_the_method"]["expected_gain_a_set"]
+    low, high = gain["range_95_percent"]
+    assert low < 0 < high
+    page = (build.RESULTS.parent / "README.md").read_text("utf-8")
+    assert f"Rs +{gain['average']} a set ({low} to +{high:,})" in page
+
+
+def test_the_number_of_purchases_needed_agrees_with_the_measurement_plan() -> None:
+    assert build.purchases_in_each_group(0.08, 0.12) == pytest.approx(880, abs=5)

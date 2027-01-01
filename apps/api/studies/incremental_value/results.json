@@ -1,0 +1,412 @@
+{
+ "label": "SIMULATION, read from saved logs after the result was known. No claim.",
+ "choices_in_both": 1604,
+ "choices_that_differ": 0,
+ "gap_by_question_to_a_person": {
+  "order_reminders_5": {
+   "asked, no answer": {
+    "checkouts": 6,
+    "money_a_set": 0,
+    "sales": 0,
+    "minutes_in_all": 0
+   },
+   "asked, refused": {
+    "checkouts": 19,
+    "money_a_set": -586,
+    "sales": -1,
+    "minutes_in_all": 38
+   },
+   "asked, yes": {
+    "checkouts": 39,
+    "money_a_set": -13,
+    "sales": 0,
+    "minutes_in_all": 78
+   },
+   "asked, yes after the customer had left": {
+    "checkouts": 38,
+    "money_a_set": -13,
+    "sales": 0,
+    "minutes_in_all": 76
+   },
+   "nobody was asked": {
+    "checkouts": 3498,
+    "money_a_set": -90,
+    "sales": -2,
+    "minutes_in_all": -10
+   }
+  },
+  "link_reminders_5": {
+   "asked, no answer": {
+    "checkouts": 6,
+    "money_a_set": 0,
+    "sales": 0,
+    "minutes_in_all": 0
+   },
+   "asked, refused": {
+    "checkouts": 19,
+    "money_a_set": -586,
+    "sales": -1,
+    "minutes_in_all": 38
+   },
+   "asked, yes": {
+    "checkouts": 39,
+    "money_a_set": -13,
+    "sales": 0,
+    "minutes_in_all": 78
+   },
+   "asked, yes after the customer had left": {
+    "checkouts": 38,
+    "money_a_set": -13,
+    "sales": 0,
+    "minutes_in_all": 76
+   },
+   "nobody was asked": {
+    "checkouts": 3498,
+    "money_a_set": -54,
+    "sales": 0,
+    "minutes_in_all": -20
+   }
+  },
+  "order_reminders_180": {
+   "asked, no answer": {
+    "checkouts": 6,
+    "money_a_set": 0,
+    "sales": 0,
+    "minutes_in_all": 0
+   },
+   "asked, refused": {
+    "checkouts": 19,
+    "money_a_set": -6,
+    "sales": 0,
+    "minutes_in_all": 38
+   },
+   "asked, yes": {
+    "checkouts": 39,
+    "money_a_set": -64,
+    "sales": 0,
+    "minutes_in_all": 78
+   },
+   "asked, yes after the customer had left": {
+    "checkouts": 38,
+    "money_a_set": -13,
+    "sales": 0,
+    "minutes_in_all": 76
+   },
+   "nobody was asked": {
+    "checkouts": 3498,
+    "money_a_set": 847,
+    "sales": 13,
+    "minutes_in_all": 0
+   }
+  },
+  "link_reminders_180": {
+   "asked, no answer": {
+    "checkouts": 6,
+    "money_a_set": 0,
+    "sales": 0,
+    "minutes_in_all": 0
+   },
+   "asked, refused": {
+    "checkouts": 19,
+    "money_a_set": -6,
+    "sales": 0,
+    "minutes_in_all": 38
+   },
+   "asked, yes": {
+    "checkouts": 39,
+    "money_a_set": -64,
+    "sales": 0,
+    "minutes_in_all": 78
+   },
+   "asked, yes after the customer had left": {
+    "checkouts": 38,
+    "money_a_set": -13,
+    "sales": 0,
+    "minutes_in_all": 76
+   },
+   "nobody was asked": {
+    "checkouts": 3498,
+    "money_a_set": 870,
+    "sales": 14,
+    "minutes_in_all": -10
+   }
+  },
+  "todays_rules": {
+   "asked, no answer": {
+    "checkouts": 6,
+    "money_a_set": 0,
+    "sales": 0,
+    "minutes_in_all": 0
+   },
+   "asked, refused": {
+    "checkouts": 19,
+    "money_a_set": -3,
+    "sales": 0,
+    "minutes_in_all": 18
+   },
+   "asked, yes": {
+    "checkouts": 39,
+    "money_a_set": 1035,
+    "sales": 2,
+    "minutes_in_all": 16
+   },
+   "asked, yes after the customer had left": {
+    "checkouts": 38,
+    "money_a_set": -1,
+    "sales": 0,
+    "minutes_in_all": 4
+   },
+   "nobody was asked": {
+    "checkouts": 3498,
+    "money_a_set": 2102,
+    "sales": 36,
+    "minutes_in_all": -1316
+   }
+  }
+ },
+ "minutes_by_task": {
+  "new_rules": {
+   "approval": 192,
+   "double_payment": 30,
+   "explains_double_debit": 50,
+   "paid_after_end": 10
+  },
+  "order_reminders_5": {
+   "double_payment": 30,
+   "explains_double_debit": 60,
+   "paid_after_end": 10
+  },
+  "link_reminders_5": {
+   "double_payment": 50,
+   "explains_double_debit": 50,
+   "paid_after_end": 10
+  },
+  "order_reminders_180": {
+   "double_payment": 30,
+   "explains_double_debit": 50,
+   "paid_after_end": 10
+  },
+  "link_reminders_180": {
+   "double_payment": 40,
+   "explains_double_debit": 50,
+   "paid_after_end": 10
+  },
+  "todays_rules": {
+   "approval": 1470,
+   "double_payment": 30,
+   "explains_double_debit": 50,
+   "paid_after_end": 10
+  }
+ },
+ "first_message": {
+  "new_rules": {
+   "customers": 1088,
+   "median_minutes": 26
+  },
+  "order_reminders_5": {
+   "customers": 1126,
+   "median_minutes": 10
+  },
+  "link_reminders_5": {
+   "customers": 1123,
+   "median_minutes": 16
+  },
+  "order_reminders_180": {
+   "customers": 1017,
+   "median_minutes": 191
+  },
+  "link_reminders_180": {
+   "customers": 1014,
+   "median_minutes": 198
+  },
+  "todays_rules": {
+   "customers": 832,
+   "median_minutes": 1496
+  }
+ },
+ "what_the_best_reminder_leaves": {
+  "0 paid at once": {
+   "checkouts": 1080,
+   "worth_a_set": 103301
+  },
+  "1 buys without us": {
+   "checkouts": 401,
+   "worth_a_set": 39511
+  },
+  "2 won": {
+   "checkouts": 74,
+   "worth_a_set": 5604
+  },
+  "3 paid, then returned or too late": {
+   "checkouts": 28,
+   "worth_a_set": 2096
+  },
+  "4 no permission to write": {
+   "checkouts": 543,
+   "worth_a_set": 49496
+  },
+  "5 permission, but not written to": {
+   "checkouts": 149,
+   "worth_a_set": 14682
+  },
+  "6 came back, and the payment failed again": {
+   "checkouts": 94,
+   "worth_a_set": 10512
+  },
+  "7 came back too late": {
+   "checkouts": 212,
+   "worth_a_set": 23123
+  },
+  "8 no reaction": {
+   "checkouts": 1019,
+   "worth_a_set": 100629
+  }
+ },
+ "advice_about_the_method": {
+  "visits": {
+   "came back after a failure": 183,
+   "of these not paid": 94,
+   "with a reason that names another method": 68,
+   "would change only when advised": 15
+  },
+  "expected_gain_a_set": {
+   "average": 653,
+   "range_95_percent": [
+    -293,
+    1598
+   ]
+  }
+ },
+ "outage": {
+  "need help": 92,
+  "still want it when the outage ends": 65,
+  "have another method": 61,
+  "change it only when advised": 18,
+  "won by order_reminders_5": 8,
+  "won by order_reminders_180": 10,
+  "won by new_rules": 6,
+  "buy without us": 18
+ },
+ "messages": {
+  "order_reminders_5": {
+   "customers": 1508,
+   "messages": 2674,
+   "would have bought anyway": 98,
+   "won": 74,
+   "second messages": 1166,
+   "won among those with a second message": 7,
+   "messages after an abandoned checkout": 747,
+   "won after an abandoned checkout": 1
+  },
+  "new_rules": {
+   "customers": 1466,
+   "messages": 2619,
+   "would have bought anyway": 75,
+   "won": 71,
+   "second messages": 1153,
+   "won among those with a second message": 6,
+   "messages after an abandoned checkout": 739,
+   "won after an abandoned checkout": 1
+  }
+ },
+ "new_rules_minus_at_a_margin": {
+  "order_reminders_5": {
+   "100%": [
+    -702,
+    -1930,
+    527
+   ],
+   "50%": [
+    -358,
+    -958,
+    243
+   ],
+   "20%": [
+    -151,
+    -374,
+    72
+   ]
+  },
+  "link_reminders_5": {
+   "100%": [
+    -665,
+    -1897,
+    566
+   ],
+   "50%": [
+    -339,
+    -941,
+    263
+   ],
+   "20%": [
+    -142,
+    -366,
+    82
+   ]
+  },
+  "order_reminders_180": {
+   "100%": [
+    765,
+    -1187,
+    2716
+   ],
+   "50%": [
+    347,
+    -604,
+    1299
+   ],
+   "20%": [
+    97,
+    -256,
+    450
+   ]
+  },
+  "link_reminders_180": {
+   "100%": [
+    788,
+    -1175,
+    2751
+   ],
+   "50%": [
+    360,
+    -598,
+    1317
+   ],
+   "20%": [
+    103,
+    -252,
+    458
+   ]
+  },
+  "todays_rules": {
+   "100%": [
+    3133,
+    1124,
+    5142
+   ],
+   "50%": [
+    1627,
+    645,
+    2610
+   ],
+   "20%": [
+    724,
+    357,
+    1091
+   ]
+  }
+ },
+ "large_orders": {
+  "checkouts": 210,
+  "extra_sales_of_the_best_reminder": 3,
+  "extra_money_a_set": 1616,
+  "refusals": 19,
+  "refusals_without_a_reason": 11
+ },
+ "purchases_in_each_group": {
+  "20% to 25%": 1091,
+  "20% to 22%": 6507,
+  "10% to 12%": 3838,
+  "10% to 11%": 14748
+ }
+}

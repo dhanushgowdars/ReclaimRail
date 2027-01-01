@@ -8,6 +8,7 @@ the rules are fixed before anybody sees a result. Procedure and roles:
 import re
 from collections import Counter
 from collections.abc import Callable, Hashable, Sequence
+from functools import lru_cache
 from pathlib import Path
 from typing import Final
 
@@ -87,6 +88,8 @@ def compare_labels(first: Dataset, second: Dataset) -> Agreement:
     )
 
 
+# Every text is compared with every other one.
+@lru_cache(maxsize=4096)
 def _pieces(text: str) -> frozenset[str]:
     words = " ".join(re.sub(r"[^\w\u0900-\u097F]+", " ", text.casefold()).split())
     return frozenset(words[i : i + 4] for i in range(max(1, len(words) - 3)))

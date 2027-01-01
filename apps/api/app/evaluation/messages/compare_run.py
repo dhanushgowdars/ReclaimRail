@@ -19,7 +19,7 @@ import httpx2
 from pydantic import SecretStr
 
 from app.core.config import Settings
-from app.domain.customer_messages.claims import MessageReader, ReadingRequest
+from app.domain.customer_messages.claims import MessageReader, MessageReading, ReadingRequest
 from app.domain.customer_messages.model_output import prompt_fingerprint
 from app.domain.customer_messages.privacy import PrivateReader
 from app.domain.customer_messages.redaction import redact_message
@@ -379,6 +379,20 @@ def _outside(folder: Path) -> Path:
     return place
 
 
+def _without_words(reading: MessageReading | None) -> dict[str, Any] | None:
+    """What was read, by its place in the cleaned message. The words stay in their folder."""
+    if reading is None:
+        return None
+    return {
+        "complete": reading.complete,
+        "claims": [
+            claim.model_dump(mode="json", include={"kind", "certainty", "start", "amount_minor"})
+            | {"end": claim.end, "payment_reference": claim.payment_reference}
+            for claim in reading.claims
+        ],
+    }
+
+
 async def play_external(
     plan: ComparisonPlan,
     folder: Path,
@@ -432,6 +446,7 @@ async def play_external(
                     "candidate": name,
                     "message": message,
                     "noticed": noticed_in(attempt.reading).value,
+                    "reading": _without_words(attempt.reading),
                     "failure": attempt.failure,
                     "latency_ms": attempt.latency_ms,
                 }

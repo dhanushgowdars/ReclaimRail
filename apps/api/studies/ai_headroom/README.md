@@ -7,6 +7,12 @@ played, no model was asked, no evaluation case was opened. `python -m studies.ai
 **These are upper limits and no forecast.** The perfect chooser looks at what happened afterwards and takes the best arm
 for each purchase. No model and no rule can do that. A real chooser earns less, and it can also lose.
 
+## Next: a fair test of reading, and where AI could help
+
+1 January 2027. Prepared, not run: the experiment that compares rules, a model and people with the same links
+([`reading_experiment/`](reading_experiment/README.md)); the refund that gets two answers ([`REFUND-LABEL.md`](REFUND-LABEL.md));
+the plan for the shadow ([`SHADOW-PLAN.md`](SHADOW-PLAN.md)); and the other places for AI ([`AI-VALUE.md`](AI-VALUE.md)).
+
 ## 1. Strategist: SIMULATION, 120 invented purchases
 
 Source: the smoke run of M2 (`app/simulation/commercial/results/results.json`), 3 sets of 40. Only the four saved arms

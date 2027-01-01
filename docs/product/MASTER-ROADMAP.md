@@ -344,7 +344,7 @@ Set by the owner (`DEC-300`). It replaces the owners of files in the table of `D
 | --- | --- | --- | --- |
 | Branch | `claude/t-184-unstorable-answer` | `claude/ai-intelligence-readiness` | `claude/recovery-effectiveness-readiness` |
 | Goal | T-184 | T-182 rehearsed again; the frozen pilot checked with `second_live --show`; for T-159 a written proposal of the missing options with the tests it would need | saved reports rebuilt and checked; one page: what is proven, and what 2.6 can and cannot answer; the environment for 2.6 checked |
-| Owns, in `apps/api/` | everything not named here: migrations, `db/models/`, `core/config.py`, `domain/recovery/`, `recovery_options.py`, reconciliation, workers, CI, lockfiles, **every governing document** | `domain/strategy/`, `domain/purchase_investigation/`, `evaluation/messages/`, `evaluation/investigations/`, the AI files of `integrations/`, `services/focused_investigation.py`, `services/recovery_strategy_service.py`; their tests | `simulation/commercial/`, `domain/experiments/`, `studies/` without `test_mode_run/` and `ai_headroom/`; their tests |
+| Owns, in `apps/api/` | everything not named here: migrations, `db/models/`, `core/config.py`, `domain/recovery/`, `recovery_options.py`, reconciliation, workers, CI, lockfiles, **every governing document** | `domain/strategy/`, `domain/purchase_investigation/`, `evaluation/messages/`, `evaluation/investigations/`, the AI files of `integrations/`, `services/focused_investigation.py`, `services/recovery_strategy_service.py`, `studies/ai_headroom/` (`DEC-303`); their tests. **Lent to A until T-159 is merged** (`DEC-302`): `domain/strategy/`, `recovery_strategy_service.py`, `integrations/strategist_task.py` and their tests | `simulation/commercial/`, `domain/experiments/`, `studies/` without `test_mode_run/` and `ai_headroom/`; their tests |
 | Must not touch | files of AI and simulation | frozen cases, labels, plans, `APPROVED_PLAN`; any provider | `app/simulation/` outside `commercial/`, saved results, the frozen branch |
 | Ends with | draft pull request | draft pull request, "For session A" | draft pull request, "For session A" |
 
@@ -355,7 +355,7 @@ Set by the owner (`DEC-300`). It replaces the owners of files in the table of `D
 
 #### Next package of session A: steps that can be carried out (T-159)
 
-**Proposed on 1 January 2027, not approved. Nothing of it is built.** Base: `main` at `2cb3aa6`. Rows: AR-03, AR-02, AR-17; F-12 to F-18. Tracker: T-159, T-24, T-185, T-186. Source: session B's `OPTIONS-PROPOSAL.md` ([71](https://github.com/dhanushgowdars/ReclaimRail/pull/71)), checked against the code. It is Task D, "Fixed hint for a cause", "More options for the strategist" and "Table for the strategist's mode", as **one branch, one migration, one pull request**.
+**Approved by the owner on 1 January 2027 with all four conditions (`DEC-302`), and built** in [76](https://github.com/dhanushgowdars/ReclaimRail/pull/76). Off by default. **Not merged:** the second pilot runs first or is put off. Base: `main` at `2a422f1`. Rows: AR-03, AR-02, AR-17; F-12 to F-18. Tracker: T-159, T-24, T-185, T-186. Source: session B's `OPTIONS-PROPOSAL.md` ([71](https://github.com/dhanushgowdars/ReclaimRail/pull/71)), checked against the code. It is Task D, "Fixed hint for a cause", "More options for the strategist" and "Table for the strategist's mode", as **one branch, one migration, one pull request**.
 
 **Goal.** A known cause brings one fixed sentence to the customer's pay page, and the shared list tells rules, learning and strategist the same truth about it. Useful without any AI. Off by default; off means today's behaviour, byte for byte.
 
@@ -390,11 +390,11 @@ Set by the owner (`DEC-300`). It replaces the owners of files in the table of `D
 | Session | Has | Order |
 | --- | --- | --- |
 | **A** | everything in the table above. **Borrowed from B until the merge:** `domain/strategy/`, `services/recovery_strategy_service.py`, `integrations/strategist_task.py` and their tests, also `test_strategist_readiness.py` | starts after [71](https://github.com/dhanushgowdars/ReclaimRail/pull/71) is merged, because that file holds today's behaviour and A changes it |
-| **B** | `evaluation/`, `domain/purchase_investigation/`, `services/focused_investigation.py`, `studies/ai_headroom/`: the second pilot, T-182, messages | **A merges only after the pilot has run or was put off:** it imports six files that A changes. Its two hashes do not cover them |
+| **B** | `evaluation/`, `domain/purchase_investigation/`, `services/focused_investigation.py`, **`studies/ai_headroom/` (owner's decision, `DEC-303`)**: the second pilot, T-182, messages | **A merges only after the pilot has run or was put off:** it imports six files that A changes. Its two hashes do not cover them |
 | **C** | `simulation/commercial/`, `domain/experiments/`, `studies/`. It reads `domain/strategy/` and does not change it | [73](https://github.com/dhanushgowdars/ReclaimRail/pull/73) touches none of these files and can be merged at any time. After the package: customers who write, and the arm "options by rule" |
 | nobody | `customer_messages/baseline.py` (its hash stands in the evaluation of messages), `studies/test_mode_run/`, the clone of the Test Mode run, `stage2/recovery-benchmark` | - |
 
-**Questions for the owner:** point 69 in `PROGRESS.md`.
+**Point 69 in `PROGRESS.md` is answered** (`DEC-302`).
 
 #### The plan of 27 December 2026
 

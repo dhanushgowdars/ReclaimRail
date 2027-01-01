@@ -28,6 +28,7 @@ from app.services.contact_permission_service import record_customer_stop
 from app.services.payment_intelligence import diagnose_and_store
 from app.services.recovery_hints import hint_now
 from app.services.recovery_options import permitted_options
+from tests.test_exceptions_and_endings_integration import dispute
 from tests.test_original_order_recovery_integration import World, failed_payment_of
 from tests.test_original_order_recovery_integration import world as world
 from tests.test_purchase_recovery_integration import AMOUNT, Shop, at
@@ -290,7 +291,7 @@ async def test_switching_off_takes_the_sentence_away_at_once(world: World) -> No
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("what", ["paid", "stopped", "late", "razorpay is silent"])
+@pytest.mark.parametrize("what", ["paid", "stopped", "disputed", "late", "silent"])
 async def test_a_closed_page_never_has_a_hint(world: World, what: str) -> None:
     await planned(world)
     minute = 5.0
@@ -307,6 +308,8 @@ async def test_a_closed_page_never_has_a_hint(world: World, what: str) -> None:
                 message_id=uuid4(),
                 recorded_at=at(4.5),
             )
+    elif what == "disputed":
+        await dispute(world.shop)
     elif what == "late":
         minute = 120
     else:

@@ -3289,3 +3289,36 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 - `main` after the merge of [72](https://github.com/dhanushgowdars/ReclaimRail/pull/72): one squashed commit, files identical to `a1caa0e`.
 
 **Not run:** tests, because no code changed; Razorpay, a model, e-mail or SMS, Stage 2.6, the Test Mode run.
+
+## 1 January 2027: steps that can be carried out (T-159, T-185, T-186)
+
+**Start:** owner, 1 January 2027 (`DEC-302`, `DEC-303`). Base: `main` at `2a422f1`, GitHub Actions [53141510875](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/53141510875) passed; it came in with a normal merge. Branch `claude/awesome-brown-yuuv8k`, [76](https://github.com/dhanushgowdars/ReclaimRail/pull/76). Requirements AR-03, AR-02, AR-17; F-12 to F-18. It depends on nothing that is not in `main`.
+
+**The change**
+
+| Part | Before | Now (off by default) |
+| --- | --- | --- |
+| rule of the hint | a cause had a hint, whatever Razorpay advised | `domain/recovery/hints.py`: one documented cause and the same step in the advice for that reason; never after a risk check |
+| list of options | today's step, no contact | the step with its hint, the same step without it, no contact |
+| address | - | `hint` and `hint_diagnosis_id`, written once; the audit trail names both |
+| page | - | one fixed sentence with `open`, while that diagnosis is the newest. Without one the answer has no new field |
+| evidence for the strategist | cause, kind of statement | also `named_method` and `named_time`, closed words; a reason about them must cite them. Instruction `strategist-v2`, so it would need a gate of its own |
+| mode of the strategist | no table could keep it | stored and taken back; `shadow` and `live` are refused without their gates |
+
+**Results** (TEST, PostgreSQL, simulated Razorpay)
+
+- The whole table of documented reasons: 47 get a hint (34 another way, 13 check the details), all as Razorpay advises. The four of T-185, a risk check, several causes and unknown reasons: none.
+- `test_recovery_hints_integration.py`: the whole way with one credit, one receipt and one delivery; the same plan, address and message with and without a hint; a newer failure, a payment, a stop, a dispute, the end, a silent Razorpay and the switch; a reading that breaks costs no address; the database refuses a changed hint and one without a known cause.
+- The migration up, down and up again with a stored address, the guard of the table restored word for word, the way back refused with a hint or a mode, `alembic check`: passed.
+- Files that reach the change, in parts: original order, learning and its study, strategist, AI beside the payments, joined parts, whole way, diagnosis, messages with a model, migrations, start of the processes, second pilot. All passed on the last version of their code. `ruff`, `mypy app`, `tsc`, `eslint`: clean. The wider random stories and the whole run are the ones of GitHub Actions.
+- Browser: 10 tests of the pay page passed, one of them new. No screenshot was made; the look belongs to Stage 4 (`DEC-133`).
+
+**Found on the way, corrected before the commit:** a broken reading of messages would have cost the stored choice of the rules; it now has a savepoint of its own. The first version of the way back restored the guard with one more semicolon; the test compares it word for word.
+
+**The second pilot:** `second_live --show` still gives both frozen hashes (`ab74a4fb…`, `44d8aa50…`), and its tests pass. It was not run. The package changes files that it imports, so it is merged after the pilot.
+
+**Tests that say something else now, on purpose:** `test_strategist_readiness.py` (a reason about the customer's words is checked), `test_ai_modes.py` and `test_payment_ai_integration.py` (the mode can be stored), `test_recovery_strategy_service.py` (its evidence has the new name).
+
+**Setup lines checked** (`AGENTS.md`): the setting stands in `apps/api/.env.example` and `docs/operations/local-control-plane.md` with the same default; the web and root examples need nothing. Migration: as above. No worker, dependency or image is new. The new test files have a time in the list and run in CI.
+
+**Not run:** Razorpay, a model, e-mail or SMS, the second pilot, Stage 2.6, EFF-05, the Test Mode run. Its clone on the owner's computer was not touched. The frozen branch is still `8dc10c3`.

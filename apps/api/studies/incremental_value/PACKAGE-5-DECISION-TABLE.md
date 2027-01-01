@@ -1,6 +1,6 @@
 # Package 5: specification of the decision table
 
-1 January 2027, session C. **A specification. Nothing is built, approved or measured by it.** Rows: AR-02, AR-03, AR-04, AR-06, AR-09, F-16; EFF-03, EFF-04, EFF-05, EFF-07, EFF-08; T-159.
+1 January 2027, session C. **A specification. Nothing is built or measured by it, and package 5 may not be built yet.** What the owner decided stands in section 12. Rows: AR-02, AR-03, AR-04, AR-06, AR-09, F-16; EFF-03, EFF-04, EFF-05, EFF-07, EFF-08; T-159.
 Read in `main` at `0e51bfd` and in [76](https://github.com/dhanushgowdars/ReclaimRail/pull/76) at `69601b4`. Labels [LOG], [CODE], [DOC] as in the [report](README.md). Every count is **SIMULATION**, from saved logs, with invented customers, read after the result was known.
 
 ## 1. Answer first
@@ -48,6 +48,7 @@ All are stored facts with an ID and a time. Nothing else may be used.
 | newest failed payment: cause, certain or not, documented advice | closed words | `load_known_failure` |
 | way of that payment | `upi`, `card`, `netbanking`, `wallet`, other | payment record |
 | known serious outage for each way | `outage_known`, `no_outage_known` | incidents and notices, with source |
+| ways that the shop has switched on | `upi`, `card`, `netbanking`, `wallet`, or unknown | **missing:** a setting of the shop; no question to Razorpay |
 | way and time the customer named **since the newest try** | closed words or nothing | `named_words` |
 | confirmed day, stop, permission, contact hours, messages sent | as stored | existing services |
 | has an address been opened | yes, no | `resume_sessions.opened_at` |
@@ -78,12 +79,21 @@ Needs package 2. **No way is ever hidden.** Only the order changes.
 
 | | When | Order |
 | --- | --- | --- |
-| **W1** | the customer named a way, it is not the one that failed, and no outage of it is known | the named way first |
+| **W1** | the customer named a way, and it is **safe, eligible and available** (below) | the named way first |
 | **W2** | H2 | the failed way last |
 | **W3** | a **different** way than the failed one has a known serious outage, from real events or a sure notice | that way last |
 | **W0** | everything else | Razorpay's own order |
 
-- W1 comes before W2 because the customer's own wish counts more than general advice. W3 is added to W1 and W2: a way that is down never stands first.
+**W1 needs all three. One that is missing or unknown means: W1 does not fit, and the next row is asked.**
+
+| | Means | From |
+| --- | --- | --- |
+| **safe** | G0: the policy allows paying now. It is not the way that just failed. No serious outage of it is known | policy, payment record, incidents and notices |
+| **eligible** | the shop has this way switched on, and it may be used for this order | **missing today:** a list for each shop. Until it exists W1 never fits |
+| **available** | Checkout really offers it, seen in Test Mode for this list (package 2) | the result of package 2; Checkout itself has the last word |
+
+- "No outage is known" does not say that the way works. A wish changes the order only. It opens nothing that is closed, and it hides nothing.
+- W1 comes before W2 because the customer's own wish counts more than general advice, **among ways that pass these three** (owner, 1 January 2027). W3 is added to W1 and W2: a way that is down never stands first.
 - If the customer names the way that just failed, W1 does not fit. H2 and W2 still do, and the customer can choose it all the same.
 - W3 uses what we know about outages **without touching the outage rule**: if the customer's own way is down, G1 has already stopped everything. What to do then is package 4, not approved.
 
@@ -121,7 +131,7 @@ The policy says the first moment that is allowed. The table can only choose that
 | stop, dispute, "I have paid" | as today, before everything | binding |
 | permission, channel, hours | as today | binding |
 | a confirmed day | contact waits | binding |
-| a named way | order in Checkout (W1), nothing else | a wish |
+| a named way | order in Checkout (W1), nothing else, and only if it is safe, eligible and available | a wish |
 | a named time of day | T3, later only | a wish, to be compared |
 
 Only words that written rules find count. A model's reading has no effect until AR-14 allows it. No profile of a person is built, and a wish belongs to this purchase only. A wish can never bring a message forward, allow one or change an amount.
@@ -199,9 +209,11 @@ def decide(facts: TableFacts) -> TableDecision | None: ...  # None: G1, today's 
 
 ## 9. Steps, each with its own yes
 
+**The owner agreed to begin with recording only (5.1 and 5.2), once the dependencies are met.** Nothing starts before that, and 5.3 to 5.5 are not approved.
+
 | | Step | Effect | Owner of the files (`DEC-300`) | Needs |
 | --- | --- | --- | --- | --- |
-| **5.1** | Table as a pure function that says **exactly what the product does today**, with its tests | none | B (`domain/strategy/`) | 76, package 1 |
+| **5.1** | Table as a pure function that says **exactly what the product does today**, with its tests | none | B (`domain/strategy/`) | 76, packages 1 and 2, and a word of the owner to start |
 | **5.2** | Stored in the shadow; page of differences between table and product | none | A | 5.1, migration |
 | **5.3** | Table in force for H and W | sentence as before; order of the ways new | A | 5.2 without a difference; package 2 passed in Test Mode |
 | **5.4** | T3 and C3 as options to compare | later or fewer messages | A, B | declared comparison |
@@ -221,6 +233,7 @@ Session C writes only the measurement. Package 4 would add rows under G and W. *
 | 6 | A second, independent writing of the table by another author gives the same answers |
 | 7 | Stop, payment, dispute or outage between choice and action: the policy wins |
 | 8 | No question to Razorpay or to a model is added. Migration up, down and up again with rows |
+| 9 | A named way that failed, is down, is switched off or is unknown to the shop never comes first |
 
 ## 10. How would this beat ordinary reminders, exactly?
 
@@ -241,7 +254,7 @@ Session C writes only the measurement. Package 4 would add rows under G and W. *
 
 ## 11. A fair test, without assuming success
 
-Two claims, tested in this order. After the first "no" nothing more is claimed.
+Two claims, tested in this order. **Both results are always published.** If A is a no, no gain is claimed from B either.
 
 | | Claim A: the help works | Claim B: better than a reminder |
 | --- | --- | --- |
@@ -265,17 +278,30 @@ It can show whether customers open the page, change their way and finish, which 
 
 Nothing of this is run now. It is part of package 6, which still needs the owner's yes.
 
-## 12. Decisions for the owner
+## 12. Decided by the owner on 1 January 2027
 
-1. **May 5.1 and 5.2 be built after packages 1 and 2?** They have no effect on any customer. Recommended: yes, 5.1 first.
-2. **Does a way that the customer named come before the documented advice (W1 before W2)?** Recommended: yes.
-3. **Is claim A the claim of package 5,** with claim B reported as "we expect to lose under today's waits"? Recommended: yes.
+1. **Recording in the shadow is the first form,** after the dependencies are satisfied. **Package 5 is not to be built yet.**
+2. **A customer's preference comes first only among safe, eligible and available ways** (W1).
+3. **Claim A is tested,** and the comparison with strong reminders (claim B, and the third rival) stays.
+4. No wait and no rule about money is loosened, nothing new is switched on, and no further simulation is run.
 
-Not asked here: waits, questions to a person, the outage rule, a model, a run.
+Still open, each for its own time: 5.3 to 5.5, the run of package 6, and the list of ways for each shop.
+
+**Who does what, when it starts**
+
+| | Writes | Never touches |
+| --- | --- | --- |
+| **B** | the pure table and its tests in `domain/strategy/` | services, database, settings |
+| **A** | facts that go in, the three callers, storage, migration, setting, contract, documents | the rows of the table without B |
+| **C** | the plan of the test, rivals, counting | `app/` outside its own folders |
+| somebody who wrote neither | the second writing of the table for the comparison, and the world of the test | the first one |
+
+Order: 76, T-190, package 1, package 3 (A, as the owner set it), package 2 after its look in Test Mode, then 5.1 (B), then 5.2 (A).
 
 ## For session A
 
 - `domain/strategy/` belongs to B since `DEC-300`. The plan said "table by C"; that was wrong and is corrected.
 - **Missing for the value:** a margin for each shop in `strategy/value.py`. Only for display.
 - **Proposed tracker entry, open:** "On failures that are surely over, today's product and the fast reminder win the same sales (8 and 8, SIMULATION). Nearly its whole gap (Rs 3,817 of 3,835 a set) lies in the failures that wait. No choice of a step corrects that."
-- The roadmap: package 5 is **specified, not approved**.
+- The roadmap: package 5 is **specified; recording in the shadow agreed as its first form; not to be built yet**.
+- **Needed for W1:** a list for each shop of the ways that are switched on. A setting, no call to Razorpay.

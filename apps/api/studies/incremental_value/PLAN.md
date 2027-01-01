@@ -106,7 +106,7 @@ This **loosens a safety rule** (`INCIDENT_CIRCUIT_BREAKER`), not only a text. An
 
 ### Package 5: one fixed table chooses the step (AR-03, AR-04)
 
-**Specified in [`PACKAGE-5-DECISION-TABLE.md`](PACKAGE-5-DECISION-TABLE.md), not approved.** It replaces the sketch below, which stays as it was. New there: with today's waits the table alone is expected to lose against a fast reminder in total sales;
+**Specified in [`PACKAGE-5-DECISION-TABLE.md`](PACKAGE-5-DECISION-TABLE.md). The owner agreed to recording in the shadow as its first form, after the dependencies. Not to be built yet.** It replaces the sketch below, which stays as it was. New there: with today's waits the table alone is expected to lose against a fast reminder in total sales;
 only failures that are surely over can show a gain.
 
 Today the rules stand in several places. One table, written down and versioned, makes them comparable. **First match wins.** It can only choose among what the policy allowed before.

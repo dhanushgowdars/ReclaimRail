@@ -116,6 +116,10 @@ How often each wording would come out in 100 such evaluations, if new sets behav
 
 ### The run that could decide. Proposal: not approved, not declared, not run
 
+**Played since then, once:** [`../commercial_effect/README.md`](../commercial_effect/README.md). It is newer and wins where it differs: more than
+nobody writing and far less work, but **not** more than link reminders. One correction: the new rules can hardly beat a fast reminder **on the original order**, because both do almost the same. So
+the claim can at best be "more than link reminders", not "more than every reminder".
+
 - **World:** `app/simulation/commercial/`. It reacts to cause and action and knows the original order.
 - **Approaches:** nobody writes; reminders after 180 minutes; **reminders after a few minutes**; the same fast reminders on
   the original order; today's product; today's rules with rules 1 and 2. The third is new and the fairest rival.

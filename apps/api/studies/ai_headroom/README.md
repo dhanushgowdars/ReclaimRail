@@ -108,3 +108,6 @@ module that makes the connections (`domain/purchase_investigation/connections.py
 **Four of six.** The frozen criterion needs three cases with added value, so three of these four must succeed. Each of the
 four is also a fixed comparison that a rule could make. If somebody writes those rules first, the pilot has nothing left
 to show.
+
+**Since then, 1 January 2027:** the pilot ran and was not passed: 0 cases with added value (`DEC-311`). That four of six could show value was right, and so was the warning that each is a fixed
+comparison: plain code makes all four. [`PILOT-2-DIAGNOSIS.md`](PILOT-2-DIAGNOSIS.md), numbers from `pilot_2_afterwards.py`.

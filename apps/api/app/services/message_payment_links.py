@@ -29,7 +29,7 @@ def _now(name: str) -> Select[tuple[str]]:
     return select(func.current_setting(name))
 
 
-def _set(name: str, value: str) -> Select[tuple[str]]:
+def _limit(name: str, value: str) -> Select[tuple[str]]:
     return select(func.set_config(name, value, True))
 
 
@@ -66,7 +66,7 @@ async def tie_to_payments(
         async with session.begin_nested():
             before = {name: await session.scalar(_now(name)) for name in LIMITS}
             for name, limit in LIMITS.items():
-                await session.execute(_set(name, limit))
+                await session.execute(_limit(name, limit))
             facts = await load_purchase_facts(session, recovery_case_id=newest.id, as_of=at)
             said = said_by(
                 read.reading.claims,
@@ -77,7 +77,7 @@ async def tie_to_payments(
             await save(link_rows(facts, said, read.caution))
             # After an error the savepoint puts them back by itself.
             for name, earlier in before.items():
-                await session.execute(_set(name, str(earlier)))
+                await session.execute(_limit(name, str(earlier)))
     except Exception as error:
         # Only the type: an error of the database can repeat values.
         logger.warning("A message was not tied to payments: %s", type(error).__name__)

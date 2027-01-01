@@ -3,6 +3,9 @@
 1 January 2027, session B, `main` at `7d96f44`; section 2 checked again on `2cb3aa6`. **This file approves nothing.** No model was asked, no plan, case, label or lock
 was changed, and the locked Stage 2.6 was not touched. Status of requirements stays in `ACCEPTANCE-MATRIX.md`.
 
+**Update, the same day: decision 1 is done.** The pilot ran once and was not passed (`DEC-311`). The investigator rests, as section 7 says for that case. Why, and what is proposed
+instead: [`PILOT-2-DIAGNOSIS.md`](PILOT-2-DIAGNOSIS.md). The text below stays as it was written before the run.
+
 ## 1. In short
 
 **No AI part is live, and none has shown added money or saved work (EFF-07: 0).** The code is not what holds it back.
@@ -79,7 +82,7 @@ They open T-84, T-87, T-123, T-124, T-165 and the gates `QUALITY` and `MISSED_ST
 | Model cost at most, unconfirmed prices | Groq $0.41 or two days of the free plan; Gemini $3.95 | Groq $1.02 or three days; Gemini $9.88 |
 
 If the same people can do 300 at once, take 300: a message that was opened once is known afterwards.
-Instructions: `benchmarks/missed-stops/README.md` and `MESSAGE-EVALUATION.md`, "Protected messages". An AI is not a second person.
+**Ready to send: [`PEOPLE-FOR-MESSAGES.md`](PEOPLE-FOR-MESSAGES.md)**, for the first set, with tables instead of JSON. Rules: `benchmarks/missed-stops/README.md` and `MESSAGE-EVALUATION.md`, "Protected messages". An AI is not a second person.
 Before the full set is opened, the text of "When an AI is good enough" must be final.
 
 ## 5. Reader of messages in the shadow: the fastest real AI in the product

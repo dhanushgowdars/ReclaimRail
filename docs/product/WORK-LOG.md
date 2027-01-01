@@ -3386,6 +3386,8 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 - **Review** by an AI helper that did not write it: two serious findings, both reproduced and corrected. (1) The time of a failure that we only read from Razorpay is the time the payment was made, so the sentence of an older failure could be shown; now only events count, and what we cannot tell gives no sentence. (2) The sentence took its locks in another order than a join of two orders, which could end in a deadlock that stops the join; now the order is the same, and the test fails with the old one. Also corrected: a stop, a dispute or a new order between the opening and the sentence. Left: a diagnosis stored by the page is never explained by the recorded stand-in model.
 - **Setup lines checked** (`AGENTS.md`): the setting stands in `.env.example` and the local guide with the same default; no worker, dependency or image; the new test file has a time in the list and runs in CI.
 
+- **A test with too little time, corrected here.** `test_a_choice_that_nobody_was_asked_about_has_the_time_of_the_look_to_be_stored` failed once in GitHub Actions ([53169363270](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/53169363270), on pull request 81, which does not touch that code). Cause: it needs the first part of a look to take less than 1.7 seconds of real time. The product was right to keep its limit. The test now gives the look 30 seconds. With an artificial delay of 2.2 seconds the old test fails and the new one passes.
+
 **Not run:** Razorpay, a model, e-mail or SMS, the Test Mode run. Its clone was not touched. No browser test: the page shows the same field `hint` as before (`DEC-133`).
 
 ## 1 January 2027: what an outage holds back (package 3, session A)

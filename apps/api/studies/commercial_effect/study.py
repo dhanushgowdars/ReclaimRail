@@ -41,8 +41,11 @@ LOGS: Final = HERE / "logs.json.gz"
 SMOKE: Final = COMMERCIAL / "results/results.json"
 DEFAULT_WORLD: Final = "default"
 
-# The owner's approval: the hash of the plan, written here in a commit of its own.
-APPROVED_PLAN: Final[str | None] = None
+# The owner's approval: the hash of the plan, written here in a commit of its own. On 1 January 2027:
+# "I approve one execution of the larger simulated commercial comparison exactly as frozen".
+APPROVED_PLAN: Final[str | None] = (
+    "acaedd9b864ea9376cbe7e3633fec4f4dfc431b193f9b69902d9ac84eb090d01"
+)
 
 
 class ClosedError(SystemExit):

@@ -67,14 +67,15 @@ def made_up(
 # ---- it is closed ------------------------------------------------------------------------------
 
 
-def test_nothing_was_approved_and_nothing_was_played() -> None:
-    assert study.APPROVED_PLAN is None
-    assert [path.name for path in study.HERE.glob("*.json*")] == ["plan.json"]
-    assert not study.RUNS.exists()
+def test_the_approved_plan_is_the_one_that_was_frozen() -> None:
+    assert study.APPROVED_PLAN == design.plan()["plan_sha256"]
+
+
+def test_without_an_approval_nothing_opens(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(study, "APPROVED_PLAN", None)
     for command in ("run", "collect", "check"):
         with pytest.raises(ClosedError, match="owner's approval"):
             study.main([command])
-    assert not study.RUNS.exists()
 
 
 def test_only_exactly_this_plan_can_be_approved() -> None:
@@ -223,7 +224,7 @@ def test_the_real_services_play_in_a_database_of_their_own(tmp_path: Path) -> No
     assert unpack(tmp_path / task.file)["log"]
 
 
-def test_the_saved_plan_names_both_approvals_that_are_missing() -> None:
+def test_the_saved_plan_is_still_the_frozen_text() -> None:
     saved = json.loads(study.PLAN.read_text("utf-8"))
     assert saved == json.loads(json.dumps(design.plan()))
     assert "not approved, not run" in saved["label"]

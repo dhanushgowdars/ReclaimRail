@@ -972,8 +972,10 @@ async def store_order_payments(
 
     ``versions`` is versions_of_order from before the question. An answer that is behind what was
     stored meanwhile is left out. That payment has a new version, so its own check asks again.
+    A payment that cannot be stored hides no other: the first error is raised after the last one.
     """
     stored = 0
+    problem: Exception | None = None
     for payment in sorted(payments, key=lambda item: (item.provider_created_at, item.payment_id)):
         try:
             async with session_factory.begin() as session:
@@ -993,6 +995,10 @@ async def store_order_payments(
                 stored += 1
         except PaymentMovedOnError:
             continue
+        except Exception as error:
+            problem = problem or error
+    if problem is not None:
+        raise problem
     return stored
 
 

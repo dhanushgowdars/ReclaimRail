@@ -80,6 +80,7 @@ MAXIMUM_INCIDENTS = 20
 CHECK_NAMES = {
     "checks_complete": "finished",
     "undecided_after_checks": "undecided",
+    "answer_not_stored": "not_stored",
     "controlled_synthetic": "controlled_synthetic",
 }
 _WAITING_ACTIONS = frozenset(
@@ -103,6 +104,11 @@ def _checks(control: PaymentTruthReconciliationState | None) -> str | None:
             return "retrying" if control.next_retry_at is not None else "undecided"
         return CHECK_NAMES.get(control.blocked_reason or "", "active")
     return "retrying" if control.consecutive_failures else "active"
+
+
+def _is_stored_in_part(control: PaymentTruthReconciliationState) -> bool:
+    """Razorpay answered the last question, and a part of its answer could not be stored."""
+    return control.attempt_count > 0 and control.consecutive_failures == 0
 
 
 async def _payments(
@@ -190,6 +196,11 @@ async def _payments(
         control = controls.get(attempt.id)
         if control is not None and control.last_success_at is not None:
             answered.append(min(control.last_success_at, as_of))
+        if control is not None and _is_stored_in_part(control):
+            # The part that is missing may be another payment that succeeded, so what was stored of
+            # this answer makes nothing fresh.
+            whole = control.last_success_at
+            answered = [] if whole is None else [min(whole, as_of)]
         records.append(
             PaymentRecord(
                 payment_id=attempt.provider_payment_id,

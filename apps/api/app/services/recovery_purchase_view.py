@@ -71,7 +71,7 @@ class PurchaseAttemptView:
     started_recovery: bool
     made_on_recovery_link: bool
     # How Razorpay is asked about this payment: active, retrying, finished, undecided,
-    # controlled_synthetic, or None before the first check.
+    # not_stored, controlled_synthetic, or None before the first check.
     checks: str | None
     last_checked_at: datetime | None
     next_check_at: datetime | None
@@ -91,6 +91,7 @@ def _checks_of(control: PaymentTruthReconciliationState | None) -> _Checks:
         "undecided_after_checks": "undecided",
         "retry_budget_exhausted": "retrying" if control.next_retry_at else "undecided",
         "controlled_synthetic": "controlled_synthetic",
+        "answer_not_stored": "not_stored",
     }
     return {
         "checks": (

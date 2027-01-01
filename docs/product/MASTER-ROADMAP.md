@@ -336,6 +336,25 @@ Details of design: [`research/RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md`]
 
 ### Three sessions side by side
 
+#### Ownership from 1 January 2027
+
+Set by the owner (`DEC-300`). It replaces the owners of files in the table of `DEC-217` below, which stays as history. Base of all three: `main` at `7d96f44`.
+
+| | A: backend correction | B: AI intelligence | C: recovery effectiveness |
+| --- | --- | --- | --- |
+| Branch | `claude/t-184-unstorable-answer` | `claude/ai-intelligence-readiness` | `claude/recovery-effectiveness-readiness` |
+| Goal | T-184 | T-182 rehearsed again; the frozen pilot checked with `second_live --show`; for T-159 a written proposal of the missing options with the tests it would need | saved reports rebuilt and checked; one page: what is proven, and what 2.6 can and cannot answer; the environment for 2.6 checked |
+| Owns, in `apps/api/` | everything not named here: migrations, `db/models/`, `core/config.py`, `domain/recovery/`, `recovery_options.py`, reconciliation, workers, CI, lockfiles, **every governing document** | `domain/strategy/`, `domain/purchase_investigation/`, `evaluation/messages/`, `evaluation/investigations/`, the AI files of `integrations/`, `services/focused_investigation.py`, `services/recovery_strategy_service.py`; their tests | `simulation/commercial/`, `domain/experiments/`, `studies/` without `test_mode_run/` and `ai_headroom/`; their tests |
+| Must not touch | files of AI and simulation | frozen cases, labels, plans, `APPROVED_PLAN`; any provider | `app/simulation/` outside `commercial/`, saved results, the frozen branch |
+| Ends with | draft pull request | draft pull request, "For session A" | draft pull request, "For session A" |
+
+- **Order:** A first, then B and C, one at a time, each by the owner and after the newest `main` came in with a normal merge. The whole CI runs again after each.
+- B and C change no document in `docs/`, no migration, setting or contract. What they need stands under "For session A".
+- **`studies/test_mode_run/` is closed to everybody** until the Test Mode run is finished. That run lives only on the owner's computer, in its own clone at `7d96f44`, and no session gets its files, keys or evidence.
+- No keys in the cloud. No Razorpay, model, e-mail or SMS. AI, reminders and recovery stay off.
+
+#### The plan of 27 December 2026
+
 **Set by the owner on 27 December 2026 (`DEC-217`).** Goal: one version with everything joined by **9 January 2027**. It is a target and lowers no acceptance rule. The passes, milestones and requirements above do not change.
 
 | | A: core | B: payment intelligence | C: money and learning |

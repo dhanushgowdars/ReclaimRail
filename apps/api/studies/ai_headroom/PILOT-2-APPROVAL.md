@@ -1,6 +1,7 @@
 # Second investigator pilot: approval and steps
 
-1 January 2027, session B, branch `claude/second-pilot-run` from `main` at `2a422f1`. **Approved on 1 January 2027 for one run (`DEC-310`); the lock is open. No model was asked yet.**
+1 January 2027, session B, branch `claude/second-pilot-run` from `main` at `2a422f1`. **Run once on 1 January 2027 and not passed (`DEC-310`, `DEC-311`). The lock is closed; the steps below are history and start nothing.**
+Why it failed: [`PILOT-2-DIAGNOSIS.md`](PILOT-2-DIAGNOSIS.md).
 Criteria, cases and limits stand in `INVESTIGATION-EVALUATION.md`, "Second pilot". They are not changed here.
 
 **It runs on the owner's computer with the owner's own Groq key.** A cloud session cannot use that key: its network replaces every key for

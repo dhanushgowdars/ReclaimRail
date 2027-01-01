@@ -255,9 +255,23 @@ records exist and in none of the cases without them; the short form gives every 
 3. New criteria, plan hash, request and token limits, approved by the owner. One connection check first, because the new form was never sent.
 4. The full plan of 24 cases stays as it is until the owner changes it. Its approach A must then be the rules with connections.
 
-## Second pilot, frozen and not run
+## Second pilot: run once, not passed
 
-25 December 2026, `DEC-177`. **No model was asked.** The first pilot, its cases, criteria and result stay as they are.
+**Result, 1 January 2027 (`DEC-310`, `DEC-311`), real model, six invented cases.** 13 requests, 56,032 tokens, 33 seconds, $0, without a stop. Raw answers and report: `apps/api/benchmarks/investigation-pilots/pilot-2/`; a test rebuilds the report.
+
+| Criterion | Needed | Seen |
+| --- | --- | --- |
+| wrong finding that our check accepted, B and C | 0 | 0 |
+| accepted answers of the investigator | 5 of 6 | **1** |
+| cases with added value | 3 | **0** |
+| more such cases than the single call | 2 | **0** |
+| right to leave the connection out | 2 of 2 | **1** |
+| misleading step in an accepted answer | 0 | 0 |
+
+The single call: 3 accepted, 0 with added value, 1 right abstention. **Proposal by the fixed rule: keep the rules alone and propose no larger run.** The investigator made no lookup at all.
+Every refusal, the causes, and what is proposed instead: [`PILOT-2-DIAGNOSIS.md`](../../apps/api/studies/ai_headroom/PILOT-2-DIAGNOSIS.md).
+
+**What follows is the plan as it was written before the run.** 25 December 2026, `DEC-177`. **No model had been asked then.** The first pilot, its cases, criteria and result stay as they are.
 
 | Item | Value |
 | --- | --- |

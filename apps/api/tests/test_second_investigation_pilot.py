@@ -154,13 +154,9 @@ async def test_cases_rules_and_questions_are_the_frozen_ones() -> None:
 
 
 @pytest.mark.asyncio
-async def test_nothing_can_run_without_the_owner(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Only this one plan may ever be open, and only while its one run is not finished.
-    assert second_live.SECOND_APPROVED_PLAN in (None, PLAN.fingerprint())
-    assert live.APPROVED_PLAN is None
-    monkeypatch.setattr(second_live, "SECOND_APPROVED_PLAN", None)
+async def test_nothing_can_run_without_the_owner(tmp_path: Path) -> None:
+    # Its one run is over (DEC-311).
+    assert second_live.SECOND_APPROVED_PLAN is None and live.APPROVED_PLAN is None
     wire = Wire()
 
     async def send(request: httpx2.Request) -> httpx2.Response:

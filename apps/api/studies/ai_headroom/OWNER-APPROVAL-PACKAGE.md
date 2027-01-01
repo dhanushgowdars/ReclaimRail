@@ -3,6 +3,9 @@
 1 January 2027, session B, `main` at `7d96f44`; section 2 checked again on `2cb3aa6`. **This file approves nothing.** No model was asked, no plan, case, label or lock
 was changed, and the locked Stage 2.6 was not touched. Status of requirements stays in `ACCEPTANCE-MATRIX.md`.
 
+**Update, the same day: decision 1 is done.** The pilot ran once and was not passed (`DEC-311`). The investigator rests, as section 7 says for that case. Why, and what is proposed
+instead: [`PILOT-2-DIAGNOSIS.md`](PILOT-2-DIAGNOSIS.md). The text below stays as it was written before the run.
+
 ## 1. In short
 
 **No AI part is live, and none has shown added money or saved work (EFF-07: 0).** The code is not what holds it back.

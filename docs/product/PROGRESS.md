@@ -44,7 +44,8 @@ Pending decisions for the owner:
 12. **People for the protected messages**: writers, two who label, one who settles, fluent in Hindi and Hinglish.
 13. **Account of the API key**: `RECLAIMRAIL_RAZORPAY_ACCOUNT_ID` must be set by the owner before a shop registers orders. Without it an order
     waits, and pauses recovery, until Razorpay sends a first signed event for it.
-14. **Run the second pilot?** Six new cases, at most 36 requests, 144,000 tokens, $0. Frozen, not approved (`DEC-177`). `INVESTIGATION-EVALUATION.md`, "Second pilot".
+14. **Decided: the second pilot ran on 1 January 2027 and was not passed** (`DEC-310`, `DEC-311`). The investigator stays off. **New question:** may session B prepare what its diagnosis proposes, without a model:
+    the four connections as rules, and the plan of an experiment about customers' words (I-1, I-2, I-6)? [`PILOT-2-DIAGNOSIS.md`](../../apps/api/studies/ai_headroom/PILOT-2-DIAGNOSIS.md), sections 7 to 9.
     The full run of 24 cases stays not authorised (`DEC-142`).
 15. **Token limit of one investigation**: stays 12,000, decided. The short form is used when an operator asks. Start value to confirm: 20 requested investigations in 24 hours.
 16. **Hours for messages**: 9 to 21 h are provisional (`DEC-171`). What they cost in sales is not measured. Is 2 hours of remaining link time after the opening the right limit?

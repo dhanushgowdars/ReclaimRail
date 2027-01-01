@@ -324,11 +324,13 @@ def check_claim(
                 fact.amount_minor != claim.amount_minor for fact in paid
             ):
                 return result(ClaimVerdict.CONFLICTING, "amount_differs", paid)
-            # Also if another payment was kept: if neither ID nor amount says which one is meant,
-            # nobody can tell.
-            meant = [f for f in paid if claim.amount_minor in {None, f.amount_minor}]
-            if any(fact.money_went_back for fact in meant):
-                if any(fact.returned_minor is None for fact in meant):
+            # Any payment that the claim can mean counts, also one whose evidence is not ready. Only
+            # an ID says which one is meant. An amount does not: it can also be that of another
+            # payment, of a part refund, or of what was left.
+            back = [fact for fact in known if fact.money_went_back]
+            if back:
+                meant = [*paid, *(fact for fact in back if fact not in paid)]
+                if any(fact.returned_minor is None for fact in back):
                     reason = "a_refund_is_not_clear"
                 elif all(fact.returned_minor == fact.amount_minor for fact in meant):
                     reason = "the_payment_was_returned"

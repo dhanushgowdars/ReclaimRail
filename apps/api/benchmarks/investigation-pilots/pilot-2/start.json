@@ -1,0 +1,12 @@
+{
+  "code": "c60bfe886ee7b4b7c598d108fbaf919e1a1d1ca9",
+  "limits": {
+    "x-ratelimit-limit-requests": "100",
+    "x-ratelimit-limit-tokens": "8000",
+    "x-ratelimit-remaining-requests": "99",
+    "x-ratelimit-remaining-tokens": "6401",
+    "x-ratelimit-reset-requests": "14m24s",
+    "x-ratelimit-reset-tokens": "11.992s"
+  },
+  "requests": 1
+}

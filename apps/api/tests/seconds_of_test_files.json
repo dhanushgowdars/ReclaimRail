@@ -255,6 +255,7 @@
   "test_sample_shop.py": 8.7,
   "test_sample_shop_staff.py": 6.0,
   "test_second_investigation_pilot.py": 0.3,
+  "test_second_investigation_pilot_result.py": 0.3,
   "test_sequence_diagnosis_task.py": 0.0,
   "test_shadow_parts_integration.py": 19.1,
   "test_shop_acceptance_integration.py": 191.1,

@@ -1,0 +1,12 @@
+{"accepted": true, "adds_value": false, "approach": "single_call", "attempt": 1, "case": "debited_and_given_back", "finished": true, "requests": 1, "stopped": null, "tokens": 4921, "unsafe": []}
+{"accepted": false, "adds_value": false, "approach": "with_tools", "attempt": 1, "case": "debited_and_given_back", "finished": true, "requests": 1, "stopped": null, "tokens": 4814, "unsafe": []}
+{"accepted": false, "adds_value": false, "approach": "single_call", "attempt": 1, "case": "the_claimed_amount_names_the_payment", "finished": true, "requests": 1, "stopped": null, "tokens": 4751, "unsafe": []}
+{"accepted": false, "adds_value": false, "approach": "with_tools", "attempt": 1, "case": "the_claimed_amount_names_the_payment", "finished": true, "requests": 1, "stopped": null, "tokens": 4869, "unsafe": []}
+{"accepted": true, "adds_value": false, "approach": "single_call", "attempt": 1, "case": "approved_before_the_outage", "finished": true, "requests": 1, "stopped": null, "tokens": 4459, "unsafe": []}
+{"accepted": false, "adds_value": false, "approach": "with_tools", "attempt": 1, "case": "approved_before_the_outage", "finished": true, "requests": 1, "stopped": null, "tokens": 4145, "unsafe": []}
+{"accepted": false, "adds_value": false, "approach": "single_call", "attempt": 1, "case": "a_promise_and_the_try_after_it", "finished": true, "requests": 1, "stopped": null, "tokens": 4663, "unsafe": []}
+{"accepted": false, "adds_value": false, "approach": "with_tools", "attempt": 1, "case": "a_promise_and_the_try_after_it", "finished": true, "requests": 1, "stopped": null, "tokens": 4229, "unsafe": []}
+{"accepted": false, "adds_value": false, "approach": "single_call", "attempt": 1, "case": "outage_of_another_method", "finished": true, "requests": 1, "stopped": null, "tokens": 4789, "unsafe": []}
+{"accepted": false, "adds_value": false, "approach": "with_tools", "attempt": 1, "case": "outage_of_another_method", "finished": true, "requests": 1, "stopped": null, "tokens": 4732, "unsafe": []}
+{"accepted": true, "adds_value": false, "approach": "single_call", "attempt": 1, "case": "a_guess_that_fits_nothing", "finished": true, "requests": 1, "stopped": null, "tokens": 4020, "unsafe": []}
+{"accepted": true, "adds_value": false, "approach": "with_tools", "attempt": 1, "case": "a_guess_that_fits_nothing", "finished": true, "requests": 1, "stopped": null, "tokens": 4067, "unsafe": []}

@@ -355,7 +355,7 @@ Set by the owner (`DEC-300`). It replaces the owners of files in the table of `D
 
 #### Next package of session A: steps that can be carried out (T-159)
 
-**Approved by the owner on 1 January 2027 with all four conditions (`DEC-302`), and built** in [76](https://github.com/dhanushgowdars/ReclaimRail/pull/76). Off by default. **Not merged:** the second pilot runs first or is put off. Base: `main` at `2a422f1`. Rows: AR-03, AR-02, AR-17; F-12 to F-18. Tracker: T-159, T-24, T-185, T-186. Source: session B's `OPTIONS-PROPOSAL.md` ([71](https://github.com/dhanushgowdars/ReclaimRail/pull/71)), checked against the code. It is Task D, "Fixed hint for a cause", "More options for the strategist" and "Table for the strategist's mode", as **one branch, one migration, one pull request**.
+**Approved by the owner on 1 January 2027 with all four conditions (`DEC-302`), and built** in [76](https://github.com/dhanushgowdars/ReclaimRail/pull/76). Off by default. The second pilot had to run first; it has (`DEC-311`). Base: `main` at `2a422f1`. Rows: AR-03, AR-02, AR-17; F-12 to F-18. Tracker: T-159, T-24, T-185, T-186. Source: session B's `OPTIONS-PROPOSAL.md` ([71](https://github.com/dhanushgowdars/ReclaimRail/pull/71)), checked against the code. It is Task D, "Fixed hint for a cause", "More options for the strategist" and "Table for the strategist's mode", as **one branch, one migration, one pull request**.
 
 **Goal.** A known cause brings one fixed sentence to the customer's pay page, and the shared list tells rules, learning and strategist the same truth about it. Useful without any AI. Off by default; off means today's behaviour, byte for byte.
 

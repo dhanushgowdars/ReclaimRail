@@ -3322,3 +3322,24 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 **Setup lines checked** (`AGENTS.md`): the setting stands in `apps/api/.env.example` and `docs/operations/local-control-plane.md` with the same default; the web and root examples need nothing. Migration: as above. No worker, dependency or image is new. The new test files have a time in the list and run in CI.
 
 **Not run:** Razorpay, a model, e-mail or SMS, the second pilot, Stage 2.6, EFF-05, the Test Mode run. Its clone on the owner's computer was not touched. The frozen branch is still `8dc10c3`.
+
+## 1 January 2027: the second investigator pilot, its result and why (session B)
+
+**Start:** owner, 1 January 2027 (`DEC-310`), then "Close the execution lock immediately, preserve all raw evidence and record DEC-311", with a diagnosis. EFF-02; T-06. Branch `claude/second-pilot-run` from `2a422f1`, later `main` at `245dcad` merged in.
+
+- **Run** (REAL MODEL, by the owner, own computer and own Groq account): `second_live benchmarks/investigation-pilots/pilot-2`. 13 requests, 56,032 tokens, `finished`. Answers committed by the owner as `e49003a`. The author of that commit has another e-mail address than `AGENTS.md` asks for; history was not rewritten.
+- **Lock** closed in `f5ae14a`. `report.json` written by `--report`, without a model. **Not passed:** four of six criteria missed (`DEC-311`).
+- **Diagnosis:** all 12 answers and the returned thinking read one by one; `studies/ai_headroom/pilot_2_afterwards.py` counts the rest from the raw answers. [`PILOT-2-DIAGNOSIS.md`](../../apps/api/studies/ai_headroom/PILOT-2-DIAGNOSIS.md)
+- **New tests:** `test_second_investigation_pilot_result.py` (raw files unchanged by hash, report rebuilt, limits, criteria, closed lock, no key) and `studies/ai_headroom/test_pilot_2_afterwards.py`. `test_second_investigation_pilot.py` asks for a closed lock again.
+- **Results here:** the focused tests of both pilots and `studies/ai_headroom`: 112 passed; with the tests that read documents 159. `ruff`, `mypy app`: clean. The whole run is the one of GitHub Actions on [74](https://github.com/dhanushgowdars/ReclaimRail/pull/74).
+
+**Not done:** no product code, criterion, case, label or safeguard changed; no further model asked; nothing of the plan in the diagnosis built; no page (`DEC-133`).
+
+**Setup lines checked** (`AGENTS.md`): no setting, worker, migration, dependency or image. The new tests run in the jobs "Backend tests" and "Saved studies and replays".
+
+## 1 January 2027: T-159 joined with the finished second pilot (session A)
+
+`main` at `0e51bfd` (73, 74, 75) came into `claude/awesome-brown-yuuv8k` with a normal merge. Conflicts only in three documents, where both sides had added text at the same place; both were kept. The pilot has run (`DEC-311`), so [76](https://github.com/dhanushgowdars/ReclaimRail/pull/76) no longer waits for it. Before the merge all jobs passed on `b06903e`: [53144398387](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/53144398387).
+
+- **The saved pilot with the changed files:** raw answers unchanged by hash, and its report is rebuilt exactly. No case, label, criterion or raw file was touched, and no model was asked.
+- The whole run on the joined branch: GitHub Actions, on the page of the pull request.

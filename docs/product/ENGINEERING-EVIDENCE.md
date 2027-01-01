@@ -28,7 +28,7 @@ Written on 25 December 2026 from the repository, its pull requests and GitHub Ac
 | Can one AI call read customer messages? | 31 of 40 exactly right, rules 9 of 40; F1 0.83 against 0.31. All criteria met | REAL MODEL | [`MESSAGE-EVALUATION.md`](MESSAGE-EVALUATION.md), second run |
 | Does the step-by-step reader do better? | **No.** 3 of 8; found 0 of 8 hidden records | REAL MODEL | same |
 | Does the purchase investigator add something to the rules? | **No, not passed.** 1 of 6 answers accepted, 0 with added value | REAL MODEL | [`INVESTIGATION-EVALUATION.md`](INVESTIGATION-EVALUATION.md) |
-| Does the corrected investigator do better? | **Not known.** Never asked a real model. A second pilot is frozen, not run | TEST only | [`INVESTIGATION-EVALUATION.md`](INVESTIGATION-EVALUATION.md), "Corrected" |
+| Does the corrected investigator do better? | **No, not passed.** Second pilot, 1 January 2027: again 1 of 6 accepted and 0 with added value; the single call 3 of 6 and 0. No lookup was made. Before that day it had never asked a real model | REAL MODEL | [`INVESTIGATION-EVALUATION.md`](INVESTIGATION-EVALUATION.md), "Second pilot" |
 | Is a change of a stored receipt noticed? | Yes for the document, each bound record, an older receipt and the audit chain. **Not** if someone rewrites the whole database, unless a hash was kept outside | TEST | `test_recovery_receipt_integration.py` |
 | In how many single purchases is ReclaimRail better than the simple rules? | better in 153, **worse in 481**, equal in 566 of 1,200. In 337 it waited for nothing and lost the customer | SIMULATION, old runs read again | [`two_futures.json.gz`](../../apps/api/app/evaluation/two_futures.json.gz) |
 | Where does the money go? | Unclear failures, where we wait: Rs 182,116 **behind** simple rules. Clear ones, where we act at once: Rs 57,756 ahead. Of the 337 customers lost during a needless wait, simple rules sold to 55 | SIMULATION, old runs read again | `MEASUREMENT-PLAN.md`, "Where the money is lost" |
@@ -232,6 +232,7 @@ Every run with a real model, also the failed ones.
 | Messages v1, 24 December | Groq `openai/gpt-oss-120b` | 22, 50,299 | 6 of 10 exactly right for both designs, rules 5. 8 of 10 answers usable | [`pilot-1`](../../apps/api/benchmarks/message-pilots/pilot-1) |
 | Messages v2, 24 December | same | 51, 91,019 | single call 31 of 40, all criteria met; step by step missed two | [`round-2`](../../apps/api/benchmarks/message-pilots/round-2) |
 | Purchase investigator, 25 December | same | 21, 57,949 | **not passed** | [`pilot-1`](../../apps/api/benchmarks/investigation-pilots/pilot-1) |
+| Corrected investigator, 1 January 2027, on the owner's computer | same | 13, 56,032 | **not passed.** 1 of 6 accepted, 0 added value; single call 3 of 6 and 0. All 10 questions about undecided payments were passed over; 4 answers asked for a new payment meanwhile, all refused by the rules. Commit of the answers `e49003a`, [74](https://github.com/dhanushgowdars/ReclaimRail/pull/74) | [`pilot-2`](../../apps/api/benchmarks/investigation-pilots/pilot-2); counted afterwards: [`pilot-2-afterwards.json`](../../apps/api/studies/ai_headroom/pilot-2-afterwards.json) |
 
 - 17B thresholds were at least 80% for truth, tools and abstention, and 100% for citations. **They are still not met** (`P17B-07` to `P17B-11`).
 - The two message runs used different messages, so 6 of 10 and 31 of 40 do not show how much the new form helped.
@@ -473,9 +474,11 @@ uv run python -m studies.approval_timing.study check
 uv run python -m studies.approval_options.study check
 uv run python -m studies.two_futures.build check
 uv run python -m app.evaluation.investigations.second_live --show
+uv run python -m app.evaluation.investigations.second_live benchmarks/investigation-pilots/pilot-2 --report
+uv run python -m studies.ai_headroom.pilot_2_afterwards
 uv run python -m app.evaluation.messages.pilot benchmarks/message-pilots/pilot-1 --report
 uv run python -m app.evaluation.messages.pilot benchmarks/message-pilots/round-2 --report
-uv run pytest tests/test_investigation_pilot_result.py studies
+uv run pytest tests/test_investigation_pilot_result.py tests/test_second_investigation_pilot_result.py studies
 ```
 
 They rebuild results from saved logs. They do not play the runs again. `studies` needs a database. `app.evaluation.diagnosis` scores the frozen cases with today's rules and prints the result; it must equal `run-2.json`, and `test_diagnosis_evaluation.py` checks that.

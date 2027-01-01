@@ -522,9 +522,18 @@ The owner merged 66, 67 and 68 (`main` at `650176e`) and approved two correction
 
 ## T-159, T-185 and T-186, 1 January 2027
 
-`DEC-301` is kept for the approval of the second pilot, which names that number in its own instruction (`PILOT-2-APPROVAL.md`).
+`DEC-301` stays unused. It was kept for the approval of the second pilot, which became `DEC-310`.
 
 | ID | Decision | Why |
 | --- | --- | --- |
 | DEC-302 | **The package "steps that can be carried out" is approved and built, off by default** (T-159, T-185, T-186). Four conditions: (a) a cause that is only likely brings no hint; (b) the sentence stands on our pay page only, not in the message to the shop; (c) no hint after a risk check, although Razorpay advises another way to pay; (d) session A borrows `domain/strategy/`, `services/recovery_strategy_service.py`, `integrations/strategist_task.py` and their tests from session B until the merge. It is merged only after the second pilot has run or was put off. | Owner, 1 January 2027: "I approve the complete T-159, T-185 and T-186 implementation package with all four proposed safety conditions", "Preserve the second investigator pilot's execution baseline and do not merge incompatible changes while the pilot is active". **Choices of the session:** the page shows the sentence only while the diagnosis it was made for is still the newest; a newer failure takes it away and brings no new one. Two different ways to pay in one message count as none. Paytm names no way, because it is a wallet and a UPI app. |
 | DEC-303 | **Session B owns `studies/ai_headroom/`**, with the four files that came with 71. This adds to the table of `DEC-300`. | Owner, 1 January 2027: "I assign Session B ownership of its four new studies/ai_headroom files. Record this decision in the governing documents." |
+
+## Second investigator pilot, 1 January 2027
+
+`DEC-301` to `DEC-309` are left free for session A, which works on its own branch. `DEC-311` is kept for the result.
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| DEC-310 | **The frozen second pilot of `DEC-177` is approved once:** plan `602d01a4faf385b9f58f06a70835269d7d824016abb4349585c82c5b785561ea`, Groq `openai/gpt-oss-120b`, at most 36 requests and 144,000 tokens, $0, free plan only, with the owner's own Groq account on the owner's computer. Its six invented cases may go to Groq. Never in a cloud session. `SECOND_APPROVED_PLAN` holds this hash until the run is over, then `None` again. Nothing is switched on, whatever the result. | Owner, 1 January 2027: "I approve one run of the plan […] with my own Groq account on my computer. […] Session B may open the lock for this plan, close it after the run, and write both decisions into DECISIONS.md." Before it, the owner's trial on the computer said: "Nothing was sent. The owner has not approved this plan". The plan of 24 cases stays not authorised. |
+| DEC-311 | **The second pilot ran once, was not passed, and is closed.** 13 requests, 56,032 tokens, $0. Needed and seen: wrong and accepted 0 / 0; accepted answers of the investigator 5 / **1**; cases with added value 3 / **0**; more such cases than the single call 2 / **0**; right abstentions 2 / **1**; misleading steps 0 / 0. The single call missed the bar too (3 accepted, 0 added value). **The rules stay alone and the investigator stays off.** `SECOND_APPROVED_PLAN` is `None` again; the raw answers stay unchanged. The plan of 24 cases stays not authorised. No third pilot without a new reason (`DEC-177`). | The rule fixed before the run (`second_scoring.py`). Owner, 1 January 2027: "Close the execution lock immediately, preserve all raw evidence and record DEC-311." Causes: [`PILOT-2-DIAGNOSIS.md`](../../apps/api/studies/ai_headroom/PILOT-2-DIAGNOSIS.md). What that page recommends is a proposal and not decided here. |

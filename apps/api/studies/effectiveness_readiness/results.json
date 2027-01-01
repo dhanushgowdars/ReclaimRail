@@ -1,0 +1,735 @@
+{
+ "label": "SIMULATION, saved logs read again after their results were known. Nothing was run",
+ "unit": "invented rupees for a set of 120 purchases, ours minus theirs; small run: 40",
+ "sources": [
+  {
+   "file": "apps/api/app/simulation/results/timing/logs.json.gz",
+   "sha256": "20dc8223fa67d8311fce79d3e9f50c81cf601394edabf05e232ea7d35e712ca7"
+  },
+  {
+   "file": "apps/api/app/simulation/results/classification/logs.json.gz",
+   "sha256": "950cb4ee6c1a17e66d9adfee09765dd8c1fc9dfb46d2d09759abd82126aea268"
+  },
+  {
+   "file": "apps/api/studies/approval_options/logs.json.gz",
+   "sha256": "fd2549839f90bdce5d2e7c36880dbec294949c106da65b62b3ae6b7b9b8f1410"
+  },
+  {
+   "file": "apps/api/app/simulation/results/v2/development-logs.json.gz",
+   "sha256": "271b79ac0ec499abefd0acd3d821e2213c6a76420f2926f1075999810242301d"
+  },
+  {
+   "file": "apps/api/app/simulation/results/diagnosis/logs.json.gz",
+   "sha256": "4d16ac47e513d4a96e881e1354bfd8cb71bf15ef1d528970b0a0855b39107015"
+  },
+  {
+   "file": "apps/api/app/simulation/commercial/results/results.json",
+   "sha256": "c120af536d5f1b57b4eaf7a76a05193df3f59e568e6ce0a0c971d868fd886b70"
+  }
+ ],
+ "ten_sets_against_reminders": {
+  "the product of the lock (24 December)": {
+   "all": {
+    "average": -12436,
+    "range_95_percent": [
+     -27404,
+     2532
+    ],
+    "spread": 20925,
+    "sets": 10,
+    "sets_above_zero": 2
+   },
+   "clear": {
+    "average": 5776,
+    "range_95_percent": [
+     300,
+     11251
+    ],
+    "spread": 7654,
+    "sets": 10,
+    "sets_above_zero": 8
+   },
+   "unclear": {
+    "average": -18212,
+    "range_95_percent": [
+     -33213,
+     -3211
+    ],
+    "spread": 20971,
+    "sets": 10,
+    "sets_above_zero": 1
+   }
+  },
+  "the product of 25 December": {
+   "all": {
+    "average": -11962,
+    "range_95_percent": [
+     -26447,
+     2523
+    ],
+    "spread": 20250,
+    "sets": 10,
+    "sets_above_zero": 2
+   },
+   "clear": {
+    "average": 6250,
+    "range_95_percent": [
+     859,
+     11641
+    ],
+    "spread": 7536,
+    "sets": 10,
+    "sets_above_zero": 8
+   },
+   "unclear": {
+    "average": -18212,
+    "range_95_percent": [
+     -33213,
+     -3211
+    ],
+    "spread": 20971,
+    "sets": 10,
+    "sets_above_zero": 1
+   }
+  },
+  "no question for small amounts": {
+   "all": {
+    "average": -11029,
+    "range_95_percent": [
+     -25290,
+     3232
+    ],
+    "spread": 19937,
+    "sets": 10,
+    "sets_above_zero": 2
+   },
+   "clear": {
+    "average": 6254,
+    "range_95_percent": [
+     864,
+     11644
+    ],
+    "spread": 7535,
+    "sets": 10,
+    "sets_above_zero": 8
+   },
+   "unclear": {
+    "average": -17283,
+    "range_95_percent": [
+     -32179,
+     -2386
+    ],
+    "spread": 20825,
+    "sets": 10,
+    "sets_above_zero": 1
+   }
+  },
+  "vague card failures with a named bank": {
+   "all": {
+    "average": -9556,
+    "range_95_percent": [
+     -23208,
+     4096
+    ],
+    "spread": 19086,
+    "sets": 10,
+    "sets_above_zero": 2
+   },
+   "clear": {
+    "average": 5776,
+    "range_95_percent": [
+     300,
+     11251
+    ],
+    "spread": 7654,
+    "sets": 10,
+    "sets_above_zero": 8
+   },
+   "unclear": {
+    "average": -15332,
+    "range_95_percent": [
+     -29542,
+     -1122
+    ],
+    "spread": 19866,
+    "sets": 10,
+    "sets_above_zero": 1
+   }
+  },
+  "before the caution of 2.5d": {
+   "all": {
+    "average": 3729,
+    "range_95_percent": [
+     -9706,
+     17164
+    ],
+    "spread": 18783,
+    "sets": 10,
+    "sets_above_zero": 6
+   },
+   "clear": {
+    "average": 5836,
+    "range_95_percent": [
+     396,
+     11276
+    ],
+    "spread": 7606,
+    "sets": 10,
+    "sets_above_zero": 9
+   },
+   "unclear": {
+    "average": -2107,
+    "range_95_percent": [
+     -15274,
+     11059
+    ],
+    "spread": 18407,
+    "sets": 10,
+    "sets_above_zero": 4
+   }
+  },
+  "6 hours for all (broke its risk limit)": {
+   "all": {
+    "average": 8576,
+    "range_95_percent": [
+     -2826,
+     19978
+    ],
+    "spread": 15940,
+    "sets": 10,
+    "sets_above_zero": 8
+   },
+   "clear": {
+    "average": 5836,
+    "range_95_percent": [
+     396,
+     11276
+    ],
+    "spread": 7606,
+    "sets": 10,
+    "sets_above_zero": 9
+   },
+   "unclear": {
+    "average": 2740,
+    "range_95_percent": [
+     -8013,
+     13493
+    ],
+    "spread": 15032,
+    "sets": 10,
+    "sets_above_zero": 7
+   }
+  },
+  "basic agent, writes at once": {
+   "all": {
+    "average": 24747,
+    "range_95_percent": [
+     8806,
+     40689
+    ],
+    "spread": 22287,
+    "sets": 10,
+    "sets_above_zero": 9
+   },
+   "clear": {
+    "average": 13238,
+    "range_95_percent": [
+     7180,
+     19296
+    ],
+    "spread": 8469,
+    "sets": 10,
+    "sets_above_zero": 10
+   },
+   "unclear": {
+    "average": 11509,
+    "range_95_percent": [
+     -1804,
+     24822
+    ],
+    "spread": 18611,
+    "sets": 10,
+    "sets_above_zero": 8
+   }
+  },
+  "do nothing": {
+   "all": {
+    "average": -36456,
+    "range_95_percent": [
+     -51933,
+     -20979
+    ],
+    "spread": 21637,
+    "sets": 10,
+    "sets_above_zero": 0
+   },
+   "clear": {
+    "average": -6735,
+    "range_95_percent": [
+     -10369,
+     -3100
+    ],
+    "spread": 5081,
+    "sets": 10,
+    "sets_above_zero": 0
+   },
+   "unclear": {
+    "average": -29721,
+    "range_95_percent": [
+     -43792,
+     -15650
+    ],
+    "spread": 19671,
+    "sets": 10,
+    "sets_above_zero": 0
+   }
+  }
+ },
+ "five_older_sets_against_reminders": {
+  "No hold": {
+   "all": {
+    "average": 7354,
+    "range_95_percent": [
+     -284,
+     14993
+    ],
+    "spread": 6153,
+    "sets": 5,
+    "sets_above_zero": 4
+   },
+   "clear": {
+    "average": 5371,
+    "range_95_percent": [
+     754,
+     9987
+    ],
+    "spread": 3719,
+    "sets": 5,
+    "sets_above_zero": 5
+   },
+   "unclear": {
+    "average": 1984,
+    "range_95_percent": [
+     -2919,
+     6887
+    ],
+    "spread": 3949,
+    "sets": 5,
+    "sets_above_zero": 3
+   }
+  },
+  "No hold, person at once": {
+   "all": {
+    "average": 13747,
+    "range_95_percent": [
+     502,
+     26992
+    ],
+    "spread": 10669,
+    "sets": 5,
+    "sets_above_zero": 5
+   },
+   "clear": {
+    "average": 5363,
+    "range_95_percent": [
+     771,
+     9956
+    ],
+    "spread": 3699,
+    "sets": 5,
+    "sets_above_zero": 5
+   },
+   "unclear": {
+    "average": 8384,
+    "range_95_percent": [
+     -6032,
+     22800
+    ],
+    "spread": 11612,
+    "sets": 5,
+    "sets_above_zero": 5
+   }
+  },
+  "Person answers at once": {
+   "all": {
+    "average": -622,
+    "range_95_percent": [
+     -30074,
+     28831
+    ],
+    "spread": 23724,
+    "sets": 5,
+    "sets_above_zero": 3
+   },
+   "clear": {
+    "average": 5363,
+    "range_95_percent": [
+     771,
+     9956
+    ],
+    "spread": 3699,
+    "sets": 5,
+    "sets_above_zero": 5
+   },
+   "unclear": {
+    "average": -5985,
+    "range_95_percent": [
+     -35981,
+     24011
+    ],
+    "spread": 24162,
+    "sets": 5,
+    "sets_above_zero": 2
+   }
+  }
+ },
+ "against_doing_nothing": {
+  "all": {
+   "average": 24020,
+   "range_95_percent": [
+    17789,
+    30251
+   ],
+   "spread": 8711,
+   "sets": 10,
+   "sets_above_zero": 10
+  },
+  "clear": {
+   "average": 12510,
+   "range_95_percent": [
+    8457,
+    16564
+   ],
+   "spread": 5666,
+   "sets": 10,
+   "sets_above_zero": 10
+  },
+  "unclear": {
+   "average": 11509,
+   "range_95_percent": [
+    5838,
+    17181
+   ],
+   "spread": 7928,
+   "sets": 10,
+   "sets_above_zero": 9
+  }
+ },
+ "after_a_clear_failure": {
+  "product_against_reminders": {
+   "average": 5776,
+   "range_95_percent": [
+    300,
+    11251
+   ],
+   "spread": 7654,
+   "sets": 10,
+   "sets_above_zero": 8
+  },
+  "agent_against_reminders": {
+   "average": 13238,
+   "range_95_percent": [
+    7180,
+    19296
+   ],
+   "spread": 8469,
+   "sets": 10,
+   "sets_above_zero": 10
+  },
+  "product_against_agent": {
+   "average": -7462,
+   "range_95_percent": [
+    -14184,
+    -741
+   ],
+   "spread": 9397,
+   "sets": 10,
+   "sets_above_zero": 2
+  }
+ },
+ "large_amounts_left_out": {
+  "average": -9265,
+  "range_95_percent": [
+   -18032,
+   -499
+  ],
+  "spread": 12256,
+  "sets": 10,
+  "sets_above_zero": 2
+ },
+ "put_together_never_played": {
+  "average": 17285,
+  "range_95_percent": [
+   3142,
+   31428
+  ],
+  "spread": 19772,
+  "sets": 10,
+  "sets_above_zero": 8
+ },
+ "share_of_unclear_failures": {
+  "clear_failures": 380,
+  "unclear_failures": 820,
+  "share_of_unclear_in_these_sets_percent": 68,
+  "rupees_for_each_clear_failure": 152,
+  "rupees_for_each_unclear_failure": -222,
+  "draw_at_this_share_of_unclear_percent": 41,
+  "range_95_percent_sets_drawn_again": [
+   17,
+   68
+  ]
+ },
+ "safety_and_work": {
+  "messages_after_a_payment": {
+   "product": 2,
+   "reminders": 136,
+   "nothing": 0,
+   "product_minus_reminders_a_set": {
+    "average": -13,
+    "range_95_percent": [
+     -17,
+     -9
+    ],
+    "spread": 6,
+    "sets": 10,
+    "sets_above_zero": 0
+   }
+  },
+  "complaints_about_a_double_payment": {
+   "product": 0,
+   "reminders": 31,
+   "nothing": 26,
+   "product_minus_reminders_a_set": {
+    "average": -3,
+    "range_95_percent": [
+     -5,
+     -2
+    ],
+    "spread": 2,
+    "sets": 10,
+    "sets_above_zero": 0
+   }
+  },
+  "double_payments_by_our_link": {
+   "product": 1,
+   "reminders": 5,
+   "nothing": 0,
+   "product_minus_reminders_a_set": {
+    "average": 0,
+    "range_95_percent": [
+     -1,
+     0
+    ],
+    "spread": 1,
+    "sets": 10,
+    "sets_above_zero": 0
+   }
+  },
+  "tasks_for_a_person": {
+   "product": 499,
+   "reminders": 31,
+   "nothing": 26,
+   "product_minus_reminders_a_set": {
+    "average": 47,
+    "range_95_percent": [
+     42,
+     51
+    ],
+    "spread": 6,
+    "sets": 10,
+    "sets_above_zero": 10
+   }
+  },
+  "purchases_paid": {
+   "product": 477,
+   "reminders": 517,
+   "nothing": 396,
+   "product_minus_reminders_a_set": {
+    "average": -4,
+    "range_95_percent": [
+     -6,
+     -2
+    ],
+    "spread": 3,
+    "sets": 10,
+    "sets_above_zero": 1
+   }
+  }
+ },
+ "work": {
+  "purchases": 1200,
+  "tasks": {
+   "approval": 434,
+   "double_payment": 27,
+   "stuck_case": 15,
+   "unclear_link": 23,
+   "all": 499
+  },
+  "minutes": {
+   "approval": 868,
+   "double_payment": 270,
+   "stuck_case": 75,
+   "unclear_link": 115,
+   "all": 1328
+  },
+  "approvals": {
+   "after an unclear failure": 413,
+   "all": 434,
+   "large amount": 41,
+   "the customer had left": 360,
+   "the customer used a link in a saved run": 183
+  },
+  "goal_of_EFF_05": {
+   "minutes_at_most": 664,
+   "minutes_without_any_approval": 460,
+   "approvals_that_still_fit": 102
+  },
+  "only_large_amounts": {
+   "approvals": 41,
+   "minutes_with_all_other_work": 542
+  },
+  "ask_the_customer_first": {
+   "approvals_if_all_who_ever_used_a_link_answer": 183,
+   "minutes_with_all_other_work": 826
+  }
+ },
+ "final_evaluation_2_6": {
+  "Simple rules, 180 min": {
+   "expected_from_ten_sets": {
+    "average": -12436,
+    "range_95_percent": [
+     -27404,
+     2532
+    ],
+    "spread": 20925,
+    "sets": 10,
+    "sets_above_zero": 2
+   },
+   "percent_if_these_are_the_true_values": {
+    "better": 0,
+    "no clear difference": 28,
+    "worse": 72
+   },
+   "percent_with_their_uncertainty": {
+    "better": 1,
+    "no clear difference": 38,
+    "worse": 61
+   },
+   "half_width_of_the_range": 9793
+  },
+  "Basic agent": {
+   "expected_from_ten_sets": {
+    "average": -37183,
+    "range_95_percent": [
+     -50597,
+     -23769
+    ],
+    "spread": 18753,
+    "sets": 10,
+    "sets_above_zero": 0
+   },
+   "percent_if_these_are_the_true_values": {
+    "better": 0,
+    "no clear difference": 0,
+    "worse": 100
+   },
+   "percent_with_their_uncertainty": {
+    "better": 0,
+    "no clear difference": 1,
+    "worse": 99
+   },
+   "half_width_of_the_range": 10204
+  },
+  "Do nothing": {
+   "expected_from_ten_sets": {
+    "average": 24020,
+    "range_95_percent": [
+     17789,
+     30251
+    ],
+    "spread": 8711,
+    "sets": 10,
+    "sets_above_zero": 10
+   },
+   "percent_if_these_are_the_true_values": {
+    "better": 100,
+    "no clear difference": 0,
+    "worse": 0
+   },
+   "percent_with_their_uncertainty": {
+    "better": 100,
+    "no clear difference": 0,
+    "worse": 0
+   },
+   "half_width_of_the_range": 4740
+  }
+ },
+ "sets_of_120_needed": {
+  "the product of the lock (24 December)": null,
+  "the product of 25 December": null,
+  "no question for small amounts": null,
+  "vague card failures with a named bank": null,
+  "before the caution of 2.5d": 199,
+  "6 hours for all (broke its risk limit)": 28,
+  "basic agent, writes at once": 7,
+  "do nothing": null
+ },
+ "small_run_of_the_newer_simulation": {
+  "historical_reclaimrail": {
+   "against_reminders": {
+    "average": 1412,
+    "range_95_percent": [
+     -5968,
+     8792
+    ],
+    "spread": 2971,
+    "sets": 3,
+    "sets_above_zero": 1
+   },
+   "tasks_for_a_person": 30,
+   "sets_of_40_needed": 35
+  },
+  "rules_order_today": {
+   "against_reminders": {
+    "average": 1575,
+    "range_95_percent": [
+     -5481,
+     8632
+    ],
+    "spread": 2840,
+    "sets": 3,
+    "sets_above_zero": 1
+   },
+   "tasks_for_a_person": 22,
+   "sets_of_40_needed": 26
+  },
+  "rules_order_proposed": {
+   "against_reminders": {
+    "average": 2094,
+    "range_95_percent": [
+     -6960,
+     11148
+    ],
+    "spread": 3644,
+    "sets": 3,
+    "sets_above_zero": 1
+   },
+   "tasks_for_a_person": 2,
+   "sets_of_40_needed": 24
+  },
+  "rules_order_basic": {
+   "against_reminders": {
+    "average": 0,
+    "range_95_percent": [
+     0,
+     0
+    ],
+    "spread": 0,
+    "sets": 3,
+    "sets_above_zero": 0
+   },
+   "tasks_for_a_person": 0,
+   "sets_of_40_needed": null
+  }
+ }
+}

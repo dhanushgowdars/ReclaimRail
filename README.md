@@ -289,7 +289,7 @@ Every number, its raw file and how to rebuild it: [`ENGINEERING-EVIDENCE.md`](do
 | 2 messages after a payment, against 136 for simple rules, on 1,200 invented purchases | simulation |
 | **It earns less than simple rules there:** Rs 240,199 against Rs 364,559. The price is the 24-hour wait after unclear failures (Rs 182,116 behind); after clear failures it is Rs 57,756 ahead | simulation |
 | One AI call read 31 of 40 invented customer messages exactly right, the written rules 9 | real model, invented messages |
-| **The AI investigator did not pass its pilot:** 1 of 6 answers accepted, nothing added to the rules. Since corrected, not evaluated again | real model, invented purchases |
+| **The AI investigator did not pass either of its two pilots:** each time 1 of 6 answers accepted and nothing added to the rules. It stays off | real model, invented purchases |
 | A newer simulation reacts to the cause of a failure. In its first small run (120 invented checkouts) no approach was clearly better than another | simulation, too small to decide |
 | A failed payment runs through API, nine workers, customer page and sample shop to one credit, one delivery and a receipt. Off by default | automated tests with the real processes, simulated Razorpay. The shop shows the address itself; no message to the customer is part of it |
 | Written rules name why an invented purchase failed in 24 of 24 cases. For Razorpay's documented reasons the goal of 90% was **missed first (83 of 93)**, then 85 of 93 after corrections. No decision uses it | automated tests, cases of our own |

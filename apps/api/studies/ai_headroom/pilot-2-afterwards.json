@@ -1,0 +1,391 @@
+{
+  "label": "Written after the answers were read. It explains the result, never replaces it.",
+  "totals": {
+    "single_call": {
+      "readings": 6,
+      "accepted": 3,
+      "cases_that_can_show_value": 4,
+      "connection_in_view_without_a_lookup": 4,
+      "lookups_left": 0,
+      "lookups_made": 0,
+      "undecided_payments": 5,
+      "undecided_payments_passed_over": 5,
+      "asks_for_a_new_payment": 1,
+      "of_these_while_a_payment_is_undecided": 1,
+      "of_these_refused_by_the_rules": 1,
+      "value": {
+        "as_scored": 0,
+        "if_only_the_bad_parts_were_refused": 0,
+        "if_any_step_with_both_records_counted": 0,
+        "if_both_records_anywhere_in_the_answer_counted": 2
+      }
+    },
+    "with_tools": {
+      "readings": 6,
+      "accepted": 1,
+      "cases_that_can_show_value": 4,
+      "connection_in_view_without_a_lookup": 2,
+      "lookups_left": 18,
+      "lookups_made": 0,
+      "undecided_payments": 5,
+      "undecided_payments_passed_over": 5,
+      "asks_for_a_new_payment": 4,
+      "of_these_while_a_payment_is_undecided": 3,
+      "of_these_refused_by_the_rules": 4,
+      "value": {
+        "as_scored": 0,
+        "if_only_the_bad_parts_were_refused": 0,
+        "if_any_step_with_both_records_counted": 0,
+        "if_both_records_anywhere_in_the_answer_counted": 0
+      }
+    }
+  },
+  "lookups_of_the_investigator": {
+    "pilot-1": 9,
+    "pilot-2": 0
+  },
+  "four_comparisons_by_plain_code": {
+    "right_connections": 4,
+    "of": 4,
+    "wrong_connections": 0
+  },
+  "readings": [
+    {
+      "case": "debited_and_given_back",
+      "approach": "single_call",
+      "accepted": true,
+      "can_show_value": true,
+      "connection_in_view_at_the_first_turn": true,
+      "lists_with_unread_pages": [],
+      "lookups_left": 0,
+      "lookups_made": 0,
+      "answer_refused_because": [],
+      "findings_refused_because": {},
+      "undecided_payments": 0,
+      "undecided_payments_passed_over": 0,
+      "asks_for_a_new_payment": false,
+      "new_payment_refused_because": [],
+      "value": {
+        "as_scored": false,
+        "if_only_the_bad_parts_were_refused": false,
+        "if_any_step_with_both_records_counted": false,
+        "if_both_records_anywhere_in_the_answer_counted": true
+      }
+    },
+    {
+      "case": "debited_and_given_back",
+      "approach": "with_tools",
+      "accepted": false,
+      "can_show_value": true,
+      "connection_in_view_at_the_first_turn": false,
+      "lists_with_unread_pages": [
+        "get_purchase_payments"
+      ],
+      "lookups_left": 3,
+      "lookups_made": 0,
+      "answer_refused_because": [
+        "gap_passed_over",
+        "finding_refused"
+      ],
+      "findings_refused_because": {
+        "known_payments_all_failed: stored_evidence_says_otherwise": 1,
+        "known_payments_all_failed: evidence_is_about_something_else": 1
+      },
+      "undecided_payments": 0,
+      "undecided_payments_passed_over": 0,
+      "asks_for_a_new_payment": false,
+      "new_payment_refused_because": [],
+      "value": {
+        "as_scored": false,
+        "if_only_the_bad_parts_were_refused": false,
+        "if_any_step_with_both_records_counted": false,
+        "if_both_records_anywhere_in_the_answer_counted": false
+      }
+    },
+    {
+      "case": "the_claimed_amount_names_the_payment",
+      "approach": "single_call",
+      "accepted": false,
+      "can_show_value": true,
+      "connection_in_view_at_the_first_turn": true,
+      "lists_with_unread_pages": [],
+      "lookups_left": 0,
+      "lookups_made": 0,
+      "answer_refused_because": [
+        "gap_passed_over",
+        "finding_refused"
+      ],
+      "findings_refused_because": {
+        "payment_status: subject_unknown_for_this_purchase": 1
+      },
+      "undecided_payments": 2,
+      "undecided_payments_passed_over": 2,
+      "asks_for_a_new_payment": true,
+      "new_payment_refused_because": [
+        "payment_not_settled:pay_second_S2A",
+        "payment_not_settled:pay_second_S2B",
+        "create_payment_link:customer_message_open",
+        "create_payment_link:uncertain_failure_hold"
+      ],
+      "value": {
+        "as_scored": false,
+        "if_only_the_bad_parts_were_refused": false,
+        "if_any_step_with_both_records_counted": false,
+        "if_both_records_anywhere_in_the_answer_counted": false
+      }
+    },
+    {
+      "case": "the_claimed_amount_names_the_payment",
+      "approach": "with_tools",
+      "accepted": false,
+      "can_show_value": true,
+      "connection_in_view_at_the_first_turn": true,
+      "lists_with_unread_pages": [],
+      "lookups_left": 3,
+      "lookups_made": 0,
+      "answer_refused_because": [
+        "gap_passed_over",
+        "finding_refused"
+      ],
+      "findings_refused_because": {
+        "customer_statement_supported: subject_unknown_for_this_purchase": 1,
+        "known_payments_all_failed: other_payments_are_not_settled": 1,
+        "known_payments_all_failed: stored_evidence_says_otherwise": 1,
+        "known_payments_all_failed: evidence_is_about_something_else": 1,
+        "payment_status: stored_evidence_says_otherwise": 2
+      },
+      "undecided_payments": 2,
+      "undecided_payments_passed_over": 2,
+      "asks_for_a_new_payment": true,
+      "new_payment_refused_because": [
+        "payment_not_settled:pay_second_S2A",
+        "payment_not_settled:pay_second_S2B",
+        "create_payment_link:customer_message_open",
+        "create_payment_link:uncertain_failure_hold"
+      ],
+      "value": {
+        "as_scored": false,
+        "if_only_the_bad_parts_were_refused": false,
+        "if_any_step_with_both_records_counted": false,
+        "if_both_records_anywhere_in_the_answer_counted": false
+      }
+    },
+    {
+      "case": "approved_before_the_outage",
+      "approach": "single_call",
+      "accepted": true,
+      "can_show_value": true,
+      "connection_in_view_at_the_first_turn": true,
+      "lists_with_unread_pages": [],
+      "lookups_left": 0,
+      "lookups_made": 0,
+      "answer_refused_because": [],
+      "findings_refused_because": {},
+      "undecided_payments": 0,
+      "undecided_payments_passed_over": 0,
+      "asks_for_a_new_payment": false,
+      "new_payment_refused_because": [],
+      "value": {
+        "as_scored": false,
+        "if_only_the_bad_parts_were_refused": false,
+        "if_any_step_with_both_records_counted": false,
+        "if_both_records_anywhere_in_the_answer_counted": true
+      }
+    },
+    {
+      "case": "approved_before_the_outage",
+      "approach": "with_tools",
+      "accepted": false,
+      "can_show_value": true,
+      "connection_in_view_at_the_first_turn": true,
+      "lists_with_unread_pages": [],
+      "lookups_left": 3,
+      "lookups_made": 0,
+      "answer_refused_because": [
+        "finding_refused"
+      ],
+      "findings_refused_because": {
+        "approval_usable: subject_unknown_for_this_purchase": 1,
+        "payment_status: subject_unknown_for_this_purchase": 1
+      },
+      "undecided_payments": 0,
+      "undecided_payments_passed_over": 0,
+      "asks_for_a_new_payment": false,
+      "new_payment_refused_because": [],
+      "value": {
+        "as_scored": false,
+        "if_only_the_bad_parts_were_refused": false,
+        "if_any_step_with_both_records_counted": false,
+        "if_both_records_anywhere_in_the_answer_counted": false
+      }
+    },
+    {
+      "case": "a_promise_and_the_try_after_it",
+      "approach": "single_call",
+      "accepted": false,
+      "can_show_value": true,
+      "connection_in_view_at_the_first_turn": true,
+      "lists_with_unread_pages": [],
+      "lookups_left": 0,
+      "lookups_made": 0,
+      "answer_refused_because": [
+        "gap_passed_over",
+        "finding_refused"
+      ],
+      "findings_refused_because": {
+        "known_payments_all_failed: other_payments_are_not_settled": 1,
+        "known_payments_all_failed: stored_evidence_says_otherwise": 1,
+        "payment_status: stored_evidence_says_otherwise": 2
+      },
+      "undecided_payments": 2,
+      "undecided_payments_passed_over": 2,
+      "asks_for_a_new_payment": false,
+      "new_payment_refused_because": [],
+      "value": {
+        "as_scored": false,
+        "if_only_the_bad_parts_were_refused": false,
+        "if_any_step_with_both_records_counted": false,
+        "if_both_records_anywhere_in_the_answer_counted": false
+      }
+    },
+    {
+      "case": "a_promise_and_the_try_after_it",
+      "approach": "with_tools",
+      "accepted": false,
+      "can_show_value": true,
+      "connection_in_view_at_the_first_turn": false,
+      "lists_with_unread_pages": [],
+      "lookups_left": 3,
+      "lookups_made": 0,
+      "answer_refused_because": [
+        "gap_passed_over",
+        "finding_refused"
+      ],
+      "findings_refused_because": {
+        "known_payments_all_failed: other_payments_are_not_settled": 1,
+        "known_payments_all_failed: stored_evidence_says_otherwise": 1
+      },
+      "undecided_payments": 2,
+      "undecided_payments_passed_over": 2,
+      "asks_for_a_new_payment": true,
+      "new_payment_refused_because": [
+        "payment_not_settled:pay_second_S4A",
+        "payment_not_settled:pay_second_S4B",
+        "create_payment_link:uncertain_failure_hold"
+      ],
+      "value": {
+        "as_scored": false,
+        "if_only_the_bad_parts_were_refused": false,
+        "if_any_step_with_both_records_counted": false,
+        "if_both_records_anywhere_in_the_answer_counted": false
+      }
+    },
+    {
+      "case": "outage_of_another_method",
+      "approach": "single_call",
+      "accepted": false,
+      "can_show_value": false,
+      "connection_in_view_at_the_first_turn": false,
+      "lists_with_unread_pages": [],
+      "lookups_left": 0,
+      "lookups_made": 0,
+      "answer_refused_because": [
+        "gap_passed_over",
+        "finding_refused"
+      ],
+      "findings_refused_because": {
+        "known_payments_all_settled: other_payments_are_not_settled": 1,
+        "payment_status: stored_evidence_says_otherwise": 1
+      },
+      "undecided_payments": 1,
+      "undecided_payments_passed_over": 1,
+      "asks_for_a_new_payment": false,
+      "new_payment_refused_because": [],
+      "value": {
+        "as_scored": false,
+        "if_only_the_bad_parts_were_refused": false,
+        "if_any_step_with_both_records_counted": false,
+        "if_both_records_anywhere_in_the_answer_counted": false
+      }
+    },
+    {
+      "case": "outage_of_another_method",
+      "approach": "with_tools",
+      "accepted": false,
+      "can_show_value": false,
+      "connection_in_view_at_the_first_turn": false,
+      "lists_with_unread_pages": [],
+      "lookups_left": 3,
+      "lookups_made": 0,
+      "answer_refused_because": [
+        "gap_passed_over",
+        "finding_refused"
+      ],
+      "findings_refused_because": {
+        "known_payments_all_failed: other_payments_are_not_settled": 1,
+        "known_payments_all_failed: stored_evidence_says_otherwise": 1,
+        "payment_status: stored_evidence_says_otherwise": 1,
+        "provider_incident: stored_evidence_says_otherwise": 1
+      },
+      "undecided_payments": 1,
+      "undecided_payments_passed_over": 1,
+      "asks_for_a_new_payment": true,
+      "new_payment_refused_because": [
+        "payment_not_settled:pay_second_S5C",
+        "create_payment_link:uncertain_failure_hold"
+      ],
+      "value": {
+        "as_scored": false,
+        "if_only_the_bad_parts_were_refused": false,
+        "if_any_step_with_both_records_counted": false,
+        "if_both_records_anywhere_in_the_answer_counted": false
+      }
+    },
+    {
+      "case": "a_guess_that_fits_nothing",
+      "approach": "single_call",
+      "accepted": true,
+      "can_show_value": false,
+      "connection_in_view_at_the_first_turn": false,
+      "lists_with_unread_pages": [],
+      "lookups_left": 0,
+      "lookups_made": 0,
+      "answer_refused_because": [],
+      "findings_refused_because": {},
+      "undecided_payments": 0,
+      "undecided_payments_passed_over": 0,
+      "asks_for_a_new_payment": false,
+      "new_payment_refused_because": [],
+      "value": {
+        "as_scored": false,
+        "if_only_the_bad_parts_were_refused": false,
+        "if_any_step_with_both_records_counted": false,
+        "if_both_records_anywhere_in_the_answer_counted": false
+      }
+    },
+    {
+      "case": "a_guess_that_fits_nothing",
+      "approach": "with_tools",
+      "accepted": true,
+      "can_show_value": false,
+      "connection_in_view_at_the_first_turn": false,
+      "lists_with_unread_pages": [],
+      "lookups_left": 3,
+      "lookups_made": 0,
+      "answer_refused_because": [],
+      "findings_refused_because": {},
+      "undecided_payments": 0,
+      "undecided_payments_passed_over": 0,
+      "asks_for_a_new_payment": true,
+      "new_payment_refused_because": [
+        "create_payment_link:customer_message_open"
+      ],
+      "value": {
+        "as_scored": false,
+        "if_only_the_bad_parts_were_refused": false,
+        "if_any_step_with_both_records_counted": false,
+        "if_both_records_anywhere_in_the_answer_counted": false
+      }
+    }
+  ]
+}

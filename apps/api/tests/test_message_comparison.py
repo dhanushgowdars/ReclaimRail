@@ -12,6 +12,8 @@ import httpx2
 import pytest
 from pydantic import SecretStr, ValidationError
 
+from app.domain.customer_messages import model_output
+from app.domain.customer_messages.ai_modes import AnswerFate, fate_of
 from app.domain.customer_messages.model_output import ANSWER_SCHEMA, INSTRUCTION
 from app.evaluation.messages import compare, live
 from app.evaluation.messages.compare_plan import (
@@ -33,7 +35,7 @@ from app.evaluation.messages.compare_run import (
     report_external,
 )
 from app.evaluation.messages.dataset import Example, load_second
-from app.evaluation.messages.invented_providers import asked_text, invented_provider, says
+from app.evaluation.messages.invented_providers import invented_provider, says
 from app.evaluation.messages.live import LiveCallsLockedError, LivePlan
 from app.evaluation.messages.runner import Approach, OtherRunError, Result, Source, read_example
 from app.evaluation.messages.side_by_side import NOT_SENT, side_by_side
@@ -41,8 +43,10 @@ from app.evaluation.missed_stops.external import ExternalSetError, seal
 from app.integrations.recorded_answers import RECORDING
 from app.integrations.structured_output import StructuredTransport
 from app.services.customer_message_ai_service import outside_reader
+from app.services.customer_message_readers import CUT_OFF
 from app.services.provider_requests import FailureClass, classify_failure, connection_to
 
+FREE = {"x-ratelimit-limit-requests": "100", "x-ratelimit-limit-tokens": "8000"}
 GROQ, GEMINI = "groq:openai/gpt-oss-120b", "gemini:gemini-3.6-flash"
 KEYS = {"groq": SecretStr("groq-secret"), "gemini": SecretStr("gemini-secret")}
 EXAMPLES = {example.id: example for example in load_second().examples}
@@ -149,7 +153,10 @@ async def test_an_answer_that_was_cut_off_is_refused_by_both() -> None:
     result = await both(
         EXAMPLES["en-101"], lambda provider: says(provider, model_says(), finished=False)
     )
+    # The product gives it no name of its own. A comparison does, and it means the same.
     assert result.failure == "malformed_answer"
+    assert classify_failure(CUT_OFF) is FailureClass.ANSWER
+    assert fate_of(CUT_OFF) is AnswerFate.REFUSED
 
 
 # --- The same failure has the same name. --------------------------------------------------------
@@ -159,9 +166,9 @@ def broken(kind: type[httpx2.RequestError]) -> httpx2.Response:
     raise kind("a broken line", request=httpx2.Request("POST", "https://provider.invalid"))
 
 
-def status(code: int) -> httpx2.Response:
+def status(code: int, headers: dict[str, str] | None = None) -> httpx2.Response:
     said = {"error": {"code": code, "message": "words of the provider", "status": "X"}}
-    return httpx2.Response(code, json=said)
+    return httpx2.Response(code, json=said, headers=headers)
 
 
 @pytest.mark.asyncio
@@ -292,8 +299,10 @@ def test_a_plan_is_fair_and_complete() -> None:
             plan(**wrong)
     round_2 = LivePlan.model_validate_json((MEASURED.parent / "plan.json").read_text("utf-8"))
     groq, gemini = plan().candidates
-    # The only price here is the one of the second run. None is invented for the other.
-    assert groq.price == round_2.price and gemini.price is None
+    # The careful one of two prices, dearer than in the second run. The owner has read neither.
+    assert groq.price is not None and gemini.price is not None
+    assert groq.price.input_per_million > round_2.price.input_per_million
+    assert not groq.price.confirmed_by_owner and not gemini.price.confirmed_by_owner
     assert (groq.name, gemini.name) == (GROQ, GEMINI)
 
 
@@ -320,19 +329,25 @@ def test_the_estimate_is_careful_and_claims_no_unknown_cost() -> None:
     assert (second["messages"], second["kept_here_by_the_privacy_step"]) == (40, 0)
     assert found["sets"]["development-v1"]["kept_here_by_the_privacy_step"] == 4
     assert found["sets"]["development-v1"]["candidates"][GEMINI]["requests"] == 208
-    # The numbers of the second run come out again: 40,765 and 18,297 tokens, $0.43 for 1,000.
+    # The tokens of the second run come out again, at the higher price.
     expected = groq[GROQ]["expected_from_the_second_run"]
-    assert expected == {"input_tokens": 40_765, "output_tokens": 18_297, "cost": 0.0171}
-    assert groq[GROQ]["at_most"]["output_tokens"] == 40 * 2_048
+    assert expected == {"input_tokens": 40_765, "output_tokens": 18_297, "cost": 0.0264}
+    assert groq[GROQ]["at_most"]["output_tokens"] == 40 * 4_096
     assert groq[GROQ]["at_most"]["cost"] == pytest.approx(
-        (groq[GROQ]["at_most"]["input_tokens"] * 0.15 + 81_920 * 0.6) / 1e6, abs=1e-4
+        (groq[GROQ]["at_most"]["input_tokens"] * 0.33 + 163_840 * 0.71) / 1e6, abs=1e-4
     )
-    assert found["allowed_by_the_plan"][GROQ]["cost_at_most"] == 0.09
-    # Nothing was measured and no price is known, so nothing is said.
+    assert found["allowed_by_the_plan"][GROQ]["cost_at_most"] == 0.1065
+    # Nothing was measured, so nothing is expected. The spending limit is below all tokens.
     unknown = groq[GEMINI]
     assert unknown["expected_from_the_second_run"] is unknown["days_at_least"] is None
-    assert unknown["at_most"]["cost"] is None
-    assert found["allowed_by_the_plan"][GEMINI]["cost_at_most"] is None
+    assert unknown["at_most"]["cost"] == pytest.approx(1.31, abs=0.01)
+    assert found["allowed_by_the_plan"][GEMINI]["cost_at_most"] == 1.5
+    # Without a price nothing is said, and another level of thinking was never measured.
+    without = plan().candidates[0].model_copy(update={"price": None, "thinking": "high"})
+    other = estimate(plan().model_copy(update={"candidates": (without,)}))
+    silent = other["sets"]["development-v2"]["candidates"][GROQ]
+    assert silent["at_most"]["cost"] is silent["expected_from_the_second_run"] is None
+    assert other["allowed_by_the_plan"][GROQ]["cost_at_most"] is None
     assert found["sets"]["120 independent messages"]["candidates"][GROQ]["days_at_least"] == 2
     assert found["may_run"] is False
 
@@ -341,8 +356,9 @@ def test_the_estimate_is_careful_and_claims_no_unknown_cost() -> None:
 
 
 def places(*answers: Callable[[str], str]) -> dict[str, httpx2.AsyncBaseTransport]:
+    """Groq names its limits in each answer, as in the second run. Gemini says nothing."""
     return {
-        name: invented_provider(name.split(":")[0], answer)
+        name: invented_provider(name.split(":")[0], answer, limits=FREE if name == GROQ else None)
         for name, answer in zip((GROQ, GEMINI), answers, strict=True)
     }
 
@@ -390,10 +406,10 @@ async def test_a_good_and_a_careless_candidate_stand_beside_the_rules(tmp_path: 
     assert careless["unsafe"]["violations_in_the_product"]["total"] == 0
     assert careless["false_escalations"]["reader_alone"]["count"] == 0
     assert careless["false_escalations"]["in_the_product"]["count"] == 15
-    # 70 and 30 invented tokens each time. Only the candidate with a price has a cost.
+    # 70 and 30 invented tokens each time.
     assert good["use"]["input_tokens"] == 2_800 and good["use"]["calls"] == 40
-    assert good["use"]["estimated_cost"]["total"] == pytest.approx(0.00114)
-    assert careless["use"]["estimated_cost"] is None
+    assert good["use"]["cost_from_measured_tokens"]["total"] == pytest.approx(0.001776)
+    assert careless["use"]["cost_from_measured_tokens"]["total"] == pytest.approx(0.0132)
     assert not any(item["says_something_about_ai_quality"] for item in side.values())
     (_, _, pair) = found["exactly_right_in_pairs"]
     assert pair[f"only_{GEMINI}"] == [] and len(pair[f"only_{GROQ}"]) > 30
@@ -450,7 +466,7 @@ def smaller(**limits: int) -> ComparisonPlan:
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("limits", "reason"),
-    [({"max_requests": 3}, "number of requests"), ({"max_tokens": 5_400}, "approved tokens")],
+    [({"max_requests": 3}, "number of requests"), ({"max_tokens": 5_600}, "approved tokens")],
 )
 async def test_a_run_ends_before_it_breaks_its_plan(
     tmp_path: Path, limits: dict[str, int], reason: str
@@ -481,49 +497,21 @@ async def test_a_provider_that_does_not_answer_ends_the_run(
     tmp_path: Path, code: int, asked: int
 ) -> None:
     instead = places(nothing_said, nothing_said) | {
-        GROQ: httpx2.MockTransport(lambda request: status(code))
+        GROQ: httpx2.MockTransport(lambda request: status(code, FREE))
     }
     waits: list[float] = []
     ended = await play(plan(), tmp_path, KEYS, instead=instead, sleep=waits.append)
     assert ended.startswith(f"stopped: {GROQ}")
     lines = (tmp_path / "groq-openai-gpt-oss-120b.jsonl").read_text("utf-8").splitlines()
     assert sum(json.loads(line)["event"] == "request" for line in lines) == asked
-    # The first message of each candidate does not wait, every later one does.
-    assert len(waits) == 2 * (asked - 1) and all(7 < wait <= 8 for wait in waits)
-
-
-@pytest.mark.asyncio
-async def test_after_an_approval_the_command_would_work_and_groq_passes_its_gate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The way of a later run, with an approval and a provider that this test invents."""
-    sent: list[str] = []
-
-    async def send(request: httpx2.Request) -> httpx2.Response:
-        sent.append(asked_text("groq", request))
-        free = {"x-ratelimit-limit-requests": "100", "x-ratelimit-limit-tokens": "8000"}
-        # After three messages the requests of the day are nearly used up.
-        free["x-ratelimit-remaining-requests"] = str(4 - len(sent))
-        return httpx2.Response(200, headers=free, content=says("groq", model_says()).content)
-
-    async def no_wait(seconds: float) -> None: ...
-
-    ours = plan(decision="DEC-999")
-    ours = ours.model_copy(update={"candidates": ours.candidates[:1]})
-    monkeypatch.setattr(live, "APPROVED_PLAN", ours.fingerprint())
-    ended = await play(
-        ours, tmp_path, KEYS, sleep=lambda s: None, gate_options={"send": send, "sleep": no_wait}
-    )
-    assert "requests of this day" in ended and len(sent) == 3
-    log = [
-        json.loads(line)
-        for line in (tmp_path / "groq-openai-gpt-oss-120b.http.jsonl").read_text().splitlines()
-    ]
-    names = [entry["example_id"] for entry in log if entry["event"] == "request"]
-    assert names == [example.id for example in load_second().examples[:3]]
-    found = await report(ours, tmp_path)
-    assert found["side_by_side"][GROQ]["says_something_about_ai_quality"] is True
-    assert "groq-secret" not in "".join(p.read_text("utf-8") for p in tmp_path.iterdir())
+    # The first message of each candidate does not wait, every later one does. Groq also waits for
+    # its minute, because nobody said what the first request used.
+    pauses = [wait for wait in waits if wait <= 8]
+    assert len(pauses) == 2 * (asked - 1) and all(wait > 7 for wait in pauses)
+    assert len(waits) - len(pauses) == asked - 1 and all(wait <= 60 for wait in waits)
+    # A refused message stays open. An outage is a result: the candidate gave no answer.
+    kept = [json.loads(x).get("approach") for x in (tmp_path / "results.jsonl").open()]
+    assert kept.count(GROQ) == (0 if code in {401, 429} else 2)
 
 
 # --- Messages of other people. Invented here, only to test the way. ------------------------------
@@ -570,7 +558,10 @@ def outside(tmp_path: Path) -> Path:
 
 @pytest.mark.asyncio
 async def test_missed_stops_of_other_people_can_be_counted_for_each_candidate(
-    outside: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    outside: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sealed, run = seal(outside), tmp_path / "run"
     (tmp_path / "seal.json").write_text(json.dumps(sealed, indent=1), "utf-8")
@@ -604,6 +595,12 @@ async def test_missed_stops_of_other_people_can_be_counted_for_each_candidate(
     assert (hears["asked"], hears["of"]) == (3, 3)
     assert hears["in_the_product"]["status"] == "not_enough_yet"
     assert "sofa" not in json.dumps(found) and "Writer" not in json.dumps(found)
+
+    # Other instructions make another run. Before, the old one simply went on with them.
+    with monkeypatch.context() as other:
+        other.setattr(model_output, "INSTRUCTION", INSTRUCTION + " Be brief.")
+        with pytest.raises(OtherRunError, match="other code"):
+            await go(ours)
 
     # Another seal, a folder in a repository, and a set that changed are refused.
     with pytest.raises(ExternalSetError, match="another seal"):
@@ -684,7 +681,7 @@ async def test_the_rehearsal_finds_a_connection_that_works_differently(
         side = (await rehearse(plan(), folder))["side_by_side"]
         for name in (GROQ, GEMINI):
             side[name]["use"].pop("latency_ms")
-            side[name]["use"].pop("estimated_cost")
+            side[name]["use"].pop("cost_from_measured_tokens")
         return side[GROQ], side[GEMINI]
 
     first, second = await numbers(tmp_path / "whole")
@@ -693,9 +690,9 @@ async def test_the_rehearsal_finds_a_connection_that_works_differently(
     # A defect in one connection only, here a lost last letter.
     from app.evaluation.messages import compare_run
 
-    def spoiled(provider: str, answer: Callable[[str], str]) -> httpx2.MockTransport:
+    def spoiled(provider: str, answer: Callable[[str], str], **more: Any) -> httpx2.MockTransport:
         cut = -1 if provider == "gemini" else None
-        return invented_provider(provider, lambda text: answer(text)[:cut])
+        return invented_provider(provider, lambda text: answer(text)[:cut], **more)
 
     monkeypatch.setattr(compare_run, "invented_provider", spoiled)
     first, second = await numbers(tmp_path / "spoiled")

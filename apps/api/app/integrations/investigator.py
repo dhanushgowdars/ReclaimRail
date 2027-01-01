@@ -32,6 +32,9 @@ class EvidenceInvestigatorProviderReason(StrEnum):
     GENERATION_PARAMETER_REJECTED = "generation_parameter_rejected"
     INVALID_ARGUMENT = "invalid_argument"
     UNKNOWN_REJECTION = "unknown_rejection"
+    # The limit of the answer, thinking included, was reached before its end. Only a comparison
+    # says it; the product calls it malformed like every other unusable answer.
+    ANSWER_CUT_OFF = "answer_cut_off"
 
 
 class EvidenceInvestigatorRateLimitCategory(StrEnum):

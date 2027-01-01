@@ -396,6 +396,20 @@ Set by the owner (`DEC-300`). It replaces the owners of files in the table of `D
 
 **Point 69 in `PROGRESS.md` is answered** (`DEC-302`).
 
+#### The seven packages for more sales than a strong reminder
+
+From session C's plan, `apps/api/studies/incremental_value/PLAN.md` ([78](https://github.com/dhanushgowdars/ReclaimRail/pull/78)). None is removed; one follows the other, each in its own pull request. None promises more sales.
+
+| # | Package | Rows | State |
+| --- | --- | --- | --- |
+| 1 | Advice after another failure | AR-02, AR-03 | **approved** (`DEC-304`), built, off (`DEC-307`) |
+| 2 | The fitting way first in Checkout | AR-03 | checklist only; one look in Test Mode is not approved |
+| 3 | Count what an outage holds back, and change nothing | AR-09 | **approved** (`DEC-304`), next |
+| 4 | Another way to pay during an outage | AR-09 | **not approved** until evidence of package 3 is reviewed |
+| 5 | One fixed table chooses the step | AR-03, AR-04 | specified in [79](https://github.com/dhanushgowdars/ReclaimRail/pull/79); not to be built yet |
+| 6 | Measure it fairly in a repaired simulation | AR-05, EFF-03, EFF-08 | open; needs a fixed plan and the approval of one run |
+| 7 | Learning, then a strategist | AR-03, AR-04, EFF-03, EFF-07 | open; only after 6 and with real outcomes |
+
 #### The plan of 27 December 2026
 
 **Set by the owner on 27 December 2026 (`DEC-217`).** Goal: one version with everything joined by **9 January 2027**. It is a target and lowers no acceptance rule. The passes, milestones and requirements above do not change.

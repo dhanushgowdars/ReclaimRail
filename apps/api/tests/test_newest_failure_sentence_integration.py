@@ -18,14 +18,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.intelligence import FailureDiagnosis
 from app.db.models.original_order import ResumeSessionHint
-from app.db.models.recovery import RecoveryAction, RecoveryApproval, RecoveryAuditEvent
+from app.db.models.recovery import (
+    RecoveryAction,
+    RecoveryApproval,
+    RecoveryAuditEvent,
+    RecoveryCase,
+)
+from app.domain.payments.sequence import Attempt, PaymentSequence, ProviderRead, Report
 from app.domain.recovery.original_order import AddressPage, PageAnswer
 from app.domain.strategy.options import Hint
 from app.services import page_sentences, payment_intelligence, recovery_hints
+from app.services.contact_permission_service import record_customer_stop
 from app.services.page_sentences import sentence_now
 from app.services.recovery_approval_service import RecoveryApprovalDecision
 from tests.test_exceptions_and_endings_integration import dispute
-from tests.test_original_order_recovery_integration import World, failed_payment_of
+from tests.test_original_order_recovery_integration import World, failed_payment_of, reported
 from tests.test_original_order_recovery_integration import world as world
 from tests.test_purchase_recovery_integration import Shop, at
 from tests.test_purchase_recovery_integration import shop as shop
@@ -320,8 +327,8 @@ async def test_many_at_once_make_one_row_and_one_entry(page: World) -> None:
 async def test_a_reported_payment_gives_no_sentence(page: World) -> None:
     await page.open(5)
     await fails(page, "b", 6, NO_MONEY)
-    reported = await page.report("c", 6.5)
-    assert isinstance(reported, AddressPage) and reported.hint is None
+    answered = await page.report("c", 6.5)
+    assert isinstance(answered, AddressPage) and answered.hint is None
     said = await sentence_now(page.shop.sessions, (await page.address()).id, now=at(7))
     assert (said, len(await given(page))) == (Hint.NONE, 1)
 
@@ -347,3 +354,96 @@ async def test_the_database_keeps_each_sentence_as_it_was(page: World, statement
             await session.execute(
                 text(statement), {k: v for k, v in values.items() if f":{k}" in statement}
             )
+
+
+# --- Found by the review. -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("other", "last"),
+    [
+        ([("webhook", 5)], True),
+        ([("webhook", 7)], False),
+        ([("webhook", 6)], False),
+        # Razorpay's answer about a payment names the time it was made, not the time it failed.
+        ([("provider_api", 5)], False),
+        ([("webhook", 7), ("provider_api", 5)], False),
+        ([("webhook", 5), ("provider_api", 4)], True),
+        ([], False),
+    ],
+)
+async def test_which_try_failed_last_is_known_only_from_events(
+    other: list[tuple[str, int]], last: bool
+) -> None:
+    def tried(label: str, made: float, told: list[tuple[str, int]]) -> Attempt:
+        reports = tuple(
+            Report(f"{label}/report-{number}", source, at(minute), error_reason="incorrect_pin")  # type: ignore[arg-type]
+            for number, (source, minute) in enumerate(told, start=1)
+        )
+        return Attempt(
+            label=label,
+            made_at=at(made),
+            method="upi",
+            state="failed",
+            provider_read=ProviderRead.ANSWERED,
+            reports=reports,
+        )
+
+    older, newest = tried("attempt-1", 4, other), tried("attempt-2", 5.5, [("webhook", 6)])
+    surely = payment_intelligence._surely_failed_last
+    assert surely(PaymentSequence((older, newest)), "attempt-2") is last
+    assert surely(PaymentSequence((newest,)), "attempt-2") is True
+
+
+@pytest.mark.parametrize("what", ["stop", "dispute", "new order"])
+async def test_what_happens_after_the_opening_takes_the_sentence_away(
+    page: World, what: str
+) -> None:
+    await page.open(5)
+    await fails(page, "b", 6, NO_MONEY)
+    address = await page.address()
+    if what == "stop":
+        async with page.shop.sessions.begin() as session:
+            await record_customer_stop(
+                session,
+                purchase_id=address.purchase_id,
+                account_id=page.shop.account_id,
+                cases=[await session.get_one(RecoveryCase, address.recovery_case_id)],
+                message_id=uuid4(),
+                recorded_at=at(6.5),
+            )
+    elif what == "dispute":
+        await dispute(page.shop)
+    else:
+        await reported(page.shop, order_id=f"{page.shop.order_id}n", minute=6.5)
+    assert await sentence_now(page.shop.sessions, address.id, now=at(7)) is Hint.NONE
+    assert (len(await given(page)), len(await told(page))) == (1, 1)
+
+
+async def test_a_sentence_never_ends_another_change_in_a_deadlock(
+    page: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A join takes the steps first and then the case. So does the sentence."""
+    await page.open(5)
+    await fails(page, "b", 6, NO_MONEY)
+    address, inside = await page.address(), asyncio.Event()
+    real = page_sentences.hint_now
+
+    async def slowly(*args: Any, **values: Any) -> Any:
+        inside.set()
+        await asyncio.sleep(0.3)
+        return await real(*args, **values)
+
+    async def join() -> None:
+        await inside.wait()
+        async with page.shop.sessions.begin() as session:
+            case = address.recovery_case_id
+            for model, column in (
+                (RecoveryAction, RecoveryAction.recovery_case_id),
+                (RecoveryCase, RecoveryCase.id),
+            ):
+                await session.execute(select(model).where(column == case).with_for_update())
+
+    monkeypatch.setattr(page_sentences, "hint_now", slowly)
+    said, _ = await asyncio.gather(sentence_now(page.shop.sessions, address.id, now=at(7)), join())
+    assert said is Hint.OTHER_METHOD

@@ -99,6 +99,7 @@
   "test_money_monitor_integration.py": 28.6,
   "test_monitor_missing_approval_integration.py": 50.6,
   "test_named_words.py": 0.1,
+  "test_newest_failure_sentence_integration.py": 55.0,
   "test_operational_queue_service.py": 0.0,
   "test_order_registration_integration.py": 27.9,
   "test_ordered_investigator_provider.py": 0.0,

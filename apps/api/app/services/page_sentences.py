@@ -3,9 +3,10 @@
 An address keeps the hint it was made with. When the customer fails again, that hint is about the
 wrong failure. With its own switch the page then shows the sentence of the newest one, or none.
 
-It runs after the answer "open" is stored, in transactions of its own. So it can cost the sentence
-and never the opening, and it holds no lock of a payment or a purchase. It asks no model and not
-Razorpay. Which sentence fits is still decided in one place, ``hint_now``.
+It runs after the answer "open" is stored, in transactions of its own. So an error costs the
+sentence and never the opening, and a slow database at most two seconds. It asks no model and not
+Razorpay. Which sentence fits is still decided in one place, ``hint_now``. A stored sentence was
+chosen for the page; that the customer saw it is not known.
 """
 
 import asyncio
@@ -14,12 +15,11 @@ from datetime import datetime
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.original_order import ResumeSession, ResumeSessionHint
-from app.db.models.recovery import RecoveryAuditActor, RecoveryCase
+from app.db.models.recovery import RecoveryAuditActor
 from app.domain.recovery.original_order import AddressState
 from app.domain.strategy.options import Hint
 from app.services.payment_intelligence import ChangedMeanwhileError, diagnose_and_store
@@ -68,13 +68,20 @@ async def _diagnose(
 
 
 async def _give(session: AsyncSession, address_id: UUID, *, now: datetime) -> Hint:
-    case_id = await session.scalar(
-        select(ResumeSession.recovery_case_id).where(ResumeSession.id == address_id)
-    )
-    # The case first, like everybody who changes an address.
-    await session.get_one(RecoveryCase, case_id, with_for_update=True)
-    address = await session.get_one(ResumeSession, address_id, populate_existing=True)
-    if address.state != AddressState.OPENED.value or now >= address.expires_at:
+    # Here and not above: that file needs this one.
+    from app.services.original_order_address import lock_address, reason_to_close
+
+    # The same locks in the same order as everybody who changes an address.
+    found = await lock_address(session, address_id, now=now)
+    if found is None:
+        return Hint.NONE
+    address = found.address
+    if (
+        address.state != AddressState.OPENED.value
+        or now >= address.expires_at
+        # A payment, a stop, a dispute or a new order since the opening. Closing is not our job.
+        or await reason_to_close(session, found) is not None
+    ):
         return Hint.NONE
     said = await hint_now(session, purchase_id=address.purchase_id, as_of=now, enabled=True)
     if said is None or not said.about_the_last_failure:

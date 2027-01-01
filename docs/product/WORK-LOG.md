@@ -3365,3 +3365,16 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 **Not run:** Razorpay, a model, e-mail or SMS, the Test Mode run. Its clone was not touched. `PurchaseFacts.supports`, the frozen pilot and its label are unchanged. No page (`DEC-133`).
 
 **A test that depended on the order of arrival, corrected on the same branch.** `test_6` of `test_shop_acceptance_integration.py` failed in one of two runs of `8b606ac` ([53167696916](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/53167696916)) and passed in the other. Cause: it took the three messages by the time of arrival, but the shop sends one again when its purchase is not known yet. The product was right: exactly the stop had stopped. The old check fails when the stop comes last; the new one goes by the words and passes in both orders.
+
+## 1 January 2027: advice after another failure (package 1, session A)
+
+**Start:** owner, 1 January 2027 (`DEC-304`). Base BASE1. Branch `claude/advice-after-another-failure`, PR2NEW. Requirements AR-02, AR-03; T-193. What must be true: `apps/api/studies/incremental_value/PACKAGES-1-AND-3.md`.
+
+- **Built:** `services/page_sentences.py`; table `resume_session_hints` with migration `a7d3e95b14c6`; setting `RECLAIMRAIL_ORIGINAL_ORDER_NEWEST_HINT_ENABLED`, off. `hint_for` and the waiting rule are unchanged.
+- **Is the diagnosis there in time?** Yes: the opening stores it itself. Without that a customer waits up to 60 seconds for the worker. Cost: 0.10 to 0.15 seconds for one opening, 12 measurements in this container.
+- **Two failures in another order:** if an older try fails after the newest one, or we cannot tell, the page gives no sentence. That row is **not met**, as agreed.
+- **Results** (TEST, PostgreSQL, simulated Razorpay): 38 new tests in the new file and one for the setting; the migration test was extended. `ruff`, `mypy app`, `alembic check`: clean. Migration up, down and up again, also with rows.
+- **Review** by an AI helper that did not write it: two serious findings, both reproduced and corrected. (1) The time of a failure that we only read from Razorpay is the time the payment was made, so the sentence of an older failure could be shown; now only events count, and what we cannot tell gives no sentence. (2) The sentence took its locks in another order than a join of two orders, which could end in a deadlock that stops the join; now the order is the same, and the test fails with the old one. Also corrected: a stop, a dispute or a new order between the opening and the sentence. Left: a diagnosis stored by the page is never explained by the recorded stand-in model.
+- **Setup lines checked** (`AGENTS.md`): the setting stands in `.env.example` and the local guide with the same default; no worker, dependency or image; the new test file has a time in the list and runs in CI.
+
+**Not run:** Razorpay, a model, e-mail or SMS, the Test Mode run. Its clone was not touched. No browser test: the page shows the same field `hint` as before (`DEC-133`).

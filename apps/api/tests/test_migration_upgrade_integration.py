@@ -310,6 +310,8 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
         # Since e6a4c1d95b70.
         "guard_payment_refund_notices",
         "guard_purchase_status_reports",
+        # Since a7d3e95b14c6.
+        "guard_resume_session_hints",
     }
     # Nothing is guessed afterwards for recoveries from before.
     for table in ("resume_sessions", "recovery_credits", "merchant_deliveries"):
@@ -325,7 +327,7 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
     copy.alembic("downgrade", before, refused_with="purchases paid on a resumed order")
     sources = await copy.read("SELECT id, paid_source FROM purchases")
     assert sources[resumed] == "resumed_order"
-    assert len(await guards()) == 21
+    assert len(await guards()) == 22
 
 
 @pytest.mark.asyncio
@@ -1075,4 +1077,28 @@ async def test_old_addresses_have_no_hint_and_what_is_new_stops_the_way_back(cop
     hinted = await address("2", hint="other_method")
     copy.alembic("downgrade", before, refused_with="addresses with a hint")
     hints = "SELECT id, hint FROM resume_sessions"
+    assert await copy.read(hints) == {old: None, hinted: "other_method"}
+
+    # The sentences of a page stand in a table of their own. One of them stops the way back too.
+    async with copy.engine.begin() as connection:
+        await connection.execute(
+            text(
+                "UPDATE resume_sessions SET state = 'opened', opened_at = created_at WHERE id = :id"
+            ),
+            {"id": hinted},
+        )
+    diagnosis = (await _rows(copy, "SELECT id FROM failure_diagnoses"))[0][0]
+    given = {"resume_session_id": hinted, "diagnosis_id": diagnosis, "given_at": NOW}
+    copy.alembic("downgrade", "e4a91c7d52b8")
+    copy.alembic("upgrade", "head")
+    with pytest.raises(IntegrityError):
+        # Another purchase's address, which nobody opened.
+        await copy.add(
+            "resume_session_hints", **given | {"resume_session_id": old}, hint="other_method"
+        )
+    sentence = await copy.add("resume_session_hints", hint="other_method", **given)
+    copy.alembic("downgrade", "e4a91c7d52b8", refused_with="sentences that a page gave")
+    assert await copy.read("SELECT id, hint FROM resume_session_hints") == {
+        sentence: "other_method"
+    }
     assert await copy.read(hints) == {old: None, hinted: "other_method"}

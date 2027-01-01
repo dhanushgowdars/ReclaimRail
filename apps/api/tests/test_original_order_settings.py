@@ -151,6 +151,16 @@ def test_the_hints_need_the_pay_page_and_the_diagnosis() -> None:
             Settings(**wanted | {name: False})
 
 
+def test_the_sentence_of_the_newest_failure_has_its_own_switch() -> None:
+    hints = COMPLETE | {"original_order_hints_enabled": True, "shadow_diagnosis_enabled": True}
+    assert not Settings(**hints).original_order_newest_hint_enabled
+    both = Settings(**hints | {"original_order_newest_hint_enabled": True})
+    rules = original_order_rules(both)
+    assert rules is not None and rules.hints and rules.newest_hint
+    with pytest.raises(ValidationError, match="newest_hint_enabled needs original_order_hints"):
+        Settings(**COMPLETE | {"original_order_newest_hint_enabled": True})
+
+
 @pytest.mark.parametrize("minutes", [4, 24 * 60 + 1])
 def test_an_address_lives_between_five_minutes_and_a_day(minutes: int) -> None:
     with pytest.raises(ValidationError):

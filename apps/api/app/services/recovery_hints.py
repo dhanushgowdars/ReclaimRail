@@ -24,6 +24,8 @@ class FoundHint:
     hint: Hint
     # The diagnosis it rests on. With another one the sentence is not shown any more.
     diagnosis_id: UUID
+    # False: another try of this purchase failed later than the one the hint is about.
+    about_the_last_failure: bool
 
 
 async def hint_now(
@@ -39,4 +41,4 @@ async def hint_now(
         return None
     if known is None or (hint := hint_for(known.failure)) is Hint.NONE:
         return None
-    return FoundHint(hint, known.diagnosis_id)
+    return FoundHint(hint, known.diagnosis_id, known.failed_last)

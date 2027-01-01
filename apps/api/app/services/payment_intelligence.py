@@ -624,6 +624,8 @@ class KnownFailure:
 
     diagnosis_id: UUID
     failure: AttemptDiagnosis
+    # The newest try is the one that was made last. An earlier one can still fail after it.
+    failed_last: bool
 
 
 async def load_known_failure(
@@ -640,7 +642,16 @@ async def load_known_failure(
     if found.answer is not Answer.KNOWN_CAUSE or found.purchase is None:
         return None
     about = [item for item in found.purchase.attempts if item.attempt.label == found.about]
-    return KnownFailure(newest.diagnosis_id, about[0]) if len(about) == 1 else None
+    if len(about) != 1:
+        return None
+    first_told = {
+        item.label: min(report.reported_at for report in item.reports)
+        for item in stored.sequence.attempts
+        if item.failed and item.reports
+    }
+    told = first_told.get(found.about or "")
+    last = told is not None and told == max(first_told.values())
+    return KnownFailure(newest.diagnosis_id, about[0], last)
 
 
 async def load_diagnosis_evidence(

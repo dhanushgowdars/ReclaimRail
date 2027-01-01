@@ -252,6 +252,9 @@ class Settings(BaseSettings):
     # advises that step (T-159). It changes no order, amount, time, approval or message. It needs
     # the switch above and the diagnosis, and its effect on sales was never measured.
     original_order_hints_enabled: bool = False
+    # Whether that sentence follows a newer failure of the customer. Off: it only disappears. Needs
+    # the switch above. Never measured.
+    original_order_newest_hint_enabled: bool = False
     # How long a customer can use an address. A start value that nobody has measured.
     original_order_address_minutes: int = Field(default=60, ge=5, le=24 * 60)
     # So much of that time must be left when a customer is written to (the owner, DEC-279). Not
@@ -732,6 +735,8 @@ class Settings(BaseSettings):
                 for name in ("original_order_recovery_enabled", "shadow_diagnosis_enabled")
                 if not getattr(self, name)
             ]
+        if self.original_order_newest_hint_enabled and not self.original_order_hints_enabled:
+            waiting.append("original_order_newest_hint_enabled needs original_order_hints_enabled")
         if not self.original_order_recovery_enabled:
             return waiting
         account = self.original_order_shop_account_id

@@ -40,14 +40,20 @@ from app.db.models.webhook import WebhookEvent
 from app.domain.incidents.downtime import NoticeOrigin
 from app.domain.incidents.fusion import FusedOutage, OutageBasis, fuse
 from app.domain.payments import PaymentState
-from app.domain.payments.diagnosis import FailureCause, Gap
-from app.domain.payments.sequence import RULES_VERSION, Answer, AnswerReason, Fact
+from app.domain.payments.diagnosis import AttemptDiagnosis, FailureCause, Gap
+from app.domain.payments.sequence import (
+    RULES_VERSION,
+    Answer,
+    AnswerReason,
+    Fact,
+    diagnose_sequence,
+)
 from app.integrations.razorpay.downtimes import (
     DowntimeUnreadableError,
     create_downtime_client,
     read_downtime_event,
 )
-from app.integrations.razorpay.error_catalog import TABLE_VERSION
+from app.integrations.razorpay.error_catalog import TABLE_VERSION, diagnose_attempt
 from app.integrations.razorpay.webhooks import RazorpayWebhookEnvelope
 from app.integrations.sequence_diagnosis_task import (
     ModelReading,
@@ -610,6 +616,31 @@ async def is_about_the_facts(
         return False
     said = (row.rules_version, row.table_version, row.facts_sha256)
     return said == (RULES_VERSION, TABLE_VERSION, facts_sha256(stored))
+
+
+@dataclass(frozen=True, slots=True)
+class KnownFailure:
+    """The newest failed try, with its one documented cause and what Razorpay advises about it."""
+
+    diagnosis_id: UUID
+    failure: AttemptDiagnosis
+
+
+async def load_known_failure(
+    session: AsyncSession, *, purchase_id: UUID, as_of: datetime
+) -> KnownFailure | None:
+    """Only if the newest stored diagnosis is about the facts of now and names a known cause.
+
+    The advice is not stored, so it is read again from the same facts and the same table."""
+    root_id, stored = await load_with_downtimes(session, purchase_id=purchase_id, as_of=as_of)
+    newest = await _newest(session, root_id)
+    if newest is None or not newest.is_about(facts_sha256(stored)):
+        return None
+    found = diagnose_sequence(stored.sequence, diagnose_attempt)
+    if found.answer is not Answer.KNOWN_CAUSE or found.purchase is None:
+        return None
+    about = [item for item in found.purchase.attempts if item.attempt.label == found.about]
+    return KnownFailure(newest.diagnosis_id, about[0]) if len(about) == 1 else None
 
 
 async def load_diagnosis_evidence(

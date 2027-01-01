@@ -5,12 +5,13 @@ nowhere else, so that the learner can never see a step that the policy refused. 
 answers. It plans nothing, stores nothing and allows nothing: planning, approval and execution ask
 the policy themselves.
 
-Only what the product can really carry out today is on the list: today's step, or no contact. A
-hint, a later time and the other route follow when they are built. Until then a choice among them
-would be a choice that nobody carries out.
+Only what the product can really carry out today is on the list: today's step, or no contact. With
+the hints switched on, today's step on the original order may carry one; then the same step without
+it is on the list too. A later time and the other route follow when they are built. Until then a
+choice among them would be a choice that nobody carries out.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
 
@@ -28,10 +29,11 @@ from app.domain.recovery import (
     evaluate_recovery_proposal,
 )
 from app.domain.recovery.intervention import Intervention
-from app.domain.strategy.options import NO_CONTACT, RecoveryOption, Route
+from app.domain.strategy.options import NO_CONTACT, Hint, RecoveryOption, Route
 from app.services.original_order_service import OriginalOrderRules, payable_original_order
 from app.services.purchase_evidence import PurchaseTooLargeError, load_purchase_state
 from app.services.recovery_decision_service import make_decision
+from app.services.recovery_hints import hint_now
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,13 +129,19 @@ async def options_of_case(
             or original_order.link_allowed_for(account_id)
         )
     )
+    plain = fixed
+    if allowed and order_id is not None and original_order is not None:
+        said = await hint_now(
+            session, purchase_id=purchase.id, as_of=now, enabled=original_order.hints
+        )
+        fixed = replace(plain, hint=said.hint if said is not None else Hint.NONE)
     return PermittedOptions(
         purchase_id=purchase.id,
         account_id=account_id,
         amount_minor=snapshot.amount_minor,
         currency=snapshot.currency,
         fixed=fixed,
-        allowed=(fixed, NO_CONTACT) if allowed else (),
+        allowed=tuple(dict.fromkeys((fixed, plain, NO_CONTACT))) if allowed else (),
         policy_answer=answer.outcome.value,
         product_would=draft.decision.selected.intervention.value,
         guardrails=tuple(item.value for item in answer.guardrails),

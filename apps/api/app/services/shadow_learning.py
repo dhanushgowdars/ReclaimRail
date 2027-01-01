@@ -23,11 +23,12 @@ from time import monotonic
 from typing import Any, Final
 from uuid import UUID, uuid4
 
-from sqlalchemy import exists, or_, select, update
+from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.db.models.customer_message import CustomerMessage
 from app.db.models.intelligence import (
     ExperimentAssignment,
     FailureDiagnosis,
@@ -40,6 +41,7 @@ from app.db.models.payment import PaymentAttempt, PaymentStateTransition
 from app.db.models.recovery import RecoveryAction, RecoveryCase
 from app.db.models.recovery_decision import RecoveryDecisionRecord
 from app.db.models.webhook import WebhookEvent
+from app.domain.customer_messages.named_words import named_words
 from app.domain.experiments.assignment import Assignment, ControlSettings, Group, assign
 from app.domain.experiments.estimate import amount_band
 from app.domain.experiments.outcomes import Result
@@ -50,6 +52,8 @@ from app.domain.strategy.beliefs import Belief, Observation, beliefs
 from app.domain.strategy.selection import has_enough
 from app.domain.strategy.states import Authorization, LearningSettings, LearningState
 from app.domain.strategy.strategist import (
+    NAMED_METHOD,
+    NAMED_TIME,
     DecidedBy,
     Evidence,
     Packet,
@@ -92,6 +96,8 @@ REFRESHED_AT_ONCE: Final = 500
 MISSED_AFTER: Final = timedelta(hours=2)
 MISSED_UNTIL: Final = timedelta(days=2)
 MISSED_AT_ONCE: Final = 50
+# Of one purchase, for the words that a strategist may see.
+MESSAGES_READ: Final = 20
 # After one of these the customer was already treated. A draw would come too late.
 _STARTED: Final = (
     RecoveryActionType.CREATE_PAYMENT_LINK.value,
@@ -246,6 +252,39 @@ async def _cause(session: AsyncSession, group: PurchaseGroup, *, at: datetime) -
 def _claims(claims: Iterable[tuple[str, str]]) -> tuple[Evidence, ...]:
     """Kinds of statements that our own rules found, never the customer's words."""
     return tuple(Evidence(evidence_id, "customer_claim", kind) for evidence_id, kind in claims)
+
+
+async def _named(
+    session: AsyncSession, group: PurchaseGroup, *, account_id: str, at: datetime
+) -> tuple[Evidence, ...]:
+    """The way and the time to pay that the customer named since the newest try, as closed words.
+    The newest message that names one of the two counts for it. No text leaves this function."""
+    newest_try = (
+        select(func.max(PaymentAttempt.payment_created_at))
+        .where(PaymentAttempt.purchase_id.in_(group.ids), PaymentAttempt.payment_created_at <= at)
+        .scalar_subquery()
+    )
+    messages = await session.scalars(
+        select(CustomerMessage)
+        .where(
+            CustomerMessage.purchase_id.in_(group.ids),
+            CustomerMessage.account_id == account_id,
+            CustomerMessage.text.is_not(None),
+            CustomerMessage.contact_stopped.is_(False),
+            CustomerMessage.received_at <= at,
+            CustomerMessage.sent_at > newest_try,
+        )
+        .order_by(CustomerMessage.sent_at.desc(), CustomerMessage.id)
+        .limit(MESSAGES_READ)
+    )
+    timezone = get_settings().contact_hours.of(account_id).timezone
+    found: dict[str, Evidence] = {}
+    for message in messages:
+        said = named_words(message.text or "", sent_at=message.sent_at, timezone=timezone)
+        for kind, word in ((NAMED_METHOD, said.method), (NAMED_TIME, said.time)):
+            if word is not None:
+                found.setdefault(kind, Evidence(f"message:{message.id}", kind, word.value))
+    return tuple(found.values())
 
 
 # --- The two parts. ------------------------------------------------------------------------------
@@ -502,6 +541,13 @@ async def _prepare_choice(
     cause = about.cause or await _cause(session, group, at=now)
     fixed = permitted.fixed
     claims = _claims(about.claims)
+    if strategist is not None or questions is not None:
+        # Only a strategist has a use for it, so without one nothing more is read or stored.
+        try:
+            async with session.begin_nested():
+                claims += await _named(session, group, account_id=assignment.shop_id, at=now)
+        except Exception as error:  # noqa: BLE001 - the choice of the rules needs none of it
+            LOGGER.warning("No named way or time was read: %s", type(error).__name__)
     request = StrategyRequest(
         assignment=assignment,
         amount_minor=permitted.amount_minor,

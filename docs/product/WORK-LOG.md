@@ -3279,6 +3279,50 @@ If even the count cannot be stored, the question stays open and is asked again a
 
 **Not run:** Razorpay, a model, e-mail or SMS, Stage 2.6, the Test Mode run. Its clone on the owner's computer stays at `7d96f44`.
 
+## 1 January 2027: the next package of session A prepared (T-159)
+
+Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is built, approved or switched on. Session B's proposal ([71](https://github.com/dhanushgowdars/ReclaimRail/pull/71)) and session C's study ([73](https://github.com/dhanushgowdars/ReclaimRail/pull/73)) were read and compared with the code.
+
+- **Blocks a to f of B:** confirmed in the code. b, c and e stay closed on purpose; a, d and f are in the package.
+- **Two more, found with the real functions:** each documented reason was put through `_CAUSES` and the catalog: 52 would bring a hint, 48 agree with Razorpay's advice, 4 do not (T-185). `short_list` with a hint as fixed rule loses the plain step (T-186).
+- **The second pilot imports six files that the package changes** (loaded modules of `second_live`). So the package is merged after the pilot.
+- `main` after the merge of [72](https://github.com/dhanushgowdars/ReclaimRail/pull/72): one squashed commit, files identical to `a1caa0e`.
+
+**Not run:** tests, because no code changed; Razorpay, a model, e-mail or SMS, Stage 2.6, the Test Mode run.
+
+## 1 January 2027: steps that can be carried out (T-159, T-185, T-186)
+
+**Start:** owner, 1 January 2027 (`DEC-302`, `DEC-303`). Base: `main` at `2a422f1`, GitHub Actions [53141510875](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/53141510875) passed; it came in with a normal merge. Branch `claude/awesome-brown-yuuv8k`, [76](https://github.com/dhanushgowdars/ReclaimRail/pull/76). Requirements AR-03, AR-02, AR-17; F-12 to F-18. It depends on nothing that is not in `main`.
+
+**The change**
+
+| Part | Before | Now (off by default) |
+| --- | --- | --- |
+| rule of the hint | a cause had a hint, whatever Razorpay advised | `domain/recovery/hints.py`: one documented cause and the same step in the advice for that reason; never after a risk check |
+| list of options | today's step, no contact | the step with its hint, the same step without it, no contact |
+| address | - | `hint` and `hint_diagnosis_id`, written once; the audit trail names both |
+| page | - | one fixed sentence with `open`, while that diagnosis is the newest. Without one the answer has no new field |
+| evidence for the strategist | cause, kind of statement | also `named_method` and `named_time`, closed words; a reason about them must cite them. Instruction `strategist-v2`, so it would need a gate of its own |
+| mode of the strategist | no table could keep it | stored and taken back; `shadow` and `live` are refused without their gates |
+
+**Results** (TEST, PostgreSQL, simulated Razorpay)
+
+- The whole table of documented reasons: 47 get a hint (34 another way, 13 check the details), all as Razorpay advises. The four of T-185, a risk check, several causes and unknown reasons: none.
+- `test_recovery_hints_integration.py`: the whole way with one credit, one receipt and one delivery; the same plan, address and message with and without a hint; a newer failure, a payment, a stop, a dispute, the end, a silent Razorpay and the switch; a reading that breaks costs no address; the database refuses a changed hint and one without a known cause.
+- The migration up, down and up again with a stored address, the guard of the table restored word for word, the way back refused with a hint or a mode, `alembic check`: passed.
+- Files that reach the change, in parts: original order, learning and its study, strategist, AI beside the payments, joined parts, whole way, diagnosis, messages with a model, migrations, start of the processes, second pilot. All passed on the last version of their code. `ruff`, `mypy app`, `tsc`, `eslint`: clean. The wider random stories and the whole run are the ones of GitHub Actions.
+- Browser: 10 tests of the pay page passed, one of them new. No screenshot was made; the look belongs to Stage 4 (`DEC-133`).
+
+**Found on the way, corrected before the commit:** a broken reading of messages would have cost the stored choice of the rules; it now has a savepoint of its own. The first version of the way back restored the guard with one more semicolon; the test compares it word for word.
+
+**The second pilot:** `second_live --show` still gives both frozen hashes (`ab74a4fb…`, `44d8aa50…`), and its tests pass. It was not run. The package changes files that it imports, so it is merged after the pilot.
+
+**Tests that say something else now, on purpose:** `test_strategist_readiness.py` (a reason about the customer's words is checked), `test_ai_modes.py` and `test_payment_ai_integration.py` (the mode can be stored), `test_recovery_strategy_service.py` (its evidence has the new name).
+
+**Setup lines checked** (`AGENTS.md`): the setting stands in `apps/api/.env.example` and `docs/operations/local-control-plane.md` with the same default; the web and root examples need nothing. Migration: as above. No worker, dependency or image is new. The new test files have a time in the list and run in CI.
+
+**Not run:** Razorpay, a model, e-mail or SMS, the second pilot, Stage 2.6, EFF-05, the Test Mode run. Its clone on the owner's computer was not touched. The frozen branch is still `8dc10c3`.
+
 ## 1 January 2027: the second investigator pilot, its result and why (session B)
 
 **Start:** owner, 1 January 2027 (`DEC-310`), then "Close the execution lock immediately, preserve all raw evidence and record DEC-311", with a diagnosis. EFF-02; T-06. Branch `claude/second-pilot-run` from `2a422f1`, later `main` at `245dcad` merged in.
@@ -3292,3 +3336,10 @@ If even the count cannot be stored, the question stays open and is asked again a
 **Not done:** no product code, criterion, case, label or safeguard changed; no further model asked; nothing of the plan in the diagnosis built; no page (`DEC-133`).
 
 **Setup lines checked** (`AGENTS.md`): no setting, worker, migration, dependency or image. The new tests run in the jobs "Backend tests" and "Saved studies and replays".
+
+## 1 January 2027: T-159 joined with the finished second pilot (session A)
+
+`main` at `0e51bfd` (73, 74, 75) came into `claude/awesome-brown-yuuv8k` with a normal merge. Conflicts only in three documents, where both sides had added text at the same place; both were kept. The pilot has run (`DEC-311`), so [76](https://github.com/dhanushgowdars/ReclaimRail/pull/76) no longer waits for it. Before the merge all jobs passed on `b06903e`: [53144398387](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/53144398387).
+
+- **The saved pilot with the changed files:** raw answers unchanged by hash, and its report is rebuilt exactly. No case, label, criterion or raw file was touched, and no model was asked.
+- The whole run on the joined branch: GitHub Actions, on the page of the pull request.

@@ -17,8 +17,8 @@ It must never cost a payment or a plan:
 - Recorded explanations are played only for a shop that has that mode.
 
 **The strategist** (AR-03) is a model that may name one of the allowed steps. No request of it can
-leave today: its gate has not passed (`provider_requests.py`), and no table can keep its mode for a
-shop yet. While that is so, a look is exactly what it was. With both, a look goes like this:
+leave today: its gate has not passed (`provider_requests.py`), so no shop can choose more than `off`
+for it either. While that is so, a look is exactly what it was. With both, a look goes like this:
 
 1. draw and work out the choice of the rules, exactly as without a strategist. The draw is kept at
    once, so that both groups are treated alike. The finished choice waits in memory;

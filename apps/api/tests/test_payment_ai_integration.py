@@ -20,7 +20,6 @@ import httpx2
 import pytest
 from pydantic import SecretStr, ValidationError
 from sqlalchemy import select, text
-from sqlalchemy.exc import DBAPIError
 
 from app.core.config import Settings, get_settings
 from app.db.models.customer_message import AIProviderCircuit
@@ -34,14 +33,22 @@ from app.db.models.intelligence import (
 from app.db.models.payment_promise import AIPartAnswerRecord, AIPartModeRecord
 from app.db.models.recovery import RecoveryAction, RecoveryAgentRun
 from app.db.models.recovery_decision import RecoveryDecisionRecord
-from app.domain.customer_messages.ai_modes import AIMode, AIPart, Gate, PartMode
+from app.domain.customer_messages.ai_modes import AIMode, AIPart, AnswerFate, Gate, PartMode
 from app.services import decision_intelligence, payment_ai, payment_intelligence
 from app.services.ai_part_runtime import ceiling_of, installed_reader
-from app.services.customer_message_ai_modes import Gates, ModesInMemory, no_gate_has_passed
+from app.services.customer_message_ai_modes import (
+    AIModes,
+    AnswerRecord,
+    Gates,
+    ModeRefusedError,
+    ModesInMemory,
+    no_gate_has_passed,
+)
 from app.services.customer_message_readers import NotAskedError
 from app.services.decision_intelligence import DecisionIntelligence
 from app.services.failed_payment_recovery_batch import run_failed_payment_recovery_batch
 from app.services.payment_ai import desk_of
+from app.services.payment_promise_store import StoredModes
 from app.services.provider_requests import Desk
 from app.services.shadow_diagnosis import OpenQuestions
 from app.workers.incident_detection_worker import IntelligenceSteps
@@ -72,7 +79,7 @@ __all__ = ["clean", "clean_queue", "runtime", "shop", "tried", "use"]
 EXPLAINS, CHOOSES = AIPart.FAILURE_EXPLANATION, AIPart.RECOVERY_STRATEGIST
 VERSIONS = {
     EXPLAINS: "groq/openai/gpt-oss-120b/sequence-diagnosis-v1",
-    CHOOSES: "groq/openai/gpt-oss-120b/strategist-v1",
+    CHOOSES: "groq/openai/gpt-oss-120b/strategist-v2",
 }
 NO_GATE = "gate_missing:budget_approved_by_the_owner"
 NOBODY = {
@@ -96,8 +103,8 @@ def everything(provider: str = "groq", **changes: Any) -> dict[str, Any]:
 
 
 async def choose(shop: Shop, desk: Desk, mode: AIMode = AIMode.SHADOW) -> ModesInMemory:
-    """A person chose this mode. Only the explanation can be stored; the other one is in memory,
-    because no table can keep it."""
+    """A person chose this mode. The explanation is stored; the other one is kept in memory,
+    so that these tests choose freely what it says."""
     if desk.part is EXPLAINS:
         async with shop.sessions.begin() as session:
             await session.merge(
@@ -338,8 +345,8 @@ async def test_who_asks_the_desk_directly_is_refused_as_well(
         {"part": AIPart.MESSAGE_READER},
         {"gate": Gate.OWNER},
         {"gate": Gate.QUALITY},
-        {"version": "groq/openai/gpt-oss-20b/strategist-v1"},
-        {"version": "groq/openai/gpt-oss-120b/strategist-v2"},
+        {"version": "groq/openai/gpt-oss-20b/strategist-v2"},
+        {"version": "groq/openai/gpt-oss-120b/strategist-v1"},
         {"version": "single_call/p2+v2:groq:openai/gpt-oss-120b"},
     ],
     ids=str,
@@ -591,13 +598,11 @@ async def test_the_entry_for_the_modes_opens_nothing(runtime: Runtime) -> None:
             reason="Let us try",
         )
 
-    for mode in ("shadow", "live"):
-        refused = await turn(EXPLAINS, mode)
-        assert refused.status_code == 409 and "budget_approved_by_the_owner" in refused.text
-    for mode in ("off", "recorded", "shadow", "live"):
-        refused = await turn(CHOOSES, mode)
-        assert refused.status_code == 409, "also a mode for saved answers"
-        assert ("not_stored_yet" in refused.text) == (mode != "recorded")
+    for part in (EXPLAINS, CHOOSES):
+        for mode in ("shadow", "live"):
+            refused = await turn(part, mode)
+            assert refused.status_code == 409 and "budget_approved_by_the_owner" in refused.text
+    assert (await turn(CHOOSES, "recorded")).status_code == 409, "it has no saved answers here"
     modes = (await runtime.look("/recovery/ai-modes"))["modes"]
     shown = {
         AIPart(m["part"]): (m["in_force"], m["ceiling"], m["reader_version"])
@@ -609,22 +614,84 @@ async def test_the_entry_for_the_modes_opens_nothing(runtime: Runtime) -> None:
 
 
 @pytest.mark.asyncio
-async def test_no_table_can_keep_a_mode_of_the_strategist(shop: Shop, use: Any) -> None:
-    """Said by the code and by the database. A migration has to change both together."""
-    with pytest.raises(DBAPIError, match="ck_ai_part_modes_part"):
+async def test_the_strategist_can_be_switched_on_and_off_for_a_shop(
+    shop: Shop, use: Any, tried: list[str]
+) -> None:
+    """The tables keep its mode and its answers. Its gates still hold every request here."""
+    current = use(**everything())
+    desk = desk_of(current, CHOOSES)
+    assert desk is not None
+    approved = passed(VERSIONS[CHOOSES], part=CHOOSES)
+    now = at(0)
+
+    async def move(mode: AIMode, version: int, *, gates: Gates = no_gate_has_passed) -> PartMode:
         async with shop.sessions.begin() as session:
-            session.add(
-                AIPartModeRecord(
-                    account_id=shop.account_id,
-                    part=CHOOSES.value,
-                    mode="shadow",
-                    reader_version=VERSIONS[CHOOSES],
-                    changed_at=at(0),
-                    changed_by="asha",
-                    reason="Let us look",
-                    version=1,
-                )
+            modes = AIModes(StoredModes(session), ceiling=AIMode.SHADOW, gates=gates)
+            return await modes.set_mode(
+                shop.account_id,
+                CHOOSES,
+                mode,
+                reader_version=VERSIONS[CHOOSES],
+                by="asha",
+                reason="Let us look",
+                now=now,
+                expected_version=version,
             )
+
+    with pytest.raises(ModeRefusedError):
+        await move(AIMode.SHADOW, 0)
+    stored = await move(AIMode.SHADOW, 0, gates=approved)
+    assert (stored.mode, stored.version) == (AIMode.SHADOW, 1)
+    async with shop.sessions.begin() as session:
+        kept = await StoredModes(session).get(shop.account_id, CHOOSES)
+        assert kept is not None and (kept.mode, kept.version) == (AIMode.SHADOW, 1)
+        assert await StoredModes(session).add_answer(
+            AnswerRecord(
+                f"strategist:{shop.account_id}",
+                shop.account_id,
+                CHOOSES,
+                AIMode.SHADOW,
+                1,
+                AnswerFate.NO_ANSWER,
+                None,
+                now,
+            )
+        )
+    # The mode is on, and without its gate nobody is asked.
+    await failed_and_told(shop)
+    await plan(shop, DecisionIntelligence(shop.sessions, current, strategist=desk))
+    (choice,) = await of_purchase(shop, StrategyChoice)
+    assert (tried, choice.ruling) == ([], "not_eligible")
+
+    assert (await move(AIMode.OFF, 1)).mode is AIMode.OFF, "down is always possible"
+
+
+@pytest.mark.asyncio
+async def test_a_named_way_reaches_the_strategist_as_one_closed_word(shop: Shop, use: Any) -> None:
+    """Also without any claim: the customer wrote something that our rules understand."""
+    current = use(**everything())
+    asks = NOBODY | {"reasons": ["customer_named_method"], "evidence_ids": ["evidence-2"]}
+    http = StandInProvider(asks)
+    await shop.webhook("a", "failed", 0)
+    await shop.allow_contact()
+    await say(shop, "payment nahi hua", 2)
+    await say(shop, "Payment failed, I want to pay by card", 3)
+    await plan(
+        shop,
+        DecisionIntelligence(
+            shop.sessions, current, strategist=await ready(shop, CHOOSES, current, http=http)
+        ),
+    )
+    (choice,) = await of_purchase(shop, StrategyChoice)
+    sent = http.sent()
+    evidence = json.loads(sent["messages"][-1]["content"])["evidence"]
+    named = {item["kind"]: item["value"] for item in evidence if item["kind"].startswith("named")}
+    assert named == {"named_method": "card"}
+    assert "Can I pay" not in json.dumps(sent)
+    # A claim was cited and not the named way, so the reason has nothing to stand on.
+    assert [item["kind"] for item in evidence][1] == "customer_claim"
+    assert choice.ruling == "reason_without_its_evidence"
+    assert (choice.drawn, choice.in_force) == (choice.fixed_option, False)
 
 
 # --- The explanation, with a stand-in. ------------------------------------------------------------

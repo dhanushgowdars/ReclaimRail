@@ -2,15 +2,16 @@
 
 It is asked only where a table has little to say, only for the half of these purchases that a
 stored coin gives it, and only in state `learned` with a permission of its own. Its answer counts
-only if the option is on the list and every piece of evidence it names was shown to it. That
-proves that the evidence exists, not that the conclusion is right (DEC-204).
+only if the option is on the list and every piece of evidence it names was shown to it. A reason
+about the customer's words also needs evidence of that kind among them. That proves that the
+evidence exists, not that the conclusion is right (DEC-204).
 
 Even an accepted answer decides no purchase by itself. The named option gets the largest
 probability and every other one keeps the floor, so the stored probabilities stay true. Anything
 else leaves the table's probabilities as they are. It sees and sets no amount and no wait.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, Protocol
@@ -51,6 +52,7 @@ class Ruling(StrEnum):
     NOT_ON_LIST = "option_not_on_the_list"
     TOO_FEW_OUTCOMES = "option_has_too_few_outcomes"
     UNKNOWN_EVIDENCE = "evidence_was_not_shown"
+    REASON_WITHOUT_EVIDENCE = "reason_without_its_evidence"
 
 
 class Reason(StrEnum):
@@ -59,6 +61,20 @@ class Reason(StrEnum):
     METHOD_FAILED_BEFORE = "method_failed_before"
     CAUSE_FITS_HINT = "cause_fits_hint"
     CONTACT_UNLIKELY_TO_HELP = "contact_unlikely_to_help"
+
+
+NAMED_METHOD: Final = "named_method"
+NAMED_TIME: Final = "named_time"
+# The only values of these two kinds. Anything else came from somewhere else and is not sent.
+CLOSED_WORDS: Final[Mapping[str, frozenset[str]]] = {
+    NAMED_METHOD: frozenset({"upi", "card", "netbanking", "wallet"}),
+    NAMED_TIME: frozenset({"today", "evening", "later_day"}),
+}
+# What a reason about the customer's words has to rest on.
+_RESTS_ON: Final[Mapping[Reason, str]] = {
+    Reason.CUSTOMER_NAMED_METHOD: NAMED_METHOD,
+    Reason.CUSTOMER_NAMED_TIME: NAMED_TIME,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +157,9 @@ def adjudicate(
         return Adjudication(Ruling.NOT_ON_LIST, by_table_ppm, answer)
     if not set(answer.evidence_ids) <= {item.evidence_id for item in packet.evidence}:
         return Adjudication(Ruling.UNKNOWN_EVIDENCE, by_table_ppm, answer)
+    cited = {item.kind for item in packet.evidence if item.evidence_id in answer.evidence_ids}
+    if any(_RESTS_ON.get(reason, None) not in {None, *cited} for reason in answer.reasons):
+        return Adjudication(Ruling.REASON_WITHOUT_EVIDENCE, by_table_ppm, answer)
     number = packet.options.index(answer.option)
     if not enough[number]:
         return Adjudication(Ruling.TOO_FEW_OUTCOMES, by_table_ppm, answer)

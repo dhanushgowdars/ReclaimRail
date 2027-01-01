@@ -1,7 +1,8 @@
 """Finishing a purchase on its original order: addresses, credits and messages to the shop.
 
 Contract: docs/contracts.md, section 36. Checks that compare the old with the new row, or look
-at another table, are triggers in the migrations 5b2e7c9a4d13, 8e41d0b7c2f6 and f7c2b9e4a815.
+at another table, are triggers in the migrations 5b2e7c9a4d13, 8e41d0b7c2f6, f7c2b9e4a815 and
+e4a91c7d52b8.
 """
 
 from datetime import datetime
@@ -117,6 +118,11 @@ class ResumeSession(Base):
             name="ck_resume_sessions_close_reason",
         ),
         CheckConstraint(
+            "(hint IS NULL) = (hint_diagnosis_id IS NULL) "
+            "AND (hint IS NULL OR hint IN ('other_method', 'correct_details'))",
+            name="ck_resume_sessions_hint",
+        ),
+        CheckConstraint(
             "expires_at > created_at AND expires_at <= created_at + INTERVAL '1 day'",
             name="ck_resume_sessions_lifetime",
         ),
@@ -166,6 +172,13 @@ class ResumeSession(Base):
     provider_order_id: Mapped[str] = mapped_column(String(128), nullable=False)
     amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
+
+    # The sentence that our page may add, and the diagnosis it rests on. Written once. No foreign
+    # key: the diagnoses stand beside the product and are never held by it.
+    hint: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    hint_diagnosis_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
 
     state: Mapped[str] = mapped_column(
         String(24), nullable=False, default="ready", server_default="ready"

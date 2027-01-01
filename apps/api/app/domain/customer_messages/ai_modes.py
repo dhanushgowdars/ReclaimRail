@@ -29,11 +29,6 @@ class AIPart(StrEnum):
     RECOVERY_STRATEGIST = "recovery_strategist"
 
 
-# The tables of the modes do not know these words yet: their two checks need a migration. Until
-# then no shop can choose a mode for such a part, so it is off everywhere, whatever else is set.
-NOT_STORED_YET: Final = frozenset({AIPart.RECOVERY_STRATEGIST})
-
-
 class AIMode(StrEnum):
     OFF = "off"
     RECORDED = "recorded"
@@ -124,8 +119,6 @@ class ModeRefusal(StrEnum):
     NO_ASSIST_FOR_THIS_PART = "this_part_cannot_assist"
     # The part was sent back to shadow and no person has looked at why.
     NOTICE_OPEN = "a_person_has_to_look_first"
-    # No table can keep a mode of this part.
-    NOT_STORED_YET = "modes_of_this_part_are_not_stored_yet"
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,8 +143,6 @@ def refusal_of(
     current: PartMode, to: AIMode, *, reader_version: str, passed: Sequence[GatePass]
 ) -> tuple[ModeRefusal, tuple[Gate, ...]] | None:
     """Why the mode may not be set. Going down is always possible."""
-    if current.part in NOT_STORED_YET:
-        return ModeRefusal.NOT_STORED_YET, ()
     if to is AIMode.ASSIST and current.part not in MAY_ASSIST:
         return ModeRefusal.NO_ASSIST_FOR_THIS_PART, ()
     down = _ORDER.index(current.mode) - _ORDER.index(to)

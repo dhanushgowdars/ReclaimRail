@@ -38,6 +38,7 @@ from app.db.models.webhook import WebhookEvent
 from app.domain.experiments.assignment import ControlSettings, assign
 from app.domain.experiments.draws import ONE
 from app.domain.experiments.estimate import Finding
+from app.domain.recovery.contact_hours import ContactHoursPolicy
 from app.domain.strategy.beliefs import Observation
 from app.domain.strategy.options import NO_CONTACT, Hint, RecoveryOption, Route, Timing
 from app.domain.strategy.strategist import Packet
@@ -79,7 +80,9 @@ async def parts(shop: Shop, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[No
 
 def use_key(monkeypatch: pytest.MonkeyPatch, key: str | None) -> None:
     found = SimpleNamespace(
-        learning_draw_key=SecretStr(key) if key else None, original_order_recovery_enabled=False
+        learning_draw_key=SecretStr(key) if key else None,
+        original_order_recovery_enabled=False,
+        contact_hours=ContactHoursPolicy(),
     )
     monkeypatch.setattr(learning, "get_settings", lambda: found)
 

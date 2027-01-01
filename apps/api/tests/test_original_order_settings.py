@@ -142,6 +142,15 @@ def test_the_address_of_the_shop_is_https_or_this_computer(address: str, allowed
     assert problems == ([] if allowed else ["original_order_shop_url must be an HTTPS address"])
 
 
+def test_the_hints_need_the_pay_page_and_the_diagnosis() -> None:
+    assert not Settings(**COMPLETE).original_order_hints_enabled
+    wanted = COMPLETE | {"original_order_hints_enabled": True, "shadow_diagnosis_enabled": True}
+    assert Settings(**wanted).original_order_hints_enabled
+    for name in ("original_order_recovery_enabled", "shadow_diagnosis_enabled"):
+        with pytest.raises(ValidationError, match=f"original_order_hints_enabled needs {name}"):
+            Settings(**wanted | {name: False})
+
+
 @pytest.mark.parametrize("minutes", [4, 24 * 60 + 1])
 def test_an_address_lives_between_five_minutes_and_a_day(minutes: int) -> None:
     with pytest.raises(ValidationError):

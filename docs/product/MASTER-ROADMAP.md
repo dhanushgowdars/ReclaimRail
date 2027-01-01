@@ -344,7 +344,7 @@ Set by the owner (`DEC-300`). It replaces the owners of files in the table of `D
 | --- | --- | --- | --- |
 | Branch | `claude/t-184-unstorable-answer` | `claude/ai-intelligence-readiness` | `claude/recovery-effectiveness-readiness` |
 | Goal | T-184 | T-182 rehearsed again; the frozen pilot checked with `second_live --show`; for T-159 a written proposal of the missing options with the tests it would need | saved reports rebuilt and checked; one page: what is proven, and what 2.6 can and cannot answer; the environment for 2.6 checked |
-| Owns, in `apps/api/` | everything not named here: migrations, `db/models/`, `core/config.py`, `domain/recovery/`, `recovery_options.py`, reconciliation, workers, CI, lockfiles, **every governing document** | `domain/strategy/`, `domain/purchase_investigation/`, `evaluation/messages/`, `evaluation/investigations/`, the AI files of `integrations/`, `services/focused_investigation.py`, `services/recovery_strategy_service.py`; their tests | `simulation/commercial/`, `domain/experiments/`, `studies/` without `test_mode_run/` and `ai_headroom/`; their tests |
+| Owns, in `apps/api/` | everything not named here: migrations, `db/models/`, `core/config.py`, `domain/recovery/`, `recovery_options.py`, reconciliation, workers, CI, lockfiles, **every governing document** | `domain/strategy/`, `domain/purchase_investigation/`, `evaluation/messages/`, `evaluation/investigations/`, the AI files of `integrations/`, `services/focused_investigation.py`, `services/recovery_strategy_service.py`, `studies/ai_headroom/` (`DEC-303`); their tests. **Lent to A until T-159 is merged** (`DEC-302`): `domain/strategy/`, `recovery_strategy_service.py`, `integrations/strategist_task.py` and their tests | `simulation/commercial/`, `domain/experiments/`, `studies/` without `test_mode_run/` and `ai_headroom/`; their tests |
 | Must not touch | files of AI and simulation | frozen cases, labels, plans, `APPROVED_PLAN`; any provider | `app/simulation/` outside `commercial/`, saved results, the frozen branch |
 | Ends with | draft pull request | draft pull request, "For session A" | draft pull request, "For session A" |
 
@@ -352,6 +352,49 @@ Set by the owner (`DEC-300`). It replaces the owners of files in the table of `D
 - B and C change no document in `docs/`, no migration, setting or contract. What they need stands under "For session A".
 - **`studies/test_mode_run/` is closed to everybody** until the Test Mode run is finished. That run lives only on the owner's computer, in its own clone at `7d96f44`, and no session gets its files, keys or evidence.
 - No keys in the cloud. No Razorpay, model, e-mail or SMS. AI, reminders and recovery stay off.
+
+#### Next package of session A: steps that can be carried out (T-159)
+
+**Approved by the owner on 1 January 2027 with all four conditions (`DEC-302`), and built** in [76](https://github.com/dhanushgowdars/ReclaimRail/pull/76). Off by default. The second pilot had to run first; it has (`DEC-311`). Base: `main` at `2a422f1`. Rows: AR-03, AR-02, AR-17; F-12 to F-18. Tracker: T-159, T-24, T-185, T-186. Source: session B's `OPTIONS-PROPOSAL.md` ([71](https://github.com/dhanushgowdars/ReclaimRail/pull/71)), checked against the code. It is Task D, "Fixed hint for a cause", "More options for the strategist" and "Table for the strategist's mode", as **one branch, one migration, one pull request**.
+
+**Goal.** A known cause brings one fixed sentence to the customer's pay page, and the shared list tells rules, learning and strategist the same truth about it. Useful without any AI. Off by default; off means today's behaviour, byte for byte.
+
+| Part | Work | Removes | Main files (`apps/api/app/`) |
+| --- | --- | --- | --- |
+| **1. Rule of the hint** | pure function: fresh diagnosis with exactly one documented cause **and** Razorpay's own advice for that reason names the same step → `other_method` or `correct_details`, else none. Favoured, unclear, old, missing, or a risk check: none | T-185 | new `domain/recovery/hints.py` |
+| **2. Shared list** | with the switch on and the original order as today's step, `fixed` is the step with its hint, because that is what is done. The same step without a hint stays on the list beside "no contact", so the hint can be compared | a; T-186 | `services/recovery_options.py`, `domain/strategy/options.py` |
+| **3. Carrying it out** | the hint and its diagnosis are stored with the address. The page shows the sentence only with the answer `open`, and only while that diagnosis still holds | T-24 for this step | `original_order_service.py`, `original_order_address.py`, `domain/recovery/original_order.py`, `db/models/original_order.py`, `core/config.py`; one line in `pay-page.tsx` |
+| **4. What the customer named** | two closed words as evidence, found by our rules: `named_method`, `named_time`. A reason about the customer's words counts only with evidence of that kind | d | new `domain/customer_messages/named_words.py`, `domain/strategy/strategist.py`, `integrations/strategist_task.py`, `services/shadow_learning.py` |
+| **5. Mode of the strategist** | the two checks of the tables take its name. Every gate stays closed, so nobody is asked | f | `db/models/payment_promise.py`, `domain/customer_messages/ai_modes.py` |
+
+**Sentences on the page:** "You can also pay in another way." and "Please check the details you enter." Never a reason of the bank.
+
+**Stays closed on purpose:** blocks b and c (too few outcomes) are careful and right for a shop. Session C gets round them only inside a declared evaluation. Block e (`in_force`) opens only after EFF-03. Next window, after an outage and the other route (O3 to O5) change when or how a customer is asked; they are not in this package.
+
+**No active rule changes:** policy, waits, hours, permission, approvals, amounts, limits of messages, truth and credit. No new message: section 36's `recovery.intent` stays as it is. No Razorpay, model or e-mail.
+
+**Accepted when**
+
+1. Switch off: same plans, pages, messages and stored choices as before. The saved results of learning rebuild unchanged.
+2. Each documented reason gets the hint of both tables or none; the four of T-185 get none.
+3. Hint on: same order, amount, end, approval, permission and number of messages. A payment, stop, dispute or new diagnosis between plan and page: closed, or no sentence.
+4. The policy refuses today's step: the list is empty, also with a hint.
+5. No free text, number or name can become evidence for the strategist.
+6. The mode can be stored and taken back; every request is still refused without its gates.
+7. Migration up, down and up again with rows; `alembic check`. The whole way with a simulated Razorpay and a hint: one credit, one receipt, one delivery. Full CI once, at the end.
+
+**What it does not show:** that a hint earns money. Checkout offers other ways to pay already, so the effect may be small. It is **not measured**; that is work for C after this.
+
+**Files while the package runs** (one writer for each file)
+
+| Session | Has | Order |
+| --- | --- | --- |
+| **A** | everything in the table above. **Borrowed from B until the merge:** `domain/strategy/`, `services/recovery_strategy_service.py`, `integrations/strategist_task.py` and their tests, also `test_strategist_readiness.py` | starts after [71](https://github.com/dhanushgowdars/ReclaimRail/pull/71) is merged, because that file holds today's behaviour and A changes it |
+| **B** | `evaluation/`, `domain/purchase_investigation/`, `services/focused_investigation.py`, **`studies/ai_headroom/` (owner's decision, `DEC-303`)**: the second pilot, T-182, messages | **A merges only after the pilot has run or was put off:** it imports six files that A changes. Its two hashes do not cover them |
+| **C** | `simulation/commercial/`, `domain/experiments/`, `studies/`. It reads `domain/strategy/` and does not change it | [73](https://github.com/dhanushgowdars/ReclaimRail/pull/73) touches none of these files and can be merged at any time. After the package: customers who write, and the arm "options by rule" |
+| nobody | `customer_messages/baseline.py` (its hash stands in the evaluation of messages), `studies/test_mode_run/`, the clone of the Test Mode run, `stage2/recovery-benchmark` | - |
+
+**Point 69 in `PROGRESS.md` is answered** (`DEC-302`).
 
 #### The plan of 27 December 2026
 

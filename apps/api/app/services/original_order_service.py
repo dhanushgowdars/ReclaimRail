@@ -48,6 +48,7 @@ from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
 )
+from app.services.recovery_hints import hint_now
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -99,6 +100,8 @@ class OriginalOrderRules:
     limits: OriginalOrderLimits = OriginalOrderLimits()
     # With less time left nobody is written to about an address (DEC-279).
     minimum_left: timedelta = timedelta(minutes=15)
+    # Whether our page may add one fixed sentence that fits a known cause.
+    hints: bool = False
 
     def pay_url(self, session_id: UUID) -> str:
         return f"{self.page_url.rstrip('/')}/r/{address_token(self.address_key, session_id)}"
@@ -131,6 +134,7 @@ def original_order_rules(settings: Settings) -> OriginalOrderRules | None:
         shop_secret=settings.merchant_message_keys[account].get_secret_value(),
         limits=original_order_limits(settings),
         minimum_left=timedelta(minutes=settings.original_order_minimum_minutes_left),
+        hints=settings.original_order_hints_enabled,
     )
 
 
@@ -341,6 +345,7 @@ async def make_pay_address(
             disposition=RecoveryActionExecutionDisposition.POSTPONED,
         )
 
+    said = await hint_now(session, purchase_id=purchase.id, as_of=made_at, enabled=rules.hints)
     session_id = uuid4()
     address = ResumeSession(
         id=session_id,
@@ -355,6 +360,8 @@ async def make_pay_address(
         currency=order.currency,
         created_at=made_at,
         expires_at=made_at + rules.lifetime,
+        hint=said.hint.value if said is not None else None,
+        hint_diagnosis_id=said.diagnosis_id if said is not None else None,
     )
     session.add(address)
     await session.flush()
@@ -403,6 +410,11 @@ async def make_pay_address(
                 "amount_minor": order.amount_minor,
                 "currency": order.currency,
                 "expires_at": address.expires_at.isoformat(),
+                **(
+                    {"hint": said.hint.value, "diagnosis_id": str(said.diagnosis_id)}
+                    if said is not None
+                    else {}
+                ),
                 **locked.person,
             },
             occurred_at=made_at,

@@ -1,7 +1,9 @@
 """What keeps an answer of the strategist without effect, beside the short list (T-159, AR-03).
 
-These tests hold today's behaviour. The proposal in ``studies/ai_headroom/OPTIONS-PROPOSAL.md``
-names the step that changes each one. They use plain values: no database, no provider, no model.
+The proposal in ``studies/ai_headroom/OPTIONS-PROPOSAL.md`` names what was missing. Hints, the
+customer's own words and a table for the mode exist since T-159 was built. Two limits stay on
+purpose: without outcomes nobody is asked for a close choice, and only the fixed rule can win.
+They use plain values: no database, no provider, no model.
 """
 
 import json
@@ -90,24 +92,41 @@ def test_without_outcomes_only_the_fixed_rule_can_be_accepted(cause: str) -> Non
     assert all(sum(item.probabilities_ppm) == ONE for item in rulings)
 
 
-def test_a_reason_about_the_customers_words_is_not_checked_against_them() -> None:
-    """The packet has no word for a method or a time that a customer named, yet both reasons are
-    allowed. The evidence is checked for having been shown, not for carrying the reason."""
+@pytest.mark.parametrize(
+    ("reason", "kind", "value"),
+    [
+        ("customer_named_method", "named_method", "card"),
+        ("customer_named_time", "named_time", "evening"),
+    ],
+)
+def test_a_reason_about_words_needs_that_evidence(reason: str, kind: str, value: str) -> None:
+    """Shown is not enough, and cited beside something else is. The other kind never counts."""
+    other = {"named_method": "named_time", "named_time": "named_method"}[kind]
     packet = Packet(
         cause="limit_reached",
         amount_band="1000_to_9999",
         options=(FIXED.key, NO_CONTACT.key),
-        evidence=(Evidence("message:1", "customer_claim", "payment_not_made"),),
+        evidence=(
+            Evidence("message:1", "customer_claim", "payment_not_made"),
+            Evidence("message:2", kind, value),
+            Evidence("message:3", other, "upi" if other == "named_method" else "today"),
+        ),
     )
-    for reason in ("customer_named_method", "customer_named_time"):
-        ruled = adjudicate(
-            json.dumps({"option": FIXED.key, "reasons": [reason], "evidence_ids": ["message:1"]}),
+
+    def ruled(*cited: str, reasons: tuple[str, ...] = (reason,)) -> Ruling:
+        return adjudicate(
+            json.dumps({"option": FIXED.key, "reasons": reasons, "evidence_ids": cited}),
             packet,
             by_table_ppm=(ONE, 0),
             enough=(True, False),
             floor_ppm=FLOOR_PPM,
-        )
-        assert ruled.ruling is Ruling.ACCEPTED
+        ).ruling
+
+    assert ruled("message:1") is Ruling.REASON_WITHOUT_EVIDENCE
+    assert ruled("message:3") is Ruling.REASON_WITHOUT_EVIDENCE
+    assert ruled("message:1", reasons=("cause_fits_hint", reason)) is Ruling.REASON_WITHOUT_EVIDENCE
+    assert ruled("message:2") is ruled("message:1", "message:2") is Ruling.ACCEPTED
+    assert ruled("message:1", reasons=("cause_fits_hint",)) is Ruling.ACCEPTED
 
 
 def test_four_places_are_full_before_the_other_way_comes() -> None:

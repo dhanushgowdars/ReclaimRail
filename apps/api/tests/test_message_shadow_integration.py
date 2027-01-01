@@ -206,11 +206,14 @@ assert OTHER_MODEL is not None
         {"gate": Gate.OWNER},
         {"gate": Gate.QUALITY},
         {"version": OTHER_MODEL.version},
-        {"version": "single_call/p2+v1:groq:openai/gpt-oss-120b"},
-        {"version": "single_call/p2+v2:groq:openai/gpt-oss-20b"},
-        {"version": "p2+v2:groq:openai/gpt-oss-120b"},
+        {"version": "single_call/p2+v1:groq:openai/gpt-oss-120b:4096"},
+        {"version": "single_call/p2+v2:groq:openai/gpt-oss-20b:4096"},
+        {"version": "p2+v2:groq:openai/gpt-oss-120b:4096"},
+        # The reader of December 2026, with half the room for an answer, and one with less.
+        {"version": "single_call/p2+v2:groq:openai/gpt-oss-120b"},
+        {"version": "single_call/p2+v2:groq:openai/gpt-oss-120b:512"},
         # The privacy step before T-170: what a model is sent has changed since.
-        {"version": "single_call/p1+v2:groq:openai/gpt-oss-120b"},
+        {"version": "single_call/p1+v2:groq:openai/gpt-oss-120b:4096"},
     ],
     ids=str,
 )
@@ -219,8 +222,8 @@ async def test_a_gate_of_another_part_kind_or_reader_does_not_count(
 ) -> None:
     settings = everything_set()
     version = reader(settings).version
-    assert version == "single_call/p2+v2:groq:openai/gpt-oss-120b", (
-        "privacy step, instructions, provider and model"
+    assert version == "single_call/p2+v2:groq:openai/gpt-oss-120b:4096", (
+        "privacy step, instructions, provider, model and room for the answer"
     )
     outside = reader(settings, passed(**({"version": version} | wrong)))
     await choose(shop, outside)
@@ -408,12 +411,12 @@ def test_settings_that_were_changed_later_do_not_get_a_reader_either(
         {"groq_api_key": None},
         # Too long to be stored, so no gate could name it. The last one is one letter over.
         {"customer_message_ai_model": "x" * 70},
-        {"customer_message_ai_model": "x" * 54},
+        {"customer_message_ai_model": "x" * 49},
     ):
         settings = everything_set().model_copy(update=changes)
         assert reader_from(settings) is None
         assert installed_reader(AIPart.MESSAGE_READER, settings) is None
-    longest = everything_set().model_copy(update={"customer_message_ai_model": "x" * 53})
+    longest = everything_set().model_copy(update={"customer_message_ai_model": "x" * 48})
     assert len(reader(longest).reader.version) == 64
     assert "stays off" in caplog.text and KEY not in caplog.text
 

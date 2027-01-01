@@ -1,6 +1,7 @@
 """The steps of the experiment, in order. None of them asks a model. README.md explains them.
 
 python -m studies.ai_headroom.reading_experiment rehearse           everything with invented people
+python -m studies.ai_headroom.reading_experiment kit FOLDER         Excel files for the writers
 python -m studies.ai_headroom.reading_experiment cards FOLDER       one table for each language
 python -m studies.ai_headroom.reading_experiment messages FOLDER    messages in, first table out
 python -m studies.ai_headroom.reading_experiment payments FOLDER    readings in, second table out
@@ -10,12 +11,15 @@ python -m studies.ai_headroom.reading_experiment before FOLDER --seal SEAL
 python -m studies.ai_headroom.reading_experiment timing FOLDER --seal SEAL --plan P --answers A
 python -m studies.ai_headroom.reading_experiment report FOLDER --seal SEAL --plan P --answers A
 
-The folder stands outside every repository. Only counts are printed.
+The folder stands outside every repository. Only counts and names of files are printed. In a folder
+made by ``kit`` every step first takes the Excel files in ``returned`` and then puts the next ones
+into ``send``.
 """
 
 import argparse
 import asyncio
 import json
+import sys
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
@@ -23,12 +27,13 @@ from typing import Any, Final
 
 from app.evaluation.messages.compare_plan import load_plan
 from app.evaluation.missed_stops.external import ExternalSetError
-from studies.ai_headroom.reading_experiment import people, workload
+from studies.ai_headroom.reading_experiment import kit, people, workload
 from studies.ai_headroom.reading_experiment.arms import Arm, decide_all
 from studies.ai_headroom.reading_experiment.rehearsal import rehearse
 from studies.ai_headroom.reading_experiment.run import NotReadyError, report, report_before
 
 STEPS: Final = {
+    "kit": kit.write_kit,
     "cards": people.write_cards,
     "messages": people.write_messages,
     "payments": people.write_payments,
@@ -73,7 +78,10 @@ def main(arguments: Sequence[str] | None = None) -> None:
             step.add_argument("--plan", type=Path, required=True)
             step.add_argument("--answers", type=Path, required=True)
     chosen = parser.parse_args(arguments)
+    sent: list[str] = []
     try:
+        if chosen.step not in {"rehearse", "kit", "cards"}:
+            kit.take(chosen.folder)
         if chosen.step == "rehearse":
             with tempfile.TemporaryDirectory() as folder:
                 found = asyncio.run(rehearse(Path(folder)))
@@ -87,8 +95,13 @@ def main(arguments: Sequence[str] | None = None) -> None:
                 if chosen.step == "before"
                 else _after_a_run(chosen, sealed)
             )
+        if chosen.step not in {"rehearse", "kit", "cards"}:
+            sent = kit.give(chosen.folder)
     except (ExternalSetError, NotReadyError) as wrong:
         raise SystemExit(str(wrong)) from None
+    if sent:
+        # The seal is printed alone, because its output is saved as it is.
+        print("Ready in 'send': " + ", ".join(sent), file=sys.stderr)
     print(json.dumps(found, ensure_ascii=False, indent=1))
 
 

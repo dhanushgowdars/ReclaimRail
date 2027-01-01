@@ -221,6 +221,10 @@ def write_messages(folder: Path) -> dict[str, int]:
         raise ExternalSetError("Two messages belong to the same card")
     # Mixed by the words themselves: neighbours and numbers tell nothing about the card.
     written.sort(key=lambda item: hashlib.sha256(item[1].encode()).hexdigest())
+    # One person may write two tables.
+    authors = list({person["name"]: _who(person) for person in writers}.values())
+    if any(_who(person) not in authors for person in writers):
+        raise ExternalSetError("people.csv: one writer is inside and outside the project")
     messages = [
         {
             "id": f"x-{number}",
@@ -235,7 +239,7 @@ def write_messages(folder: Path) -> dict[str, int]:
         place / "messages.json",
         {
             "version": "reading-experiment-v1",
-            "authors": [_who(person) for person in writers],
+            "authors": authors,
             "messages": messages,
         },
     )

@@ -4,10 +4,12 @@ import asyncio
 import csv
 import json
 import shutil
+import zipfile
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 
 import pytest
 
@@ -15,7 +17,7 @@ from app.evaluation.messages import live
 from app.evaluation.messages.compare_plan import is_approved, load_plan, missing_before_a_run
 from app.evaluation.missed_stops.external import ExternalSetError
 from studies.ai_headroom.reading_experiment import __main__ as command
-from studies.ai_headroom.reading_experiment import people
+from studies.ai_headroom.reading_experiment import excel, kit, people
 from studies.ai_headroom.reading_experiment.arms import Arm, decide, way_named
 from studies.ai_headroom.reading_experiment.cards import (
     LANGUAGES,
@@ -302,3 +304,180 @@ def test_the_commands_print_counts_and_no_trace(
     assert json.loads(capsys.readouterr().out) == {"english": 44, "hindi": 44, "hinglish": 44}
     with pytest.raises(SystemExit, match="exists already"):
         command.main(["cards", str(tmp_path)])
+
+
+# --- The Excel files. ---------------------------------------------------------------------------
+
+_BACK: dict[str, dict[str, str]] = {
+    "says": {code.value: name for name, code in kit.SAYS.items()},
+    "step": {code.value: name for name, code in kit.STEPS.items()},
+    "payment": {"none": kit.NO_SINGLE},
+    "sure": {"yes": "Yes", "no": "No"},
+    "way": {"upi": "UPI", "card": "Card", "netbanking": "Net banking", "wallet": "Wallet"},
+}
+
+
+def _returned(folder: Path, name: str, layout: kit.Layout, table: str) -> None:
+    """A person filled it in: what the rehearsal has as a table, chosen from the lists."""
+    rows = []
+    for row in people.read_table(table_of(folder) / table, layout.table):
+        says = row.pop("says", "").split()
+        shown = {**row, **dict(zip(("says", "says_2", "says_3"), says, strict=False))}
+        rows.append(
+            [
+                _BACK.get(field.split("_")[0], {}).get(shown.get(field, ""), shown.get(field, ""))
+                for field in layout.fields
+            ]
+        )
+    excel.write(
+        folder / "returned" / f"{name}.xlsx", layout.columns, rows, title="", instructions=()
+    )
+
+
+def table_of(folder: Path) -> Path:
+    return folder.parent / "invented"
+
+
+@pytest.fixture
+def kit_folder(finished: Path, tmp_path: Path) -> Path:
+    shutil.copytree(finished, tmp_path / "invented")
+    kit.write_kit(tmp_path / "kit")
+    return tmp_path / "kit"
+
+
+def test_every_story_goes_to_exactly_one_writer() -> None:
+    tables = [kit.writer_rows(number) for number in range(1, kit.WRITER_TABLES + 1)]
+    told = [row["card"] for table in tables for row in table]
+    assert sorted(told) == sorted(card.id for card in CARDS)
+    assert {len(table) for table in tables} == {22}
+    assert all(len({row["language"] for row in table}) == 1 for table in tables)
+
+
+def test_the_kit_shows_no_technical_word(tmp_path: Path) -> None:
+    kit.write_kit(tmp_path)
+    for path in (tmp_path / "send").glob("*.xlsx"):
+        with zipfile.ZipFile(path) as book:
+            for name in book.namelist():
+                ElementTree.fromstring(book.read(name))
+            shown = " ".join(
+                "".join(ElementTree.fromstring(book.read(f"xl/worksheets/sheet{n}.xml")).itertext())
+                for n in (1, 2, 3)
+            )
+        for word in ("csv", "JSON", "pay_", "go_on", "paid_elsewhere", "model"):
+            assert word not in shown, (path.name, word)
+    with pytest.raises(ExternalSetError, match="exists already"):
+        kit.write_kit(tmp_path)
+
+
+def test_the_whole_way_with_excel_files(
+    kit_folder: Path, finished: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The same answers through Excel give the same cases as through tables."""
+    helpers = [
+        {**row, "name": f"Helper {row['file'][:-4]}", "belongs_to_the_project": "No"}
+        for row in kit._helper_rows()
+    ]
+    for row in helpers:
+        row["minutes"] = "90" if row["role"] in people.READERS else ""
+    (kit_folder / "people.xlsx").unlink()
+    excel.write(
+        kit_folder / "people.xlsx",
+        kit.HELPERS.columns,
+        excel.rows_of(helpers, people.PEOPLE),
+        title="",
+        instructions=(),
+    )
+    said = {
+        row["card"]: row["message"]
+        for path in finished.glob("writer-*.csv")
+        for row in people.read_table(path, people.WRITTEN)
+    }
+    for number in range(1, kit.WRITER_TABLES + 1):
+        rows = [row | {"message": said[row["card"]]} for row in kit.writer_rows(number)]
+        excel.write(
+            kit_folder / "returned" / f"writer-{number}.xlsx",
+            kit.WRITER.columns,
+            excel.rows_of(rows, people.WRITTEN),
+            title="",
+            instructions=(),
+        )
+
+    command.main(["messages", str(kit_folder)])
+    assert "reader-1-words.xlsx, reader-2-words.xlsx" in capsys.readouterr().err
+    for role in people.READERS:
+        _returned(kit_folder, f"{role}-words", kit.WORDS, f"{role}.csv")
+    command.main(["payments", str(kit_folder)])
+    for role in people.READERS:
+        _returned(kit_folder, f"{role}-payments", kit.PAYMENTS, f"decided-{role}.csv")
+    command.main(["decisions", str(kit_folder)])
+    assert (kit_folder / "send" / "third.xlsx").exists()
+    _returned(kit_folder, "third", kit.THIRD, "decided-third.csv")
+    command.main(["decisions", str(kit_folder)])
+    capsys.readouterr()
+    command.main(["seal", str(kit_folder)])
+    printed = capsys.readouterr()
+    assert json.loads(printed.out) == people.seal_all(kit_folder)
+
+    def answers(folder: Path) -> list[Any]:
+        return [(c.id, c.card, c.text, c.readings, c.right) for c in people.collect(folder).cases]
+
+    assert answers(kit_folder) == answers(finished)
+
+
+def _practice(path: Path, *rows: list[str]) -> list[dict[str, str]]:
+    layout = kit.WORDS
+    excel.write(path, layout.columns, rows, title="", instructions=())
+    ours = people_rows()
+    return kit._back(path, layout, ours, key="id")
+
+
+def people_rows() -> list[dict[str, str]]:
+    return [
+        {"id": "x-1", "language": "hindi", "message": "पैसे कट गए"},
+        {"id": "x-2", "language": "english", "message": "I  paid\ntwice"},
+    ]
+
+
+FIRST = ["x-1", "Hindi", "पैसे कट गए", "Money left my account", "", "", "Yes", "₹1,249.00", "UPI"]
+SECOND = ["x-2", "English", "I paid twice", "I have paid", "Stop writing to me", "", "no", "", ""]
+
+
+def test_small_habits_of_people_and_programs_do_no_harm(tmp_path: Path) -> None:
+    """Another order, an amount with a sign, spaces that a program changed."""
+    one, two = _practice(tmp_path / "a.xlsx", SECOND, FIRST)
+    assert (one["says"], one["sure"], one["amount"], one["way"]) == (
+        "debited",
+        "yes",
+        "1,249",
+        "upi",
+    )
+    assert (two["says"], two["sure"]) == ("paid stop", "no")
+    assert two["message"] == "I  paid\ntwice"
+    assert kit._time("0.586921296296296") == "14:05:10" and kit._time("9:05:10") == "9:05:10"
+
+
+@pytest.mark.parametrize(
+    ("rows", "why"),
+    [
+        ([FIRST], "1 rows are missing"),
+        ([FIRST, FIRST, SECOND], "row 3: this row is there twice"),
+        ([FIRST, [*SECOND[:2], "secret words", *SECOND[3:]]], "row 3: something outside yellow"),
+        ([FIRST, [*SECOND[:3], "", *SECOND[4:]]], "row 3: 'The customer says' is empty"),
+    ],
+)
+def test_a_problem_names_the_row_and_no_words(
+    tmp_path: Path, rows: list[list[str]], why: str
+) -> None:
+    with pytest.raises(ExternalSetError, match=why) as wrong:
+        _practice(tmp_path / "a.xlsx", *rows)
+    assert "secret" not in str(wrong.value)
+
+
+def test_a_file_that_is_none_of_ours_is_refused(kit_folder: Path) -> None:
+    target = kit_folder / "returned" / "writer-1.xlsx"
+    target.write_bytes(b"no Excel file")
+    with pytest.raises(ExternalSetError, match="not the Excel file"):
+        kit.take(kit_folder)
+    target.rename(kit_folder / "returned" / "writer-1 (1).xlsx")
+    with pytest.raises(ExternalSetError, match="another name"):
+        kit.take(kit_folder)

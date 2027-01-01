@@ -64,28 +64,23 @@ the same sheet filled by rules would save.
 
 ## 4. The way, step by step
 
-The owner runs this on their own computer, in `apps/api`. The folder stands outside every repository and no AI opens it.
-The instructions for the people are in [`VOLUNTEERS.md`](VOLUNTEERS.md).
+The owner asks the people and runs every step on their own computer. The folder stands outside every repository and no AI
+opens it. Everything for the owner, with the texts for WhatsApp, is in [`VOLUNTEERS.md`](VOLUNTEERS.md). What the people
+read stands in [`texts.py`](texts.py) and in the first sheet of their Excel file.
 
-```powershell
-uv run python -m studies.ai_headroom.reading_experiment cards C:\reading-experiment
-```
-
-Split the three tables among the writers. Then write `people.csv` with the columns `role, name, file, minutes,
-belongs_to_the_project`. Roles: `writer` (several), `reader-1`, `reader-2`, `third`, `timed-1`, `timed-2`. `file` is the
-table that this person returns, `minutes` is for the readers only, the last column is `yes` or `no`.
-
-| Command | Needs | Makes |
+| Command | Takes from `returned` | Puts into `send` |
 | --- | --- | --- |
-| `messages` | the tables of the writers | `to-read.csv`, a copy for each reader |
-| `payments` | both first tables | `to-decide.csv`, a copy for each reader, returned as `decided-reader-1.csv` and `decided-reader-2.csv` |
-| `decisions` | both second tables | `to-settle.csv` for the third person, returned as `decided-third.csv`. Run it again then |
-| `seal` | all | digests and counts, no words. This output is committed before anything is compared |
-| `before` | the seal | rules against people. **It decides whether a model is worth asking** |
+| `kit` | - | six tables for writers, two to practise, and `people.xlsx` beside them |
+| `messages` | the tables of the writers | the first table for both readers |
+| `payments` | both first tables | the second table for both readers, now with the payments |
+| `decisions` | both second tables | a table for the third person. Run it again when that is back |
+| `seal` | all | nothing. It prints digests and counts, no words. This output is committed before anything is compared |
+| `before` | with `--seal` | nothing. Rules against people. **It decides whether a model is worth asking** |
 
-After a run that the owner approved: `timing` makes the sheets for the two people with a clock (returned as `timed-1.csv`
-and `timed-2.csv`), and `report` compares everything with the gates. Nothing is written over, and a changed table no longer
-fits its seal.
+After a run that the owner approved: `timing` makes the tables for the two people with a clock, and `report` compares
+everything with the gates. Our own tables are never written over, and a changed answer no longer fits its seal.
+
+The third person sees that two people disagree, and not what they said. So no answer is suggested.
 
 ## 5. The run that could be approved later
 

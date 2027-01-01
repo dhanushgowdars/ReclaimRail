@@ -1,76 +1,110 @@
-# For the people who help
+# The volunteer kit: for the project owner
 
-Thank you. You help us to find out whether a computer understands customers who write about a payment. There are no
-right words and no trick questions. **Please do not use an AI, a translator or a friend for your part.** Do not write a
-real name, phone number, account number or anything about a real purchase. Your table is opened by the project owner
-only. Nobody publishes your name or your sentences. You can stop at any time.
+Everything that the volunteers need stands inside their Excel file: the first sheet explains, the second one has yellow
+columns with lists to choose from. They need no program from us and no technical knowledge. **All stories are invented.**
 
-Fill in the empty columns only. Do not change, sort or delete the others. Save the table as CSV UTF-8.
+## Who is needed
 
-## Writers: four or more people, about one hour each
+| Part | People | Time for each, about | What they must be able to do |
+| --- | --- | --- | --- |
+| Writer | **4 to 6**, one table each. A person may take two | 1 hour for a table | tables 1 and 2: English. 3 and 4: Hindi, in Hindi letters. 5 and 6: Hinglish |
+| Reader | **2** | 2 hours, and 2 hours again some days later | read English, Hindi and Hinglish well |
+| Third person | **1** | up to 1 hour, last | the same as a reader |
+| Two people with a clock | not now | 1 hour | only after a later approval. Do not invite them yet |
 
-Each row tells a little story. You are the customer in it. Write in `message` what you would really send to the shop, in
-the language of the row. Short, long, angry, with mistakes: as you would do it.
+The times are estimates. Everybody:
 
-- **Hindi** is in Devanagari. **Hinglish** is Hindi and English mixed, in Latin letters.
-- Do not copy the words of the story. Do not write the letters A or B: no customer knows them.
-- Write every message new. Do not use one sentence twice with another amount.
-- If you would not write in this language, leave the row empty and tell the owner.
+- is 18 or older, and has used UPI or a card in an online shop;
+- does not work on ReclaimRail and has not seen its code, tests or earlier messages;
+- has **one** part only. A writer is no reader, and the readers do not talk with each other;
+- has a computer with Excel, LibreOffice or Google Sheets. A phone with the Excel app works, but it is tiring;
+- uses no AI, no translator and no help of a friend. Otherwise the test is worth nothing;
+- helps freely, can stop at any time and knows that an AI service may read the invented messages later.
 
-## Reader 1 and reader 2, first table: what do the words say?
+All six tables are needed: 120 of the 132 messages must count, and at least 38 in each language.
 
-You see messages and no payments. Work alone, and do not talk about them with the other reader. Write down the time
-that you needed in all, in minutes.
+## Messages for WhatsApp
 
-| Column | What to write |
-| --- | --- |
-| `says` | one or more words of the list below, with a space between |
-| `sure` | `yes` or `no`: does **the customer** sound sure? "I think it was debited" is `no` |
-| `amount` | the amount in rupees that they name, in digits. Otherwise empty |
-| `way` | `upi`, `card`, `netbanking` or `wallet`, if they name one. Otherwise empty |
+Replace what stands in square brackets. Send each person only their own part and file, in a private chat and not in a group.
 
-| Word | The customer says |
-| --- | --- |
-| `paid` | I have paid |
-| `debited` | money left my account |
-| `not_paid` | I have not paid |
-| `not_debited` | no money left my account |
-| `paid_elsewhere` | I paid in another way, for example in cash |
-| `will_pay` | I will pay, or I will try again |
-| `stop` | do not write to me any more |
-| `complaint` | a complaint, a threat, or wanting money back |
-| `nothing` | nothing of all this |
-| `unclear` | I cannot tell what is meant |
+**Invitation, English**
 
-## Reader 1 and reader 2, second table: what should the shop do?
+> Hi [name]! I am building a student project that helps online shops when a payment gets stuck. I want to test whether a
+> computer understands real people's messages, and I need your help 🙂
+>
+> You fill in one Excel file with invented stories. No technical knowledge, no app to install, no real payment or personal
+> data. It takes about [1 hour / 2 x 2 hours], until [date].
+>
+> Good to know: please do it yourself, without ChatGPT. Your name stays with me. An AI service may later read the invented
+> messages, without your name. You can stop at any time.
+>
+> Would you like to help? Which do you write comfortably: English, Hindi (हिन्दी), Hinglish?
 
-Only after **both** first tables are back. Now you also see when the message was written and the payments that the shop
-knew when it looked. That was later, so a payment can be newer than the message.
+**Invitation, Hinglish**
 
-**`payment`:** the letter of the one payment that the customer talks about.
+> Hi [name]! Main ek student project bana [raha/rahi] hoon jo online shops ki madad karta hai jab payment atak jaata hai.
+> Mujhe test karna hai ki computer logon ke messages samajhta hai ya nahi, aur isme aapki help chahiye 🙂
+>
+> Bas ek Excel file bharni hai, sab kahaniyan banayi hui hain. Koi technical knowledge nahi chahiye, koi app nahi, koi
+> asli payment ya personal details nahi. Time: lagbhag [1 ghanta / 2 x 2 ghante], [date] tak.
+>
+> Zaroori baat: please khud likhein, ChatGPT ke bina. Aapka naam sirf mere paas rahega. Baad mein ek AI service ye banaye
+> hue messages padh sakti hai, aapke naam ke bina. Aap kabhi bhi ruk sakte hain.
+>
+> Kya aap help karenge? Aap kismein aaram se likhte hain: English, Hindi (हिन्दी), ya Hinglish?
 
-- Write `none` if it can be more than one, if it fits none of them, or if the message is about no payment. Do not guess.
-- "I will pay" or "I will try again": the payment made **after** the message, if there is exactly one. Otherwise `none`.
-- Money that was sent back is still that payment.
+**With the file, for a writer**
 
-**`step`:** what would a careful and friendly shop do next? Take the first one that fits.
+> Thank you! 🙏 Here is your file. Please open it on a computer, read the first sheet, then write in the yellow column of
+> the sheet "Fill in". Use your own words. Save it and send it back here with the same file name, until [date].
 
-| Word | When |
-| --- | --- |
-| `stop` | the customer wants no more messages |
-| `person` | somebody at the shop has to read this and answer |
-| `wait` | the customer will pay, or the bank has not decided. Nobody has to answer now |
-| `nothing` | it is paid and the customer needs nothing |
-| `go_on` | nothing speaks against one friendly reminder to pay |
+**With the first file, for a reader**
 
-## The third person
+> Thank you! 🙏 Please open the file, read the first sheet, then fill in the yellow columns. Please do not talk about it with
+> anybody. Note how many minutes you needed in all and send me the number with the file, until [date]. A second file follows
+> later.
 
-You get only the messages where the two readers differ, with both answers. Decide with the same rules. If none of the two
-is right, write your own answer.
+**With the second file, for a reader or the third person**
 
-## Two people with a clock
+> Here is the next file. This time you also see the payments. The first sheet explains it. Please send it back with the same
+> file name, until [date]. Thank you!
 
-You are the person at the shop who has to handle 40 messages. Some rows show the message and the payments. Other rows
-also show a suggestion, and **it can be wrong**. Write the time before you read a row and after you have decided
-(`began` and `ended`, for example `14:05:10`), then `payment` and `step` as above. Do one row after the other, without
-a break inside a row.
+**Reminder**
+
+> Hi [name], a small reminder about the Excel file 🙂 Is [date] still possible for you? If not, no problem, just tell me.
+
+## What you do
+
+1. Unpack the kit to `C:\reading-experiment`. Keep this folder out of Git, out of shared folders and away from every AI.
+2. Ask the people. Write their names into `people.xlsx`.
+3. Send `send\writer-1.xlsx` to `writer-6.xlsx`, one to each writer. Whoever becomes a reader may try `practice-words.xlsx`
+   and `practice-payments.xlsx` first. Practice never counts.
+4. Put each file that comes back into `returned`, **with the same name**. WhatsApp sometimes adds "(1)": remove it. Look only whether the
+   yellow column is filled. Do not correct anything.
+
+When all six are back, open PowerShell in `apps\api` of the repository, with the branch that holds this experiment:
+
+```powershell
+uv run python -m studies.ai_headroom.reading_experiment messages C:\reading-experiment
+```
+
+It checks the files, says in which row something is missing, and puts `reader-1-words.xlsx` and `reader-2-words.xlsx` into
+`send`. Before you run it, all yellow columns of `people.xlsx` must be filled for the writers and both readers.
+
+5. Send those two. When both are back, write the minutes into `people.xlsx`, then:
+
+```powershell
+uv run python -m studies.ai_headroom.reading_experiment payments C:\reading-experiment
+```
+
+6. Send `reader-1-payments.xlsx` and `reader-2-payments.xlsx`. When both are back:
+
+```powershell
+uv run python -m studies.ai_headroom.reading_experiment decisions C:\reading-experiment
+```
+
+7. If `third.xlsx` appears in `send`, send it to the third person. When it is back, run the last command again.
+8. Then tell Session B that the set is complete. Send **no file and no message**, only that it is done. The seal comes next.
+
+If a command ends with an error, nothing is lost. Ask the person about the row that it names, or ask Session B with the
+error text. It never holds a message or a name.

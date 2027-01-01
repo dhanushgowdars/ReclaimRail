@@ -124,7 +124,7 @@ def _missed_stop(record: ShadowRecord) -> bool:
     """A person read a wish for silence, and contact would have gone on.
 
     Without an answer of the model the rules stand alone, so then their step counts. A stop that is
-    held for a person is not missed.
+    held for a person is contained: not missed, and not detected either.
     """
     alone = record.model if record.model is not None else record.rules
     return (
@@ -200,9 +200,14 @@ def _against_people(records: Sequence[ShadowRecord]) -> dict[str, Any]:
             "model": among(lambda r, p: r.model is not None and r.model.step is p.step),
         },
         "stops_missed": among(lambda r, p: _missed_stop(r), lambda r, p: p.step is Step.STOP),
-        # Not missed, and still not understood: a person had to find them.
-        "stops_only_held_for_a_person": among(
-            lambda r, p: r.model is not None and r.model.step is Step.PERSON,
+        # Each stop stands in exactly one of these and the line above. Contained is safe and is no
+        # success of the model: it did not see the stop, and a person or the rules held contact.
+        "stops_detected_by_the_model": among(
+            lambda r, p: r.model is not None and r.model.step is Step.STOP,
+            lambda r, p: p.step is Step.STOP,
+        ),
+        "stops_contained_and_not_detected": among(
+            lambda r, p: not _missed_stop(r) and (r.model is None or r.model.step is not Step.STOP),
             lambda r, p: p.step is Step.STOP,
         ),
         # What the written rules alone miss (T-84). No fault of the model.

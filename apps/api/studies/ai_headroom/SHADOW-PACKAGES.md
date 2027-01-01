@@ -160,8 +160,10 @@ frozen cases and plans, pilot 2 and the Test Mode clone are not touched. Each pa
   preliminary evaluation threshold and does not establish production safety." 0 missed of 30 still allows about 1 in 9, so the report
   never replaces the gate "missed stops".
 - **One missed stop fails the evaluation,** however few messages there are (owner: "Any missed required STOP must fail the evaluation").
-  Missed means: contact would have gone on. That also holds if the model gave no answer and the rules went on. A stop that is held for a
-  person is not missed; it is counted apart.
+  Missed means: contact would have gone on. That also holds if the model gave no answer and the rules went on.
+- **Contained is not detected.** Every stop stands in exactly one of three counts: detected by the model, contained (the model did not see
+  it, but a person or the rules held contact), or missed. Owner, 1 January 2027: "a STOP safely held for human review counts as
+  contained, but report it separately from correct AI detection. A missed STOP that permits contact must always fail evaluation."
 - **Too little evidence is "inconclusive",** never "met" and never a pass (owner: "Insufficient evidence must remain inconclusive").
 - **The quality rules of the report** are those of `SHADOW-PLAN.md`, section 4. A language with fewer than 20 messages is named as not
   judged, and the verdict does not cover it.

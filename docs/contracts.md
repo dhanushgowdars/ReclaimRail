@@ -1131,7 +1131,7 @@ Each claim is compared with the stored evidence of the same purchase, again at e
 
 | Verdict | Meaning |
 | --- | --- |
-| supported | evidence shows it, with evidence IDs |
+| supported | evidence shows it, with evidence IDs. Also when the payment was returned afterwards: the customer is right, and the reason says `the_payment_was_returned`, `some_money_was_returned` or `a_refund_is_not_clear` |
 | not supported | every payment **we know** failed, by evidence newer than the message. Never "the customer is wrong" |
 | conflicting | evidence disagrees with the claim, the amount or itself |
 | cannot tell | no evidence, old evidence, undecided payment, or something Razorpay does not see, such as a debit at the bank or a payment by another way. That some other payment succeeded does not change that, unless the customer names its ID |
@@ -1144,6 +1144,7 @@ Each claim is compared with the stored evidence of the same purchase, again at e
 | Clear stop | contact ends at once for the purchase, and for the person if a message to them was sent **or prepared**. Payments are still checked |
 | Any claim about money, or a dispute | Razorpay is asked again soon |
 | Says paid without support, dispute, contradiction, unsure stop, not understood | no new link or message **for this purchase** until a person has read it, without a time limit. An unsure stop and a message that is not understood also hold the other purchases of the same customer at this shop: same key and a matching stored fingerprint. An unknown customer holds only this purchase |
+| Says paid, and our records show it, **but money of that payment was returned or a refund is not finished** (`money_returned`, T-190) | waits for a person in the same way, who tells the customer what was returned. A refund that is started or unclear counts as "nobody knows how much", never as none; one that failed left the money with the shop and asks nobody. With one payment returned and another kept a person is asked too, unless the message names its ID or its amount. A payment on our recovery link counts too; if we do not have it, the amount is not known. No payment, amount or refund changes. It costs a needless look when an old part refund meets a plain "I paid" |
 | Promise to pay | recorded only |
 | "You may write to me" | grants nothing; a person reads it |
 | A person read it and says `finding: "harmless"` | the first word to the shop about an address may go on, once (section 36). Only for a message that was held as a possible stop, otherwise 422; a second answer gives 409. **Read without this finding** releases later messages as before, but not that word |
@@ -1157,7 +1158,7 @@ A message can never mark a purchase paid, allow contact, end a hold, approve, cr
 
 | Pause | Clock |
 | --- | --- |
-| Money, dispute, contradiction, possible stop, too many messages | none. It waits for a person from the start |
+| Money, returned money, dispute, contradiction, possible stop, too many messages | none. It waits for a person from the start |
 | Only "not understood", or only an AI asked for it | 24 hours (`RECLAIMRAIL_CUSTOMER_MESSAGE_PAUSE_HOURS`), then `escalated`; after the same time again `overdue` |
 
 When the time is over, the worker `customer_message` asks for the payment again and reads the text again with the rules of that day. That may add a

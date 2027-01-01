@@ -3343,3 +3343,23 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 
 - **The saved pilot with the changed files:** raw answers unchanged by hash, and its report is rebuilt exactly. No case, label, criterion or raw file was touched, and no model was asked.
 - The whole run on the joined branch: GitHub Actions, on the page of the pull request.
+
+## 1 January 2027: paid, and the money went back (T-190, session A)
+
+**Start:** owner, 1 January 2027 (`DEC-304`). Base: `main` at `aa51f15`, later `029de1f` with 77 and 78 joined in. Branch `claude/awesome-brown-yuuv8k`, [81](https://github.com/dhanushgowdars/ReclaimRail/pull/81). Requirements F-13, AR-14. Agreed with session B, who found it. It depends on nothing that is open.
+
+| Payment | Before | Now |
+| --- | --- | --- |
+| returned in full | confirmed, nobody is asked | confirmed, "all of it was returned", a person |
+| returned in part | the same | confirmed, a person |
+| of our recovery link, returned | the same, or "may have paid" | as above |
+| refund started or unclear | the same | confirmed, how much is "not known", a person |
+| refund failed, or none | confirmed, nobody | unchanged |
+
+- **Reproduced:** the new tests on a copy of the code of `aa51f15`: the three refund cases give no reason for a person.
+- **Changed:** `claims.py`, `explanation.py`, `load_payment_facts`. A claim about money was compared with the success only. No migration, setting, payment truth, amount or stored answer changed.
+- **Results** (TEST, PostgreSQL, simulated Razorpay): 32 new tests; the files about messages, promises, refunds, receipts, decisions, guard, model readers and saved comparisons passed in parts. `ruff`, `mypy app`: clean.
+- **Review** by somebody who did not write it: an AI helper, with the real services. Six findings, all corrected and tested: a refunded payment **on our recovery link** was missed, because it belongs to an order of its own; the shop was told to announce a refund that was open, unclear or had failed later; in `assist` a refund of our records was called the finding of a model; an old row "refunded" without an amount asked nobody; an amount that names the kept payment was not used.
+- **Setup lines checked** (`AGENTS.md`): no setting, worker, migration, dependency or image. The new test file has a time in the list and runs in CI.
+
+**Not run:** Razorpay, a model, e-mail or SMS, the Test Mode run. Its clone was not touched. `PurchaseFacts.supports`, the frozen pilot and its label are unchanged. No page (`DEC-133`).

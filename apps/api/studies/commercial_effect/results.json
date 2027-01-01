@@ -1,0 +1,799 @@
+{
+ "label": "SIMULATION. Invented customers. It promises no income.",
+ "answers": {
+  "claimed": {
+   "1": true,
+   "2": true,
+   "3": false
+  },
+  "met_alone": {
+   "1": true,
+   "2": true,
+   "3": false
+  },
+  "harm_that_forbids_a_claim": [],
+  "numbers": {
+   "1": {
+    "average_per_set": 473675.17,
+    "range_95_percent": [
+     274785.36,
+     672564.97
+    ],
+    "sets_above_zero": 28
+   },
+   "2": {
+    "average_per_set": -33.2,
+    "range_95_percent": [
+     -36.65,
+     -29.75
+    ],
+    "sets_above_zero": 0
+   },
+   "3": {
+    "link_reminders_180": {
+     "average_per_set": 78791.33,
+     "range_95_percent": [
+      -117513.83,
+      275096.5
+     ],
+     "sets_above_zero": 14
+    },
+    "link_reminders_5": {
+     "average_per_set": -66549.93,
+     "range_95_percent": [
+      -189746.47,
+      56646.61
+     ],
+     "sets_above_zero": 4
+    }
+   }
+  },
+  "shown_without_a_claim": {
+   "no_outreach": {
+    "words": "more simulated money",
+    "average_per_set": 473675.17,
+    "range_95_percent": [
+     274785.36,
+     672564.97
+    ],
+    "sets_above_zero": 28
+   },
+   "link_reminders_180": {
+    "words": "no clear difference shown",
+    "average_per_set": 78791.33,
+    "range_95_percent": [
+     -117513.83,
+     275096.5
+    ],
+    "sets_above_zero": 14
+   },
+   "link_reminders_5": {
+    "words": "no clear difference shown",
+    "average_per_set": -66549.93,
+    "range_95_percent": [
+     -189746.47,
+     56646.61
+    ],
+    "sets_above_zero": 4
+   },
+   "order_reminders_180": {
+    "words": "no clear difference shown",
+    "average_per_set": 76477.6,
+    "range_95_percent": [
+     -118662.44,
+     271617.64
+    ],
+    "sets_above_zero": 14
+   },
+   "order_reminders_5": {
+    "words": "no clear difference shown",
+    "average_per_set": -70154.07,
+    "range_95_percent": [
+     -193019.63,
+     52711.5
+    ],
+    "sets_above_zero": 2
+   },
+   "todays_rules": {
+    "words": "more simulated money",
+    "average_per_set": 313322.2,
+    "range_95_percent": [
+     112402.82,
+     514241.58
+    ],
+    "sets_above_zero": 25
+   },
+   "rule_1_only": {
+    "words": "more simulated money",
+    "average_per_set": 117407.23,
+    "range_95_percent": [
+     49396.8,
+     185417.67
+    ],
+    "sets_above_zero": 29
+   },
+   "rule_2_only": {
+    "words": "more simulated money",
+    "average_per_set": 284556.3,
+    "range_95_percent": [
+     85060.05,
+     484052.55
+    ],
+    "sets_above_zero": 22
+   },
+   "historical_reclaimrail": {
+    "words": "more simulated money",
+    "average_per_set": 333768.73,
+    "range_95_percent": [
+     132689.57,
+     534847.9
+    ],
+    "sets_above_zero": 25
+   }
+  }
+ },
+ "totals": {
+  "no_outreach": {
+   "amount_minor": 1046863100,
+   "sales": 1427,
+   "kept_minor": 413645400,
+   "fees_minor": 10213356,
+   "message_cost_minor": 0,
+   "person_cost_minor": 40000,
+   "complaint_cost_minor": 45000,
+   "net_minor": 403347044,
+   "messages": 0,
+   "messages_without_permission": 0,
+   "messages_after_payment_known": 0,
+   "messages_after_payment_readable": 0,
+   "messages_after_payment_unknown": 0,
+   "messages_after_end": 0,
+   "customers_annoyed": 0,
+   "duplicate_captures": 3,
+   "duplicate_captures_by_recovery": 0,
+   "temporary_double_debits": 14,
+   "temporary_double_debits_by_recovery": 0,
+   "minutes_debited_twice": 55492.29,
+   "complaints": 3,
+   "paid_after_end": 1,
+   "person_tasks": 8,
+   "approvals_asked": 0,
+   "approvals_refused": 0,
+   "approvals_too_late": 0,
+   "approvals_without_answer": 0,
+   "person_minutes": 80,
+   "links": 0
+  },
+  "link_reminders_180": {
+   "amount_minor": 1046863100,
+   "sales": 1484,
+   "kept_minor": 425824900,
+   "fees_minor": 10502066,
+   "message_cost_minor": 64275,
+   "person_cost_minor": 50000,
+   "complaint_cost_minor": 15000,
+   "net_minor": 415193559,
+   "messages": 2571,
+   "messages_without_permission": 0,
+   "messages_after_payment_known": 0,
+   "messages_after_payment_readable": 0,
+   "messages_after_payment_unknown": 0,
+   "messages_after_end": 0,
+   "customers_annoyed": 123,
+   "duplicate_captures": 4,
+   "duplicate_captures_by_recovery": 1,
+   "temporary_double_debits": 19,
+   "temporary_double_debits_by_recovery": 5,
+   "minutes_debited_twice": 66673.81,
+   "complaints": 1,
+   "paid_after_end": 1,
+   "person_tasks": 10,
+   "approvals_asked": 0,
+   "approvals_refused": 0,
+   "approvals_too_late": 0,
+   "approvals_without_answer": 0,
+   "person_minutes": 100,
+   "links": 2106
+  },
+  "link_reminders_5": {
+   "amount_minor": 1046863100,
+   "sales": 1499,
+   "kept_minor": 430355600,
+   "fees_minor": 10665003,
+   "message_cost_minor": 66800,
+   "person_cost_minor": 55000,
+   "complaint_cost_minor": 15000,
+   "net_minor": 419553797,
+   "messages": 2672,
+   "messages_without_permission": 0,
+   "messages_after_payment_known": 0,
+   "messages_after_payment_readable": 0,
+   "messages_after_payment_unknown": 1,
+   "messages_after_end": 0,
+   "customers_annoyed": 126,
+   "duplicate_captures": 5,
+   "duplicate_captures_by_recovery": 2,
+   "temporary_double_debits": 17,
+   "temporary_double_debits_by_recovery": 3,
+   "minutes_debited_twice": 61979.43,
+   "complaints": 1,
+   "paid_after_end": 1,
+   "person_tasks": 11,
+   "approvals_asked": 0,
+   "approvals_refused": 0,
+   "approvals_too_late": 0,
+   "approvals_without_answer": 0,
+   "person_minutes": 110,
+   "links": 2240
+  },
+  "order_reminders_180": {
+   "amount_minor": 1046863100,
+   "sales": 1485,
+   "kept_minor": 425890400,
+   "fees_minor": 10503079,
+   "message_cost_minor": 64350,
+   "person_cost_minor": 45000,
+   "complaint_cost_minor": 15000,
+   "net_minor": 415262971,
+   "messages": 2574,
+   "messages_without_permission": 0,
+   "messages_after_payment_known": 0,
+   "messages_after_payment_readable": 0,
+   "messages_after_payment_unknown": 0,
+   "messages_after_end": 0,
+   "customers_annoyed": 123,
+   "duplicate_captures": 3,
+   "duplicate_captures_by_recovery": 0,
+   "temporary_double_debits": 20,
+   "temporary_double_debits_by_recovery": 6,
+   "minutes_debited_twice": 75181.09,
+   "complaints": 1,
+   "paid_after_end": 1,
+   "person_tasks": 9,
+   "approvals_asked": 0,
+   "approvals_refused": 0,
+   "approvals_too_late": 0,
+   "approvals_without_answer": 0,
+   "person_minutes": 90,
+   "links": 0
+  },
+  "order_reminders_5": {
+   "amount_minor": 1046863100,
+   "sales": 1501,
+   "kept_minor": 430457800,
+   "fees_minor": 10664029,
+   "message_cost_minor": 66850,
+   "person_cost_minor": 50000,
+   "complaint_cost_minor": 15000,
+   "net_minor": 419661921,
+   "messages": 2674,
+   "messages_without_permission": 0,
+   "messages_after_payment_known": 0,
+   "messages_after_payment_readable": 0,
+   "messages_after_payment_unknown": 1,
+   "messages_after_end": 0,
+   "customers_annoyed": 125,
+   "duplicate_captures": 3,
+   "duplicate_captures_by_recovery": 0,
+   "temporary_double_debits": 19,
+   "temporary_double_debits_by_recovery": 5,
+   "minutes_debited_twice": 78485.9,
+   "complaints": 1,
+   "paid_after_end": 1,
+   "person_tasks": 10,
+   "approvals_asked": 0,
+   "approvals_refused": 0,
+   "approvals_too_late": 0,
+   "approvals_without_answer": 0,
+   "person_minutes": 100,
+   "links": 0
+  },
+  "todays_rules": {
+   "amount_minor": 1046863100,
+   "sales": 1460,
+   "kept_minor": 419359200,
+   "fees_minor": 10348942,
+   "message_cost_minor": 57625,
+   "person_cost_minor": 780000,
+   "complaint_cost_minor": 15000,
+   "net_minor": 408157633,
+   "messages": 2305,
+   "messages_without_permission": 0,
+   "messages_after_payment_known": 0,
+   "messages_after_payment_readable": 0,
+   "messages_after_payment_unknown": 0,
+   "messages_after_end": 0,
+   "customers_annoyed": 111,
+   "duplicate_captures": 3,
+   "duplicate_captures_by_recovery": 0,
+   "temporary_double_debits": 16,
+   "temporary_double_debits_by_recovery": 2,
+   "minutes_debited_twice": 57192.54,
+   "complaints": 1,
+   "paid_after_end": 1,
+   "person_tasks": 744,
+   "approvals_asked": 765,
+   "approvals_refused": 72,
+   "approvals_too_late": 598,
+   "approvals_without_answer": 30,
+   "person_minutes": 1560,
+   "links": 0
+  },
+  "rule_1_only": {
+   "amount_minor": 1046863100,
+   "sales": 1486,
+   "kept_minor": 425687800,
+   "fees_minor": 10540693,
+   "message_cost_minor": 61025,
+   "person_cost_minor": 1036000,
+   "complaint_cost_minor": 15000,
+   "net_minor": 414035082,
+   "messages": 2441,
+   "messages_without_permission": 0,
+   "messages_after_payment_known": 0,
+   "messages_after_payment_readable": 0,
+   "messages_after_payment_unknown": 0,
+   "messages_after_end": 2,
+   "customers_annoyed": 112,
+   "duplicate_captures": 3,
+   "duplicate_captures_by_recovery": 0,
+   "temporary_double_debits": 18,
+   "temporary_double_debits_by_recovery": 4,
+   "minutes_debited_twice": 64580.07,
+   "complaints": 1,
+   "paid_after_end": 1,
+   "person_tasks": 1000,
+   "approvals_asked": 1035,
+   "approvals_refused": 180,
+   "approvals_too_late": 338,
+   "approvals_without_answer": 44,
+   "person_minutes": 2072,
+   "links": 0
+  },
+  "rule_2_only": {
+   "amount_minor": 1046863100,
+   "sales": 1463,
+   "kept_minor": 419575200,
+   "fees_minor": 10354040,
+   "message_cost_minor": 61550,
+   "person_cost_minor": 124000,
+   "complaint_cost_minor": 15000,
+   "net_minor": 409020610,
+   "messages": 2462,
+   "messages_without_permission": 0,
+   "messages_after_payment_known": 0,
+   "messages_after_payment_readable": 0,
+   "messages_after_payment_unknown": 0,
+   "messages_after_end": 0,
+   "customers_annoyed": 122,
+   "duplicate_captures": 3,
+   "duplicate_captures_by_recovery": 0,
+   "temporary_double_debits": 16,
+   "temporary_double_debits_by_recovery": 2,
+   "minutes_debited_twice": 57259.09,
+   "complaints": 1,
+   "paid_after_end": 1,
+   "person_tasks": 88,
+   "approvals_asked": 84,
+   "approvals_refused": 12,
+   "approvals_too_late": 56,
+   "approvals_without_answer": 5,
+   "person_minutes": 248,
+   "links": 0
+  },
+  "new_rules": {
+   "amount_minor": 1046863100,
+   "sales": 1498,
+   "kept_minor": 428394100,
+   "fees_minor": 10615326,
+   "message_cost_minor": 65475,
+   "person_cost_minor": 141000,
+   "complaint_cost_minor": 15000,
+   "net_minor": 417557299,
+   "messages": 2619,
+   "messages_without_permission": 0,
+   "messages_after_payment_known": 0,
+   "messages_after_payment_readable": 0,
+   "messages_after_payment_unknown": 2,
+   "messages_after_end": 0,
+   "customers_annoyed": 125,
+   "duplicate_captures": 3,
+   "duplicate_captures_by_recovery": 0,
+   "temporary_double_debits": 17,
+   "temporary_double_debits_by_recovery": 3,
+   "minutes_debited_twice": 61635.47,
+   "complaints": 1,
+   "paid_after_end": 1,
+   "person_tasks": 105,
+   "approvals_asked": 102,
+   "approvals_refused": 19,
+   "approvals_too_late": 45,
+   "approvals_without_answer": 6,
+   "person_minutes": 282,
+   "links": 0
+  },
+  "historical_reclaimrail": {
+   "amount_minor": 1046863100,
+   "sales": 1459,
+   "kept_minor": 418965200,
+   "fees_minor": 10342663,
+   "message_cost_minor": 40300,
+   "person_cost_minor": 1038000,
+   "complaint_cost_minor": 0,
+   "net_minor": 407544237,
+   "messages": 1612,
+   "messages_without_permission": 0,
+   "messages_after_payment_known": 0,
+   "messages_after_payment_readable": 0,
+   "messages_after_payment_unknown": 0,
+   "messages_after_end": 53,
+   "customers_annoyed": 81,
+   "duplicate_captures": 3,
+   "duplicate_captures_by_recovery": 0,
+   "temporary_double_debits": 16,
+   "temporary_double_debits_by_recovery": 2,
+   "minutes_debited_twice": 57178.71,
+   "complaints": 0,
+   "paid_after_end": 2,
+   "person_tasks": 930,
+   "approvals_asked": 916,
+   "approvals_refused": 233,
+   "approvals_too_late": 706,
+   "approvals_without_answer": 38,
+   "person_minutes": 2076,
+   "links": 880
+  }
+ },
+ "other_worlds_average_money_of_the_new_rules_minus": {
+  "reason_is_vague, low": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 141756
+  },
+  "reason_is_vague, high": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 149288
+  },
+  "fields_missing, low": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "fields_missing, high": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "late_success_factor, low": {
+   "no_outreach": 329239,
+   "link_reminders_180": -123091,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 204832
+  },
+  "late_success_factor, high": {
+   "no_outreach": 248166,
+   "link_reminders_180": 90333,
+   "link_reminders_5": -221515,
+   "order_reminders_5": -222178,
+   "todays_rules": 142024
+  },
+  "comes_back_after_failure, low": {
+   "no_outreach": 324102,
+   "link_reminders_180": -72705,
+   "link_reminders_5": -220086,
+   "order_reminders_5": -220086,
+   "todays_rules": 199862
+  },
+  "comes_back_after_failure, high": {
+   "no_outreach": 411659,
+   "link_reminders_180": -163771,
+   "link_reminders_5": -214273,
+   "order_reminders_5": -214936,
+   "todays_rules": 304306
+  },
+  "comes_back_after_leaving, low": {
+   "no_outreach": 269406,
+   "link_reminders_180": -123196,
+   "link_reminders_5": -221620,
+   "order_reminders_5": -222283,
+   "todays_rules": 142836
+  },
+  "comes_back_after_leaving, high": {
+   "no_outreach": 269983,
+   "link_reminders_180": -122798,
+   "link_reminders_5": -221220,
+   "order_reminders_5": -221883,
+   "todays_rules": 144029
+  },
+  "own_retry_new_order, low": {
+   "no_outreach": 268066,
+   "link_reminders_180": -123091,
+   "link_reminders_5": -221518,
+   "order_reminders_5": -222181,
+   "todays_rules": 143241
+  },
+  "own_retry_new_order, high": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -221520,
+   "todays_rules": 143236
+  },
+  "patience, low": {
+   "no_outreach": 209671,
+   "link_reminders_180": 96916,
+   "link_reminders_5": -45739,
+   "order_reminders_5": -46402,
+   "todays_rules": 127873
+  },
+  "patience, high": {
+   "no_outreach": 1114177,
+   "link_reminders_180": -202516,
+   "link_reminders_5": -145910,
+   "order_reminders_5": -152529,
+   "todays_rules": 567444
+  },
+  "has_other_method, low": {
+   "no_outreach": 208457,
+   "link_reminders_180": -168323,
+   "link_reminders_5": -221523,
+   "order_reminders_5": -222186,
+   "todays_rules": 98507
+  },
+  "has_other_method, high": {
+   "no_outreach": 512404,
+   "link_reminders_180": -123094,
+   "link_reminders_5": -221518,
+   "order_reminders_5": -222181,
+   "todays_rules": 200900
+  },
+  "switches_unasked, low": {
+   "no_outreach": 425935,
+   "link_reminders_180": 33326,
+   "link_reminders_5": -221523,
+   "order_reminders_5": -222186,
+   "todays_rules": 300540
+  },
+  "switches_unasked, high": {
+   "no_outreach": 341936,
+   "link_reminders_180": -247214,
+   "link_reminders_5": -221415,
+   "order_reminders_5": -222073,
+   "todays_rules": 194413
+  },
+  "switches_when_advised, low": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "switches_when_advised, high": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "reads_later, low": {
+   "no_outreach": 233790,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 145621
+  },
+  "reads_later, high": {
+   "no_outreach": 445450,
+   "link_reminders_180": -95774,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 212282
+  },
+  "responds_after_failure, low": {
+   "no_outreach": 103054,
+   "link_reminders_180": 75370,
+   "link_reminders_5": -177752,
+   "order_reminders_5": -177752,
+   "todays_rules": 105545
+  },
+  "responds_after_failure, high": {
+   "no_outreach": 525408,
+   "link_reminders_180": -256232,
+   "link_reminders_5": -220954,
+   "order_reminders_5": -222183,
+   "todays_rules": 381757
+  },
+  "responds_after_leaving, low": {
+   "no_outreach": 261210,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "responds_after_leaving, high": {
+   "no_outreach": 358540,
+   "link_reminders_180": -123560,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "second_message_annoys, low": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "second_message_annoys, high": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "early_reminder_annoys, low": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "early_reminder_annoys, high": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "large_amount_factor, low": {
+   "no_outreach": 269456,
+   "link_reminders_180": -123196,
+   "link_reminders_5": -225792,
+   "order_reminders_5": -226455,
+   "todays_rules": 143236
+  },
+  "large_amount_factor, high": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "same_order_lets_second_through, low": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "same_order_lets_second_through, high": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "double_debit_asks_support, low": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "double_debit_asks_support, high": {
+   "no_outreach": 269061,
+   "link_reminders_180": -122596,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -221683,
+   "todays_rules": 143236
+  },
+  "shop_cancels, low": {
+   "no_outreach": 290212,
+   "link_reminders_180": -123088,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143749
+  },
+  "shop_cancels, high": {
+   "no_outreach": 269838,
+   "link_reminders_180": -123021,
+   "link_reminders_5": -221425,
+   "order_reminders_5": -222088,
+   "todays_rules": 140891
+  },
+  "person_reacts, low": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "person_reacts, high": {
+   "no_outreach": 273735,
+   "link_reminders_180": -118922,
+   "link_reminders_5": -217346,
+   "order_reminders_5": -218009,
+   "todays_rules": 147410
+  },
+  "person_refuses, low": {
+   "no_outreach": 443540,
+   "link_reminders_180": 50884,
+   "link_reminders_5": -47541,
+   "order_reminders_5": -48204,
+   "todays_rules": 317303
+  },
+  "person_refuses, high": {
+   "no_outreach": 269573,
+   "link_reminders_180": -123084,
+   "link_reminders_5": -221508,
+   "order_reminders_5": -222171,
+   "todays_rules": 143109
+  },
+  "person_never_answers, low": {
+   "no_outreach": 269358,
+   "link_reminders_180": -123298,
+   "link_reminders_5": -221723,
+   "order_reminders_5": -222386,
+   "todays_rules": 144389
+  },
+  "person_never_answers, high": {
+   "no_outreach": 274568,
+   "link_reminders_180": -118089,
+   "link_reminders_5": -216514,
+   "order_reminders_5": -217176,
+   "todays_rules": 161187
+  },
+  "read_gets_no_answer, low": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "read_gets_no_answer, high": {
+   "no_outreach": 269561,
+   "link_reminders_180": -123098,
+   "link_reminders_5": -221523,
+   "order_reminders_5": -222186,
+   "todays_rules": 143229
+  },
+  "person_cost_minor_per_minute, low": {
+   "no_outreach": 271841,
+   "link_reminders_180": -121116,
+   "link_reminders_5": -219540,
+   "order_reminders_5": -219903,
+   "todays_rules": 130036
+  },
+  "person_cost_minor_per_minute, high": {
+   "no_outreach": 261961,
+   "link_reminders_180": -129696,
+   "link_reminders_5": -228120,
+   "order_reminders_5": -229783,
+   "todays_rules": 187236
+  },
+  "complaint_cost_minor, low": {
+   "no_outreach": 268061,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  },
+  "complaint_cost_minor, high": {
+   "no_outreach": 278061,
+   "link_reminders_180": -123096,
+   "link_reminders_5": -221520,
+   "order_reminders_5": -222183,
+   "todays_rules": 143236
+  }
+ }
+}

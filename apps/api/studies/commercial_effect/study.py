@@ -1,8 +1,8 @@
-"""The larger commercial comparison, ready to run and closed.
+"""The larger commercial comparison. Approved for one run and played once, on 1 January 2027.
 
     python -m studies.commercial_effect.study plan       is plan.json still this plan?
     python -m studies.commercial_effect.study size       what it could find, from the smoke run
-    python -m studies.commercial_effect.study run        refused without the owner's approval
+    python -m studies.commercial_effect.study run        refused: it has its result
     python -m studies.commercial_effect.study collect    the answers, once every run is saved
     python -m studies.commercial_effect.study check      works the answers out again
 

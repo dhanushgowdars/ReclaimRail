@@ -1,1 +1,1 @@
-"""The larger commercial comparison. Prepared, not approved, not run."""
+"""The larger commercial comparison. SIMULATION, played once."""

@@ -18,7 +18,7 @@ from app.simulation.commercial.runner import Plan as SmokePlan
 from app.simulation.commercial.tools import Route
 from app.simulation.experiments import LOCKED_SEEDS
 from app.simulation.resumable import pack, unpack
-from studies.commercial_effect import design, study
+from studies.commercial_effect import afterwards, design, report, study
 from studies.commercial_effect.design import (
     EVERY_ARM,
     FAST_LINKS,
@@ -93,6 +93,42 @@ def test_an_approved_plan_cannot_be_saved_again(monkeypatch: pytest.MonkeyPatch)
 def test_the_limit_of_the_small_run_is_untouched() -> None:
     with pytest.raises(ValueError, match="owner's approval"):
         SmokePlan(seeds=SETS)
+
+
+# ---- the one result ----------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def result() -> dict[str, Any]:
+    found: dict[str, Any] = json.loads(study.RESULTS.read_text("utf-8"))
+    return found
+
+
+def test_the_saved_answers_follow_from_the_saved_logs() -> None:
+    study.main(["check"])
+    saved = unpack(study.LOGS)
+    details = json.loads(json.dumps(report.details(saved)))
+    assert details == json.loads(report.DETAILS.read_text("utf-8"))
+    later = json.loads(json.dumps(afterwards.afterwards(saved["logs"])))
+    assert later == json.loads(afterwards.AFTERWARDS.read_text("utf-8"))
+
+
+def test_it_is_not_played_again() -> None:
+    with pytest.raises(ClosedError, match="has its result"):
+        study.main(["run"])
+
+
+def test_the_page_says_that_the_third_question_was_missed(result: dict[str, Any]) -> None:
+    assert result["answers"]["claimed"] == {"1": True, "2": True, "3": False}
+    page = (study.HERE / "README.md").read_text("utf-8")
+    shown = result["answers"]["shown_without_a_claim"]
+    missing = [
+        number
+        for row in shown.values()
+        for value in (row["average_per_set"], *row["range_95_percent"])
+        if (number := f"{value / 100:+,.0f}") not in page
+    ]
+    assert missing == []
 
 
 # ---- what is compared --------------------------------------------------------------------------

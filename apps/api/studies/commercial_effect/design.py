@@ -1,6 +1,7 @@
 """What would be compared, and what the answers would mean. Written before any number exists.
 
-**Proposal. The owner has not approved it and nothing was played.** All rules here live in this
+The text of the plan below stays as it was frozen, also where it says "proposal". The owner approved
+one run of it on 1 January 2027, see `study.py`. All rules here live in this
 simulation only. The product does not read this file, and its waits and approvals stay as they are.
 """
 

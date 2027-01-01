@@ -1,0 +1,257 @@
+{
+ "label": "SIMULATION. Asked after the result was known. No claim.",
+ "new_rules_minus_below_10000_rupees": {
+  "link_reminders_180": {
+   "average_per_set": 87028.4,
+   "range_95_percent": [
+    2769.31,
+    171287.49
+   ],
+   "sets_above_zero": 15
+  },
+  "link_reminders_5": {
+   "average_per_set": -5379.27,
+   "range_95_percent": [
+    -39544.16,
+    28785.62
+   ],
+   "sets_above_zero": 18
+  },
+  "order_reminders_5": {
+   "average_per_set": -8983.4,
+   "range_95_percent": [
+    -42835.32,
+    24868.52
+   ],
+   "sets_above_zero": 17
+  }
+ },
+ "new_rules_minus_in_the_ten_sets_of_the_other_worlds_minor": {
+  "link_reminders_180": -123096,
+  "link_reminders_5": -221520,
+  "order_reminders_5": -222183
+ },
+ "sales_that_the_rival_made_and_we_did_not": {
+  "link_reminders_180": [
+   {
+    "set": "effect-03",
+    "checkout": 46,
+    "cause": "no_bank_answer",
+    "amount_minor": 2185900,
+    "a_person_refused": false,
+    "messages_of_ours_and_theirs": [
+     2,
+     1
+    ]
+   },
+   {
+    "set": "effect-04",
+    "checkout": 82,
+    "cause": "outage",
+    "amount_minor": 48100,
+    "a_person_refused": false,
+    "messages_of_ours_and_theirs": [
+     2,
+     1
+    ]
+   },
+   {
+    "set": "effect-07",
+    "checkout": 100,
+    "cause": "no_bank_answer",
+    "amount_minor": 45800,
+    "a_person_refused": false,
+    "messages_of_ours_and_theirs": [
+     2,
+     1
+    ]
+   },
+   {
+    "set": "effect-11",
+    "checkout": 109,
+    "cause": "outage",
+    "amount_minor": 300000,
+    "a_person_refused": false,
+    "messages_of_ours_and_theirs": [
+     2,
+     1
+    ]
+   },
+   {
+    "set": "effect-12",
+    "checkout": 4,
+    "cause": "outage",
+    "amount_minor": 79900,
+    "a_person_refused": false,
+    "messages_of_ours_and_theirs": [
+     1,
+     1
+    ]
+   },
+   {
+    "set": "effect-17",
+    "checkout": 50,
+    "cause": "outage",
+    "amount_minor": 29600,
+    "a_person_refused": false,
+    "messages_of_ours_and_theirs": [
+     2,
+     1
+    ]
+   },
+   {
+    "set": "effect-22",
+    "checkout": 24,
+    "cause": "cancelled",
+    "amount_minor": 271200,
+    "a_person_refused": false,
+    "messages_of_ours_and_theirs": [
+     2,
+     1
+    ]
+   },
+   {
+    "set": "effect-30",
+    "checkout": 95,
+    "cause": "outage",
+    "amount_minor": 205800,
+    "a_person_refused": false,
+    "messages_of_ours_and_theirs": [
+     2,
+     1
+    ]
+   }
+  ],
+  "link_reminders_5": [
+   {
+    "set": "effect-03",
+    "checkout": 17,
+    "cause": "outage",
+    "amount_minor": 1782000,
+    "a_person_refused": true,
+    "messages_of_ours_and_theirs": [
+     0,
+     2
+    ]
+   },
+   {
+    "set": "effect-09",
+    "checkout": 30,
+    "cause": "outage",
+    "amount_minor": 381900,
+    "a_person_refused": false,
+    "messages_of_ours_and_theirs": [
+     2,
+     1
+    ]
+   },
+   {
+    "set": "effect-09",
+    "checkout": 35,
+    "cause": "wrong_details",
+    "amount_minor": 73100,
+    "a_person_refused": false,
+    "messages_of_ours_and_theirs": [
+     2,
+     1
+    ]
+   }
+  ],
+  "order_reminders_5": [
+   {
+    "set": "effect-03",
+    "checkout": 17,
+    "cause": "outage",
+    "amount_minor": 1782000,
+    "a_person_refused": true,
+    "messages_of_ours_and_theirs": [
+     0,
+     2
+    ]
+   },
+   {
+    "set": "effect-09",
+    "checkout": 30,
+    "cause": "outage",
+    "amount_minor": 381900,
+    "a_person_refused": false,
+    "messages_of_ours_and_theirs": [
+     2,
+     1
+    ]
+   },
+   {
+    "set": "effect-09",
+    "checkout": 35,
+    "cause": "wrong_details",
+    "amount_minor": 73100,
+    "a_person_refused": false,
+    "messages_of_ours_and_theirs": [
+     2,
+     1
+    ]
+   },
+   {
+    "set": "effect-29",
+    "checkout": 13,
+    "cause": "cancelled",
+    "amount_minor": 36700,
+    "a_person_refused": false,
+    "messages_of_ours_and_theirs": [
+     2,
+     1
+    ]
+   }
+  ]
+ },
+ "between_other_approaches": {
+  "rule_1_only minus todays_rules": {
+   "average_per_set": 195914.97,
+   "range_95_percent": [
+    12241.48,
+    379588.45
+   ],
+   "sets_above_zero": 19
+  },
+  "rule_2_only minus todays_rules": {
+   "average_per_set": 28765.9,
+   "range_95_percent": [
+    19046.19,
+    38485.61
+   ],
+   "sets_above_zero": 30
+  },
+  "link_reminders_5 minus link_reminders_180": {
+   "average_per_set": 145341.27,
+   "range_95_percent": [
+    -17529.91,
+    308212.45
+   ],
+   "sets_above_zero": 16
+  },
+  "order_reminders_5 minus link_reminders_180": {
+   "average_per_set": 148945.4,
+   "range_95_percent": [
+    -15018.48,
+    312909.28
+   ],
+   "sets_above_zero": 17
+  },
+  "historical_reclaimrail minus link_reminders_180": {
+   "average_per_set": -254977.4,
+   "range_95_percent": [
+    -438510.1,
+    -71444.7
+   ],
+   "sets_above_zero": 5
+  },
+  "historical_reclaimrail minus todays_rules": {
+   "average_per_set": -20446.53,
+   "range_95_percent": [
+    -47041.39,
+    6148.33
+   ],
+   "sets_above_zero": 2
+  }
+ }
+}

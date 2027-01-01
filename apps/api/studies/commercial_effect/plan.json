@@ -1,0 +1,513 @@
+{
+ "name": "commercial-effect",
+ "label": "SIMULATION. PROPOSAL: not approved, not run. No rule of the product changes.",
+ "requirements": "EFF-03, EFF-05, EFF-08; AR-05, AR-06, AR-07; F-31, F-37; T-20",
+ "sets": [
+  "effect-01",
+  "effect-02",
+  "effect-03",
+  "effect-04",
+  "effect-05",
+  "effect-06",
+  "effect-07",
+  "effect-08",
+  "effect-09",
+  "effect-10",
+  "effect-11",
+  "effect-12",
+  "effect-13",
+  "effect-14",
+  "effect-15",
+  "effect-16",
+  "effect-17",
+  "effect-18",
+  "effect-19",
+  "effect-20",
+  "effect-21",
+  "effect-22",
+  "effect-23",
+  "effect-24",
+  "effect-25",
+  "effect-26",
+  "effect-27",
+  "effect-28",
+  "effect-29",
+  "effect-30"
+ ],
+ "checkouts_per_set": 120,
+ "checkouts_sha256": {
+  "effect-01": "191a1eeaaf5d1761185ced91282d57c3cbe8b6a7c96e64beb305e8a2d57480dc",
+  "effect-02": "a26ce2fa6f89f6554ccbb08028300df1da923083029217942233c321da0a9e35",
+  "effect-03": "748fa65b6166f04e35629597a821ce097d8a0c131849f2cd4f0b4ab4837794bf",
+  "effect-04": "8b3fd81f4e87a81c0fa0b4b3ce773980bb7bbe65afa5507b9cb73e7e6cf6a354",
+  "effect-05": "da3447264483c09f717959988bf01dcc3ff3855e7ff9786e9ed8cddf5aed2639",
+  "effect-06": "a2be9f943dddd9df5861980dfa9df1f445584ef4c9efca3ed5a90286ae6fe784",
+  "effect-07": "7488bea3ef0a96010d9d80de991ed71f27e17f1ad0f66ae0f71e931e5fa9a03f",
+  "effect-08": "32706d83509b9b712c5d7166dcffec09b661ef30a94e9cce91b015b36ee8cda2",
+  "effect-09": "617a1dbafe0cb10c784ddcafc6ff496f5de00cb167b204818b13207f4f1673e7",
+  "effect-10": "930574a9605c8ec9e6deea516ead012cd7bd264d0fa5b7b8dc1677dc75cdb83a",
+  "effect-11": "c291370792f28fe4e71f095d6cb519e47207641228a03c864efe1e0dfd74b3a0",
+  "effect-12": "fc926a512b25234240429622fc442e2c96634dd7dfdce8e4c2afa1b97e756455",
+  "effect-13": "b56f92695c46d29273d3e5a7b799902f55940ccc7bfb7f8ed140f1ce4ef2f63a",
+  "effect-14": "2eb2bc75404a1065f022a77b9b7eef920c5a410e54460fcd17133ad9d7c12a04",
+  "effect-15": "a4d3859e2175ad18a06d7b80a284bbb5f9adc4015f789ee39ab13dabf8fc14e5",
+  "effect-16": "99a2a85dcafd55d9581cd7cc4d8b3e2c017a704aed18154d13f775294612e7c5",
+  "effect-17": "19c8184d4afc9c46e1436f65286791a4a6fa2562815de0ccdf960dc5d09dde40",
+  "effect-18": "df3877fc36676a04845b05c3281d782f85dc660c551b1076d5451d6732c98dad",
+  "effect-19": "52df4c51e5d3ad33981d6170a4d3b46e31a096c897d4ffe0b79d90704f036b87",
+  "effect-20": "ab9ae52141ae4c18f808deb92ece1d22ba7c16fee93cad750348d7daaba6838c",
+  "effect-21": "648771714673cb3cf978150b63334910788ada190154b599ac5a3d48afb4a4dc",
+  "effect-22": "2cdf76df9dbd95f6e1f8d55fb87c85ad3431176de5c39841a03eae92f7218e63",
+  "effect-23": "225ba50f9cdaf74b894210420d485166ea3851fa324fd5357d48884460e36e56",
+  "effect-24": "2bf7b935891e519e3706454c5a97e6da0f9a7749686293476f7599c5018cbef6",
+  "effect-25": "3110c88ef935caedc938350951451de0c8522f1f48a39a69ab1adede7584eef3",
+  "effect-26": "d9f6831d6b31033d32c2dda6d1c7fdd971a3642e5dc51ef0ec1d66e7ed31af25",
+  "effect-27": "b3952a18552557d61c91d689a1bad4fd7064b659e66aa1d3c484835b3c36e952",
+  "effect-28": "7f6bd3b1b6917a93fe576259bc444b7c0fdae5ede9158bdae1eae4a1d65e09f9",
+  "effect-29": "0a2c50f47bd7429ed3ee03ee8007c0756b421e4a48ecb43f80a15208c6fb9ca2",
+  "effect-30": "9a9798ddb243ed7272f6a8a0edaf7153a13412d539c36f3fbcb7de42fdc0a1ba"
+ },
+ "assumptions_sha256": "a10fe3e6e53339f702299a224cdc7d3c0a24b6ae3b8d50ce0d894620c47de5d2",
+ "arms": {
+  "no_outreach": {
+   "what": "Nobody writes",
+   "route": "original_order",
+   "guard": null
+  },
+  "link_reminders_180": {
+   "what": "Link to everybody after 180 minutes",
+   "route": "payment_link",
+   "guard": {
+    "name": "basic",
+    "status": "a shop without ReclaimRail",
+    "wait_after_clear": 180,
+    "wait_after_unclear": {
+     "original_order": 180,
+     "payment_link": 180
+    },
+    "wait_after_leaving": 1440.0,
+    "person_if_unclear": false,
+    "person_from_minor": null,
+    "hours": [
+     9,
+     21
+    ],
+    "max_messages": 2,
+    "reminder_after": 1200.0
+   }
+  },
+  "link_reminders_5": {
+   "what": "Link to everybody after 5 minutes",
+   "route": "payment_link",
+   "guard": {
+    "name": "fast",
+    "status": "a shop without ReclaimRail that writes soon",
+    "wait_after_clear": 5,
+    "wait_after_unclear": {
+     "original_order": 5,
+     "payment_link": 5
+    },
+    "wait_after_leaving": 1440.0,
+    "person_if_unclear": false,
+    "person_from_minor": null,
+    "hours": [
+     9,
+     21
+    ],
+    "max_messages": 2,
+    "reminder_after": 1200.0
+   }
+  },
+  "order_reminders_180": {
+   "what": "Original order to everybody after 180 minutes",
+   "route": "original_order",
+   "guard": {
+    "name": "basic",
+    "status": "a shop without ReclaimRail",
+    "wait_after_clear": 180,
+    "wait_after_unclear": {
+     "original_order": 180,
+     "payment_link": 180
+    },
+    "wait_after_leaving": 1440.0,
+    "person_if_unclear": false,
+    "person_from_minor": null,
+    "hours": [
+     9,
+     21
+    ],
+    "max_messages": 2,
+    "reminder_after": 1200.0
+   }
+  },
+  "order_reminders_5": {
+   "what": "Original order to everybody after 5 minutes",
+   "route": "original_order",
+   "guard": {
+    "name": "fast",
+    "status": "a shop without ReclaimRail that writes soon",
+    "wait_after_clear": 5,
+    "wait_after_unclear": {
+     "original_order": 5,
+     "payment_link": 5
+    },
+    "wait_after_leaving": 1440.0,
+    "person_if_unclear": false,
+    "person_from_minor": null,
+    "hours": [
+     9,
+     21
+    ],
+    "max_messages": 2,
+    "reminder_after": 1200.0
+   }
+  },
+  "todays_rules": {
+   "what": "The waits and approvals of today, original order",
+   "route": "original_order",
+   "guard": {
+    "name": "today",
+    "status": "the rules of the product",
+    "wait_after_clear": 1,
+    "wait_after_unclear": {
+     "original_order": 1440.0,
+     "payment_link": 1440.0
+    },
+    "wait_after_leaving": 1440.0,
+    "person_if_unclear": true,
+    "person_from_minor": 1000000,
+    "hours": [
+     9,
+     21
+    ],
+    "max_messages": 2,
+    "reminder_after": 1200.0
+   }
+  },
+  "rule_1_only": {
+   "what": "Today, but the original order opens 15 minutes after a failure",
+   "route": "original_order",
+   "guard": {
+    "name": "rule_1_only",
+    "status": "hypothetical: the original order opens early, a person is asked as today",
+    "wait_after_clear": 1,
+    "wait_after_unclear": {
+     "original_order": 15,
+     "payment_link": 1440.0
+    },
+    "wait_after_leaving": 1440.0,
+    "person_if_unclear": true,
+    "person_from_minor": 1000000,
+    "hours": [
+     9,
+     21
+    ],
+    "max_messages": 2,
+    "reminder_after": 1200.0
+   }
+  },
+  "rule_2_only": {
+   "what": "Today, but a person only from Rs 10,000",
+   "route": "original_order",
+   "guard": {
+    "name": "rule_2_only",
+    "status": "hypothetical: waits as today, a person only for large amounts",
+    "wait_after_clear": 1,
+    "wait_after_unclear": {
+     "original_order": 1440.0,
+     "payment_link": 1440.0
+    },
+    "wait_after_leaving": 1440.0,
+    "person_if_unclear": false,
+    "person_from_minor": 1000000,
+    "hours": [
+     9,
+     21
+    ],
+    "max_messages": 2,
+    "reminder_after": 1200.0
+   }
+  },
+  "new_rules": {
+   "what": "Rules 1 and 2 together, 15 minutes after every failure",
+   "route": "original_order",
+   "guard": {
+    "name": "proposed",
+    "status": "hypothetical: not approved, not in the product",
+    "wait_after_clear": 15,
+    "wait_after_unclear": {
+     "original_order": 15,
+     "payment_link": 1440.0
+    },
+    "wait_after_leaving": 1440.0,
+    "person_if_unclear": false,
+    "person_from_minor": 1000000,
+    "hours": [
+     9,
+     21
+    ],
+    "max_messages": 2,
+    "reminder_after": 1200.0
+   }
+  },
+  "historical_reclaimrail": {
+   "what": "The real services of that day: links, 24 hours, approvals, AI off"
+  }
+ },
+ "questions": {
+  "1": "Do the new rules earn more than nobody writing?",
+  "2": "Do they need at most half of the minutes of a person that today's rules need?",
+  "3": "Do they earn more than link reminders, the slow ones and also the fast ones?"
+ },
+ "answers": {
+  "1": "yes only if the whole 95% range of the difference in money is above zero",
+  "2": "yes only if the whole 95% range of twice our minutes minus today's is not above zero. Today's means the same simulated machinery with today's waits and approvals",
+  "3": "yes only if the whole range is above zero against the slow and against the fast link reminders. Both must hold, so no further correction is needed",
+  "order": "1, 2, 3. After the first no, later answers are shown and not claimed",
+  "range": "Student's t with 29 degrees of freedom over the 30 differences by set",
+  "harm": "no claim at all with one message without permission or after a payment that was known, or with more double payments by recovery than today's rules or slow links",
+  "otherwise": "no clear difference shown, or less. Published as it is"
+ },
+ "never_claimed": [
+  "better than every simple reminder. A reminder that opens the original order early goes the same way as rule 1. The new rules differ from it by the wait and by a person for large amounts, so they can hardly earn more. It is played and shown",
+  "a result of the product. The new rules are simulated rules. The real services play only as they are today",
+  "anything about real shops"
+ ],
+ "worlds": {
+  "sets": [
+   "effect-01",
+   "effect-02",
+   "effect-03",
+   "effect-04",
+   "effect-05",
+   "effect-06",
+   "effect-07",
+   "effect-08",
+   "effect-09",
+   "effect-10"
+  ],
+  "arms": [
+   "no_outreach",
+   "link_reminders_180",
+   "link_reminders_5",
+   "order_reminders_180",
+   "order_reminders_5",
+   "todays_rules",
+   "rule_1_only",
+   "rule_2_only",
+   "new_rules"
+  ],
+  "changes": {
+   "reason_is_vague, low": {
+    "reason_is_vague": 0.1
+   },
+   "reason_is_vague, high": {
+    "reason_is_vague": 0.6
+   },
+   "fields_missing, low": {
+    "fields_missing": 0.0
+   },
+   "fields_missing, high": {
+    "fields_missing": 0.5
+   },
+   "late_success_factor, low": {
+    "late_success_factor": 0.0
+   },
+   "late_success_factor, high": {
+    "late_success_factor": 3.0
+   },
+   "comes_back_after_failure, low": {
+    "comes_back_after_failure": 0.15
+   },
+   "comes_back_after_failure, high": {
+    "comes_back_after_failure": 0.55
+   },
+   "comes_back_after_leaving, low": {
+    "comes_back_after_leaving": 0.05
+   },
+   "comes_back_after_leaving, high": {
+    "comes_back_after_leaving": 0.35
+   },
+   "own_retry_new_order, low": {
+    "own_retry_new_order": 0.0
+   },
+   "own_retry_new_order, high": {
+    "own_retry_new_order": 0.8
+   },
+   "patience, low": {
+    "patience": [
+     [
+      0.5,
+      15,
+      60
+     ],
+     [
+      0.3,
+      60,
+      360
+     ],
+     [
+      0.15,
+      360,
+      1440
+     ],
+     [
+      0.05,
+      1440,
+      7200
+     ]
+    ]
+   },
+   "patience, high": {
+    "patience": [
+     [
+      0.05,
+      15,
+      60
+     ],
+     [
+      0.15,
+      60,
+      360
+     ],
+     [
+      0.3,
+      360,
+      1440
+     ],
+     [
+      0.5,
+      1440,
+      7200
+     ]
+    ]
+   },
+   "has_other_method, low": {
+    "has_other_method": 0.4
+   },
+   "has_other_method, high": {
+    "has_other_method": 0.95
+   },
+   "switches_unasked, low": {
+    "switches_unasked": 0.1
+   },
+   "switches_unasked, high": {
+    "switches_unasked": 0.7
+   },
+   "switches_when_advised, low": {
+    "switches_when_advised": 0.35
+   },
+   "switches_when_advised, high": {
+    "switches_when_advised": 0.85
+   },
+   "reads_later, low": {
+    "reads_later": 0.2
+   },
+   "reads_later, high": {
+    "reads_later": 1.0
+   },
+   "responds_after_failure, low": {
+    "responds_after_failure": 0.1
+   },
+   "responds_after_failure, high": {
+    "responds_after_failure": 0.5
+   },
+   "responds_after_leaving, low": {
+    "responds_after_leaving": 0.03
+   },
+   "responds_after_leaving, high": {
+    "responds_after_leaving": 0.25
+   },
+   "second_message_annoys, low": {
+    "second_message_annoys": 0.0
+   },
+   "second_message_annoys, high": {
+    "second_message_annoys": 0.3
+   },
+   "early_reminder_annoys, low": {
+    "early_reminder_annoys": 0.0
+   },
+   "early_reminder_annoys, high": {
+    "early_reminder_annoys": 0.4
+   },
+   "large_amount_factor, low": {
+    "large_amount_factor": 0.6
+   },
+   "large_amount_factor, high": {
+    "large_amount_factor": 1.0
+   },
+   "same_order_lets_second_through, low": {
+    "same_order_lets_second_through": 0.0
+   },
+   "same_order_lets_second_through, high": {
+    "same_order_lets_second_through": 0.02
+   },
+   "double_debit_asks_support, low": {
+    "double_debit_asks_support": 0.0
+   },
+   "double_debit_asks_support, high": {
+    "double_debit_asks_support": 0.8
+   },
+   "shop_cancels, low": {
+    "shop_cancels": 0.0
+   },
+   "shop_cancels, high": {
+    "shop_cancels": 0.15
+   },
+   "person_reacts, low": {
+    "person_reacts": [
+     1,
+     5
+    ]
+   },
+   "person_reacts, high": {
+    "person_reacts": [
+     60,
+     480
+    ]
+   },
+   "person_refuses, low": {
+    "person_refuses": 0.0
+   },
+   "person_refuses, high": {
+    "person_refuses": 0.2
+   },
+   "person_never_answers, low": {
+    "person_never_answers": 0.0
+   },
+   "person_never_answers, high": {
+    "person_never_answers": 0.2
+   },
+   "read_gets_no_answer, low": {
+    "read_gets_no_answer": 0.0
+   },
+   "read_gets_no_answer, high": {
+    "read_gets_no_answer": 0.2
+   },
+   "person_cost_minor_per_minute, low": {
+    "person_cost_minor_per_minute": 200
+   },
+   "person_cost_minor_per_minute, high": {
+    "person_cost_minor_per_minute": 1500
+   },
+   "complaint_cost_minor, low": {
+    "complaint_cost_minor": 0
+   },
+   "complaint_cost_minor, high": {
+    "complaint_cost_minor": 100000
+   }
+  },
+  "use": "shown: in how many worlds each answer keeps its sign on average. No claim"
+ },
+ "runs": {
+  "default world": 300,
+  "other worlds": 4500
+ },
+ "rules_of_the_run": [
+  "every run once; none is added, dropped or repeated after the first result",
+  "no result is shown before all runs of the default world are saved",
+  "one version of the code for all runs; a change stops the run",
+  "an approach that crashes makes the run invalid and is reported"
+ ],
+ "plan_sha256": "acaedd9b864ea9376cbe7e3633fec4f4dfc431b193f9b69902d9ac84eb090d01"
+}

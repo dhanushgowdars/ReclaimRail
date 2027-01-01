@@ -1,0 +1,2108 @@
+{
+ "label": "SIMULATION. Description beside the three answers. No claim rests on it.",
+ "new_rules_minus": {
+  "no_outreach": {
+   "differences_a_set": {
+    "net_minor": {
+     "average_per_set": 473675.17,
+     "range_95_percent": [
+      274785.36,
+      672564.97
+     ],
+     "sets_above_zero": 28
+    },
+    "kept_minor": {
+     "average_per_set": 491623.33,
+     "range_95_percent": [
+      288334.75,
+      694911.92
+     ],
+     "sets_above_zero": 28
+    },
+    "sales": {
+     "average_per_set": 2.37,
+     "range_95_percent": [
+      1.79,
+      2.94
+     ],
+     "sets_above_zero": 28
+    },
+    "paid_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages": {
+     "average_per_set": 87.3,
+     "range_95_percent": [
+      84.31,
+      90.29
+     ],
+     "sets_above_zero": 30
+    },
+    "messages_after_payment_known": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_readable": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_unknown": {
+     "average_per_set": 0.07,
+     "range_95_percent": [
+      -0.03,
+      0.16
+     ],
+     "sets_above_zero": 2
+    },
+    "messages_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "customers_annoyed": {
+     "average_per_set": 4.17,
+     "range_95_percent": [
+      3.53,
+      4.8
+     ],
+     "sets_above_zero": 30
+    },
+    "duplicate_captures": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "duplicate_captures_by_recovery": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "temporary_double_debits_by_recovery": {
+     "average_per_set": 0.1,
+     "range_95_percent": [
+      -0.01,
+      0.21
+     ],
+     "sets_above_zero": 3
+    },
+    "complaints": {
+     "average_per_set": -0.07,
+     "range_95_percent": [
+      -0.16,
+      0.03
+     ],
+     "sets_above_zero": 0
+    },
+    "person_tasks": {
+     "average_per_set": 3.23,
+     "range_95_percent": [
+      2.71,
+      3.76
+     ],
+     "sets_above_zero": 30
+    },
+    "person_minutes": {
+     "average_per_set": 6.73,
+     "range_95_percent": [
+      5.63,
+      7.83
+     ],
+     "sets_above_zero": 30
+    },
+    "approvals_asked": {
+     "average_per_set": 3.4,
+     "range_95_percent": [
+      2.91,
+      3.89
+     ],
+     "sets_above_zero": 30
+    },
+    "approvals_too_late": {
+     "average_per_set": 1.5,
+     "range_95_percent": [
+      1.12,
+      1.88
+     ],
+     "sets_above_zero": 27
+    }
+   },
+   "single_sales": {
+    "sales_won": 71,
+    "sales_lost": 0,
+    "won_by_cause": {
+     "abandoned": 1,
+     "cancelled": 15,
+     "declined_by_bank": 12,
+     "instrument_unusable": 1,
+     "insufficient_funds": 8,
+     "limit_reached": 5,
+     "no_bank_answer": 14,
+     "outage": 6,
+     "wrong_details": 9
+    },
+    "lost_by_cause": {},
+    "money_a_set_without_our_three_largest_gains": 340235,
+    "our_largest_losses": [
+     {
+      "set": "effect-01",
+      "checkout": 108,
+      "cause": "outage",
+      "net_minor": -42769
+     },
+     {
+      "set": "effect-14",
+      "checkout": 12,
+      "cause": "declined_by_bank",
+      "net_minor": -10789
+     },
+     {
+      "set": "effect-01",
+      "checkout": 14,
+      "cause": "insufficient_funds",
+      "net_minor": -1050
+     }
+    ]
+   },
+   "money_a_set_by_cause_minor": {
+    "abandoned": 1134,
+    "cancelled": 78302,
+    "declined_by_bank": 59556,
+    "instrument_unusable": 1255,
+    "insufficient_funds": 44193,
+    "limit_reached": 50379,
+    "no_bank_answer": 134535,
+    "outage": 64468,
+    "paid": 0,
+    "wrong_details": 39854
+   },
+   "other_worlds": {
+    "worlds": 50,
+    "not_ahead": 0,
+    "where": {}
+   }
+  },
+  "link_reminders_180": {
+   "differences_a_set": {
+    "net_minor": {
+     "average_per_set": 78791.33,
+     "range_95_percent": [
+      -117513.83,
+      275096.5
+     ],
+     "sets_above_zero": 14
+    },
+    "kept_minor": {
+     "average_per_set": 85640.0,
+     "range_95_percent": [
+      -115494.41,
+      286774.41
+     ],
+     "sets_above_zero": 14
+    },
+    "sales": {
+     "average_per_set": 0.47,
+     "range_95_percent": [
+      0.09,
+      0.84
+     ],
+     "sets_above_zero": 12
+    },
+    "paid_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages": {
+     "average_per_set": 1.6,
+     "range_95_percent": [
+      0.73,
+      2.47
+     ],
+     "sets_above_zero": 21
+    },
+    "messages_after_payment_known": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_readable": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_unknown": {
+     "average_per_set": 0.07,
+     "range_95_percent": [
+      -0.03,
+      0.16
+     ],
+     "sets_above_zero": 2
+    },
+    "messages_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "customers_annoyed": {
+     "average_per_set": 0.07,
+     "range_95_percent": [
+      -0.07,
+      0.2
+     ],
+     "sets_above_zero": 3
+    },
+    "duplicate_captures": {
+     "average_per_set": -0.03,
+     "range_95_percent": [
+      -0.1,
+      0.03
+     ],
+     "sets_above_zero": 0
+    },
+    "duplicate_captures_by_recovery": {
+     "average_per_set": -0.03,
+     "range_95_percent": [
+      -0.1,
+      0.03
+     ],
+     "sets_above_zero": 0
+    },
+    "temporary_double_debits_by_recovery": {
+     "average_per_set": -0.07,
+     "range_95_percent": [
+      -0.16,
+      0.03
+     ],
+     "sets_above_zero": 0
+    },
+    "complaints": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "person_tasks": {
+     "average_per_set": 3.17,
+     "range_95_percent": [
+      2.65,
+      3.69
+     ],
+     "sets_above_zero": 30
+    },
+    "person_minutes": {
+     "average_per_set": 6.07,
+     "range_95_percent": [
+      5.02,
+      7.11
+     ],
+     "sets_above_zero": 30
+    },
+    "approvals_asked": {
+     "average_per_set": 3.4,
+     "range_95_percent": [
+      2.91,
+      3.89
+     ],
+     "sets_above_zero": 30
+    },
+    "approvals_too_late": {
+     "average_per_set": 1.5,
+     "range_95_percent": [
+      1.12,
+      1.88
+     ],
+     "sets_above_zero": 27
+    }
+   },
+   "single_sales": {
+    "sales_won": 22,
+    "sales_lost": 8,
+    "won_by_cause": {
+     "cancelled": 7,
+     "declined_by_bank": 2,
+     "insufficient_funds": 3,
+     "no_bank_answer": 5,
+     "outage": 1,
+     "wrong_details": 4
+    },
+    "lost_by_cause": {
+     "cancelled": 1,
+     "no_bank_answer": 2,
+     "outage": 5
+    },
+    "money_a_set_without_our_three_largest_gains": -27923,
+    "our_largest_losses": [
+     {
+      "set": "effect-03",
+      "checkout": 46,
+      "cause": "no_bank_answer",
+      "net_minor": -2135338
+     },
+     {
+      "set": "effect-11",
+      "checkout": 109,
+      "cause": "outage",
+      "net_minor": -292945
+     },
+     {
+      "set": "effect-22",
+      "checkout": 24,
+      "cause": "cancelled",
+      "net_minor": -264825
+     }
+    ]
+   },
+   "money_a_set_by_cause_minor": {
+    "abandoned": -1027,
+    "cancelled": 42662,
+    "declined_by_bank": 5609,
+    "instrument_unusable": -102,
+    "insufficient_funds": 19426,
+    "limit_reached": -102,
+    "no_bank_answer": 14987,
+    "outage": -19956,
+    "paid": 0,
+    "wrong_details": 17294
+   },
+   "other_worlds": {
+    "worlds": 50,
+    "not_ahead": 45,
+    "where": {
+     "comes_back_after_failure, high": -163771,
+     "comes_back_after_failure, low": -72705,
+     "comes_back_after_leaving, high": -122798,
+     "comes_back_after_leaving, low": -123196,
+     "complaint_cost_minor, high": -123096,
+     "complaint_cost_minor, low": -123096,
+     "double_debit_asks_support, high": -122596,
+     "double_debit_asks_support, low": -123096,
+     "early_reminder_annoys, high": -123096,
+     "early_reminder_annoys, low": -123096,
+     "fields_missing, high": -123096,
+     "fields_missing, low": -123096,
+     "has_other_method, high": -123094,
+     "has_other_method, low": -168323,
+     "large_amount_factor, high": -123096,
+     "large_amount_factor, low": -123196,
+     "late_success_factor, low": -123091,
+     "own_retry_new_order, high": -123096,
+     "own_retry_new_order, low": -123091,
+     "patience, high": -202516,
+     "person_cost_minor_per_minute, high": -129696,
+     "person_cost_minor_per_minute, low": -121116,
+     "person_never_answers, high": -118089,
+     "person_never_answers, low": -123298,
+     "person_reacts, high": -118922,
+     "person_reacts, low": -123096,
+     "person_refuses, high": -123084,
+     "read_gets_no_answer, high": -123098,
+     "read_gets_no_answer, low": -123096,
+     "reads_later, high": -95774,
+     "reads_later, low": -123096,
+     "reason_is_vague, high": -123096,
+     "reason_is_vague, low": -123096,
+     "responds_after_failure, high": -256232,
+     "responds_after_leaving, high": -123560,
+     "responds_after_leaving, low": -123096,
+     "same_order_lets_second_through, high": -123096,
+     "same_order_lets_second_through, low": -123096,
+     "second_message_annoys, high": -123096,
+     "second_message_annoys, low": -123096,
+     "shop_cancels, high": -123021,
+     "shop_cancels, low": -123088,
+     "switches_unasked, high": -247214,
+     "switches_when_advised, high": -123096,
+     "switches_when_advised, low": -123096
+    }
+   }
+  },
+  "link_reminders_5": {
+   "differences_a_set": {
+    "net_minor": {
+     "average_per_set": -66549.93,
+     "range_95_percent": [
+      -189746.47,
+      56646.61
+     ],
+     "sets_above_zero": 4
+    },
+    "kept_minor": {
+     "average_per_set": -65383.33,
+     "range_95_percent": [
+      -191396.64,
+      60629.98
+     ],
+     "sets_above_zero": 2
+    },
+    "sales": {
+     "average_per_set": -0.03,
+     "range_95_percent": [
+      -0.22,
+      0.15
+     ],
+     "sets_above_zero": 2
+    },
+    "paid_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages": {
+     "average_per_set": -1.77,
+     "range_95_percent": [
+      -2.35,
+      -1.18
+     ],
+     "sets_above_zero": 1
+    },
+    "messages_after_payment_known": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_readable": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_unknown": {
+     "average_per_set": 0.03,
+     "range_95_percent": [
+      -0.03,
+      0.1
+     ],
+     "sets_above_zero": 1
+    },
+    "messages_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "customers_annoyed": {
+     "average_per_set": -0.03,
+     "range_95_percent": [
+      -0.1,
+      0.03
+     ],
+     "sets_above_zero": 0
+    },
+    "duplicate_captures": {
+     "average_per_set": -0.07,
+     "range_95_percent": [
+      -0.16,
+      0.03
+     ],
+     "sets_above_zero": 0
+    },
+    "duplicate_captures_by_recovery": {
+     "average_per_set": -0.07,
+     "range_95_percent": [
+      -0.16,
+      0.03
+     ],
+     "sets_above_zero": 0
+    },
+    "temporary_double_debits_by_recovery": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "complaints": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "person_tasks": {
+     "average_per_set": 3.13,
+     "range_95_percent": [
+      2.57,
+      3.69
+     ],
+     "sets_above_zero": 30
+    },
+    "person_minutes": {
+     "average_per_set": 5.73,
+     "range_95_percent": [
+      4.2,
+      7.26
+     ],
+     "sets_above_zero": 28
+    },
+    "approvals_asked": {
+     "average_per_set": 3.4,
+     "range_95_percent": [
+      2.91,
+      3.89
+     ],
+     "sets_above_zero": 30
+    },
+    "approvals_too_late": {
+     "average_per_set": 1.5,
+     "range_95_percent": [
+      1.12,
+      1.88
+     ],
+     "sets_above_zero": 27
+    }
+   },
+   "single_sales": {
+    "sales_won": 2,
+    "sales_lost": 3,
+    "won_by_cause": {
+     "cancelled": 1,
+     "wrong_details": 1
+    },
+    "lost_by_cause": {
+     "outage": 2,
+     "wrong_details": 1
+    },
+    "money_a_set_without_our_three_largest_gains": -75743,
+    "our_largest_losses": [
+     {
+      "set": "effect-03",
+      "checkout": 17,
+      "cause": "outage",
+      "net_minor": -1740895
+     },
+     {
+      "set": "effect-09",
+      "checkout": 30,
+      "cause": "outage",
+      "net_minor": -372912
+     },
+     {
+      "set": "effect-09",
+      "checkout": 35,
+      "cause": "wrong_details",
+      "net_minor": -71400
+     }
+    ]
+   },
+   "money_a_set_by_cause_minor": {
+    "abandoned": -1027,
+    "cancelled": 1805,
+    "declined_by_bank": -462,
+    "instrument_unusable": -100,
+    "insufficient_funds": -590,
+    "limit_reached": -99,
+    "no_bank_answer": -192,
+    "outage": -70626,
+    "paid": 0,
+    "wrong_details": 4740
+   },
+   "other_worlds": {
+    "worlds": 50,
+    "not_ahead": 50,
+    "where": {
+     "comes_back_after_failure, high": -214273,
+     "comes_back_after_failure, low": -220086,
+     "comes_back_after_leaving, high": -221220,
+     "comes_back_after_leaving, low": -221620,
+     "complaint_cost_minor, high": -221520,
+     "complaint_cost_minor, low": -221520,
+     "double_debit_asks_support, high": -221520,
+     "double_debit_asks_support, low": -221520,
+     "early_reminder_annoys, high": -221520,
+     "early_reminder_annoys, low": -221520,
+     "fields_missing, high": -221520,
+     "fields_missing, low": -221520,
+     "has_other_method, high": -221518,
+     "has_other_method, low": -221523,
+     "large_amount_factor, high": -221520,
+     "large_amount_factor, low": -225792,
+     "late_success_factor, high": -221515,
+     "late_success_factor, low": -221520,
+     "own_retry_new_order, high": -221520,
+     "own_retry_new_order, low": -221518,
+     "patience, high": -145910,
+     "patience, low": -45739,
+     "person_cost_minor_per_minute, high": -228120,
+     "person_cost_minor_per_minute, low": -219540,
+     "person_never_answers, high": -216514,
+     "person_never_answers, low": -221723,
+     "person_reacts, high": -217346,
+     "person_reacts, low": -221520,
+     "person_refuses, high": -221508,
+     "person_refuses, low": -47541,
+     "read_gets_no_answer, high": -221523,
+     "read_gets_no_answer, low": -221520,
+     "reads_later, high": -221520,
+     "reads_later, low": -221520,
+     "reason_is_vague, high": -221520,
+     "reason_is_vague, low": -221520,
+     "responds_after_failure, high": -220954,
+     "responds_after_failure, low": -177752,
+     "responds_after_leaving, high": -221520,
+     "responds_after_leaving, low": -221520,
+     "same_order_lets_second_through, high": -221520,
+     "same_order_lets_second_through, low": -221520,
+     "second_message_annoys, high": -221520,
+     "second_message_annoys, low": -221520,
+     "shop_cancels, high": -221425,
+     "shop_cancels, low": -221520,
+     "switches_unasked, high": -221415,
+     "switches_unasked, low": -221523,
+     "switches_when_advised, high": -221520,
+     "switches_when_advised, low": -221520
+    }
+   }
+  },
+  "order_reminders_180": {
+   "differences_a_set": {
+    "net_minor": {
+     "average_per_set": 76477.6,
+     "range_95_percent": [
+      -118662.44,
+      271617.64
+     ],
+     "sets_above_zero": 14
+    },
+    "kept_minor": {
+     "average_per_set": 83456.67,
+     "range_95_percent": [
+      -116495.58,
+      283408.91
+     ],
+     "sets_above_zero": 14
+    },
+    "sales": {
+     "average_per_set": 0.43,
+     "range_95_percent": [
+      0.08,
+      0.78
+     ],
+     "sets_above_zero": 12
+    },
+    "paid_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages": {
+     "average_per_set": 1.5,
+     "range_95_percent": [
+      0.61,
+      2.39
+     ],
+     "sets_above_zero": 20
+    },
+    "messages_after_payment_known": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_readable": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_unknown": {
+     "average_per_set": 0.07,
+     "range_95_percent": [
+      -0.03,
+      0.16
+     ],
+     "sets_above_zero": 2
+    },
+    "messages_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "customers_annoyed": {
+     "average_per_set": 0.07,
+     "range_95_percent": [
+      -0.07,
+      0.2
+     ],
+     "sets_above_zero": 3
+    },
+    "duplicate_captures": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "duplicate_captures_by_recovery": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "temporary_double_debits_by_recovery": {
+     "average_per_set": -0.1,
+     "range_95_percent": [
+      -0.21,
+      0.01
+     ],
+     "sets_above_zero": 0
+    },
+    "complaints": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "person_tasks": {
+     "average_per_set": 3.2,
+     "range_95_percent": [
+      2.66,
+      3.74
+     ],
+     "sets_above_zero": 30
+    },
+    "person_minutes": {
+     "average_per_set": 6.4,
+     "range_95_percent": [
+      5.32,
+      7.48
+     ],
+     "sets_above_zero": 30
+    },
+    "approvals_asked": {
+     "average_per_set": 3.4,
+     "range_95_percent": [
+      2.91,
+      3.89
+     ],
+     "sets_above_zero": 30
+    },
+    "approvals_too_late": {
+     "average_per_set": 1.5,
+     "range_95_percent": [
+      1.12,
+      1.88
+     ],
+     "sets_above_zero": 27
+    }
+   },
+   "single_sales": {
+    "sales_won": 21,
+    "sales_lost": 8,
+    "won_by_cause": {
+     "cancelled": 6,
+     "declined_by_bank": 2,
+     "insufficient_funds": 3,
+     "no_bank_answer": 5,
+     "outage": 1,
+     "wrong_details": 4
+    },
+    "lost_by_cause": {
+     "cancelled": 1,
+     "no_bank_answer": 2,
+     "outage": 5
+    },
+    "money_a_set_without_our_three_largest_gains": -30236,
+    "our_largest_losses": [
+     {
+      "set": "effect-03",
+      "checkout": 46,
+      "cause": "no_bank_answer",
+      "net_minor": -2135338
+     },
+     {
+      "set": "effect-11",
+      "checkout": 109,
+      "cause": "outage",
+      "net_minor": -292945
+     },
+     {
+      "set": "effect-22",
+      "checkout": 24,
+      "cause": "cancelled",
+      "net_minor": -264825
+     }
+    ]
+   },
+   "money_a_set_by_cause_minor": {
+    "abandoned": -1027,
+    "cancelled": 40530,
+    "declined_by_bank": 5610,
+    "instrument_unusable": -102,
+    "insufficient_funds": 19427,
+    "limit_reached": -102,
+    "no_bank_answer": 14987,
+    "outage": -19956,
+    "paid": 0,
+    "wrong_details": 17110
+   },
+   "other_worlds": {
+    "worlds": 50,
+    "not_ahead": 45,
+    "where": {
+     "comes_back_after_failure, high": -164324,
+     "comes_back_after_failure, low": -72705,
+     "comes_back_after_leaving, high": -123352,
+     "comes_back_after_leaving, low": -123749,
+     "complaint_cost_minor, high": -123649,
+     "complaint_cost_minor, low": -123649,
+     "double_debit_asks_support, high": -122649,
+     "double_debit_asks_support, low": -123649,
+     "early_reminder_annoys, high": -123649,
+     "early_reminder_annoys, low": -123649,
+     "fields_missing, high": -123649,
+     "fields_missing, low": -123649,
+     "has_other_method, high": -123647,
+     "has_other_method, low": -168876,
+     "large_amount_factor, high": -123649,
+     "large_amount_factor, low": -123749,
+     "late_success_factor, low": -123644,
+     "own_retry_new_order, high": -123649,
+     "own_retry_new_order, low": -123644,
+     "patience, high": -290145,
+     "person_cost_minor_per_minute, high": -131249,
+     "person_cost_minor_per_minute, low": -121369,
+     "person_never_answers, high": -118642,
+     "person_never_answers, low": -123852,
+     "person_reacts, high": -119475,
+     "person_reacts, low": -123649,
+     "person_refuses, high": -123637,
+     "read_gets_no_answer, high": -123652,
+     "read_gets_no_answer, low": -123649,
+     "reads_later, high": -96327,
+     "reads_later, low": -123649,
+     "reason_is_vague, high": -123649,
+     "reason_is_vague, low": -123649,
+     "responds_after_failure, high": -256785,
+     "responds_after_leaving, high": -124113,
+     "responds_after_leaving, low": -123649,
+     "same_order_lets_second_through, high": -123649,
+     "same_order_lets_second_through, low": -123649,
+     "second_message_annoys, high": -123649,
+     "second_message_annoys, low": -123649,
+     "shop_cancels, high": -123574,
+     "shop_cancels, low": -123642,
+     "switches_unasked, high": -247767,
+     "switches_when_advised, high": -123649,
+     "switches_when_advised, low": -123649
+    }
+   }
+  },
+  "order_reminders_5": {
+   "differences_a_set": {
+    "net_minor": {
+     "average_per_set": -70154.07,
+     "range_95_percent": [
+      -193019.63,
+      52711.5
+     ],
+     "sets_above_zero": 2
+    },
+    "kept_minor": {
+     "average_per_set": -68790.0,
+     "range_95_percent": [
+      -194485.16,
+      56905.16
+     ],
+     "sets_above_zero": 1
+    },
+    "sales": {
+     "average_per_set": -0.1,
+     "range_95_percent": [
+      -0.28,
+      0.08
+     ],
+     "sets_above_zero": 1
+    },
+    "paid_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages": {
+     "average_per_set": -1.83,
+     "range_95_percent": [
+      -2.45,
+      -1.21
+     ],
+     "sets_above_zero": 1
+    },
+    "messages_after_payment_known": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_readable": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_unknown": {
+     "average_per_set": 0.03,
+     "range_95_percent": [
+      -0.03,
+      0.1
+     ],
+     "sets_above_zero": 1
+    },
+    "messages_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "customers_annoyed": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      -0.1,
+      0.1
+     ],
+     "sets_above_zero": 1
+    },
+    "duplicate_captures": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "duplicate_captures_by_recovery": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "temporary_double_debits_by_recovery": {
+     "average_per_set": -0.07,
+     "range_95_percent": [
+      -0.16,
+      0.03
+     ],
+     "sets_above_zero": 0
+    },
+    "complaints": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "person_tasks": {
+     "average_per_set": 3.17,
+     "range_95_percent": [
+      2.61,
+      3.72
+     ],
+     "sets_above_zero": 30
+    },
+    "person_minutes": {
+     "average_per_set": 6.07,
+     "range_95_percent": [
+      4.7,
+      7.43
+     ],
+     "sets_above_zero": 29
+    },
+    "approvals_asked": {
+     "average_per_set": 3.4,
+     "range_95_percent": [
+      2.91,
+      3.89
+     ],
+     "sets_above_zero": 30
+    },
+    "approvals_too_late": {
+     "average_per_set": 1.5,
+     "range_95_percent": [
+      1.12,
+      1.88
+     ],
+     "sets_above_zero": 27
+    }
+   },
+   "single_sales": {
+    "sales_won": 1,
+    "sales_lost": 4,
+    "won_by_cause": {
+     "wrong_details": 1
+    },
+    "lost_by_cause": {
+     "cancelled": 1,
+     "outage": 2,
+     "wrong_details": 1
+    },
+    "money_a_set_without_our_three_largest_gains": -77158,
+    "our_largest_losses": [
+     {
+      "set": "effect-03",
+      "checkout": 17,
+      "cause": "outage",
+      "net_minor": -1740895
+     },
+     {
+      "set": "effect-09",
+      "checkout": 30,
+      "cause": "outage",
+      "net_minor": -372912
+     },
+     {
+      "set": "effect-09",
+      "checkout": 35,
+      "cause": "wrong_details",
+      "net_minor": -71400
+     }
+    ]
+   },
+   "money_a_set_by_cause_minor": {
+    "abandoned": -1027,
+    "cancelled": -1522,
+    "declined_by_bank": -462,
+    "instrument_unusable": -100,
+    "insufficient_funds": -589,
+    "limit_reached": -98,
+    "no_bank_answer": -192,
+    "outage": -70626,
+    "paid": 0,
+    "wrong_details": 4461
+   },
+   "other_worlds": {
+    "worlds": 50,
+    "not_ahead": 50,
+    "where": {
+     "comes_back_after_failure, high": -214936,
+     "comes_back_after_failure, low": -220086,
+     "comes_back_after_leaving, high": -221883,
+     "comes_back_after_leaving, low": -222283,
+     "complaint_cost_minor, high": -222183,
+     "complaint_cost_minor, low": -222183,
+     "double_debit_asks_support, high": -221683,
+     "double_debit_asks_support, low": -222183,
+     "early_reminder_annoys, high": -222183,
+     "early_reminder_annoys, low": -222183,
+     "fields_missing, high": -222183,
+     "fields_missing, low": -222183,
+     "has_other_method, high": -222181,
+     "has_other_method, low": -222186,
+     "large_amount_factor, high": -222183,
+     "large_amount_factor, low": -226455,
+     "late_success_factor, high": -222178,
+     "late_success_factor, low": -222183,
+     "own_retry_new_order, high": -221520,
+     "own_retry_new_order, low": -222181,
+     "patience, high": -152529,
+     "patience, low": -46402,
+     "person_cost_minor_per_minute, high": -229783,
+     "person_cost_minor_per_minute, low": -219903,
+     "person_never_answers, high": -217176,
+     "person_never_answers, low": -222386,
+     "person_reacts, high": -218009,
+     "person_reacts, low": -222183,
+     "person_refuses, high": -222171,
+     "person_refuses, low": -48204,
+     "read_gets_no_answer, high": -222186,
+     "read_gets_no_answer, low": -222183,
+     "reads_later, high": -222183,
+     "reads_later, low": -222183,
+     "reason_is_vague, high": -222183,
+     "reason_is_vague, low": -222183,
+     "responds_after_failure, high": -222183,
+     "responds_after_failure, low": -177752,
+     "responds_after_leaving, high": -222183,
+     "responds_after_leaving, low": -222183,
+     "same_order_lets_second_through, high": -222183,
+     "same_order_lets_second_through, low": -222183,
+     "second_message_annoys, high": -222183,
+     "second_message_annoys, low": -222183,
+     "shop_cancels, high": -222088,
+     "shop_cancels, low": -222183,
+     "switches_unasked, high": -222073,
+     "switches_unasked, low": -222186,
+     "switches_when_advised, high": -222183,
+     "switches_when_advised, low": -222183
+    }
+   }
+  },
+  "todays_rules": {
+   "differences_a_set": {
+    "net_minor": {
+     "average_per_set": 313322.2,
+     "range_95_percent": [
+      112402.82,
+      514241.58
+     ],
+     "sets_above_zero": 25
+    },
+    "kept_minor": {
+     "average_per_set": 301163.33,
+     "range_95_percent": [
+      95756.63,
+      506570.03
+     ],
+     "sets_above_zero": 22
+    },
+    "sales": {
+     "average_per_set": 1.27,
+     "range_95_percent": [
+      0.67,
+      1.86
+     ],
+     "sets_above_zero": 21
+    },
+    "paid_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages": {
+     "average_per_set": 10.47,
+     "range_95_percent": [
+      9.19,
+      11.75
+     ],
+     "sets_above_zero": 30
+    },
+    "messages_after_payment_known": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_readable": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_unknown": {
+     "average_per_set": 0.07,
+     "range_95_percent": [
+      -0.03,
+      0.16
+     ],
+     "sets_above_zero": 2
+    },
+    "messages_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "customers_annoyed": {
+     "average_per_set": 0.47,
+     "range_95_percent": [
+      0.25,
+      0.68
+     ],
+     "sets_above_zero": 13
+    },
+    "duplicate_captures": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "duplicate_captures_by_recovery": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "temporary_double_debits_by_recovery": {
+     "average_per_set": 0.03,
+     "range_95_percent": [
+      -0.03,
+      0.1
+     ],
+     "sets_above_zero": 1
+    },
+    "complaints": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "person_tasks": {
+     "average_per_set": -21.3,
+     "range_95_percent": [
+      -22.58,
+      -20.02
+     ],
+     "sets_above_zero": 0
+    },
+    "person_minutes": {
+     "average_per_set": -42.6,
+     "range_95_percent": [
+      -45.15,
+      -40.05
+     ],
+     "sets_above_zero": 0
+    },
+    "approvals_asked": {
+     "average_per_set": -22.1,
+     "range_95_percent": [
+      -23.45,
+      -20.75
+     ],
+     "sets_above_zero": 0
+    },
+    "approvals_too_late": {
+     "average_per_set": -18.43,
+     "range_95_percent": [
+      -19.64,
+      -17.23
+     ],
+     "sets_above_zero": 0
+    }
+   },
+   "single_sales": {
+    "sales_won": 45,
+    "sales_lost": 7,
+    "won_by_cause": {
+     "cancelled": 14,
+     "declined_by_bank": 7,
+     "instrument_unusable": 1,
+     "insufficient_funds": 3,
+     "limit_reached": 2,
+     "no_bank_answer": 8,
+     "outage": 5,
+     "wrong_details": 5
+    },
+    "lost_by_cause": {
+     "cancelled": 1,
+     "insufficient_funds": 1,
+     "limit_reached": 2,
+     "outage": 2,
+     "wrong_details": 1
+    },
+    "money_a_set_without_our_three_largest_gains": 183974,
+    "our_largest_losses": [
+     {
+      "set": "effect-11",
+      "checkout": 109,
+      "cause": "outage",
+      "net_minor": -291945
+     },
+     {
+      "set": "effect-08",
+      "checkout": 87,
+      "cause": "insufficient_funds",
+      "net_minor": -176339
+     },
+     {
+      "set": "effect-09",
+      "checkout": 54,
+      "cause": "limit_reached",
+      "net_minor": -154956
+     }
+    ]
+   },
+   "money_a_set_by_cause_minor": {
+    "abandoned": 332,
+    "cancelled": 77258,
+    "declined_by_bank": 35714,
+    "instrument_unusable": 2894,
+    "insufficient_funds": 10946,
+    "limit_reached": 8566,
+    "no_bank_answer": 105436,
+    "outage": 48392,
+    "paid": 0,
+    "wrong_details": 23786
+   },
+   "other_worlds": {
+    "worlds": 50,
+    "not_ahead": 0,
+    "where": {}
+   }
+  },
+  "rule_1_only": {
+   "differences_a_set": {
+    "net_minor": {
+     "average_per_set": 117407.23,
+     "range_95_percent": [
+      49396.8,
+      185417.67
+     ],
+     "sets_above_zero": 29
+    },
+    "kept_minor": {
+     "average_per_set": 90210.0,
+     "range_95_percent": [
+      20887.32,
+      159532.68
+     ],
+     "sets_above_zero": 12
+    },
+    "sales": {
+     "average_per_set": 0.4,
+     "range_95_percent": [
+      0.15,
+      0.65
+     ],
+     "sets_above_zero": 11
+    },
+    "paid_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages": {
+     "average_per_set": 5.93,
+     "range_95_percent": [
+      4.79,
+      7.07
+     ],
+     "sets_above_zero": 29
+    },
+    "messages_after_payment_known": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_readable": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_unknown": {
+     "average_per_set": 0.07,
+     "range_95_percent": [
+      -0.03,
+      0.16
+     ],
+     "sets_above_zero": 2
+    },
+    "messages_after_end": {
+     "average_per_set": -0.07,
+     "range_95_percent": [
+      -0.16,
+      0.03
+     ],
+     "sets_above_zero": 0
+    },
+    "customers_annoyed": {
+     "average_per_set": 0.43,
+     "range_95_percent": [
+      0.22,
+      0.65
+     ],
+     "sets_above_zero": 12
+    },
+    "duplicate_captures": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "duplicate_captures_by_recovery": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "temporary_double_debits_by_recovery": {
+     "average_per_set": -0.03,
+     "range_95_percent": [
+      -0.1,
+      0.03
+     ],
+     "sets_above_zero": 0
+    },
+    "complaints": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "person_tasks": {
+     "average_per_set": -29.83,
+     "range_95_percent": [
+      -30.91,
+      -28.76
+     ],
+     "sets_above_zero": 0
+    },
+    "person_minutes": {
+     "average_per_set": -59.67,
+     "range_95_percent": [
+      -61.82,
+      -57.52
+     ],
+     "sets_above_zero": 0
+    },
+    "approvals_asked": {
+     "average_per_set": -31.1,
+     "range_95_percent": [
+      -32.22,
+      -29.98
+     ],
+     "sets_above_zero": 0
+    },
+    "approvals_too_late": {
+     "average_per_set": -9.77,
+     "range_95_percent": [
+      -10.76,
+      -8.78
+     ],
+     "sets_above_zero": 0
+    }
+   },
+   "single_sales": {
+    "sales_won": 14,
+    "sales_lost": 2,
+    "won_by_cause": {
+     "cancelled": 6,
+     "insufficient_funds": 1,
+     "limit_reached": 1,
+     "no_bank_answer": 2,
+     "outage": 2,
+     "wrong_details": 2
+    },
+    "lost_by_cause": {
+     "outage": 1,
+     "wrong_details": 1
+    },
+    "money_a_set_without_our_three_largest_gains": 72803,
+    "our_largest_losses": [
+     {
+      "set": "effect-09",
+      "checkout": 35,
+      "cause": "wrong_details",
+      "net_minor": -71400
+     },
+     {
+      "set": "effect-17",
+      "checkout": 50,
+      "cause": "outage",
+      "net_minor": -27926
+     },
+     {
+      "set": "effect-14",
+      "checkout": 12,
+      "cause": "declined_by_bank",
+      "net_minor": -9764
+     }
+    ]
+   },
+   "money_a_set_by_cause_minor": {
+    "abandoned": 400,
+    "cancelled": 49007,
+    "declined_by_bank": 7072,
+    "instrument_unusable": 1855,
+    "insufficient_funds": 5694,
+    "limit_reached": 9374,
+    "no_bank_answer": 19784,
+    "outage": 15069,
+    "paid": 0,
+    "wrong_details": 9152
+   },
+   "other_worlds": {
+    "worlds": 50,
+    "not_ahead": 0,
+    "where": {}
+   }
+  },
+  "rule_2_only": {
+   "differences_a_set": {
+    "net_minor": {
+     "average_per_set": 284556.3,
+     "range_95_percent": [
+      85060.05,
+      484052.55
+     ],
+     "sets_above_zero": 22
+    },
+    "kept_minor": {
+     "average_per_set": 293963.33,
+     "range_95_percent": [
+      89724.96,
+      498201.71
+     ],
+     "sets_above_zero": 21
+    },
+    "sales": {
+     "average_per_set": 1.17,
+     "range_95_percent": [
+      0.6,
+      1.73
+     ],
+     "sets_above_zero": 20
+    },
+    "paid_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages": {
+     "average_per_set": 5.23,
+     "range_95_percent": [
+      4.15,
+      6.32
+     ],
+     "sets_above_zero": 28
+    },
+    "messages_after_payment_known": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_readable": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_unknown": {
+     "average_per_set": 0.07,
+     "range_95_percent": [
+      -0.03,
+      0.16
+     ],
+     "sets_above_zero": 2
+    },
+    "messages_after_end": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "customers_annoyed": {
+     "average_per_set": 0.1,
+     "range_95_percent": [
+      -0.01,
+      0.21
+     ],
+     "sets_above_zero": 3
+    },
+    "duplicate_captures": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "duplicate_captures_by_recovery": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "temporary_double_debits_by_recovery": {
+     "average_per_set": 0.03,
+     "range_95_percent": [
+      -0.03,
+      0.1
+     ],
+     "sets_above_zero": 1
+    },
+    "complaints": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "person_tasks": {
+     "average_per_set": 0.57,
+     "range_95_percent": [
+      0.29,
+      0.84
+     ],
+     "sets_above_zero": 15
+    },
+    "person_minutes": {
+     "average_per_set": 1.13,
+     "range_95_percent": [
+      0.59,
+      1.68
+     ],
+     "sets_above_zero": 15
+    },
+    "approvals_asked": {
+     "average_per_set": 0.6,
+     "range_95_percent": [
+      0.33,
+      0.87
+     ],
+     "sets_above_zero": 16
+    },
+    "approvals_too_late": {
+     "average_per_set": -0.37,
+     "range_95_percent": [
+      -0.62,
+      -0.12
+     ],
+     "sets_above_zero": 2
+    }
+   },
+   "single_sales": {
+    "sales_won": 42,
+    "sales_lost": 7,
+    "won_by_cause": {
+     "cancelled": 11,
+     "declined_by_bank": 7,
+     "instrument_unusable": 1,
+     "insufficient_funds": 3,
+     "limit_reached": 2,
+     "no_bank_answer": 8,
+     "outage": 5,
+     "wrong_details": 5
+    },
+    "lost_by_cause": {
+     "cancelled": 1,
+     "insufficient_funds": 1,
+     "limit_reached": 2,
+     "outage": 2,
+     "wrong_details": 1
+    },
+    "money_a_set_without_our_three_largest_gains": 155242,
+    "our_largest_losses": [
+     {
+      "set": "effect-11",
+      "checkout": 109,
+      "cause": "outage",
+      "net_minor": -292945
+     },
+     {
+      "set": "effect-08",
+      "checkout": 87,
+      "cause": "insufficient_funds",
+      "net_minor": -177339
+     },
+     {
+      "set": "effect-09",
+      "checkout": 54,
+      "cause": "limit_reached",
+      "net_minor": -155956
+     }
+    ]
+   },
+   "money_a_set_by_cause_minor": {
+    "abandoned": -2,
+    "cancelled": 66926,
+    "declined_by_bank": 29879,
+    "instrument_unusable": 1370,
+    "insufficient_funds": 9751,
+    "limit_reached": 5879,
+    "no_bank_answer": 102683,
+    "outage": 46173,
+    "paid": 0,
+    "wrong_details": 21897
+   },
+   "other_worlds": {
+    "worlds": 50,
+    "not_ahead": 0,
+    "where": {}
+   }
+  },
+  "historical_reclaimrail": {
+   "differences_a_set": {
+    "net_minor": {
+     "average_per_set": 333768.73,
+     "range_95_percent": [
+      132689.57,
+      534847.9
+     ],
+     "sets_above_zero": 25
+    },
+    "kept_minor": {
+     "average_per_set": 314296.67,
+     "range_95_percent": [
+      109009.05,
+      519584.28
+     ],
+     "sets_above_zero": 21
+    },
+    "sales": {
+     "average_per_set": 1.3,
+     "range_95_percent": [
+      0.68,
+      1.92
+     ],
+     "sets_above_zero": 20
+    },
+    "paid_after_end": {
+     "average_per_set": -0.03,
+     "range_95_percent": [
+      -0.1,
+      0.03
+     ],
+     "sets_above_zero": 0
+    },
+    "messages": {
+     "average_per_set": 33.57,
+     "range_95_percent": [
+      31.2,
+      35.93
+     ],
+     "sets_above_zero": 30
+    },
+    "messages_after_payment_known": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_readable": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "messages_after_payment_unknown": {
+     "average_per_set": 0.07,
+     "range_95_percent": [
+      -0.03,
+      0.16
+     ],
+     "sets_above_zero": 2
+    },
+    "messages_after_end": {
+     "average_per_set": -1.77,
+     "range_95_percent": [
+      -2.42,
+      -1.11
+     ],
+     "sets_above_zero": 0
+    },
+    "customers_annoyed": {
+     "average_per_set": 1.47,
+     "range_95_percent": [
+      1.01,
+      1.92
+     ],
+     "sets_above_zero": 23
+    },
+    "duplicate_captures": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "duplicate_captures_by_recovery": {
+     "average_per_set": 0.0,
+     "range_95_percent": [
+      0.0,
+      0.0
+     ],
+     "sets_above_zero": 0
+    },
+    "temporary_double_debits_by_recovery": {
+     "average_per_set": 0.03,
+     "range_95_percent": [
+      -0.03,
+      0.1
+     ],
+     "sets_above_zero": 1
+    },
+    "complaints": {
+     "average_per_set": 0.03,
+     "range_95_percent": [
+      -0.03,
+      0.1
+     ],
+     "sets_above_zero": 1
+    },
+    "person_tasks": {
+     "average_per_set": -27.5,
+     "range_95_percent": [
+      -28.86,
+      -26.14
+     ],
+     "sets_above_zero": 0
+    },
+    "person_minutes": {
+     "average_per_set": -59.8,
+     "range_95_percent": [
+      -63.38,
+      -56.22
+     ],
+     "sets_above_zero": 0
+    },
+    "approvals_asked": {
+     "average_per_set": -27.13,
+     "range_95_percent": [
+      -28.44,
+      -25.83
+     ],
+     "sets_above_zero": 0
+    },
+    "approvals_too_late": {
+     "average_per_set": -22.03,
+     "range_95_percent": [
+      -23.26,
+      -20.8
+     ],
+     "sets_above_zero": 0
+    }
+   },
+   "single_sales": {
+    "sales_won": 46,
+    "sales_lost": 7,
+    "won_by_cause": {
+     "abandoned": 1,
+     "cancelled": 13,
+     "declined_by_bank": 6,
+     "instrument_unusable": 1,
+     "insufficient_funds": 4,
+     "limit_reached": 3,
+     "no_bank_answer": 8,
+     "outage": 5,
+     "wrong_details": 5
+    },
+    "lost_by_cause": {
+     "cancelled": 1,
+     "insufficient_funds": 1,
+     "limit_reached": 2,
+     "outage": 2,
+     "wrong_details": 1
+    },
+    "money_a_set_without_our_three_largest_gains": 204388,
+    "our_largest_losses": [
+     {
+      "set": "effect-11",
+      "checkout": 109,
+      "cause": "outage",
+      "net_minor": -291945
+     },
+     {
+      "set": "effect-08",
+      "checkout": 87,
+      "cause": "insufficient_funds",
+      "net_minor": -176339
+     },
+     {
+      "set": "effect-09",
+      "checkout": 54,
+      "cause": "limit_reached",
+      "net_minor": -154931
+     }
+    ]
+   },
+   "money_a_set_by_cause_minor": {
+    "abandoned": 1634,
+    "cancelled": 74814,
+    "declined_by_bank": 34654,
+    "instrument_unusable": 3544,
+    "insufficient_funds": 21804,
+    "limit_reached": 17392,
+    "no_bank_answer": 106655,
+    "outage": 48676,
+    "paid": 0,
+    "wrong_details": 24596
+   }
+  }
+ },
+ "every_approach_minus_nobody_writes_minor": {
+  "link_reminders_180": {
+   "average_per_set": 394883.83,
+   "range_95_percent": [
+    216490.88,
+    573276.79
+   ],
+   "sets_above_zero": 26
+  },
+  "link_reminders_5": {
+   "average_per_set": 540225.1,
+   "range_95_percent": [
+    307141.35,
+    773308.85
+   ],
+   "sets_above_zero": 28
+  },
+  "order_reminders_180": {
+   "average_per_set": 397197.57,
+   "range_95_percent": [
+    219497.29,
+    574897.84
+   ],
+   "sets_above_zero": 27
+  },
+  "order_reminders_5": {
+   "average_per_set": 543829.23,
+   "range_95_percent": [
+    310727.66,
+    776930.8
+   ],
+   "sets_above_zero": 28
+  },
+  "todays_rules": {
+   "average_per_set": 160352.97,
+   "range_95_percent": [
+    76895.44,
+    243810.49
+   ],
+   "sets_above_zero": 18
+  },
+  "rule_1_only": {
+   "average_per_set": 356267.93,
+   "range_95_percent": [
+    165067.34,
+    547468.53
+   ],
+   "sets_above_zero": 25
+  },
+  "rule_2_only": {
+   "average_per_set": 189118.87,
+   "range_95_percent": [
+    107203.47,
+    271034.26
+   ],
+   "sets_above_zero": 20
+  },
+  "new_rules": {
+   "average_per_set": 473675.17,
+   "range_95_percent": [
+    274785.36,
+    672564.97
+   ],
+   "sets_above_zero": 28
+  },
+  "historical_reclaimrail": {
+   "average_per_set": 139906.43,
+   "range_95_percent": [
+    55595.64,
+    224217.23
+   ],
+   "sets_above_zero": 18
+  }
+ },
+ "in_a_shop_with_the_natural_mix_for_100_checkouts_minor": {
+  "no_outreach": 0,
+  "link_reminders_180": 131808,
+  "link_reminders_5": 180255,
+  "order_reminders_180": 132579,
+  "order_reminders_5": 181456,
+  "todays_rules": 53518,
+  "rule_1_only": 118817,
+  "rule_2_only": 63134,
+  "new_rules": 157986,
+  "historical_reclaimrail": 46594
+ }
+}

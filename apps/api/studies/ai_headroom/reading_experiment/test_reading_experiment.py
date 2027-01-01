@@ -239,9 +239,10 @@ def test_the_same_understanding_gives_the_same_answer_whoever_read_it() -> None:
 
 
 def test_a_link_only_adds_a_person() -> None:
-    """Money that went back, or that the shop has twice, needs one. Nothing needs one less."""
+    """Money that the shop has twice needs one. Nothing needs one less."""
     for situation, wish, before, after in (
-        ("returned", "paid_clear", Step.NOTHING, Step.PERSON),
+        # Since T-190 the check of the message asks a person too, without any link.
+        ("returned", "paid_clear", Step.PERSON, Step.PERSON),
         ("paid_twice", "paid_open", Step.NOTHING, Step.PERSON),
         ("paid", "has_paid", Step.NOTHING, Step.NOTHING),
         ("one_open", "paid_clear", Step.PERSON, Step.PERSON),
@@ -249,6 +250,28 @@ def test_a_link_only_adds_a_person() -> None:
         one = case(card_with(situation, wish), "I already paid")
         assert decide(one, Arm.TODAY).answer.step is before
         assert decide(one, Arm.LINKED).answer.step is after
+
+
+def test_money_that_went_back_asks_a_person_whoever_read_the_message() -> None:
+    """T-190 in the product. Otherwise the experiment would compare with yesterday's rules."""
+    back = {"returned", "returned_and_open", "part_returned"}
+    seen = set()
+    for card in CARDS:
+        if card.situation not in back:
+            assert not any(item.refunded_minor for item in card.facts.payments)
+            continue
+        seen.add(card.situation)
+        one = case(card, "I already paid")
+        answers = [decide(one, arm) for arm in (Arm.TODAY, Arm.LINKED)]
+        answers += [
+            decide(one, arm, saved(one.text, "payment_made"))
+            for arm in (Arm.AI, Arm.AI_BESIDE_RULES)
+        ]
+        assert {item.answer.step for item in answers} == {Step.PERSON}, card.id
+        # A stop stays a stop, and a message about no payment asks nobody.
+        assert decide(case(card, "Please stop messaging me"), Arm.TODAY).answer.step is Step.STOP
+        assert decide(case(card, "ok thanks"), Arm.TODAY).answer.step is not Step.PERSON
+    assert seen == back
 
 
 def test_beside_the_rules_a_model_never_takes_care_away() -> None:

@@ -151,7 +151,10 @@ def _reading(claims: tuple[CustomerClaim, ...], *, complete: bool) -> MessageRea
 
 
 def _payment_facts(facts: PurchaseFacts) -> tuple[PaymentFact, ...]:
-    """As ``customer_message_service`` hands them to the check of a claim."""
+    """As ``customer_message_service`` hands them to the check of a claim.
+
+    The stories hold no open or unclear refund, so the amount that went back is always known.
+    """
     purchase = uuid5(NAMESPACE_URL, str(facts.purchase_id))
     return tuple(
         PaymentFact(
@@ -162,6 +165,7 @@ def _payment_facts(facts: PurchaseFacts) -> tuple[PaymentFact, ...]:
             truth=item.truth,
             amount_minor=item.amount_minor,
             seen_at=item.last_verified_at,
+            returned_minor=item.refunded_minor,
         )
         for item in facts.payments
     )

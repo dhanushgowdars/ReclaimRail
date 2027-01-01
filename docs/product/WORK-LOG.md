@@ -3278,3 +3278,14 @@ If even the count cannot be stored, the question stays open and is asked again a
 **Setup lines checked** (`AGENTS.md`): no setting, worker, dependency or image is new. Migration: checked as above. The new test file has a time in the list and runs in CI.
 
 **Not run:** Razorpay, a model, e-mail or SMS, Stage 2.6, the Test Mode run. Its clone on the owner's computer stays at `7d96f44`.
+
+## 1 January 2027: the next package of session A prepared (T-159)
+
+Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is built, approved or switched on. Session B's proposal ([71](https://github.com/dhanushgowdars/ReclaimRail/pull/71)) and session C's study ([73](https://github.com/dhanushgowdars/ReclaimRail/pull/73)) were read and compared with the code.
+
+- **Blocks a to f of B:** confirmed in the code. b, c and e stay closed on purpose; a, d and f are in the package.
+- **Two more, found with the real functions:** each documented reason was put through `_CAUSES` and the catalog: 52 would bring a hint, 48 agree with Razorpay's advice, 4 do not (T-185). `short_list` with a hint as fixed rule loses the plain step (T-186).
+- **The second pilot imports six files that the package changes** (loaded modules of `second_live`). So the package is merged after the pilot.
+- `main` after the merge of [72](https://github.com/dhanushgowdars/ReclaimRail/pull/72): one squashed commit, files identical to `a1caa0e`.
+
+**Not run:** tests, because no code changed; Razorpay, a model, e-mail or SMS, Stage 2.6, the Test Mode run.

@@ -3363,3 +3363,5 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 - **Setup lines checked** (`AGENTS.md`): no setting, worker, migration, dependency or image. The new test file has a time in the list and runs in CI.
 
 **Not run:** Razorpay, a model, e-mail or SMS, the Test Mode run. Its clone was not touched. `PurchaseFacts.supports`, the frozen pilot and its label are unchanged. No page (`DEC-133`).
+
+**A test that depended on the order of arrival, corrected on the same branch.** `test_6` of `test_shop_acceptance_integration.py` failed in one of two runs of `8b606ac` ([53167696916](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/53167696916)) and passed in the other. Cause: it took the three messages by the time of arrival, but the shop sends one again when its purchase is not known yet. The product was right: exactly the stop had stopped. The old check fails when the stop comes last; the new one goes by the words and passes in both orders.

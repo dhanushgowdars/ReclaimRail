@@ -50,7 +50,7 @@ FIXED = RecoveryOption(Route.ORIGINAL_ORDER)
 METHOD = RecoveryOption(Route.ORIGINAL_ORDER, Hint.OTHER_METHOD)
 LATER = RecoveryOption(Route.ORIGINAL_ORDER, timing=Timing.NEXT_WINDOW)
 LIST = (FIXED, METHOD, NO_CONTACT, LATER)
-SAID = Evidence("statement:1", "customer_named_method", "upi")
+SAID = Evidence("statement:1", "named_time", "evening")
 
 
 def settings(state: LearningState = LearningState.LEARNED, **changes) -> StrategySettings:

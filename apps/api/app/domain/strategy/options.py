@@ -84,6 +84,11 @@ def class_of(cause: str) -> CauseClass:
     return _CAUSES.get(cause, (CauseClass.UNCLEAR, Hint.NONE))[0]
 
 
+def hint_of(cause: str) -> Hint:
+    """What could help with this cause. Whether it may be said, `domain/recovery/hints.py` says."""
+    return _CAUSES.get(cause, (CauseClass.UNCLEAR, Hint.NONE))[1]
+
+
 def short_list(
     *, fixed: RecoveryOption, allowed: Collection[RecoveryOption], cause: str
 ) -> tuple[RecoveryOption, ...]:
@@ -91,16 +96,19 @@ def short_list(
 
     Empty when the policy refuses the fixed rule: then today's behaviour holds, whatever else is
     allowed. In this order: the hint that fits the cause, no contact, a later time, the other way.
+    Where the fixed rule gives a hint already, the same step without it takes that first place, or
+    nobody could compare the two (T-186).
     """
     if fixed not in allowed:
         return ()
     if fixed.route is Route.NO_CONTACT:
         return (fixed,)
-    hint = _CAUSES.get(cause, (CauseClass.UNCLEAR, Hint.NONE))[1]
+    hint = hint_of(cause) if fixed.hint is Hint.NONE else Hint.NONE
     other = Route.PAYMENT_LINK if fixed.route is Route.ORIGINAL_ORDER else Route.ORIGINAL_ORDER
     wanted = (
         fixed,
-        *((replace(fixed, hint=hint),) if hint is not Hint.NONE else ()),
+        # The same as the fixed rule when there is nothing to say: then it stands here once.
+        replace(fixed, hint=hint),
         NO_CONTACT,
         replace(fixed, timing=Timing.NEXT_WINDOW),
         replace(fixed, timing=Timing.AFTER_EVENT),

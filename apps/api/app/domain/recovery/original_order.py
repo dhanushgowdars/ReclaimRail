@@ -9,10 +9,20 @@ import hashlib
 import hmac
 import re
 from enum import StrEnum
-from typing import Literal, Self
+from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
+
+from app.domain.recovery.hints import SENTENCES
+from app.domain.strategy.options import Hint
 
 _ADDRESS_PURPOSE = b"reclaimrail.pay-address.v1."
 # IDs of Razorpay. A customer cannot use them, so they are never shown as "your order".
@@ -169,6 +179,15 @@ class AddressPage(_Contract):
     test_mode: Literal[True] = True
     order: OrderFacts | None = None
     checkout: CheckoutStart | None = None
+    # One more fixed sentence on an open page. Without one the field is left out of the answer.
+    hint: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_an_empty_hint(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        written: dict[str, Any] = handler(self)
+        if self.hint is None:
+            written.pop("hint", None)
+        return written
 
     @model_validator(mode="after")
     def keep_the_promise_of_the_answer(self) -> Self:
@@ -176,6 +195,10 @@ class AddressPage(_Contract):
             raise ValueError("The page uses only the agreed words")
         if (self.checkout is not None) != (self.answer is PageAnswer.OPEN):
             raise ValueError("Checkout belongs to an open page and to no other")
+        if self.hint is not None and (
+            self.answer is not PageAnswer.OPEN or self.hint not in SENTENCES.values()
+        ):
+            raise ValueError("A hint is one of the agreed sentences, on an open page only")
         if (self.order is None) != (self.answer is PageAnswer.NOT_FOUND):
             raise ValueError("Every known address names its order, an unknown one names nothing")
         return self
@@ -186,9 +209,17 @@ def address_page(
     *,
     order: OrderFacts | None = None,
     checkout: CheckoutStart | None = None,
+    hint: Hint = Hint.NONE,
 ) -> AddressPage:
     title, text = PAGE_WORDS[answer]
-    return AddressPage(answer=answer, title=title, text=text, order=order, checkout=checkout)
+    return AddressPage(
+        answer=answer,
+        title=title,
+        text=text,
+        order=order,
+        checkout=checkout,
+        hint=SENTENCES.get(hint),
+    )
 
 
 def shown_reference(purchase_number: str) -> str | None:

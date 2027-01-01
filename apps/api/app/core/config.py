@@ -248,6 +248,10 @@ class Settings(BaseSettings):
     # Where the original order cannot be used, the shop's customer gets a payment link as before.
     # Off: a person takes over instead.
     original_order_link_fallback_enabled: bool = True
+    # Whether our page adds one fixed sentence when Razorpay's documentation names one cause and
+    # advises that step (T-159). It changes no order, amount, time, approval or message. It needs
+    # the switch above and the diagnosis, and its effect on sales was never measured.
+    original_order_hints_enabled: bool = False
     # How long a customer can use an address. A start value that nobody has measured.
     original_order_address_minutes: int = Field(default=60, ge=5, le=24 * 60)
     # So much of that time must be left when a customer is written to (the owner, DEC-279). Not
@@ -722,6 +726,12 @@ class Settings(BaseSettings):
             )
             if getattr(self, name)
         ]
+        if self.original_order_hints_enabled:
+            waiting += [
+                f"original_order_hints_enabled needs {name}"
+                for name in ("original_order_recovery_enabled", "shadow_diagnosis_enabled")
+                if not getattr(self, name)
+            ]
         if not self.original_order_recovery_enabled:
             return waiting
         account = self.original_order_shop_account_id

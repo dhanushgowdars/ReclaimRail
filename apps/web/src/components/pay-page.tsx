@@ -20,6 +20,8 @@ type Page = {
     currency: string;
   } | null;
   checkout: { key_id: string; order_id: string } | null;
+  /** One more fixed sentence, only on an open page. */
+  hint?: string;
 };
 type Shown = Pick<Page, "title" | "text"> & Partial<Page>;
 
@@ -165,6 +167,7 @@ export function PayPage({ page: name }: { page: string }) {
             {shown?.text ??
               "We first check with the payment provider that your order is still open."}
           </p>
+          {open && shown?.hint ? <p>{shown.hint}</p> : null}
         </div>
         {facts ? (
           <dl>

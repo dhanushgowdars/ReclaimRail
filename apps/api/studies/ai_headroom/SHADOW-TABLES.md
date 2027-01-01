@@ -26,6 +26,8 @@ off by default. No column holds words, names, telephone numbers or amounts.
 | `created_at` | timestamptz | no | |
 
 - **Unique:** `message_id`, `reader`, `reader_version`, `links_version`, `claim_number`. A second worker writes nothing.
+- **Index:** `account_id`, `created_at`, because the report reads by shop and period. The same for `message_review_requests` with `asked_at`
+  (session A).
 - **Checks:** exactly one payment for `one`, two or more for `several`, none for `none`; `money` if and only if `one`; number 0 has no
   kind, `none` and `about_no_payment`.
 - **Why `step` is stored** (added after the first version of this page): it follows from the payments at that moment, and payments change.
@@ -112,8 +114,9 @@ why contact waits.
 | P5 | `shadow_record` in `evaluation/messages/shadow_records.py` | one record of the report from both readings and the first decision |
 
 - `cases` are those of `lock_subject`. `read.caution` is what `caution_for` gave for **this** reading, before "too many messages" is added.
-- **A purchase without a case gets no row:** nobody recovers it, and the payment facts are loaded through a case. Such a message does not
-  count in the report.
+- **A purchase without a case gets no row:** nobody recovers it, and the payment facts are loaded through a case. Such a message is not
+  judged. The report says how many were left out for this reason, and how many because of an error (`messages_left_out`); "not counted" is
+  never shown as 0. P5 counts them: messages of the shop and period without a row of the rules, with and without a case.
 - A model that read but was not tied counts as "no usable answer", never as "no payment".
 - **A limit:** the rules are tied when the message arrives and the model some seconds later. If a payment changes in between, the two saw
   different facts. `facts_as_of` shows it.

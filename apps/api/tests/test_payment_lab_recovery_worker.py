@@ -172,13 +172,14 @@ async def test_reconciliation_settings_and_persisted_control_counts_reach_heartb
             projected=0,
             unchanged=0,
             unavailable=1,
-            persistence_failures=0,
+            persistence_failures=4,
             circuit_opened=True,
             provider_calls=1,
             cooling_down_controls=1,
             open_circuit_controls=1,
             exhausted_controls=2,
             synthetic_blocked_controls=1,
+            not_stored_controls=3,
         ),
     )
     heartbeat = MagicMock()
@@ -288,6 +289,8 @@ async def test_reconciliation_settings_and_persisted_control_counts_reach_heartb
     assert metrics["truth_reconciliation_provider_calls"] == 1
     assert metrics["truth_reconciliation_cooling_controls"] == 1
     assert metrics["truth_reconciliation_open_circuit_controls"] == 1
+    assert metrics["truth_reconciliation_persistence_failures"] == 4
+    assert metrics["truth_reconciliation_not_stored_controls"] == 3
     assert metrics["truth_reconciliation_exhausted_controls"] == 2
     assert metrics["truth_reconciliation_synthetic_blocked_controls"] == 1
 

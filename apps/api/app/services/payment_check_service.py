@@ -89,7 +89,9 @@ async def check_purchase_payments_now(
             control.payment_attempt_id.in_(
                 select(PaymentAttempt.id).where(PaymentAttempt.purchase_id == purchase_id),
             ),
+            # Razorpay was silent, or its answer could not be stored.
             control.consecutive_failures == 0,
+            control.attempt_count == 0,
             or_(
                 control.blocked_reason.is_(None),
                 control.blocked_reason.in_(("checks_complete", "undecided_after_checks")),

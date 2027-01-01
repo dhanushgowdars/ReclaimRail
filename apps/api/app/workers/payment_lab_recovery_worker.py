@@ -194,6 +194,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                                 "synthetic_blocked=%d cooling_controls=%d "
                                 "open_circuit_controls=%d exhausted_controls=%d "
                                 "synthetic_blocked_controls=%d persistence_failures=%d "
+                                "not_stored_controls=%d "
                                 "circuit_opened=%s"
                             ),
                             reconciliation.checked,
@@ -208,6 +209,7 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                             reconciliation.exhausted_controls,
                             reconciliation.synthetic_blocked_controls,
                             reconciliation.persistence_failures,
+                            reconciliation.not_stored_controls,
                             reconciliation.circuit_opened,
                         )
                     try:
@@ -387,6 +389,12 @@ async def run_payment_lab_recovery_worker(*, run_once: bool = False) -> None:
                     ),
                     "truth_reconciliation_undecided_controls": (
                         reconciliation.undecided_controls if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_persistence_failures": (
+                        reconciliation.persistence_failures if reconciliation is not None else 0
+                    ),
+                    "truth_reconciliation_not_stored_controls": (
+                        reconciliation.not_stored_controls if reconciliation is not None else 0
                     ),
                     "truth_reconciliation_synthetic_blocked_controls": (
                         reconciliation.synthetic_blocked_controls

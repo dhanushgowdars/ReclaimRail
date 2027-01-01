@@ -79,7 +79,7 @@ They open T-84, T-87, T-123, T-124, T-165 and the gates `QUALITY` and `MISSED_ST
 | Model cost at most, unconfirmed prices | Groq $0.41 or two days of the free plan; Gemini $3.95 | Groq $1.02 or three days; Gemini $9.88 |
 
 If the same people can do 300 at once, take 300: a message that was opened once is known afterwards.
-Instructions: `benchmarks/missed-stops/README.md` and `MESSAGE-EVALUATION.md`, "Protected messages". An AI is not a second person.
+**Ready to send: [`PEOPLE-FOR-MESSAGES.md`](PEOPLE-FOR-MESSAGES.md)**, for the first set, with tables instead of JSON. Rules: `benchmarks/missed-stops/README.md` and `MESSAGE-EVALUATION.md`, "Protected messages". An AI is not a second person.
 Before the full set is opened, the text of "When an AI is good enough" must be final.
 
 ## 5. Reader of messages in the shadow: the fastest real AI in the product

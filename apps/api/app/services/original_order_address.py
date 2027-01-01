@@ -52,6 +52,7 @@ from app.domain.recovery.original_order import (
     may_offer_checkout,
     shown_reference,
 )
+from app.domain.strategy.options import Hint
 from app.services.order_registration_facts import (
     check_registered_orders_soon,
     load_registered_orders,
@@ -79,6 +80,7 @@ from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
     append_recovery_audit_event,
 )
+from app.services.recovery_hints import hint_now
 from app.services.recovery_incident_context import load_active_recovery_incident_context
 from app.services.recovery_limits import (
     PurchaseRecoveryLimits,
@@ -366,13 +368,35 @@ class AddressDesk:
         answer = await ask_razorpay(providers, asked, clock=clock)
         async with self.session_factory.begin() as session:
             decided = await self._decide(session, found.id, answer=answer, clock=clock)
+            hint = (
+                await self._hint(session, found.id, now=clock())
+                if decided is PageAnswer.OPEN
+                else Hint.NONE
+            )
         if decided is not PageAnswer.OPEN:
             return address_page(decided, order=order)
         return address_page(
             decided,
             order=order,
             checkout=CheckoutStart(key_id=self.key_id, order_id=found.provider_order_id),
+            hint=hint,
         )
+
+    async def _hint(self, session: AsyncSession, address_id: UUID, *, now: datetime) -> Hint:
+        """The hint that was stored with the address, while what it rests on is still the newest
+        known. Anything new since then takes the sentence away and nothing else."""
+        address = await session.get_one(ResumeSession, address_id)
+        if address.hint is None:
+            return Hint.NONE
+        said = await hint_now(
+            session, purchase_id=address.purchase_id, as_of=now, enabled=self.rules.hints
+        )
+        if said is None or (said.hint.value, said.diagnosis_id) != (
+            address.hint,
+            address.hint_diagnosis_id,
+        ):
+            return Hint.NONE
+        return said.hint
 
     async def _prepare_question(
         self, session: AsyncSession, address_id: UUID, *, now: datetime

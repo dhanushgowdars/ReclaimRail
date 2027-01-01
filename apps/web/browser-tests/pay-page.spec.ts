@@ -155,6 +155,29 @@ for (const [what, script] of [
   });
 }
 
+test("one more sentence stands on an open page only", async ({ page }) => {
+  const hint = "You can also pay in another way.";
+  let answer: object = { ...OPEN, hint };
+  await page.route("**/api/pay-addresses/open", (route) => route.fulfill({ json: answer }));
+  await standInForCheckout(page);
+  await page.goto(`/r/${"y".repeat(43)}`);
+  await expect(page.getByText(hint)).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("status")).toContainText(hint);
+
+  // The same page without it, and one that is closed although a hint came along.
+  answer = OPEN;
+  await page.reload();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("status")).toContainText(OPEN.text);
+  await expect(page.getByText(hint)).toHaveCount(0);
+  answer = { ...OPEN, answer: "closed", checkout: null, hint };
+  await page.reload();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("status")).toContainText(OPEN.text);
+  await expect(page.getByText(hint)).toHaveCount(0);
+});
+
 test("a lost report never offers a second payment", async ({ page }) => {
   await page.route("**/api/pay-addresses/open", (route) => route.fulfill({ json: OPEN }));
   let reports = 0;

@@ -105,7 +105,7 @@ class AIPartModeRecord(Base):
     __table_args__ = (
         CheckConstraint(
             "part IN ('message_reader', 'promise_reader', 'failure_explanation', "
-            "'purchase_investigator')",
+            "'purchase_investigator', 'recovery_strategist')",
             name="ck_ai_part_modes_part",
         ),
         CheckConstraint(
@@ -135,8 +135,8 @@ class AIPartAnswerRecord(Base):
         Index("ix_ai_part_answers_part", "account_id", "part", "answered_at"),
         CheckConstraint(
             "part IN ('message_reader', 'promise_reader', 'failure_explanation', "
-            "'purchase_investigator') AND mode IN ('off', 'recorded', 'shadow', "
-            "'assist', 'live') "
+            "'purchase_investigator', 'recovery_strategist') "
+            "AND mode IN ('off', 'recorded', 'shadow', 'assist', 'live') "
             "AND fate IN ('used', 'refused', 'no_answer') AND mode_version >= 0",
             name="ck_ai_part_answers_values",
         ),

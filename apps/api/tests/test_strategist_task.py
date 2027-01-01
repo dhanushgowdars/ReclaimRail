@@ -50,7 +50,7 @@ def test_changed_instructions_need_a_new_version_and_so_a_gate_of_their_own() ->
         return sha256("\n".join(texts).encode()).hexdigest()[:16]
 
     asked = print_of(INSTRUCTION, build_prompt(PACKET), json.dumps(answer_schema(PACKET)))
-    assert (STRATEGIST_PROMPT_VERSION, asked) == ("strategist-v1", "77c032737f0a18d6")
+    assert (STRATEGIST_PROMPT_VERSION, asked) == ("strategist-v2", "49968ea92a0b8e8e")
     assert (PROMPT_VERSION, print_of(EXPLAINING)) == ("sequence-diagnosis-v1", "ae125e4630941dc8")
 
 

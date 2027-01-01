@@ -307,10 +307,7 @@ async def test_no_other_part_can_assist(desk: Desk, part: AIPart) -> None:
     desk.store.modes[SHOP, part] = PartMode(SHOP, part, AIMode.SHADOW, VERSION, version=1)
     with pytest.raises(ModeRefusedError) as refused:
         await desk.move(AIMode.ASSIST, part=part)
-    assert refused.value.refusal in {
-        ModeRefusal.NO_ASSIST_FOR_THIS_PART,
-        ModeRefusal.NOT_STORED_YET,
-    }
+    assert refused.value.refusal is ModeRefusal.NO_ASSIST_FOR_THIS_PART
 
 
 @pytest.mark.asyncio

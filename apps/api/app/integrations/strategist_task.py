@@ -12,10 +12,10 @@ import json
 import re
 from typing import Final
 
-from app.domain.strategy.strategist import Packet, Reason
+from app.domain.strategy.strategist import CLOSED_WORDS, Packet, Reason
 from app.integrations.structured_output import StructuredTransport
 
-STRATEGIST_PROMPT_VERSION: Final = "strategist-v1"
+STRATEGIST_PROMPT_VERSION: Final = "strategist-v2"
 MOST_EVIDENCE: Final = 20
 
 INSTRUCTION: Final = """You suggest one recovery step for one purchase whose payment failed.
@@ -34,9 +34,11 @@ An option is written as way/hint/time, or as no_contact:
 - no_contact: nobody writes to this customer.
 
 evidence are the known facts. A customer_claim is a kind of statement that a customer made. It is a
-claim, not a fact about a payment.
+claim, not a fact about a payment. named_method is the one way to pay that the customer wants to
+use. named_time is when they want to pay: today, evening or later_day.
 
-- reasons: one to four words from the list.
+- reasons: one to four words from the list. customer_named_method needs an id of a named_method, and
+  customer_named_time one of a named_time.
 - evidence_ids: at least one id from evidence, copied exactly, on which your answer rests.
 - Do not say whether money moved, and name no amount, no time and no person."""
 
@@ -59,6 +61,11 @@ def may_leave(packet: Packet) -> bool:
         and _BAND.fullmatch(packet.amount_band) is not None
         and all(_WORD.fullmatch(word) for word in words)
         and all(_OPTION.fullmatch(option) for option in packet.options)
+        and all(
+            item.value in CLOSED_WORDS[item.kind]
+            for item in packet.evidence
+            if item.kind in CLOSED_WORDS
+        )
     )
 
 

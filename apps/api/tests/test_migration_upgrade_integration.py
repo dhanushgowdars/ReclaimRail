@@ -967,3 +967,112 @@ async def test_an_answer_that_cannot_be_stored_gets_a_name(copy: Copy) -> None:
 async def _rows(copy: Copy, query: str) -> list[tuple[Any, ...]]:
     async with copy.engine.connect() as connection:
         return [tuple(row) for row in await connection.execute(text(query))]
+
+
+@pytest.mark.asyncio
+async def test_old_addresses_have_no_hint_and_what_is_new_stops_the_way_back(copy: Copy) -> None:
+    before = "b6e1d84f27a9"
+    copy.alembic("upgrade", before)
+    money = {"currency": "INR", "amount_minor": 500}
+
+    async def address(number: str, **more: object) -> UUID:
+        """A failed payment of a reported order, with the address that was made for it."""
+        order = {"provider": "razorpay", "account_id": "acc_1", "provider_order_id": number}
+        purchase = await copy.add(
+            "purchases",
+            status="unpaid",
+            reference_type="order",
+            provider="razorpay",
+            account_id="acc_1",
+            **money,
+        )
+        event = await copy.add("webhook_events", processing_status="received")
+        attempt = await copy.add(
+            "payment_attempts", state_webhook_event_id=event, purchase_id=purchase, **money
+        )
+        case = await copy.add(
+            "recovery_cases", payment_attempt_id=attempt, purchase_id=purchase, **money
+        )
+        run = await copy.add(
+            "recovery_agent_runs",
+            recovery_case_id=case,
+            status="succeeded",
+            planner_provider="deterministic",
+            completed_at=NOW,
+        )
+        action = await copy.add(
+            "recovery_actions",
+            recovery_case_id=case,
+            agent_run_id=run,
+            action_type="resume_original_order",
+            status="allowed",
+            policy_outcome="allow",
+            **money,
+        )
+        await copy.add(
+            "merchant_order_registrations",
+            purchase_id=purchase,
+            status="verified",
+            verified_at=NOW,
+            payments_checked_at=NOW,
+            **order,
+            **money,
+        )
+        if more:
+            more["hint_diagnosis_id"] = await copy.add(
+                "failure_diagnoses",
+                purchase_id=purchase,
+                number=1,
+                facts_sha256="a" * 64,
+                answer="known_cause",
+                causes=["limit_reached"],
+                cited_facts=[{}],
+                records={},
+                simulated=True,
+            )
+        return await copy.add(
+            "resume_sessions",
+            token_sha256=number * 64,
+            purchase_id=purchase,
+            recovery_case_id=case,
+            recovery_action_id=action,
+            created_at=NOW,
+            expires_at=NOW + timedelta(hours=1),
+            **order,
+            **money,
+            **more,
+        )
+
+    async def mode() -> None:
+        async with copy.engine.begin() as connection:
+            await connection.execute(
+                text(
+                    "INSERT INTO ai_part_modes (account_id, part, mode, reader_version, "
+                    "changed_at, changed_by, reason, version) VALUES ('acc_1', "
+                    "'recovery_strategist', 'shadow', 'v', now(), 'asha', 'to look', 1)"
+                )
+            )
+
+    guard = "SELECT proname, prosrc FROM pg_proc WHERE proname = 'guard_resume_sessions'"
+    old_rule = await copy.read(guard)
+    old = await address("1")
+    rows = "SELECT id, to_jsonb(t) - 'hint' - 'hint_diagnosis_id' FROM resume_sessions AS t"
+    stored = await copy.read(rows)
+    with pytest.raises(IntegrityError):
+        await mode()
+
+    copy.alembic("upgrade", "head")
+    assert await copy.read(rows) == stored
+    assert await copy.read("SELECT id, hint FROM resume_sessions") == {old: None}
+    copy.alembic("downgrade", before)
+    assert (await copy.read(rows), await copy.read(guard)) == (stored, old_rule)
+    copy.alembic("upgrade", "head")
+    copy.alembic("check")
+
+    # From here on there is something that the older version has no place for.
+    await mode()
+    copy.alembic("downgrade", before, refused_with="a mode of the strategist")
+    hinted = await address("2", hint="other_method")
+    copy.alembic("downgrade", before, refused_with="addresses with a hint")
+    hints = "SELECT id, hint FROM resume_sessions"
+    assert await copy.read(hints) == {old: None, hinted: "other_method"}

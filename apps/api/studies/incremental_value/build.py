@@ -289,6 +289,88 @@ def over_at_once(saved: Saved) -> dict[str, int]:
     return dict(found)
 
 
+def _advice_worth(item: CommercialPurchase, events: Sequence[Entry]) -> float | None:
+    """Expected paise from "use another way" at the visits of this run. None: advice says nothing
+    here, or this customer would not follow it, or would change the way without it."""
+    hidden, visible, a = item.hidden, item.visible, DEFAULTS
+    tries = [
+        e
+        for e in events
+        if e["what"] in {"payment_failed", "payment_captured"} and e["via"] in {"resume", "link"}
+    ]
+    reason = next((e["group"] for e in events if e["what"] == "decided"), None)
+    follows = (
+        hidden.has_other_method and hidden.switches_when_advised and not hidden.switches_unasked
+    )
+    if hidden.cause is None or not tries or not follows or reason not in ADVISED - {"risk_check"}:
+        return None
+    works = a.causes[hidden.cause].other_method
+    if visible.amount_minor >= a.large_amount_minor:
+        works *= a.large_amount_factor
+    kept = visible.amount_minor * (1 - a.payment_fee) * (1 - a.returns_purchase)
+    if not any(e["what"] == "payment_captured" for e in events):
+        return works * kept
+    return -(1 - works) * kept if tries[-1]["what"] == "payment_captured" else None
+
+
+def within_todays_waits(saved: Saved) -> dict[str, Any]:
+    """What a table of steps could reach while every wait and question of today stays."""
+    found: dict[str, Counter[str]] = {"clear": Counter(), "not clear": Counter()}
+    worth = {arm: {kind: [0.0] * len(SETS) for kind in found} for arm in (FAST_ORDER, TODAYS_RULES)}
+    follow = {arm: Counter[str]() for arm in worth}
+    for number, item in saved.each():
+        hidden, n = item.hidden, item.visible.number
+        if hidden.cause is None or not item.visible.contact_allowed:
+            continue
+        kind = "clear" if _clear(item) else "not clear"
+        part = found[kind]
+        part["failed, with permission"] += 1
+        for arm, by_kind in worth.items():
+            gain = _advice_worth(item, saved.events[arm][number][n])
+            if gain is not None:
+                follow[arm][kind] += 1
+                by_kind[kind][number] += gain
+        if saved.cases[NOTHING][number][n]["sales"]:
+            continue
+        part["need help"] += 1
+        part["still want it 24 hours later"] += (
+            hidden.first_result_at is not None
+            and hidden.gives_up_at > hidden.first_result_at + 24 * 60
+        )
+        for arm in (FAST_ORDER, TODAYS_RULES):
+            part[f"won by {arm}"] += saved.cases[arm][number][n]["sales"]
+        part["money"] += (
+            saved.cases[TODAYS_RULES][number][n]["net_minor"]
+            - saved.cases[FAST_ORDER][number][n]["net_minor"]
+        )
+    gaps = [
+        sum(ours[n]["net_minor"] - theirs[n]["net_minor"] for n in ours)
+        for ours, theirs in zip(saved.cases[TODAYS_RULES], saved.cases[FAST_ORDER], strict=True)
+    ]
+
+    def rupees(values: Sequence[float]) -> list[int]:
+        item = range_of(values)
+        return [round(x / 100) for x in (item.average, item.low, item.high)]
+
+    return {
+        "customers": {
+            kind: {name: count for name, count in part.items() if name != "money"}
+            for kind, part in found.items()
+        },
+        "of_the_gap_from_those_who_need_help": {
+            kind: a_set(part["money"]) for kind, part in found.items()
+        },
+        "todays_rules_minus_order_reminders_5_a_set": rupees(gaps),
+        "advice_followed_and_worth_a_set": {
+            arm: {
+                kind: {"customers": follow[arm][kind], "rupees": rupees(values)}
+                for kind, values in by_kind.items()
+            }
+            for arm, by_kind in worth.items()
+        },
+    }
+
+
 def outage(saved: Saved) -> dict[str, Any]:
     found: Counter[str] = Counter()
     for number, item in saved.each():
@@ -402,6 +484,7 @@ def build() -> dict[str, Any]:
         "advice_about_the_method": advice(saved),
         "failed_again": failed_again(saved),
         "over_at_once_by_the_products_rule": over_at_once(saved),
+        "within_todays_waits": within_todays_waits(saved),
         "outage": outage(saved),
         "messages": {arm: messages(saved, arm) for arm in (FAST_ORDER, NEW_RULES)},
         "new_rules_minus_at_a_margin": {arm: with_a_margin(saved, arm) for arm in RIVALS},

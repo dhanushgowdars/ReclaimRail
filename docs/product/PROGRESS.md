@@ -196,7 +196,7 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 **Package 1, 1 January 2027** (`DEC-307`). Automated tests with a simulated Razorpay. 38 new tests in the new file and one for the setting; the migration test was extended. The files that reach the changed code passed here, in parts. GitHub Actions: on the page of the pull request.
 
-**T-190, 1 January 2027** (`DEC-305`). Automated tests with a simulated Razorpay. 32 new tests. The three refund cases fail on the code before and pass now. The files that reach the changed code passed here, in parts. GitHub Actions: on the page of the pull request.
+**T-190, 1 January 2027** (`DEC-305`). Automated tests with a simulated Razorpay. 140 new tests. The three refund cases fail on the code before and pass now. The files that reach the changed code passed here, in parts. GitHub Actions: on the page of the pull request.
 
 **T-159, 1 January 2027** (`DEC-302`). Automated tests with a simulated Razorpay. 67 new tests in three new files, and more in six others; the files that reach the changed code passed here, in parts. 10 browser tests of the pay page passed, with a stand-in for Checkout. `main` at `2a422f1`, before the change: [53141510875](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/53141510875), passed. GitHub Actions: on the page of the pull request.
 

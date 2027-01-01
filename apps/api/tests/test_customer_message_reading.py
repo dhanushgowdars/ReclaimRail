@@ -5,6 +5,7 @@ import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from itertools import product
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -473,21 +474,97 @@ def test_a_kept_payment_asks_nobody_as_before() -> None:
     assert (checked.reason, checked.money_returned, review) == ("a_payment_succeeded", False, ())
 
 
-def test_one_returned_and_one_kept_goes_to_a_person_unless_the_message_says_which() -> None:
-    returned = replace(CONFIRMED, returned_minor=349_900)
-    kept = replace(CONFIRMED, payment_id="pay_KEPT12345", evidence_ids=("evidence-2",))
-    checked, review = _said(returned, kept)
-    assert (checked.reason, review) == (
-        "some_money_was_returned",
-        (ReviewReason.MONEY_RETURNED,),
+KEPT_ID, BACK_ID = "pay_KEPT1234567890", "pay_BACK1234567890"
+KEPT = replace(CONFIRMED, payment_id=KEPT_ID, evidence_ids=("kept",), amount_minor=200_000)
+
+
+def _back(amount: int, returned: int | None, **changes: Any) -> PaymentFact:
+    """Another payment of the same purchase, and what went back of it."""
+    return replace(
+        CONFIRMED,
+        payment_id=BACK_ID,
+        evidence_ids=("back",),
+        amount_minor=amount,
+        returned_minor=returned,
+        **changes,
     )
-    assert _said(returned, kept, payment_reference="pay_KEPT12345")[1] == ()
-    other = replace(kept, amount_minor=200_000)
-    assert _said(returned, other, amount_minor=200_000)[1] == ()
-    assert _said(returned, other, amount_minor=349_900)[0].reason == "the_payment_was_returned"
-    assert _said(returned, kept, payment_reference="pay_KNOWN1234")[1] == (
-        ReviewReason.MONEY_RETURNED,
+
+
+OTHERS = {
+    "returned in full": _back(349_900, 349_900),
+    "the same amount, returned": _back(200_000, 200_000),
+    "the same amount, not clear": _back(200_000, None),
+    "a part refund of just that amount": _back(349_900, 200_000),
+    "just that amount was left": _back(349_900, 149_900),
+    "the refunded amount is missing": _back(349_900, None),
+    "no evidence yet": _back(349_900, 349_900, seen_at=None),
+    "evidence from later": _back(349_900, 349_900, seen_at=NOW + timedelta(days=1)),
+    "not decided": _back(349_900, 1, truth=PaymentTruthState.PAYMENT_PENDING),
+}
+
+
+@pytest.mark.parametrize("other", OTHERS.values(), ids=OTHERS)
+@pytest.mark.parametrize("amount", [None, 200_000, 349_900])
+def test_only_the_id_of_a_kept_payment_says_that_the_returned_one_is_not_meant(
+    other: PaymentFact, amount: int | None
+) -> None:
+    """The other payment was kept. An amount proves nothing: see what it can also be."""
+    for facts in ((KEPT, other), (other, KEPT)):
+        checked, review = _said(*facts, amount_minor=amount)
+        assert review, "a person is asked"
+        if checked.verdict is ClaimVerdict.SUPPORTED:
+            assert review == (ReviewReason.MONEY_RETURNED,)
+            unclear = other.returned_minor is None
+            # Never "all of it": one payment was kept.
+            assert checked.reason == (
+                "a_refund_is_not_clear" if unclear else "some_money_was_returned"
+            )
+        named, asked = _said(*facts, payment_reference=KEPT_ID)
+        assert (named.reason, asked) == ("a_payment_succeeded", ())
+        assert _said(*facts, payment_reference=BACK_ID)[1] != ()
+    # The ID of the kept one with an amount that is not its own.
+    assert _said(KEPT, other, payment_reference=KEPT_ID, amount_minor=349_900)[1] == (
+        ReviewReason.EVIDENCE_CONFLICT,
     )
+
+
+@pytest.mark.parametrize("other", OTHERS.values(), ids=OTHERS)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Rs 2000 was debited",
+        "I paid Rs 2000 and also Rs 3499",
+        "I paid Rs 2000. I paid Rs 3499.",
+        "Rs 3499 was debited and I got back Rs 2000",
+        "I paid Rs 2000, where is my refund of Rs 3499?",
+        "I paid Rs 2000 but the money was not debited",
+        f"I paid with {KEPT_ID} and {BACK_ID}",
+        f"I paid {KEPT_ID}. Money was debited for {BACK_ID}.",
+        f"I paid Rs 3499 with {KEPT_ID}",
+    ],
+)
+def test_no_wording_about_amounts_keeps_a_person_away(text: str, other: PaymentFact) -> None:
+    reading = read_by_rules(text)
+    assert reading.claims
+    checked = [
+        check_claim(
+            claim,
+            (KEPT, other),
+            account_id="acc_1",
+            purchase_ids=frozenset({PURCHASE}),
+            sent_at=NOW,
+            checked_at=NOW + timedelta(minutes=1),
+        )
+        for claim in reading.claims
+    ]
+    assert caution_for(reading, checked).review
+
+
+def test_kept_payments_ask_nobody_whatever_amount_is_named() -> None:
+    """The correction adds no look where no money went back."""
+    second = _back(349_900, 0)
+    for amount in (None, 200_000, 349_900):
+        assert _said(KEPT, second, amount_minor=amount)[1] == ()
 
 
 def test_a_refund_takes_no_other_care_away() -> None:

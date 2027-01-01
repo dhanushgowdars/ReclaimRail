@@ -781,6 +781,24 @@ Defaults of the code. Contact hours say when we may write; they never make a pay
 
 A case has no end of its own. It ends with its link, with a payment, with a stop, or a person has it.
 
+### How Razorpay is asked about a payment
+
+`checks` of a payment in `GET /recovery/dashboard/cases/{id}/purchase`. Code: `payment_truth_reconciliation.py`, row `payment_truth_reconciliation_state`.
+
+| `checks` | Meaning | A person has to look |
+| --- | --- | --- |
+| null | not asked yet | no |
+| `active` | asked at its normal times | no |
+| `retrying` | Razorpay did not answer; asked again, first quickly, then slowly | no |
+| `not_stored` (since 1 January 2027, `DEC-299`) | Razorpay answers, and a part of its answer does not fit what is stored. Five tries are used up; slow ones go on for a week, or every 3 hours while a recovery is open | **yes:** compare the order in Razorpay |
+| `undecided` | the checks ended without a clear answer | **yes** |
+| `finished` | the checks ended with a known answer | no |
+| `controlled_synthetic` | an invented payment; Razorpay is never asked | no |
+
+- What fits is stored at once, whatever else in the same answer does not. What does not fit is never stored.
+- `last_checked_at` is the last **complete** answer. An answer that was stored in part moves it as little as a silence does, and nobody may take it for "nothing was paid".
+- Health of the worker `payment_lab_recovery`: `truth_reconciliation_persistence_failures` (this round) and `truth_reconciliation_not_stored_controls` (payments that wait for a person).
+
 ## 21. Human Review Contract
 
 ### Endpoints

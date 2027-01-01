@@ -19,13 +19,14 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.db.models.customer_message import CustomerMessage
 from app.db.models.incident import RecoveryResumption, RevenueIncident
 from app.db.models.intelligence import ProviderDowntimeRecord
-from app.db.models.original_order import RecoveryCredit
+from app.db.models.original_order import RecoveryCredit, ResumeSession
 from app.db.models.outage_hold import OutageHold
 from app.db.models.payment import PaymentAttempt
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryCase
 from app.db.models.webhook import WebhookEvent
 from app.domain.customer_messages.claims import ReviewReason
+from app.domain.incidents.downtime import EVERY, Instrument
 from app.domain.incidents.lifecycle import EvidenceKind
 from app.domain.payments.state_machine import PaymentState
 from app.domain.recovery.outage_holds import HoldClass, HoldRule
@@ -39,6 +40,8 @@ HOW_TO_READ: Final = (
     "There is no group without the rule, so no number here is money lost or saved by it.",
     "The time held is an upper limit: its end is seen only when somebody asks again.",
     "None seen among n is not never: the true share can still be up to about 3 divided by n.",
+    "Checks that need Razorpay, and whether an earlier yes still fits, are not asked again. So "
+    "only_outage can be too high.",
     "no_outage_known says only that we know of none. It never means that a way to pay works.",
 )
 
@@ -99,11 +102,14 @@ class HoldPart:
     other_reasons: dict[str, int]
     # All purchases of the shop whose payment failed in the period. None: there was none.
     failed_purchases: int | None
+    # Of those, the ones that only the outage held. Somebody held here can have failed earlier.
+    only_outage_of_failed: int
     share_only_outage: float | None
     held: HeldTime
     page_openings_refused: int
     after_7_days: After7Days
-    # None for the turn after an outage: nothing was wrong with the way to pay then.
+    # None for the turn after an outage: nothing was wrong with the way to pay then. None also if
+    # a notice names an app or a network, because these payments cannot be told apart.
     own_tries_in_the_outage: OwnTries | None
     own_tries_without_an_outage: OwnTries | None
 
@@ -122,6 +128,8 @@ class OutageHoldReport:
 class _Window:
     method: str
     bank: str | None
+    # The notice says more than method and bank, so its payments are only some of these.
+    narrower: bool
     begins: datetime
     ends: datetime | None
 
@@ -248,9 +256,21 @@ async def _part(
     }
     of_purchase = {item.id: item for item in purchases.values()}
     ends = await _ends(session, alone, starts, of_purchase, now=now)
-    failed = (
-        await session.scalar(
-            select(func.count(func.distinct(PaymentAttempt.purchase_id)))
+    only_ids = {
+        purchase_id
+        for purchase_id, found in held.items()
+        if strongest_class(found) is HoldClass.ONLY_OUTAGE
+    }
+    # A payment can still name the purchase that was joined into another one.
+    names = {name for name, item in purchases.items() if item.id in only_ids} | only_ids
+    failed, only = (
+        await session.execute(
+            select(
+                func.count(func.distinct(PaymentAttempt.purchase_id)),
+                func.count(func.distinct(PaymentAttempt.purchase_id)).filter(
+                    PaymentAttempt.purchase_id.in_(names)
+                ),
+            )
             .join(WebhookEvent, WebhookEvent.id == PaymentAttempt.state_webhook_event_id)
             .where(
                 PaymentAttempt.account_id == account_id,
@@ -263,13 +283,17 @@ async def _part(
                 _of_source(source),
             )
         )
-    ) or None
+    ).one()
     inside = outside = None
     if rule == HoldRule.OUTAGE.value:
         windows = await _windows(session, {row.outage_id for row in rows})
+        known = await _known_windows(
+            session, account_id=account_id, source=source, since=since, until=until
+        )
         inside, outside = await _own_tries(
             session,
             windows,
+            known,
             account_id=account_id,
             source=source,
             since=since,
@@ -277,7 +301,6 @@ async def _part(
             now=now,
         )
     by_class = _counted(strongest_class(found).value for found in held.values())
-    only = by_class.get(HoldClass.ONLY_OUTAGE.value, 0)
     return HoldPart(
         source=source,
         rule=rule,
@@ -293,8 +316,9 @@ async def _part(
             for found in held.values()
             for reason in sorted({item for row in found for item in row.other_reasons})
         ),
-        failed_purchases=failed,
-        share_only_outage=round(min(only / failed, 1), 4) if failed else None,
+        failed_purchases=failed or None,
+        only_outage_of_failed=only,
+        share_only_outage=round(only / failed, 4) if failed else None,
         held=held_time([(start, ends[purchase_id]) for purchase_id, start in starts.items()]),
         page_openings_refused=sum(row.only_outage_refusals for row in rows if row.place == "page"),
         after_7_days=await _after(
@@ -338,7 +362,7 @@ async def _ends(
     for purchase_id, moment in [*cases.tuples(), *said.tuples()]:
         if purchase_id is not None and moment is not None:
             moments[purchase_id].append(moment)
-    over = await _outages_over(session, [row for found in alone.values() for row in found])
+    over = await _outages_over(session, alone)
     result: dict[UUID, datetime | None] = {}
     for purchase_id, found in alone.items():
         ends = moments[purchase_id]
@@ -359,10 +383,10 @@ async def _ends(
 
 
 async def _outages_over(
-    session: AsyncSession, rows: Sequence[OutageHold]
+    session: AsyncSession, held: dict[UUID, list[OutageHold]]
 ) -> dict[UUID, datetime | None]:
     """When the outage, or the turn after it, was over. None: not known to be over."""
-    named = {row.outage_id for row in rows}
+    named = {row.outage_id for found in held.values() for row in found}
     resolved = dict(
         (
             await session.execute(
@@ -386,6 +410,7 @@ async def _outages_over(
             )
         ).tuples()
     }
+    # The case belongs to the purchase that stayed, also if the row names one that was joined.
     turns = {
         (incident_id, purchase_id): release_at
         for incident_id, purchase_id, release_at in (
@@ -396,18 +421,21 @@ async def _outages_over(
                     func.max(RecoveryResumption.release_at),
                 )
                 .join(RecoveryCase, RecoveryCase.id == RecoveryResumption.recovery_case_id)
-                .where(RecoveryResumption.incident_id.in_(named))
+                .where(
+                    RecoveryResumption.incident_id.in_(named), RecoveryCase.purchase_id.in_(held)
+                )
                 .group_by(RecoveryResumption.incident_id, RecoveryCase.purchase_id)
             )
         ).tuples()
     }
     return {
         row.id: (
-            turns.get((row.outage_id, row.purchase_id))
+            turns.get((row.outage_id, purchase_id))
             if row.rule == HoldRule.TURN.value
             else resolved.get(row.outage_id) or told.get(row.outage_id)
         )
-        for row in rows
+        for purchase_id, found in held.items()
+        for row in found
     }
 
 
@@ -457,34 +485,67 @@ async def _after(
     return After7Days(**counts, kept_minor=dict(sorted(kept.items())))
 
 
+def _window(found: RevenueIncident | ProviderDowntimeRecord) -> _Window:
+    if isinstance(found, RevenueIncident):
+        method, _, bank = found.dimension_value.partition(":")
+        return _Window(
+            method if found.scope in {"payment_method", "bank"} else "",
+            bank or None,
+            False,
+            min(found.first_detected_at, found.current_window_start),
+            found.resolved_at,
+        )
+    instrument = Instrument(**found.instrument)
+    narrower = set(instrument.named) - {"bank", "issuer"}
+    only_bank = instrument.bank_code
+    return _Window(
+        found.method.casefold(),
+        only_bank.casefold() if only_bank and only_bank != EVERY else None,
+        bool(narrower or found.unknown_fields),
+        found.begins_at,
+        found.ends_at or found.gone_at,
+    )
+
+
 async def _windows(session: AsyncSession, outage_ids: Collection[UUID]) -> list[_Window]:
-    found = []
-    for incident in await session.scalars(
-        select(RevenueIncident).where(RevenueIncident.id.in_(outage_ids))
-    ):
-        method, _, bank = incident.dimension_value.partition(":")
-        found.append(
-            _Window(
-                method if incident.scope in {"payment_method", "bank"} else "",
-                bank or None,
-                min(incident.first_detected_at, incident.current_window_start),
-                incident.resolved_at,
-            )
-        )
-    for notice in await session.scalars(
+    own = await session.scalars(select(RevenueIncident).where(RevenueIncident.id.in_(outage_ids)))
+    told = await session.scalars(
         select(ProviderDowntimeRecord).where(ProviderDowntimeRecord.id.in_(outage_ids))
-    ):
-        found.append(
-            _Window(
-                notice.method.casefold(), None, notice.begins_at, notice.ends_at or notice.gone_at
-            )
+    )
+    return [_window(found) for found in (*own, *told)]
+
+
+async def _known_windows(
+    session: AsyncSession, *, account_id: str, source: str, since: datetime, until: datetime
+) -> list[_Window]:
+    """Every outage that we know of, also a small one and one that held nobody."""
+    row, notice = RevenueIncident, ProviderDowntimeRecord
+    own = await session.scalars(
+        select(row).where(
+            or_(row.account_id.is_(None), row.account_id == account_id),
+            row.first_detected_at < until,
+            or_(row.resolved_at.is_(None), row.resolved_at > since),
+            # A made-up outage says nothing about real payments.
+            true()
+            if source == MADE_UP
+            else row.evidence_kind != EvidenceKind.SIMULATED_EVENTS.value,
         )
-    return found
+    )
+    over = func.coalesce(notice.ends_at, notice.gone_at)
+    told = await session.scalars(
+        select(notice).where(
+            notice.account_id == account_id,
+            notice.begins_at < until,
+            or_(over.is_(None), over > since),
+        )
+    )
+    return [_window(found) for found in (*own, *told)]
 
 
 async def _own_tries(
     session: AsyncSession,
     windows: Sequence[_Window],
+    known: Sequence[_Window],
     *,
     account_id: str,
     source: str,
@@ -492,8 +553,8 @@ async def _own_tries(
     until: datetime,
     now: datetime,
 ) -> tuple[OwnTries | None, OwnTries | None]:
-    """How the same way did during these outages, and in the rest of the period."""
-    if not windows:
+    """How the same way did during these outages, and in the period without any known one."""
+    if not windows or any(window.narrower for window in windows):
         return None, None
     method = func.lower(func.btrim(PaymentAttempt.method))
 
@@ -503,19 +564,27 @@ async def _own_tries(
             bank_of_event() == window.bank if window.bank else true(),
         )
 
-    during = or_(
-        *(
-            and_(
-                way(window),
-                PaymentAttempt.payment_created_at >= window.begins,
-                PaymentAttempt.payment_created_at < (window.ends or now),
+    def during(some: Sequence[_Window]) -> ColumnElement[bool]:
+        return or_(
+            *(
+                and_(
+                    way(window),
+                    PaymentAttempt.payment_created_at >= window.begins,
+                    PaymentAttempt.payment_created_at < (window.ends or now),
+                )
+                for window in some
             )
-            for window in windows
         )
-    )
-    ours = select(RecoveryCredit.provider_payment_id).where(
+
+    credited = select(RecoveryCredit.id).where(
         RecoveryCredit.provider == PaymentAttempt.provider,
         RecoveryCredit.provider_payment_id == PaymentAttempt.provider_payment_id,
+    )
+    # A failed try leaves no credit. Once our page was open, a try on its order may be from there.
+    on_our_page = select(ResumeSession.id).where(
+        ResumeSession.account_id == PaymentAttempt.account_id,
+        ResumeSession.provider_order_id == PaymentAttempt.provider_order_id,
+        ResumeSession.opened_at <= PaymentAttempt.payment_created_at,
     )
 
     async def tries(which: ColumnElement[bool]) -> OwnTries:
@@ -532,7 +601,8 @@ async def _own_tries(
                 .where(
                     PaymentAttempt.account_id == account_id,
                     PaymentAttempt.recovery_action_id.is_(None),
-                    ~ours.exists(),
+                    ~credited.exists(),
+                    ~on_our_page.exists(),
                     _of_source(source),
                     which,
                 )
@@ -540,12 +610,12 @@ async def _own_tries(
         ).one()
         return OwnTries(total, failed, total - failed - taken)
 
-    return await tries(during), await tries(
+    return await tries(during(windows)), await tries(
         and_(
             or_(*(way(window) for window in windows)),
             PaymentAttempt.payment_created_at >= since,
             PaymentAttempt.payment_created_at < until,
-            # A bank that is not known makes the question unknown. Then it was not during it.
-            func.coalesce(during, False).is_(False),
+            # If the bank is not known, it may have been that outage. Then it is left out.
+            func.coalesce(during([*windows, *known]), True).is_(False),
         )
     )

@@ -59,7 +59,7 @@ from app.services.order_registration_facts import (
 )
 from app.services.original_order_credit import MONEY_TAKEN, lock_cases_with_actions
 from app.services.original_order_service import OriginalOrderLimits, OriginalOrderRules
-from app.services.outage_holds import HoldPlace, counts_holds, note_refusal
+from app.services.outage_holds import HoldPlace, LaterCheck, counts_holds, note_refusal
 from app.services.page_sentences import sentence_now
 from app.services.payment_locks import lock_payment_after_its_recovery
 from app.services.pre_contact_check import (
@@ -590,7 +590,12 @@ async def snapshot_now(
 
 
 async def refusal_now(
-    session: AsyncSession, found: LockedAddress, *, now: datetime, we_ask: bool = False
+    session: AsyncSession,
+    found: LockedAddress,
+    *,
+    now: datetime,
+    we_ask: bool = False,
+    later: LaterCheck | None = None,
 ) -> PageAnswer | None:
     """Every rule of recovery again, at this moment. None: nothing speaks against paying.
 
@@ -600,6 +605,8 @@ async def refusal_now(
     making or announcing a way to pay, and that is done: the number of tries and messages, the
     pause between messages, the open address itself, and the amount above which a person must
     have agreed before the address was made.
+
+    ``later``: what the caller asks after this. Only the count of outages uses it.
     """
     snapshot = replace(
         await snapshot_now(session, found, now=now),
@@ -633,6 +640,7 @@ async def refusal_now(
         at=now,
         needs_a_yes=found.limits.uncertain_failure_until is not None,
         settled=settled,
+        later=later,
     )
     against = set(decision.guardrails) - settled
     if not against:

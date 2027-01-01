@@ -440,7 +440,12 @@ async def make_decision(
 
 
 async def decide_without_outage(
-    session: AsyncSession, *, recovery_case_id: UUID, as_of: datetime, approval_threshold_minor: int
+    session: AsyncSession,
+    *,
+    recovery_case_id: UUID,
+    as_of: datetime,
+    approval_threshold_minor: int,
+    contact_hours: ContactHoursPolicy | None = None,
 ) -> SecondAnswer | None:
     """What the product would do without the outage. None: no outage holds this case back now."""
     try:
@@ -459,10 +464,20 @@ async def decide_without_outage(
         recovery_case_id=recovery_case_id,
         as_of=as_of,
         approval_threshold_minor=approval_threshold_minor,
+        contact_hours=contact_hours,
         no_outage=True,
     )
     chosen = draft.decision.selected
     if chosen.intervention in {Intervention.SUGGEST_LINK, Intervention.SUGGEST_MESSAGE}:
+        if chosen.intervention is Intervention.SUGGEST_MESSAGE and contact_hours is not None:
+            # The decision only puts its next look off, and the message waits for the morning.
+            account_id = await session.scalar(
+                select(PaymentAttempt.account_id)
+                .join(RecoveryCase, RecoveryCase.payment_attempt_id == PaymentAttempt.id)
+                .where(RecoveryCase.id == recovery_case_id)
+            )
+            if not contact_hours.of(account_id).is_open(as_of):
+                return SecondAnswer(rule, HoldClass.OTHER_REASON, ("outside_contact_hours",))
         needed = draft.decision.required_approval
         return SecondAnswer(
             rule, HoldClass.AND_PERSON if needed else HoldClass.ONLY_OUTAGE, tuple(needed)

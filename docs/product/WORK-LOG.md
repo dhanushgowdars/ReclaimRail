@@ -3387,3 +3387,16 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 - **Setup lines checked** (`AGENTS.md`): the setting stands in `.env.example` and the local guide with the same default; no worker, dependency or image; the new test file has a time in the list and runs in CI.
 
 **Not run:** Razorpay, a model, e-mail or SMS, the Test Mode run. Its clone was not touched. No browser test: the page shows the same field `hint` as before (`DEC-133`).
+
+## 1 January 2027: what an outage holds back (package 3, session A)
+
+**Start:** owner, 1 January 2027 (`DEC-304`). Base BASE3. Branch `claude/what-outages-hold-back`, PR3NEW. Requirement AR-09; T-194. What must be true: `apps/api/studies/incremental_value/PACKAGES-1-AND-3.md`.
+
+- **Built:** `domain/recovery/outage_holds.py`, `services/outage_holds.py`, `services/outage_hold_report.py`; table `outage_holds` with migration `c5b8f20d61ae`; `GET /recovery/dashboard/outages/holds`; setting `RECLAIMRAIL_OUTAGE_HOLD_COUNT_ENABLED`, off. The outage rule is unchanged.
+- **Results** (TEST, PostgreSQL, simulated Razorpay): 52 new tests, and one for the migration with rows. Four ways through the product (address, approval, first message, reminder) give the same plans, steps, approvals, times and history with the counter on and off. Existing files that reach the changed code: 289 tests passed with the counter **on** and 311 with it off. `ruff`, `mypy app`, `alembic check`: clean.
+- **Cost:** opening the page in an outage takes about 11 ms longer (middle 48 and 59 ms, 12 openings each, local database, no load).
+- **Review** by an AI helper that did not write it: no way found in which the counter changes a decision. **The numbers were wrong in ten places,** all corrected; 12 of the new tests fail on the code before. `only_outage` was given at night, after a stop on another purchase, and not given although a person had already said yes. Made-up payments stood in a part of real ones. A notice about one bank counted every bank. "Without an outage" held other known outages. Failed tries on our own page counted as the customer's own. The share mixed two periods. The count of plans had no limit of time. An outage that ended before the note was written was lost. Joined purchases kept waiting for their turn.
+- **Limits:** no real customer was counted. Every number is a count under a rule, never money lost or saved.
+- **Setup lines checked** (`AGENTS.md`): the setting stands in `.env.example` and the local guide with the same default; no worker, dependency or image; the new test file has a time in the list and runs in CI.
+
+**Not run:** Razorpay, a model, e-mail or SMS, the Test Mode run. Its clone was not touched. No page was built (`DEC-133`).

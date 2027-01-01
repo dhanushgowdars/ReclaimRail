@@ -1584,16 +1584,18 @@ Where the outage rule refuses a step, the same policy is asked a second time wit
 | `outage_and_person` | a person would have had to agree |
 | `other_reason` | still refused; the reasons are stored |
 
+What the place would have asked next is asked too: the hours for messages (`outside_contact_hours`), a stop of the same person, the tries that are left. **`only_outage` can still be too high:** checks that need Razorpay, and whether an earlier yes still fits, are not asked again.
+
 - **Table `outage_holds`** (migration `c5b8f20d61ae`): one row for each purchase, outage, rule and place, with counts and times. Places: `plan`, `approval`, `offer`, `message`, `reminder`, `page`. Rule `outage`, or `turn` for the waiting turn after an outage. No name, number, address, payment ID or card. Rows go with their purchase. Going back to the older version drops them, because they are counts.
-- **Writing** happens after the work, in transactions of its own, within 1 second for all of one call. An error, a lock or a slow database costs the count, never the answer.
+- **Writing** happens after the work, in transactions of its own, within 1 second for all of one call, and 2 seconds for all plans of a round. Plans that do not fit are left out, in no fixed order, and the log says how many. An error, a lock or a slow database costs the count, never the answer.
 - **Other ways to pay** are `outage_known` or `no_outage_known`. The second means only that we know of none.
 
 `GET /recovery/dashboard/outages/holds?account_id&since&until` (reviewer token, at most 92 days, each time with a time zone): purchases whose first refusal lies in the period, **one part for each source and rule, never added up**. `since <= time < until`.
 
-- **Share** (`share_only_outage`): divided by all purchases of the shop that failed in the period; null without one.
+- **Share** (`share_only_outage`): `only_outage_of_failed` divided by all purchases of the shop that failed in the period; null without one. A made-up payment is always in the part `simulated_events`.
 - **Time held** is an upper limit. It ends with the first of: seen as free, paid, case closed, a stop or dispute of the customer, outage over.
 - **After 7 days:** paid the same way, another way, ended, open, too early to say. Refunds known by now are taken off.
-- **Tries that customers made themselves** on that way in the outage and without one. Payments on our links and addresses are left out.
+- **Tries that customers made themselves** on that way in the outage and without one. Payments on our links, and on an order after our page for it was opened, are left out. The time without an outage leaves out every outage we know of. Null if a notice names an app or a network.
 - There is no group without the rule, so no number is money lost or saved by it. None seen among n can still mean up to about 3 divided by n.
 
 ## 33. Receipts of whole recoveries

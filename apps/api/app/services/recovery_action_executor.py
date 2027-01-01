@@ -620,7 +620,9 @@ async def recheck_locked_action(
             proposal=proposal,
             decision=decision,
             at=executed_at,
-            person_needed=bool(person_needed_for),
+            # A yes that was given already asks nobody again. A step without tries left asks one.
+            person_needed=(approval is None and bool(person_needed_for))
+            or used_execution_attempts(action) >= maximum_attempts,
         )
         action.status = _policy_status(
             decision.outcome,

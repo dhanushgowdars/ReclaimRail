@@ -723,6 +723,7 @@ async def run_failed_payment_recovery_batch(
         [*opened, *waiting_case_ids],
         at=reference_time,
         approval_threshold_minor=approval_threshold_minor,
+        contact_hours=contact_hours,
     )
     return FailedPaymentRecoveryBatchResult(
         opened_case_ids=tuple(opened),

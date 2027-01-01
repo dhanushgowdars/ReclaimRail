@@ -36,6 +36,7 @@ from app.db.models.recovery import RecoveryAuditActor, RecoveryCase
 from app.domain.customer_messages.ai_modes import outcome_of
 from app.domain.customer_messages.baseline import RuleReader, read_by_rules
 from app.domain.customer_messages.claims import (
+    PAID_KINDS,
     REFUSED_FINDINGS,
     AssessmentFinding,
     Caution,
@@ -63,6 +64,7 @@ from app.domain.customer_messages.explanation import (
 )
 from app.domain.customer_messages.redaction import MAXIMUM_MESSAGE_LENGTH, redact_message
 from app.domain.investigation import InvestigationToolObservation
+from app.domain.payments import PaymentState
 from app.domain.promises.promise import HOLDING, PromiseReason, PromiseState
 from app.domain.recovery.contracts import PaymentTruthState
 from app.services.awaited_readings import (
@@ -232,6 +234,56 @@ async def _whole_purchase(session: AsyncSession, purchase_id: UUID) -> frozenset
     )
 
 
+def _returned(payment: PaymentAttempt) -> int | None:
+    if payment.refund_started_minor or payment.refund_unclear_minor:
+        return None
+    if payment.current_state == PaymentState.REFUNDED.value:
+        # Also a row from before the amount was kept. "Refunded" is always the whole payment.
+        return payment.amount_minor
+    return payment.amount_refunded_minor
+
+
+async def _payments_that_settled(
+    session: AsyncSession, purchase_ids: frozenset[UUID]
+) -> tuple[PaymentAttempt | None, ...]:
+    """The payments that a purchase names as paid. None: one is named and we do not have it.
+
+    A payment of our link belongs to an order of its own, so it is not among those of the purchase.
+    """
+    rows = await session.execute(
+        select(
+            Purchase.account_id,
+            Purchase.paid_provider_payment_id,
+            Purchase.possible_double_payment_id,
+        ).where(Purchase.id.in_(purchase_ids))
+    )
+    shop_of = {item: account for account, *ids in rows.tuples() for item in ids if item is not None}
+    found = {
+        item.provider_payment_id: item
+        for item in await session.scalars(
+            select(PaymentAttempt).where(PaymentAttempt.provider_payment_id.in_(shop_of))
+        )
+        if item.account_id in {None, shop_of[item.provider_payment_id]}
+    }
+    return tuple(found.get(item) for item in sorted(shop_of))
+
+
+def _returned_of_the_recovery(
+    own: PaymentAttempt, settled: Sequence[PaymentAttempt | None]
+) -> int | None:
+    """For a success that is the one of our recovery: what went back of the payments behind it."""
+    behind = [*settled]
+    if own.current_state in {PaymentState.CAPTURED.value, PaymentState.REFUNDED.value}:
+        behind.append(own)
+    amounts = [(item.amount_minor, _returned(item)) for item in behind if item is not None]
+    if not behind or None in behind or any(returned is None for _, returned in amounts):
+        return None
+    if all(returned == amount for amount, returned in amounts):
+        return own.amount_minor
+    # Never the whole, because something was kept.
+    return min(sum(returned or 0 for _, returned in amounts), own.amount_minor - 1)
+
+
 async def load_payment_facts(
     session: AsyncSession, *, purchase_ids: frozenset[UUID]
 ) -> tuple[PaymentFact, ...]:
@@ -265,6 +317,13 @@ async def load_payment_facts(
         .order_by(PaymentAttempt.id, truth.version.desc())
         .distinct(PaymentAttempt.id),
     )
+    found = rows.tuples().all()
+    recovered = PaymentTruthState.RECOVERY_CONFIRMED.value
+    settled = (
+        await _payments_that_settled(session, purchase_ids)
+        if any(snapshot is not None and snapshot.state == recovered for _, snapshot, *_ in found)
+        else ()
+    )
     return tuple(
         PaymentFact(
             evidence_ids=(
@@ -278,8 +337,13 @@ async def load_payment_facts(
             truth=PaymentTruthState(snapshot.state) if snapshot is not None else None,
             amount_minor=attempt.amount_minor,
             seen_at=seen_at,
+            returned_minor=(
+                _returned_of_the_recovery(attempt, settled)
+                if snapshot is not None and snapshot.state == recovered
+                else _returned(attempt)
+            ),
         )
-        for attempt, snapshot, seen_at, proofs in rows.tuples()
+        for attempt, snapshot, seen_at, proofs in found
         if attempt.purchase_id is not None
     )
 
@@ -766,11 +830,18 @@ async def add_caution(
     changed = (*(["payment_check"] if asks else []), *(f"held:{item}" for item in added))
     if not changed:
         return ()
+    by_reader = added
+    if ReviewReason.MONEY_RETURNED.value in added and await _rules_saw_a_payment(
+        session, message_id
+    ):
+        # Our records changed since the rules read it. No model found that.
+        by_reader = [item for item in added if item != ReviewReason.MONEY_RETURNED.value]
     stored.review_reasons = [*stored.review_reasons, *added]
-    stored.ai_review_reasons = [*stored.ai_review_reasons, *added]
+    stored.ai_review_reasons = [*stored.ai_review_reasons, *by_reader]
     if added and stored.pause_state == PauseState.NONE.value:
         stored.pause_state = PauseState.WAITING.value
-        stored.pause_due_at = at + pause_limit
+        if has_a_deadline(after.review, map(ReviewReason, by_reader)):
+            stored.pause_due_at = at + pause_limit
     await audit_message(
         session,
         cases=subject.cases,
@@ -785,6 +856,16 @@ async def add_caution(
         occurred_at=at,
     )
     return changed
+
+
+async def _rules_saw_a_payment(session: AsyncSession, message_id: UUID) -> bool:
+    readings = await session.scalars(
+        select(CustomerMessageReading.claims).where(
+            CustomerMessageReading.message_id == message_id,
+            CustomerMessageReading.reader == RuleReader.name,
+        )
+    )
+    return any(claim.get("kind") in PAID_KINDS for claims in readings for claim in claims)
 
 
 NO_READER: Final = "no_model"

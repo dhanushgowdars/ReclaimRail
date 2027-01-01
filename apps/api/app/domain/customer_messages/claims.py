@@ -8,7 +8,7 @@ can allow an action: the results can only make recovery more careful.
 
 import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -165,6 +165,15 @@ class PaymentFact:
     amount_minor: int
     # When verified evidence last described this payment, not when it changed. None: never.
     seen_at: datetime | None
+    # How much of it went back to the customer. None: a refund has no end yet or is unclear, so
+    # nobody can say how much. It is never taken for 0. If the success is the one of our recovery,
+    # it is about the payment that recovered the purchase.
+    returned_minor: int | None = 0
+
+    @property
+    def money_went_back(self) -> bool:
+        """All, a part, or perhaps. Only a payment without any open or done refund says no."""
+        return self.returned_minor != 0
 
     def usable_at(self, moment: datetime) -> bool:
         return bool(self.evidence_ids) and self.seen_at is not None and self.seen_at <= moment
@@ -235,6 +244,9 @@ class CheckedClaim:
     verdict: ClaimVerdict
     reason: str
     evidence_ids: tuple[str, ...] = ()
+    # The claim is right, and money of such a payment went back or may be on its way. Somebody has
+    # to say so. It never makes the claim wrong.
+    money_returned: bool = False
 
     def __post_init__(self) -> None:
         cites = self.verdict in {
@@ -312,6 +324,20 @@ def check_claim(
                 fact.amount_minor != claim.amount_minor for fact in paid
             ):
                 return result(ClaimVerdict.CONFLICTING, "amount_differs", paid)
+            # Also if another payment was kept: if neither ID nor amount says which one is meant,
+            # nobody can tell.
+            meant = [f for f in paid if claim.amount_minor in {None, f.amount_minor}]
+            if any(fact.money_went_back for fact in meant):
+                if any(fact.returned_minor is None for fact in meant):
+                    reason = "a_refund_is_not_clear"
+                elif all(fact.returned_minor == fact.amount_minor for fact in meant):
+                    reason = "the_payment_was_returned"
+                else:
+                    reason = "some_money_was_returned"
+                return replace(
+                    result(ClaimVerdict.SUPPORTED, reason, paid),
+                    money_returned=True,
+                )
             return result(ClaimVerdict.SUPPORTED, "a_payment_succeeded", paid)
         if claim.kind is ClaimKind.MONEY_DEBITED:
             # A bank can take the money although the payment failed. Razorpay does not see it.
@@ -413,6 +439,8 @@ class ReviewReason(StrEnum):
     NOT_UNDERSTOOD = "not_understood"
     # Contact waited for a model that may add care, and no usable answer came ("assist" only).
     MODEL_GAVE_NO_ANSWER = "model_gave_no_answer"
+    # The customer paid, and our records showed a refund, or one that was open or unclear.
+    MONEY_RETURNED = "money_returned"
 
 
 class PauseKind(StrEnum):
@@ -483,6 +511,8 @@ def caution_for(reading: MessageReading, checked: Sequence[CheckedClaim]) -> Cau
             reasons.add(ReviewReason.EVIDENCE_CONFLICT)
         elif kind in PAID_KINDS and item.verdict is not ClaimVerdict.SUPPORTED:
             reasons.add(ReviewReason.SAYS_PAID)
+        if item.money_returned:
+            reasons.add(ReviewReason.MONEY_RETURNED)
     return Caution(
         stop_contact=any(
             item.claim.kind is ClaimKind.STOP_CONTACT and item.claim.certainty is Certainty.STATED

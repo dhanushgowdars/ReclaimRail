@@ -4,6 +4,7 @@ import random
 import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from itertools import product
 from uuid import uuid4
 
 import pytest
@@ -18,11 +19,14 @@ from app.domain.customer_messages.claims import (
     ForeignEvidenceError,
     InvalidReadingError,
     MessageReading,
+    PauseKind,
     PaymentFact,
     ReadingOutcome,
     ReviewReason,
     caution_for,
     check_claim,
+    has_a_deadline,
+    pause_kind,
     validate_reading,
 )
 from app.domain.customer_messages.redaction import MAXIMUM_MESSAGE_LENGTH, redact_message
@@ -422,3 +426,83 @@ def test_evidence_of_another_shop_or_purchase_is_an_error(change: dict[str, obje
             sent_at=NOW,
             checked_at=NOW,
         )
+
+
+# --- Paid, and the money went back (T-190). ------------------------------------------------------
+
+
+def _said(
+    *facts: PaymentFact, kind: ClaimKind = DEBIT, **extra: object
+) -> tuple[CheckedClaim, tuple[ReviewReason, ...]]:
+    claim = CustomerClaim.model_validate({"kind": kind, "quote": "words", "start": 0, **extra})
+    checked = check_claim(
+        claim,
+        facts,
+        account_id="acc_1",
+        purchase_ids=frozenset({PURCHASE}),
+        sent_at=NOW,
+        checked_at=NOW + timedelta(minutes=1),
+    )
+    reading = MessageReading(outcome=ReadingOutcome.READ, claims=(claim,))
+    return checked, caution_for(reading, [checked]).review
+
+
+@pytest.mark.parametrize("kind", [DEBIT, PAID])
+@pytest.mark.parametrize("certainty", ["stated", "unsure"])
+@pytest.mark.parametrize(
+    ("returned", "reason"),
+    [
+        (349_900, "the_payment_was_returned"),
+        (1, "some_money_was_returned"),
+        (None, "a_refund_is_not_clear"),
+    ],
+)
+def test_a_payment_that_went_back_is_right_and_goes_to_a_person(
+    kind: ClaimKind, certainty: str, returned: int | None, reason: str
+) -> None:
+    checked, review = _said(
+        replace(CONFIRMED, returned_minor=returned), kind=kind, certainty=certainty
+    )
+    assert (checked.verdict, checked.reason) == (ClaimVerdict.SUPPORTED, reason)
+    assert checked.evidence_ids == ("evidence-1",)
+    assert review == (ReviewReason.MONEY_RETURNED,)
+
+
+def test_a_kept_payment_asks_nobody_as_before() -> None:
+    checked, review = _said(CONFIRMED)
+    assert (checked.reason, checked.money_returned, review) == ("a_payment_succeeded", False, ())
+
+
+def test_one_returned_and_one_kept_goes_to_a_person_unless_the_message_says_which() -> None:
+    returned = replace(CONFIRMED, returned_minor=349_900)
+    kept = replace(CONFIRMED, payment_id="pay_KEPT12345", evidence_ids=("evidence-2",))
+    checked, review = _said(returned, kept)
+    assert (checked.reason, review) == (
+        "some_money_was_returned",
+        (ReviewReason.MONEY_RETURNED,),
+    )
+    assert _said(returned, kept, payment_reference="pay_KEPT12345")[1] == ()
+    other = replace(kept, amount_minor=200_000)
+    assert _said(returned, other, amount_minor=200_000)[1] == ()
+    assert _said(returned, other, amount_minor=349_900)[0].reason == "the_payment_was_returned"
+    assert _said(returned, kept, payment_reference="pay_KNOWN1234")[1] == (
+        ReviewReason.MONEY_RETURNED,
+    )
+
+
+def test_a_refund_takes_no_other_care_away() -> None:
+    """Whatever asked for a person before still does, with the same verdict."""
+    for returned in (1, 349_900, None):
+        for kind, extra in product(ClaimKind, ({}, {"amount_minor": 100})):
+            before, asked = _said(CONFIRMED, kind=kind, **extra)
+            after, asks = _said(replace(CONFIRMED, returned_minor=returned), kind=kind, **extra)
+            assert after.verdict is before.verdict
+            assert set(asks) >= set(asked)
+
+
+def test_the_new_reason_stands_last_and_is_no_language_pause() -> None:
+    assert list(ReviewReason)[-1] is ReviewReason.MONEY_RETURNED
+    assert pause_kind(contact_stopped=False, review=[ReviewReason.MONEY_RETURNED]) is (
+        PauseKind.MANDATORY
+    )
+    assert not has_a_deadline([ReviewReason.MONEY_RETURNED], [])

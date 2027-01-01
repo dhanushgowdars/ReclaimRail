@@ -277,6 +277,29 @@
    ]
   }
  },
+ "failed_again": {
+  "counts": {
+   "customers": 94,
+   "failed once more": 58,
+   "failed more often": 36,
+   "have another method": 56,
+   "came back while the outage of the set went on": 25,
+   "first reason names another method, without risk checks": 42
+  },
+  "by_first_reason": {
+   "cannot_be_known": 38,
+   "insufficient_funds": 19,
+   "instrument_unusable": 9,
+   "bank_or_app_down": 7,
+   "limit_reached": 6,
+   "wrong_details": 5,
+   "cancelled_by_customer": 3,
+   "risk_check": 3,
+   "uncertain": 2,
+   "provider_problem": 1,
+   "declined_by_bank": 1
+  }
+ },
  "outage": {
   "need help": 92,
   "still want it when the outage ends": 65,

@@ -97,7 +97,7 @@ restarts in steps. The pause by a notice and the reading of the list are off. **
 
 - Notices name method, bank or UPI app and severity, and recommend an action: [warn about it or disable it and offer
   alternatives](https://razorpay.com/docs/api/payments/downtime/entity.md).
-- Checkout can [reorder, highlight or hide methods](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/configure-payment-methods/understand-configuration.md) [SEARCH].
+- Checkout can [reorder, highlight or hide methods](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/configure-payment-methods/understand-configuration.md).
 - By default Checkout itself [suggests the next best option](https://razorpay.com/docs/payments/payment-gateway/features.md) after a failure, "based on the reason for the
   failure and the customer's past transaction history". It knows more about the customer than we ever will.
 - **Test Mode has a [downtime simulator](https://razorpay.com/docs/webhooks/validate-test.md),** being rolled out to shops in India. Section 13 of the specification still
@@ -280,6 +280,11 @@ nothing, and 82% less work than our rules of today.
 
 **What would prove this report wrong:** customers ignore advice about the method; Razorpay's own hint already does all of it; or outages and
 documented reasons are rare in real shops. Steps 1 to 5 would show the last two, only step 7 the first.
+
+### Added after the comparison with pull request 76
+
+Session A had built the larger part of step 1 in [76](https://github.com/dhanushgowdars/ReclaimRail/pull/76) before this report was finished. So step 1 is **not built twice**. What is left, and the order from now on, stands in
+[`PLAN.md`](PLAN.md). Also found then: while the first way to pay has a serious outage, our page lets the customer pay in **no** way, although the other ways may work.
 
 ## 11. Limits of this report
 

@@ -40,3 +40,15 @@ def test_the_report_shows_the_range_that_holds_zero(saved: dict[str, Any]) -> No
 
 def test_the_number_of_purchases_needed_agrees_with_the_measurement_plan() -> None:
     assert build.purchases_in_each_group(0.08, 0.12) == pytest.approx(880, abs=5)
+
+
+def test_the_plan_names_the_repeated_failures_as_counted(saved: dict[str, Any]) -> None:
+    found = saved["failed_again"]
+    counts, reasons = found["counts"], found["by_first_reason"]
+    assert counts["customers"] == sum(reasons.values()) == 94
+    assert counts["failed once more"] + counts["failed more often"] == 94
+    plan = (build.RESULTS.parent / "PLAN.md").read_text("utf-8")
+    assert f"**{counts['failed more often']} more often**" in plan
+    assert f"for {reasons['cannot_be_known'] + reasons['uncertain']} of the 94" in plan
+    reach = counts["first reason names another method, without risk checks"]
+    assert f"**{reach} is the most" in plan

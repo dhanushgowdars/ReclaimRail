@@ -223,6 +223,35 @@ def advice(saved: Saved) -> dict[str, Any]:
     }
 
 
+def failed_again(saved: Saved) -> dict[str, Any]:
+    """The customers who came back to the best reminder's page and could not pay, by what a shop
+    sees of the first failure, and by whether their way to pay was down when they came back."""
+    reasons, found = Counter[str](), Counter[str]()
+    for number, item in saved.each():
+        hidden, n = item.hidden, item.visible.number
+        events = saved.events[FAST_ORDER][number][n]
+        failed = [e for e in events if e["what"] == "payment_failed" and e["via"] == "resume"]
+        if hidden.cause is None or not failed or saved.cases[FAST_ORDER][number][n]["sales"]:
+            continue
+        if any(e["what"] == "payment_captured" for e in events):
+            continue
+        found["customers"] += 1
+        found["failed once more"] += len(failed) == 1
+        found["failed more often"] += len(failed) > 1
+        found["have another method"] += hidden.has_other_method
+        down = saved.sets[number].outage
+        found["came back while the outage of the set went on"] += any(
+            down.starts_at <= e["at"] < down.ends_at for e in failed
+        )
+        reason = next(e["group"] for e in events if e["what"] == "decided")
+        reasons[reason] += 1
+        # The sentence of pull request 76 knows no risk check (DEC-302).
+        found["first reason names another method, without risk checks"] += reason in (
+            ADVISED - {"risk_check"}
+        )
+    return {"counts": dict(found), "by_first_reason": dict(reasons.most_common())}
+
+
 def outage(saved: Saved) -> dict[str, Any]:
     found: Counter[str] = Counter()
     for number, item in saved.each():
@@ -334,6 +363,7 @@ def build() -> dict[str, Any]:
         "first_message": {arm: first_message(saved, arm) for arm in (NEW_RULES, *RIVALS)},
         "what_the_best_reminder_leaves": what_is_left(saved, FAST_ORDER),
         "advice_about_the_method": advice(saved),
+        "failed_again": failed_again(saved),
         "outage": outage(saved),
         "messages": {arm: messages(saved, arm) for arm in (FAST_ORDER, NEW_RULES)},
         "new_rules_minus_at_a_margin": {arm: with_a_margin(saved, arm) for arm in RIVALS},

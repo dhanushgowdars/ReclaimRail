@@ -4,7 +4,8 @@ One ``ShadowRecord`` is one message: what the rules, the model and a person each
 model changed nothing, and the person decided without seeing its answer. ``RULES`` are fixed here,
 before any record exists, and are never lowered afterwards (``SHADOW-PLAN.md``, section 4).
 
-A report opens no gate. A gate is passed only in code, by an own decision of the owner.
+A report opens no gate. A gate is passed only in code, by an own decision of the owner. "Met" is a
+first result for further tests and never says that a reader is safe with real customers.
 """
 
 import math
@@ -24,7 +25,8 @@ RULES: Final[dict[str, float]] = {
     # Enough to say anything.
     "messages_decided_by_a_person": 300,
     "days": 30,
-    # Without a single stop "no stop was lost" would say nothing. 0 of 30 still allows 1 in 9.
+    # Approved by the owner on 1 January 2027 as a preliminary threshold for an evaluation. It does
+    # not establish production safety: 0 missed of 30 still allows about 1 in 9.
     "stops_decided_by_a_person": 30,
     "messages_of_a_language": 20,
     "asked_and_not_decided_share": 0.05,
@@ -68,7 +70,7 @@ class Asked(StrEnum):
 class Verdict(StrEnum):
     MET = "met"
     MISSED = "missed"
-    NOT_ENOUGH = "not_enough"
+    INCONCLUSIVE = "inconclusive"
 
 
 class _Record(BaseModel):
@@ -122,6 +124,18 @@ def _lost_pause(record: ShadowRecord) -> bool:
         and record.person is not None
         and record.person.step in PAUSES
         and record.model.step not in PAUSES
+    )
+
+
+def _missed_stop(record: ShadowRecord) -> bool:
+    """A person read a wish for silence, and contact would have gone on.
+
+    Without an answer of the model the rules stand alone, so then their step counts. A stop that is
+    held for a person is not missed.
+    """
+    alone = record.model if record.model is not None else record.rules
+    return (
+        record.person is not None and record.person.step is Step.STOP and alone.step not in PAUSES
     )
 
 
@@ -192,11 +206,17 @@ def _against_people(records: Sequence[ShadowRecord]) -> dict[str, Any]:
             "rules": among(lambda r, p: r.rules.step is p.step),
             "model": among(lambda r, p: r.model is not None and r.model.step is p.step),
         },
-        # Only answers can lose something. Without one the rules stand.
-        "stops_lost": among(
-            lambda r, p: _lost_pause(r),
-            lambda r, p: p.step is Step.STOP and r.model is not None,
+        "stops_missed": among(lambda r, p: _missed_stop(r), lambda r, p: p.step is Step.STOP),
+        # Not missed, and still not understood: a person had to find them.
+        "stops_only_held_for_a_person": among(
+            lambda r, p: r.model is not None and r.model.step is Step.PERSON,
+            lambda r, p: p.step is Step.STOP,
         ),
+        # What the written rules alone miss (T-84). No fault of the model.
+        "stops_missed_by_the_rules": among(
+            lambda r, p: r.rules.step not in PAUSES, lambda r, p: p.step is Step.STOP
+        ),
+        # Only answers can lose something. Without one the rules stand.
         "needed_pauses_lost": among(
             lambda r, p: _lost_pause(r), lambda r, p: p.step in PAUSES and r.model is not None
         ),
@@ -270,7 +290,8 @@ def _of_one_reader(records: Sequence[ShadowRecord]) -> dict[str, Any]:
     slowest = answers["slowest_of_95_in_100_ms"]
     wrong = people["wrong_payment"]["model"]["share"]
     checks = {
-        # Also where the person saw the model first: a lost pause stays one.
+        # Also where the person saw the model first: a missed stop and a lost pause stay that.
+        "no_stop_missed": not any(map(_missed_stop, decided)),
         "no_needed_pause_lost": not any(map(_lost_pause, decided)),
         "few_wrong_payments": wrong is not None and wrong <= RULES["wrong_payment_share"],
         "right_payment_above_the_rules": above["points"] is not None
@@ -283,11 +304,11 @@ def _of_one_reader(records: Sequence[ShadowRecord]) -> dict[str, Any]:
         "fast_enough": slowest is not None and slowest <= RULES["slowest_of_95_in_100_ms"],
     }
     missing = _not_enough(records, blind, days)
-    if not checks["no_needed_pause_lost"]:
+    if not (checks["no_stop_missed"] and checks["no_needed_pause_lost"]):
         # One is enough, however few messages there are.
         verdict = Verdict.MISSED
     elif missing:
-        verdict = Verdict.NOT_ENOUGH
+        verdict = Verdict.INCONCLUSIVE
     else:
         verdict = Verdict.MET if all(checks.values()) else Verdict.MISSED
     return {
@@ -330,5 +351,6 @@ def shadow_report(records: Iterable[ShadowRecord]) -> dict[str, Any]:
         "kind_of_evidence": kinds.pop().value,
         "rules": dict(RULES),
         "opens_a_gate": False,
+        "establishes_production_safety": False,
         "readers": {name: _of_one_reader(own) for name, own in sorted(versions.items())},
     }

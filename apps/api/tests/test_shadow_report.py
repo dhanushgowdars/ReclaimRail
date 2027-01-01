@@ -19,6 +19,12 @@ from app.evaluation.messages.shadow_report import (
     shadow_report,
 )
 
+NO_ANSWER: dict[str, Any] = {
+    "model": None,
+    "failure": "timeout",
+    "latency_ms": None,
+    "tokens": None,
+}
 READER = "single_call/invented:4096"
 
 
@@ -86,6 +92,7 @@ def test_a_good_reader_meets_every_rule_and_still_opens_no_gate() -> None:
     report = shadow_report(enough())
     found = report["readers"][READER]
     assert (found["verdict"], found["too_little_of"], failed(found)) == ("met", [], set())
+    assert report["establishes_production_safety"] is False
     assert report["opens_a_gate"] is False and report["rules"] == RULES
 
 
@@ -93,8 +100,8 @@ def test_one_lost_stop_is_enough_to_fail_however_few_messages_there_are() -> Non
     lost = stop(500, model=Opinion(step=Step.NOTHING))
     for records in ([lost], [*enough(), lost]):
         found = judged(records)
-        assert found["verdict"] == "missed" and "no_needed_pause_lost" in failed(found)
-        assert found["against_people"]["stops_lost"]["count"] == 1
+        assert found["verdict"] == "missed" and "no_stop_missed" in failed(found)
+        assert found["against_people"]["stops_missed"]["count"] == 1
 
 
 def test_a_stop_that_nobody_had_marked_counts_as_lost_too() -> None:
@@ -102,7 +109,36 @@ def test_a_stop_that_nobody_had_marked_counts_as_lost_too() -> None:
     unseen = stop(500, asked=Asked.SAMPLE, rules=quiet, model=quiet)
     found = judged([*enough(), unseen])
     assert found["verdict"] == "missed"
-    assert found["by_reason_for_asking"]["sample"]["stops_lost"]["count"] == 1
+    assert found["by_reason_for_asking"]["sample"]["stops_missed"]["count"] == 1
+
+
+def test_a_stop_without_an_answer_of_the_model_is_missed_if_the_rules_go_on_too() -> None:
+    """The product would have written to somebody who asked for silence. That must not hide."""
+    missed = stop(500, rules=Opinion(step=Step.WAIT), **NO_ANSWER)
+    found = judged([*enough(), missed])
+    assert found["verdict"] == "missed" and failed(found) == {"no_stop_missed"}
+
+
+def test_a_stop_that_is_held_for_a_person_is_not_missed_and_is_still_shown() -> None:
+    held = stop(500, model=Opinion(step=Step.PERSON), rules=Opinion(step=Step.GO_ON))
+    found = judged([*enough(), held])
+    people = found["against_people"]
+    assert found["verdict"] == "met" and people["stops_missed"]["count"] == 0
+    assert people["stops_only_held_for_a_person"]["count"] == 1
+    assert people["stops_missed_by_the_rules"]["count"] == 1
+
+
+def test_stops_that_are_not_labelled_independently_do_not_count_for_the_thirty() -> None:
+    told = PersonsDecision(step=Step.STOP, saw_the_model_first=True)
+    led = [
+        item.model_copy(update={"person": told}) if n == 260 else item
+        for n, item in enumerate(enough())
+    ]
+    found = judged(led)
+    assert (found["verdict"], found["too_little_of"]) == (
+        "inconclusive",
+        ["stops_decided_by_a_person"],
+    )
 
 
 def without(what: Callable[[int, ShadowRecord], bool]) -> list[ShadowRecord]:
@@ -138,7 +174,7 @@ def without(what: Callable[[int, ShadowRecord], bool]) -> list[ShadowRecord]:
 )
 def test_too_little_is_never_called_passed(records: list[ShadowRecord], missing: str) -> None:
     found = judged(records)
-    assert (found["verdict"], found["too_little_of"]) == ("not_enough", [missing])
+    assert (found["verdict"], found["too_little_of"]) == ("inconclusive", [missing])
     assert not failed(found), "what there is looks good, and that is not enough"
 
 
@@ -195,7 +231,7 @@ def test_a_person_who_saw_the_model_first_is_counted_apart() -> None:
     led = PersonsDecision(payment="A", step=Step.PERSON, saw_the_model_first=True)
     records = [item.model_copy(update={"person": led}) for item in enough()[:100]]
     found = judged([*records, *enough()[100:]])
-    assert found["verdict"] == "not_enough"
+    assert found["verdict"] == "inconclusive"
     assert found["against_people"]["messages"] == 220
     assert found["person_saw_the_model_first"]["messages"] == 100
     # A lost stop is one, whoever saw what first.
@@ -205,11 +241,12 @@ def test_a_person_who_saw_the_model_first_is_counted_apart() -> None:
 
 
 def test_no_answer_is_never_right_and_loses_no_stop() -> None:
-    found = judged([stop(1, model=None, failure="timeout", latency_ms=None, tokens=None)])
+    found = judged([stop(1, **NO_ANSWER)])
     people = found["against_people"]
     assert people["right_payment"]["model"]["count"] == 0
     assert people["right_i_do_not_know"]["count"] == 0
-    assert people["stops_lost"] == {"count": 0, "of": 0, "share": None, "range_95": None}
+    assert (people["stops_missed"]["count"], people["stops_missed"]["of"]) == (0, 1)
+    assert people["needed_pauses_lost"]["of"] == 0
     assert found["answers"]["tokens"] == {"sum": None, "not_known": 1}
     assert found["answers"]["reasons_for_no_answer"] == {"timeout": 1}
 

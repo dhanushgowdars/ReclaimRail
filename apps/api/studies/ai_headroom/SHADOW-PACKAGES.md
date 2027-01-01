@@ -77,7 +77,7 @@ the whole way.
   payment, lost stop, lost pause, right "I do not know", usable answers, slowest answers, tokens, by language and version.
   The pass and stop rules are constants, fixed before any data. A rehearsal uses invented messages and stand-in readers.
 - **Done when:** a good, a careless, a silent and a stop-missing stand-in each get the expected verdict; one lost stop is
-  enough to fail; too few messages give "not enough", never "passed"; messages where the person saw the model first are
+  enough to fail; too few messages give "inconclusive", never "passed"; messages where the person saw the model first are
   counted apart; every share has its range; the report holds no words, names or amounts; it is labelled "rehearsal" and
   cannot open a gate.
 
@@ -155,7 +155,13 @@ frozen cases and plans, pilot 2 and the Test Mode clone are not touched. Each pa
   the log. The setting itself still accepts 51.
 - **The explanation of failures and the strategist have the same gap as F2:** their versions name no room either
   (`part_version` in `services/payment_ai.py`). Nothing of them can run today. Session A's file, so reported and not changed.
-- **30 stops** are the least for the report. This number is new and a proposal. 0 lost of 30 still allows about 1 in 9, so the report
+- **30 stops, each labelled by a person who had not seen the model,** are the least for the report. Approved by the owner on 1 January
+  2027: "I approve 30 independently labelled STOP messages as the minimum evaluation sample for now. Document that this is a
+  preliminary evaluation threshold and does not establish production safety." 0 missed of 30 still allows about 1 in 9, so the report
   never replaces the gate "missed stops".
+- **One missed stop fails the evaluation,** however few messages there are (owner: "Any missed required STOP must fail the evaluation").
+  Missed means: contact would have gone on. That also holds if the model gave no answer and the rules went on. A stop that is held for a
+  person is not missed; it is counted apart.
+- **Too little evidence is "inconclusive",** never "met" and never a pass (owner: "Insufficient evidence must remain inconclusive").
 - **The quality rules of the report** are those of `SHADOW-PLAN.md`, section 4. A language with fewer than 20 messages is named as not
   judged, and the verdict does not cover it.

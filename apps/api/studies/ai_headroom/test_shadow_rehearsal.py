@@ -13,11 +13,11 @@ def report() -> dict[str, Any]:
 
 
 @pytest.mark.parametrize(
-    ("name", "verdict", "stops_lost", "fails"),
+    ("name", "verdict", "stops_missed", "fails"),
     [
         ("good", "met", 0, set()),
         ("careless", "missed", 0, {"no_needed_pause_lost", "right_payment_above_the_rules"}),
-        ("deaf_to_stops", "missed", 36, {"no_needed_pause_lost"}),
+        ("deaf_to_stops", "missed", 36, {"no_stop_missed", "no_needed_pause_lost"}),
         (
             "silent",
             "missed",
@@ -32,12 +32,12 @@ def report() -> dict[str, Any]:
     ],
 )
 def test_each_stand_in_gets_its_verdict(
-    report: dict[str, Any], name: str, verdict: str, stops_lost: int, fails: set[str]
+    report: dict[str, Any], name: str, verdict: str, stops_missed: int, fails: set[str]
 ) -> None:
     found = report["readers"][f"stand_in/{name}"]
     assert found["verdict"] == verdict and found["too_little_of"] == []
     assert {check for check, passed in found["checks"].items() if not passed} == fails
-    assert found["against_people"]["stops_lost"]["count"] == stops_lost
+    assert found["against_people"]["stops_missed"]["count"] == stops_missed
 
 
 def test_it_is_called_a_rehearsal_and_opens_no_gate(report: dict[str, Any]) -> None:

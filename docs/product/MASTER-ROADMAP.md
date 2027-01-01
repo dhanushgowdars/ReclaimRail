@@ -404,7 +404,7 @@ From session C's plan, `apps/api/studies/incremental_value/PLAN.md` ([78](https:
 | --- | --- | --- | --- |
 | 1 | Advice after another failure | AR-02, AR-03 | **approved** (`DEC-304`), built, off (`DEC-307`) |
 | 2 | The fitting way first in Checkout | AR-03 | checklist only; one look in Test Mode is not approved |
-| 3 | Count what an outage holds back, and change nothing | AR-09 | **approved** (`DEC-304`), next |
+| 3 | Count what an outage holds back, and change nothing | AR-09 | **approved** (`DEC-304`), built, off (`DEC-308`) |
 | 4 | Another way to pay during an outage | AR-09 | **not approved** until evidence of package 3 is reviewed |
 | 5 | One fixed table chooses the step | AR-03, AR-04 | specified in [79](https://github.com/dhanushgowdars/ReclaimRail/pull/79); not to be built yet |
 | 6 | Measure it fairly in a repaired simulation | AR-05, EFF-03, EFF-08 | open; needs a fixed plan and the approval of one run |

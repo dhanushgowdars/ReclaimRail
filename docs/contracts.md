@@ -1547,7 +1547,7 @@ No page is built here (`DEC-133`). This is what Stage 4 can use and what is stil
 | Page | Exists | Missing |
 | --- | --- | --- |
 | Investigation Room (F-40) | `/recovery/dashboard/cases/{id}`, `.../purchase`, `.../investigations`, `.../decisions` | nothing in the backend is known to be missing |
-| Outage dashboard (F-41) | section 31 | nothing in the backend is known to be missing |
+| Outage dashboard (F-41) | section 31; what outages held back, below | nothing in the backend is known to be missing |
 | Recovery receipt (F-28, F-44) | section 33, and the list of a shop below | nothing in the backend is known to be missing |
 | Two futures (feature 3) | section 34 | stored decision records inside the old runs; decisions are derived and marked so |
 
@@ -1571,6 +1571,30 @@ All `GET`, with the reviewer token. Without the new parameters every answer is a
 - **Only known for now:** money at risk, possible double payments, open outcomes and incidents. With a period they are null, and `not_available` says `only_known_for_now`. The ledger refuses a period for them (422).
 - **`evidence_kind`:** `razorpay_test` (an order of a Test Mode run of the Payment Lab), `verified_replay`, `simulated_events`, `provider_events` (Razorpay reported it; **nothing stored says whether Test Mode or live**), `mixed`, `unknown`, or null for an empty total.
 - Pages move if something new comes in or is closed between two calls. The outcomes have no period.
+
+### What an outage held back (1 January 2027, AR-09, `DEC-308`)
+
+Off by default (`RECLAIMRAIL_OUTAGE_HOLD_COUNT_ENABLED`). **It counts and changes nothing:** no decision, message, approval or time reads it. Code: `domain/recovery/outage_holds.py`, `services/outage_holds.py`, `services/outage_hold_report.py`.
+
+Where the outage rule refuses a step, the same policy is asked a second time with the same facts, only without the outage. The answer has one of three classes:
+
+| Class | Without the outage |
+| --- | --- |
+| `only_outage` | the step would have been allowed without a person |
+| `outage_and_person` | a person would have had to agree |
+| `other_reason` | still refused; the reasons are stored |
+
+- **Table `outage_holds`** (migration `c5b8f20d61ae`): one row for each purchase, outage, rule and place, with counts and times. Places: `plan`, `approval`, `offer`, `message`, `reminder`, `page`. Rule `outage`, or `turn` for the waiting turn after an outage. No name, number, address, payment ID or card. Rows go with their purchase. Going back to the older version drops them, because they are counts.
+- **Writing** happens after the work, in transactions of its own, within 1 second for all of one call. An error, a lock or a slow database costs the count, never the answer.
+- **Other ways to pay** are `outage_known` or `no_outage_known`. The second means only that we know of none.
+
+`GET /recovery/dashboard/outages/holds?account_id&since&until` (reviewer token, at most 92 days, each time with a time zone): purchases whose first refusal lies in the period, **one part for each source and rule, never added up**. `since <= time < until`.
+
+- **Share** (`share_only_outage`): divided by all purchases of the shop that failed in the period; null without one.
+- **Time held** is an upper limit. It ends with the first of: seen as free, paid, case closed, a stop or dispute of the customer, outage over.
+- **After 7 days:** paid the same way, another way, ended, open, too early to say. Refunds known by now are taken off.
+- **Tries that customers made themselves** on that way in the outage and without one. Payments on our links and addresses are left out.
+- There is no group without the rule, so no number is money lost or saved by it. None seen among n can still mean up to about 3 divided by n.
 
 ## 33. Receipts of whole recoveries
 

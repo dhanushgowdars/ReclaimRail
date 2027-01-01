@@ -91,6 +91,8 @@ function paymentChecks(attempt: RecoveryPurchase["attempts"][number]): string | 
       return `Razorpay did not answer. Next try ${next}`;
     case "finished":
       return "Checks are finished. A new message from Razorpay starts them again";
+    case "not_stored":
+      return `Razorpay answers, but its answer does not fit our records. A person has to compare this order in Razorpay. ${attempt.next_check_at === null ? "We do not ask again by ourselves" : `Next try ${next}`}`;
     case "undecided":
       return "Checks ended without a clear answer. Look at this payment in Razorpay";
     default:

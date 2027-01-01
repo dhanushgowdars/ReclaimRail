@@ -917,6 +917,53 @@ async def test_no_change_of_the_version_ends_a_wait_for_a_model(copy: Copy) -> N
     copy.alembic("check")
 
 
+@pytest.mark.asyncio
+async def test_an_answer_that_cannot_be_stored_gets_a_name(copy: Copy) -> None:
+    before = "c3f8a2d61e07"
+    copy.alembic("upgrade", before)
+
+    async def checks(reason: str | None) -> UUID:
+        event = await copy.add("webhook_events", provider="razorpay", payload_sha256="a" * 64)
+        payment = await copy.add(
+            "payment_attempts",
+            provider="razorpay",
+            currency="INR",
+            current_state="failed",
+            state_webhook_event_id=event,
+        )
+        async with copy.engine.begin() as connection:
+            await connection.execute(
+                text(
+                    "INSERT INTO payment_truth_reconciliation_state "
+                    "(payment_attempt_id, payment_state_version, blocked_reason) "
+                    "VALUES (:payment, 1, :reason)"
+                ),
+                {"payment": payment, "reason": reason},
+            )
+        return payment
+
+    old = {
+        await checks(reason): reason
+        for reason in (None, "retry_budget_exhausted", "checks_complete")
+    }
+    with pytest.raises(IntegrityError):
+        await checks("answer_not_stored")
+
+    copy.alembic("upgrade", "head")
+    new = await checks("answer_not_stored")
+    with pytest.raises(IntegrityError):
+        await checks("something_else")
+    reasons = "SELECT payment_attempt_id, blocked_reason FROM payment_truth_reconciliation_state"
+    assert await copy.read(reasons) == old | {new: "answer_not_stored"}
+
+    # The older code knows only that the tries are used up.
+    copy.alembic("downgrade", before)
+    assert await copy.read(reasons) == old | {new: "retry_budget_exhausted"}
+    copy.alembic("upgrade", "head")
+    assert await copy.read(reasons) == old | {new: "retry_budget_exhausted"}
+    copy.alembic("check")
+
+
 async def _rows(copy: Copy, query: str) -> list[tuple[Any, ...]]:
     async with copy.engine.connect() as connection:
         return [tuple(row) for row in await connection.execute(text(query))]

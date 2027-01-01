@@ -279,6 +279,20 @@ def show() -> dict[str, Any]:
     }
 
 
+def own_key() -> str:
+    """The key of the owner's own account, typed on the owner's own computer.
+
+    The network of a cloud session replaces every key with one that is saved there, so a run in
+    such a session would use that account whatever is typed here.
+    """
+    if os.environ.get("CLAUDE_CODE_REMOTE"):
+        raise LockedError("A cloud session would use another Groq account")
+    key = os.environ.get("GROQ_API_KEY", "").strip()
+    if not key.startswith("gsk_"):
+        raise LockedError("GROQ_API_KEY holds no Groq key")
+    return key
+
+
 def main(arguments: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.evaluation.investigations.second_live")
     parser.add_argument("folder", type=Path, nargs="?")
@@ -299,9 +313,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
         text = json.dumps(asyncio.run(second_report(plan, folder)), ensure_ascii=False, indent=2)
         (folder / "report.json").write_text(text + "\n", "utf-8")
         return 0
+    key = own_key()
     check_approval(plan, SECOND)
-    # In a cloud session the network adds the key itself and replaces this word.
-    key = os.environ.get("GROQ_API_KEY") or "added-by-the-network"
     gate, start = PilotGate(folder / "responses.jsonl", plan), folder / "start.json"
     if options.check:
         if start.exists():
@@ -328,4 +341,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except LockedError as locked:
+        raise SystemExit(f"Nothing was sent. {locked}") from None

@@ -133,6 +133,16 @@ async def scored(case: SecondCase, given: dict[str, Any]) -> Any:
     return result.score
 
 
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whatever a test does wrong, no request can leave. It fails instead."""
+
+    async def refused(request: httpx2.Request) -> httpx2.Response:
+        raise AssertionError("A test tried to ask a model")
+
+    monkeypatch.setattr(PilotGate, "_over_the_network", staticmethod(refused))
+
+
 # ---- frozen and locked -----------------------------------------------------------------------
 
 
@@ -145,6 +155,7 @@ async def test_cases_rules_and_questions_are_the_frozen_ones() -> None:
 
 @pytest.mark.asyncio
 async def test_nothing_can_run_without_the_owner(tmp_path: Path) -> None:
+    # Its one run is over (DEC-311).
     assert second_live.SECOND_APPROVED_PLAN is None and live.APPROVED_PLAN is None
     wire = Wire()
 
@@ -161,11 +172,52 @@ async def test_nothing_can_run_without_the_owner(tmp_path: Path) -> None:
     assert wire.sent == []
 
 
-def test_the_command_line_is_locked_as_well() -> None:
-    for more in ([], ["--check"]):
-        with pytest.raises(LockedError):
-            second_live.main([str(FOLDER), *more])
-    assert sorted(path.name for path in FOLDER.iterdir()) == ["plan.json"]
+def saved() -> dict[str, bytes]:
+    return {path.name: path.read_bytes() for path in FOLDER.iterdir()}
+
+
+@pytest.mark.parametrize("more", [[], ["--check"]])
+def test_the_command_line_is_locked_as_well(
+    more: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Closed here too: while the plan is approved, this command would really ask the model."""
+    monkeypatch.setattr(second_live, "SECOND_APPROVED_PLAN", None)
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_invented")
+    before = saved()
+    with pytest.raises(LockedError, match="not approved"):
+        second_live.main([str(FOLDER), *more])
+    assert saved() == before
+
+
+@pytest.mark.parametrize("more", [[], ["--check"]])
+@pytest.mark.parametrize(
+    ("cloud", "key", "reason"),
+    [
+        ("true", "gsk_invented", "another Groq account"),
+        (None, None, "no Groq key"),
+        (None, "  ", "no Groq key"),
+        (None, "added-by-the-network", "no Groq key"),
+    ],
+)
+def test_an_approved_plan_runs_only_with_the_owners_own_key(
+    cloud: str | None,
+    key: str | None,
+    reason: str,
+    more: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(second_live, "SECOND_APPROVED_PLAN", PLAN.fingerprint())
+    for name, value in (("CLAUDE_CODE_REMOTE", cloud), ("GROQ_API_KEY", key)):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    before = saved()
+    with pytest.raises(LockedError, match=reason) as refused:
+        second_live.main([str(FOLDER), *more])
+    assert key is None or not key.strip() or key not in str(refused.value)
+    assert saved() == before
 
 
 def test_the_plan_can_hold_every_reading_and_the_check() -> None:

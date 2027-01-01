@@ -22,6 +22,8 @@
   "test_approval_notices.py": 0.0,
   "test_approval_timing_study.py": 0.2,
   "test_check_schedule.py": 0.0,
+  "test_claim_links.py": 0.1,
+  "test_claim_links_independent.py": 2.0,
   "test_collect_guard.py": 0.6,
   "test_collect_guard_integration.py": 17.8,
   "test_commercial_reclaimrail_integration.py": 81.8,

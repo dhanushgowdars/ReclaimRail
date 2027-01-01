@@ -262,7 +262,7 @@ class ForeignEvidenceError(ValueError):
     """Evidence of another shop or purchase reached the checker. That is a programming error."""
 
 
-_SUCCESS: Final = frozenset(
+SUCCESS_TRUTHS: Final = frozenset(
     {
         PaymentTruthState.PAYMENT_CONFIRMED,
         PaymentTruthState.LATE_AUTHORIZATION,
@@ -275,7 +275,7 @@ def _cite(facts: Iterable[PaymentFact]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(item for fact in facts for item in fact.evidence_ids))
 
 
-def check_claim(
+def _compare(
     claim: CustomerClaim,
     facts: Sequence[PaymentFact],
     *,
@@ -308,7 +308,7 @@ def check_claim(
     if conflicts:
         return result(ClaimVerdict.CONFLICTING, "sources_disagree", conflicts)
 
-    paid = [fact for fact in facts if fact.truth in _SUCCESS]
+    paid = [fact for fact in facts if fact.truth in SUCCESS_TRUTHS]
     if claim.kind is ClaimKind.PAID_ANOTHER_WAY and claim.payment_reference is None:
         # Our records name no route. That some payment succeeded does not show that this one did,
         # and a second payment would mean that the customer paid twice.
@@ -324,22 +324,6 @@ def check_claim(
                 fact.amount_minor != claim.amount_minor for fact in paid
             ):
                 return result(ClaimVerdict.CONFLICTING, "amount_differs", paid)
-            # Any payment that the claim can mean counts, also one whose evidence is not ready. Only
-            # an ID says which one is meant. An amount does not: it can also be that of another
-            # payment, of a part refund, or of what was left.
-            back = [fact for fact in known if fact.money_went_back]
-            if back:
-                meant = [*paid, *(fact for fact in back if fact not in paid)]
-                if any(fact.returned_minor is None for fact in back):
-                    reason = "a_refund_is_not_clear"
-                elif all(fact.returned_minor == fact.amount_minor for fact in meant):
-                    reason = "the_payment_was_returned"
-                else:
-                    reason = "some_money_was_returned"
-                return replace(
-                    result(ClaimVerdict.SUPPORTED, reason, paid),
-                    money_returned=True,
-                )
             return result(ClaimVerdict.SUPPORTED, "a_payment_succeeded", paid)
         if claim.kind is ClaimKind.MONEY_DEBITED:
             # A bank can take the money although the payment failed. Razorpay does not see it.
@@ -360,6 +344,44 @@ def check_claim(
     if claim.kind in PAID_KINDS:
         return result(ClaimVerdict.NOT_SUPPORTED, "every_known_payment_failed", facts)
     return result(ClaimVerdict.SUPPORTED, "every_known_payment_failed", facts)
+
+
+def check_claim(
+    claim: CustomerClaim,
+    facts: Sequence[PaymentFact],
+    *,
+    account_id: str,
+    purchase_ids: frozenset[UUID],
+    sent_at: datetime,
+    checked_at: datetime,
+) -> CheckedClaim:
+    """Compare one claim with the stored evidence of its own purchase.
+
+    If money of any known payment of the purchase went back, or may have, a person is asked about
+    every word on payments (T-190). The customer may name an ID or an amount of a payment that was
+    kept: that proves nothing about the rest of the message. So there is no exception.
+    """
+    checked = _compare(
+        claim,
+        facts,
+        account_id=account_id,
+        purchase_ids=purchase_ids,
+        sent_at=sent_at,
+        checked_at=checked_at,
+    )
+    back = [fact for fact in facts if fact.money_went_back]
+    if not back or claim.kind in OWN_WORD_KINDS:
+        return checked
+    if checked.reason != "a_payment_succeeded" or checked.verdict is not ClaimVerdict.SUPPORTED:
+        return replace(checked, money_returned=True)
+    paid = [fact for fact in facts if fact.truth in SUCCESS_TRUTHS and fact.usable_at(checked_at)]
+    if any(fact.returned_minor is None for fact in back):
+        reason = "a_refund_is_not_clear"
+    elif all(fact.returned_minor == fact.amount_minor for fact in [*paid, *back]):
+        reason = "the_payment_was_returned"
+    else:
+        reason = "some_money_was_returned"
+    return replace(checked, reason=reason, money_returned=True)
 
 
 # --- A model's own opinion about the evidence. -------------------------------------------------

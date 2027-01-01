@@ -68,7 +68,7 @@ def made_up(
 
 
 def test_the_approved_plan_is_the_one_that_was_frozen() -> None:
-    assert study.APPROVED_PLAN == design.plan()["plan_sha256"]
+    assert design.plan()["plan_sha256"] == study.APPROVED_PLAN
 
 
 def test_without_an_approval_nothing_opens(monkeypatch: pytest.MonkeyPatch) -> None:

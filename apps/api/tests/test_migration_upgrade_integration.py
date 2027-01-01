@@ -1102,3 +1102,35 @@ async def test_old_addresses_have_no_hint_and_what_is_new_stops_the_way_back(cop
         sentence: "other_method"
     }
     assert await copy.read(hints) == {old: None, hinted: "other_method"}
+
+
+@pytest.mark.asyncio
+async def test_the_counts_of_outages_come_and_go_without_touching_a_purchase(copy: Copy) -> None:
+    before, rows = "a7d3e95b14c6", "SELECT id, to_jsonb(t) FROM purchases AS t"
+    copy.alembic("upgrade", before)
+    purchase = await copy.add("purchases", reference_type="order", currency="INR")
+    stored = await copy.read(rows)
+    copy.alembic("upgrade", "head")
+    assert (await copy.read(rows), await copy.read("SELECT id, place FROM outage_holds")) == (
+        stored,
+        {},
+    )
+    hold: dict[str, Any] = {
+        "purchase_id": purchase,
+        "outage_id": uuid4(),
+        "refusals": 1,
+        "first_at": NOW,
+        "last_at": NOW,
+    }
+    hold |= {"only_outage_refusals": 0, "rule": "outage", "place": "page"}
+    hold |= {"source": "provider_events", "severity": "high", "match": "same_method"}
+    hold |= {"other_reasons": "[]", "other_ways": "{}"}
+    hold |= {"first_class": "other_reason", "last_class": "other_reason"}
+    with pytest.raises(IntegrityError):
+        await copy.add("outage_holds", **hold | {"only_outage_refusals": 2})
+    await copy.add("outage_holds", **hold)
+    # They are counts that decide nothing, so they stop no way back.
+    copy.alembic("downgrade", before)
+    assert await copy.read(rows) == stored
+    copy.alembic("upgrade", "head")
+    copy.alembic("check")

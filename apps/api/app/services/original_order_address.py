@@ -59,6 +59,7 @@ from app.services.order_registration_facts import (
 )
 from app.services.original_order_credit import MONEY_TAKEN, lock_cases_with_actions
 from app.services.original_order_service import OriginalOrderLimits, OriginalOrderRules
+from app.services.outage_holds import HoldPlace, counts_holds, note_refusal
 from app.services.page_sentences import sentence_now
 from app.services.payment_locks import lock_payment_after_its_recovery
 from app.services.pre_contact_check import (
@@ -352,6 +353,7 @@ class AddressDesk:
             currency=address.currency,
         )
 
+    @counts_holds
     async def open(
         self, token: str, *, providers: PreContactProviders, clock: Clock
     ) -> AddressPage:
@@ -614,17 +616,25 @@ async def refusal_now(
             another_agent_charge_open=False,
             customer_message_open=found.limits.own_message_open,
         )
-    decision = evaluate_recovery_proposal(
-        snapshot,
-        RecoveryActionProposal(
-            action_type=RecoveryActionType.RESUME_ORIGINAL_ORDER,
-            reason="The customer opened the address",
-            amount_minor=found.address.amount_minor,
-            currency=found.address.currency,
-        ),
-        evaluated_at=now,
+    proposal = RecoveryActionProposal(
+        action_type=RecoveryActionType.RESUME_ORIGINAL_ORDER,
+        reason="The customer opened the address",
+        amount_minor=found.address.amount_minor,
+        currency=found.address.currency,
     )
-    against = set(decision.guardrails) - {RecoveryGuardrail.AUTOMATIC_AMOUNT_LIMIT}
+    decision = evaluate_recovery_proposal(snapshot, proposal, evaluated_at=now)
+    settled = frozenset({RecoveryGuardrail.AUTOMATIC_AMOUNT_LIMIT})
+    note_refusal(
+        HoldPlace.MESSAGE if we_ask else HoldPlace.PAGE,
+        recovery_case_id=found.recovery_case.id,
+        snapshot=snapshot,
+        proposal=proposal,
+        decision=decision,
+        at=now,
+        needs_a_yes=found.limits.uncertain_failure_until is not None,
+        settled=settled,
+    )
+    against = set(decision.guardrails) - settled
     if not against:
         # The wait is over, but nobody decided about the failure. The address goes to a person.
         nobody_decided = (

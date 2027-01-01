@@ -451,7 +451,7 @@ async def _incidents(
     )
 
 
-def _policy(snapshot: RecoveryCaseSnapshot, *, as_of: datetime) -> dict[str, PolicyAnswer]:
+def policy_answers(snapshot: RecoveryCaseSnapshot, *, as_of: datetime) -> dict[str, PolicyAnswer]:
     """The rules that guard real actions, asked about one more action. Nothing is planned."""
     proposals = [
         RecoveryActionProposal(
@@ -751,6 +751,6 @@ async def load_purchase_state(
             last_contact_at=snapshot.last_customer_contact_at,
         ),
         incidents=incidents,
-        policy=_policy(snapshot, as_of=as_of),
+        policy=policy_answers(snapshot, as_of=as_of),
     )
     return facts, snapshot

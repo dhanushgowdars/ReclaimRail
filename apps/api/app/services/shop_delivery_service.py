@@ -72,6 +72,7 @@ from app.services.original_order_service import (
     next_message_number,
     waiting_message,
 )
+from app.services.outage_holds import counts_holds
 from app.services.possible_stop_hold import (
     GIVEN_TO_PERSON_EVENT,
     GOES_ON_EVENT,
@@ -166,6 +167,7 @@ def _due(now: datetime) -> ColumnElement[bool]:
     )
 
 
+@counts_holds
 async def deliver_shop_messages(
     session_factory: SessionFactory, *, tools: ShopDeliveryTools, clock: Clock, batch_size: int = 25
 ) -> ShopDeliveryResult:

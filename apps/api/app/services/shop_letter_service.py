@@ -53,6 +53,7 @@ from app.services.original_order_address import (
 )
 from app.services.original_order_credit import lock_cases_with_actions
 from app.services.original_order_service import OriginalOrderRules
+from app.services.outage_holds import counts_holds
 from app.services.possible_stop_hold import approval_is_gone, load_stop_hold
 from app.services.pre_contact_check import Clock
 from app.services.recovery_audit_store import (
@@ -117,6 +118,7 @@ class LetterDesk:
     contact_hours: ContactHoursPolicy | None
     contact_key: ContactKey | None = field(repr=False)
 
+    @counts_holds
     async def may_write(
         self, question: PermissionQuestion, *, account_id: str, clock: Clock
     ) -> PermissionAnswer | None:

@@ -52,6 +52,7 @@ from app.services.contact_permission_service import (
     Recipient,
     current_contact_refusal,
 )
+from app.services.outage_holds import HoldPlace, counts_holds, note_refusal
 from app.services.outside_collection import lock_against_other_agents
 from app.services.payment_check_service import check_purchase_payments_now
 from app.services.pre_contact_check import (
@@ -297,6 +298,15 @@ async def _apply_message_rules(
     action.policy_evaluated_at = decision.evaluated_at
 
     if decision.outcome is not RecoveryPolicyOutcome.ALLOW:
+        note_refusal(
+            HoldPlace.MESSAGE,
+            recovery_case_id=recovery_case.id,
+            snapshot=snapshot,
+            proposal=proposal,
+            decision=decision,
+            at=evaluated_at,
+            person_needed=bool(person_needed_for),
+        )
         if RecoveryGuardrail.CUSTOMER_MESSAGE_OPEN in decision.guardrails:
             # Nobody was written to. But the next plan now knows the customer, and waits without
             # asking Razorpay for them again.
@@ -1081,6 +1091,7 @@ async def fail_recovery_message_action(
     return retryable
 
 
+@counts_holds
 async def execute_recovery_message_action(
     session_factory: SessionFactory,
     *,

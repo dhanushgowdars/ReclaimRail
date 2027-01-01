@@ -255,6 +255,8 @@ class Settings(BaseSettings):
     # Whether that sentence follows a newer failure of the customer. Off: it only disappears. Needs
     # the switch above. Never measured.
     original_order_newest_hint_enabled: bool = False
+    # Count what only an outage holds back, for a report (AR-09). It changes no answer and no step.
+    outage_hold_count_enabled: bool = False
     # How long a customer can use an address. A start value that nobody has measured.
     original_order_address_minutes: int = Field(default=60, ge=5, le=24 * 60)
     # So much of that time must be left when a customer is written to (the owner, DEC-279). Not

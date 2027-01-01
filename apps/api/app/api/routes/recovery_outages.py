@@ -1,6 +1,6 @@
 """Outages for people: what happened, why recovery waited, and which cases it concerns.
 
-Both routes only read. There is no route that approves or starts several cases together.
+All routes only read. There is no route that approves or starts several cases together.
 """
 
 from __future__ import annotations
@@ -10,12 +10,17 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.reviewer_access import require_reviewer_access
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
+from app.services.outage_hold_report import (
+    OutageHoldReport,
+    PeriodTooLongError,
+    outage_hold_report,
+)
 from app.services.outage_review_service import (
     MOST_OUTAGES,
     OutageNotFoundError,
@@ -140,6 +145,25 @@ async def get_outages(
         limit=limit,
     )
     return [OutageResponse.model_validate(item) for item in found]
+
+
+@router.get(
+    "/holds",
+    response_model=OutageHoldReport,
+    summary="What the outage rule held back at one shop, from counts that change nothing",
+)
+async def get_outage_holds(
+    session: DatabaseSessionDependency,
+    account_id: Annotated[str, Query(min_length=1, max_length=128)],
+    since: AwareDatetime,
+    until: AwareDatetime,
+) -> OutageHoldReport:
+    try:
+        return await outage_hold_report(
+            session, account_id=account_id, since=since, until=until, now=datetime.now(UTC)
+        )
+    except PeriodTooLongError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
 
 
 @router.get(

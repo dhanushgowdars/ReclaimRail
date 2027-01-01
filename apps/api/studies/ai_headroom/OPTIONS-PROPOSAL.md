@@ -83,7 +83,7 @@ day in our runs) would need 12 days or more. The real number is lower, because o
    that evidence proves. Recommended: **no** for O1 and O2 as fixed rules. Later perhaps yes for the neutral sentence of O1 only.
 2. **Where does the sentence stand first?** Recommended: on our pay page, because no contract with a shop changes. Only
    customers who open the address see it, so its effect is smaller than that of a letter.
-3. **May O1 and O2 be built now, off by default?** Recommended: yes, as one batch of session A, after T-184.
+3. **May O1 and O2 be built now, off by default?** Recommended: yes, as one batch of session A. T-184, which had to come first, is merged.
 
 ## 6. Tests that each step needs
 

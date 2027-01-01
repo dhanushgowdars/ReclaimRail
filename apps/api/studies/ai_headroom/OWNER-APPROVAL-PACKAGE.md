@@ -1,6 +1,6 @@
 # AI: what is ready, and what the owner has to decide
 
-1 January 2027, session B, `main` at `7d96f44`. **This file approves nothing.** No model was asked, no plan, case, label or lock
+1 January 2027, session B, `main` at `7d96f44`; section 2 checked again on `2cb3aa6`. **This file approves nothing.** No model was asked, no plan, case, label or lock
 was changed, and the locked Stage 2.6 was not touched. Status of requirements stays in `ACCEPTANCE-MATRIX.md`.
 
 ## 1. In short
@@ -10,7 +10,7 @@ Approvals and messages by people outside the project are.
 
 | Order | Decision | Costs at most | You do | Then |
 | --- | --- | --- | --- | --- |
-| **1** | **Run the frozen second pilot** | $0 | one sentence (section 2) | a result the same day |
+| **1** | **Run the frozen second pilot** | $0 | one sentence ([`PILOT-2-APPROVAL.md`](PILOT-2-APPROVAL.md)) | a result the same day |
 | **2** | **Find the people for independent messages.** It takes longest and blocks most | their time | name 5 people or more (section 4) | 120 messages, later 300 |
 | **3** | **Build the hints O1 and O2 as rules**, off by default | $0 | three answers (section 6) | one batch of session A |
 | 4 | Let the reader of messages run **in the shadow, Test Mode only** | $0 on the free plan | a daily budget (section 5) | first real AI answers inside the product, beside the rules |
@@ -36,15 +36,7 @@ requests and 57,861 tokens.
 rules show a direction and no quality. A failure is a useful answer too: then the rules stay alone and no third pilot
 follows without a new reason.
 
-**Where it runs must be decided too.** The handoff says "no keys in the cloud". This cloud session holds no key, but its network adds
-a Groq account by itself to every request to `api.groq.com`. Nothing was sent there. Whose account that is, and whether it is the free
-plan, is not known here; the pilot stops by itself if the limits it reads are not those of a free plan.
-
-> Sentence to approve: "I approve one run of the plan 602d01a4faf385b9f58f06a70835269d7d824016abb4349585c82c5b785561ea, at most 36
-> requests and 144,000 tokens, $0, and that its six invented cases go to Groq. It runs in [this cloud session / on my computer]."
-
-After it: session A gives the decision number. One commit records it and sets `SECOND_APPROVED_PLAN`; `--check`; the run; `--report`; the lock
-goes back to `None`; raw answers are kept whatever they say. A person reads the words of the model, because the score reads only what is cited.
+**The sentence to approve, where it runs, and every step after it: [`PILOT-2-APPROVAL.md`](PILOT-2-APPROVAL.md).** The steps were rehearsed with invented answers.
 
 ## 3. T-182, comparison of models: tool ready, plan not
 
@@ -115,14 +107,14 @@ So the hints come first as plain rules. They help without any AI, and they are w
 
 1. May a cause that is only favoured bring a hint? Recommended: no.
 2. Where does the sentence stand first? Recommended: on our own pay page.
-3. May O1 and O2 be built, off by default? Recommended: yes, after T-184.
+3. May O1 and O2 be built, off by default? Recommended: yes. T-184, which had to come first, is merged.
 
 ## 7. Milestones, ready to start
 
 | | Milestone | Who | Needs first | Done when |
 | --- | --- | --- | --- | --- |
-| **B5** | Run and report the second pilot | B; decision number from A | approval, section 2 | all six criteria reported as they are; raw files kept; lock closed |
-| **A-H** | Hints O1, O2 | A | T-184 merged; section 6 | the tests in the proposal; one migration up, down, up; off by default; whole way passes |
+| **B5** | Run and report the second pilot | B, also its two rows in `DECISIONS.md` | approval, section 2 | all six criteria reported as they are; raw files kept; lock closed |
+| **A-H** | Hints O1, O2 | A | section 6 | the tests in the proposal; one migration up, down, up; off by default; whole way passes |
 | **A-G** | Gate entry for the shadow reader | A | approval, section 5 | only this reader, part and mode can ask; every other one stays at 0 attempts; taking it back stops it |
 | **B6** | Shadow check on invented messages | B | A-G | answers, failures, tokens and time reported; no effect on any decision |
 | **B7** | Plan and run of the comparison | B | section 3; another day than B5 | committed plan, one run, complete report, no winner claimed |

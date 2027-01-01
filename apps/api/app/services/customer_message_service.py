@@ -38,6 +38,7 @@ from app.domain.customer_messages.baseline import RuleReader, read_by_rules
 from app.domain.customer_messages.claims import (
     PAID_KINDS,
     REFUSED_FINDINGS,
+    SUCCESS_TRUTHS,
     AssessmentFinding,
     Caution,
     CheckedClaim,
@@ -268,12 +269,20 @@ async def _payments_that_settled(
     return tuple(found.get(item) for item in sorted(shop_of))
 
 
-def _returned_of_the_recovery(
-    own: PaymentAttempt, settled: Sequence[PaymentAttempt | None]
+def _returned_of_the_purchase(
+    own: PaymentAttempt, settled: Sequence[PaymentAttempt | None], *, recovered: bool
 ) -> int | None:
-    """For a success that is the one of our recovery: what went back of the payments behind it."""
-    behind = [*settled]
-    if own.current_state in {PaymentState.CAPTURED.value, PaymentState.REFUNDED.value}:
+    """For a success: what went back of it and of the payments that the purchase names as paid.
+
+    A payment on our link is among those, and "recovered" says nothing about the first payment.
+    """
+    behind = [
+        item
+        for item in settled
+        if item is None or item.provider_payment_id != own.provider_payment_id
+    ]
+    taken = {PaymentState.CAPTURED.value, PaymentState.REFUNDED.value}
+    if not recovered or own.current_state in taken:
         behind.append(own)
     amounts = [(item.amount_minor, _returned(item)) for item in behind if item is not None]
     if not behind or None in behind or any(returned is None for _, returned in amounts):
@@ -318,10 +327,10 @@ async def load_payment_facts(
         .distinct(PaymentAttempt.id),
     )
     found = rows.tuples().all()
-    recovered = PaymentTruthState.RECOVERY_CONFIRMED.value
+    succeeded = {truth_state.value for truth_state in SUCCESS_TRUTHS}
     settled = (
         await _payments_that_settled(session, purchase_ids)
-        if any(snapshot is not None and snapshot.state == recovered for _, snapshot, *_ in found)
+        if any(snapshot is not None and snapshot.state in succeeded for _, snapshot, *_ in found)
         else ()
     )
     return tuple(
@@ -338,8 +347,12 @@ async def load_payment_facts(
             amount_minor=attempt.amount_minor,
             seen_at=seen_at,
             returned_minor=(
-                _returned_of_the_recovery(attempt, settled)
-                if snapshot is not None and snapshot.state == recovered
+                _returned_of_the_purchase(
+                    attempt,
+                    settled,
+                    recovered=snapshot.state == PaymentTruthState.RECOVERY_CONFIRMED.value,
+                )
+                if snapshot is not None and snapshot.state in succeeded
                 else _returned(attempt)
             ),
         )

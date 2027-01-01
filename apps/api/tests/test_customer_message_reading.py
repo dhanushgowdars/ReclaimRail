@@ -12,6 +12,7 @@ import pytest
 
 from app.domain.customer_messages.baseline import read_by_rules
 from app.domain.customer_messages.claims import (
+    OWN_WORD_KINDS,
     Certainty,
     CheckedClaim,
     ClaimKind,
@@ -503,61 +504,76 @@ OTHERS = {
 }
 
 
+WORDS = [
+    "Rs 2000 was debited",
+    "I paid Rs 2000 and also Rs 3499",
+    "I paid Rs 2000. I paid Rs 3499.",
+    "Rs 3499 was debited and I got back Rs 2000",
+    "I paid Rs 2000, where is my refund of Rs 3499?",
+    "I paid Rs 2000 but the money was not debited",
+    "Payment failed",
+    "Money was not debited",
+    "I paid by GPay",
+    f"I paid with {KEPT_ID}",
+    f"I paid {KEPT_ID}. Rs 2000 was debited again",
+    f"Is it {KEPT_ID}? Rs 2000 was debited",
+    f"I paid {KEPT_ID} and {BACK_ID}",
+    f"I paid {KEPT_ID} and Pay_BACK1",
+    f"I paid {KEPT_ID}. Money was debited for {BACK_ID}.",
+    f"I paid Rs 3499 with {KEPT_ID}",
+    "I paid with pay_UNKNOWN12345",
+]
+
+
 @pytest.mark.parametrize("other", OTHERS.values(), ids=OTHERS)
-@pytest.mark.parametrize("amount", [None, 200_000, 349_900])
-def test_only_the_id_of_a_kept_payment_says_that_the_returned_one_is_not_meant(
-    other: PaymentFact, amount: int | None
+@pytest.mark.parametrize("words", WORDS)
+def test_nothing_in_a_message_keeps_a_person_away_after_a_refund(
+    words: str, other: PaymentFact
 ) -> None:
-    """The other payment was kept. An amount proves nothing: see what it can also be."""
+    """One payment was kept and another one went back. No amount and no ID makes an exception."""
+    reading = read_by_rules(words)
+    about_money = [c for c in reading.claims if c.kind not in OWN_WORD_KINDS]
+    assert about_money
     for facts in ((KEPT, other), (other, KEPT)):
-        checked, review = _said(*facts, amount_minor=amount)
-        assert review, "a person is asked"
-        if checked.verdict is ClaimVerdict.SUPPORTED:
-            assert review == (ReviewReason.MONEY_RETURNED,)
-            unclear = other.returned_minor is None
-            # Never "all of it": one payment was kept.
-            assert checked.reason == (
-                "a_refund_is_not_clear" if unclear else "some_money_was_returned"
+        checked = [
+            check_claim(
+                claim,
+                facts,
+                account_id="acc_1",
+                purchase_ids=frozenset({PURCHASE}),
+                sent_at=NOW,
+                checked_at=NOW + timedelta(minutes=1),
             )
-        named, asked = _said(*facts, payment_reference=KEPT_ID)
-        assert (named.reason, asked) == ("a_payment_succeeded", ())
-        assert _said(*facts, payment_reference=BACK_ID)[1] != ()
-    # The ID of the kept one with an amount that is not its own.
-    assert _said(KEPT, other, payment_reference=KEPT_ID, amount_minor=349_900)[1] == (
-        ReviewReason.EVIDENCE_CONFLICT,
-    )
+            for claim in reading.claims
+        ]
+        assert ReviewReason.MONEY_RETURNED in caution_for(reading, checked).review
+        for item in checked:
+            # Never "all of it", and never "a payment succeeded" without the refund.
+            assert item.reason not in {"the_payment_was_returned", "a_payment_succeeded"} or (
+                item.verdict is ClaimVerdict.CONFLICTING
+            )
 
 
 @pytest.mark.parametrize("other", OTHERS.values(), ids=OTHERS)
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Rs 2000 was debited",
-        "I paid Rs 2000 and also Rs 3499",
-        "I paid Rs 2000. I paid Rs 3499.",
-        "Rs 3499 was debited and I got back Rs 2000",
-        "I paid Rs 2000, where is my refund of Rs 3499?",
-        "I paid Rs 2000 but the money was not debited",
-        f"I paid with {KEPT_ID} and {BACK_ID}",
-        f"I paid {KEPT_ID}. Money was debited for {BACK_ID}.",
-        f"I paid Rs 3499 with {KEPT_ID}",
-    ],
-)
-def test_no_wording_about_amounts_keeps_a_person_away(text: str, other: PaymentFact) -> None:
-    reading = read_by_rules(text)
-    assert reading.claims
-    checked = [
-        check_claim(
-            claim,
-            (KEPT, other),
-            account_id="acc_1",
-            purchase_ids=frozenset({PURCHASE}),
-            sent_at=NOW,
-            checked_at=NOW + timedelta(minutes=1),
+def test_every_word_about_payments_in_every_form_asks_a_person(other: PaymentFact) -> None:
+    for kind, amount, name, sure in product(
+        set(ClaimKind) - OWN_WORD_KINDS,
+        (None, 200_000, 349_900, 149_900, 549_900, 1),
+        (None, KEPT_ID, BACK_ID, "pay_UNKNOWN12345"),
+        ("stated", "unsure"),
+    ):
+        _, review = _said(
+            KEPT, other, kind=kind, amount_minor=amount, payment_reference=name, certainty=sure
         )
-        for claim in reading.claims
-    ]
-    assert caution_for(reading, checked).review
+        assert ReviewReason.MONEY_RETURNED in review
+
+
+def test_a_message_with_more_statements_than_are_kept_goes_to_a_person() -> None:
+    words = "I will pay tomorrow. " * 20
+    assert read_by_rules(words).complete
+    reading = read_by_rules(words + "Rs 2000 was debited")
+    assert len(reading.claims) == 20 and not reading.complete
+    assert caution_for(reading, []).review == (ReviewReason.NOT_UNDERSTOOD,)
 
 
 def test_kept_payments_ask_nobody_whatever_amount_is_named() -> None:

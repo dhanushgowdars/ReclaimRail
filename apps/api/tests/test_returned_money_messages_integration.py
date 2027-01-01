@@ -151,6 +151,28 @@ async def test_a_recovery_payment_that_we_do_not_have_is_not_known(shop: Shop) -
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("amount", [AMOUNT, 100, None])
+async def test_the_refund_of_a_second_payment_on_our_link_counts_beside_a_kept_one(
+    shop: Shop,  # noqa: F811
+    amount: int | None,
+) -> None:
+    """The original order was paid first and is kept. The link is an order of its own."""
+    case_id, action_id = await shop.case_with_link()
+    await shop.webhook("a", "captured", 3.5)
+    shop.links.pay(shop.payment_id("link"))
+    await shop.reconcile(case_id, action_id, 4)
+    await shop.webhook("link", "captured", 4.5, order_id=link_order(shop))
+    assert (await shop.purchase()).possible_double_payment_id == shop.payment_id("link")
+    if amount is not None:
+        await refund(
+            shop, "link", "processed", 6, amount=amount, told=amount, order_id=link_order(shop)
+        )
+    for minute, words in enumerate((DEBITED, f"I paid {shop.payment_id('a')}"), start=10):
+        stored = await say(shop, words, minute)
+        assert ("money_returned" in stored.review_reasons) is (amount is not None)
+
+
+@pytest.mark.asyncio
 async def test_an_old_row_that_only_says_refunded_was_returned_in_full(shop: Shop) -> None:  # noqa: F811
     await shop.webhook("a", "captured", 5)
     await shop.webhook("a", "refunded", 6)

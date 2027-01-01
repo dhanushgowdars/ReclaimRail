@@ -286,6 +286,9 @@ documented reasons are rare in real shops. Steps 1 to 5 would show the last two,
 Session A had built the larger part of step 1 in [76](https://github.com/dhanushgowdars/ReclaimRail/pull/76) before this report was finished. So step 1 is **not built twice**. What is left, and the order from now on, stands in
 [`PLAN.md`](PLAN.md). Also found then: while the first way to pay has a serious outage, our page lets the customer pay in **no** way, although the other ways may work.
 
+**Correction to sections 3 and 4:** the outage rule is rarely the only hold. Of the 92 customers hit by an outage, **none** had a failure that our rule 30 treats as over, so the 24 hours would have held them too. What section 4 says about another way
+"at once" needs a changed rule 30 as well, and nobody proposes that here.
+
 ## 11. Limits of this report
 
 - One saved run, few sales: 74 won by the best rival. One order of Rs 17,820 moves most numbers of section 2.

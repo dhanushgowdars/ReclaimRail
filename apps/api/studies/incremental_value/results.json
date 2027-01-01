@@ -300,6 +300,14 @@
    "declined_by_bank": 1
   }
  },
+ "over_at_once_by_the_products_rule": {
+  "failed, with permission": 1358,
+  "of these clear": 269,
+  "hit by the outage, need help": 92,
+  "of these clear (outage)": 0,
+  "came back and could not pay": 94,
+  "of these clear (came back)": 24
+ },
  "outage": {
   "need help": 92,
   "still want it when the outage ends": 65,

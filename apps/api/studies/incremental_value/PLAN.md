@@ -2,7 +2,10 @@
 
 1 January 2027, session C. Follows from the [report](README.md). Rows: AR-02, AR-03, AR-04, AR-05, AR-07, AR-09, AR-11; EFF-03, EFF-04, EFF-08.
 
-**A plan only. Nothing here is built, started or approved.** No simulation, model, Razorpay call or change of a rule belongs to it. Session A writes every product
+**Decided by the owner on 1 January 2027:** packages **1 and 3 are approved** for session A after [76](https://github.com/dhanushgowdars/ReclaimRail/pull/76) is merged: [`PACKAGES-1-AND-3.md`](PACKAGES-1-AND-3.md). **Package 4 is not approved** until evidence is reviewed. All seven
+packages stay in the roadmap. For package 2 only the checklist is prepared: [`PACKAGE-2-TEST-MODE.md`](PACKAGE-2-TEST-MODE.md).
+
+**Nothing here is built.** No simulation, model, Razorpay call or change of a rule belongs to it. Session A writes every product
 file; session C writes the measurement. Labels [LOG], [CODE], [DOC] as in the report. All counts are SIMULATION, with invented customers.
 
 ## 1. Who already does what
@@ -18,7 +21,7 @@ Compared on 1 January 2027 with the code of [76](https://github.com/dhanushgowda
 | Another way to pay during an outage | nobody | packages 3 and 4 |
 | One table that chooses, and its measurement | nobody | packages 5 and 6 |
 
-The owner told session A to start nothing further. So packages 1 to 5 wait for 76 **and** for an owner's yes.
+Packages 2, 4, 5, 6 and 7 each still need the owner's yes.
 
 ## 2. What the code does today, and why it matters
 
@@ -30,17 +33,26 @@ The owner told session A to start nothing further. So packages 1 to 5 wait for 7
 | **d** | After an outage the cases restart in steps. That part exists | "Write when it is over" needs no new machine | 65 of 92 still want it then |
 | **e** | The plan ignores the choice; the strategist is asked by nobody | A cleverer chooser changes nothing before the steps exist | - |
 
+### Corrected on the same day: rule 30 is the larger hold
+
+The first version of this plan did not say how few failures count as over. Only `incorrect_pin` and `insufficient_funds` do. All others wait 24 hours and then need a person, with or without an outage.
+
+- **Of the 92 customers hit by an outage, 0 had such a clear failure** [LOG]. So the outage rule was hardly ever the only thing that held them, and the 61 and 65 above are **not** what package 4 could win. As it is written below, package 4
+  would have helped none of them. It could help only somebody whose clear failure happens to fall into an outage.
+- **Of the 94 who came back and could not pay, 24 had one.** Packages 1 and 2 reach these early. The others get the advice only after the 24 hours and a person's yes.
+- That is why package 3 counts apart what **only** the outage held.
+
 **A limit that stays:** for 40 of the 94 the first reason was vague or uncertain. Rule 30 makes them wait 24 hours, so no advice on the page reaches them early. For 42 the reason names another
-way (without risk checks). **42 is the most that packages 1 and 2 can reach there, not what they will win.** By the simulation's assumptions few follow advice.
+way (without risk checks). **42 is the most that packages 1 and 2 can reach there, most of them late, not what they will win.** By the simulation's assumptions few follow advice.
 
 ## 3. Packages in order
 
 | | Package | Changes a safety rule? | Needs first | Writer |
 | --- | --- | --- | --- | --- |
-| **1** | Advice after another failure | no | 76 merged; owner's yes | A |
+| **1** | Advice after another failure. **Approved** | no | 76 merged | A |
 | **2** | The fitting way first in Checkout | no | 1; one look in Test Mode | A |
-| **3** | Outage: count what we hold back | no, it only counts | 76 merged; owner's yes | A |
-| **4** | Outage: pay in another way now | **yes** | 2 and 3; **owner's decision about the rule** | A |
+| **3** | Outage: count what we hold back. **Approved** | no, it only counts | 1 | A |
+| **4** | Outage: pay in another way now. **Not approved** | **yes** | 2 and 3; evidence reviewed; **owner's decision about the rule** | A |
 | **5** | One fixed table chooses the step | no | 1, 2; 4 only if approved | A, table by C |
 | **6** | Measure it fairly | no | world repaired, frozen plan, **approval for one run** | C |
 | **7** | Learning, then a strategist | no | 6 passed, real outcomes | A and B |
@@ -52,7 +64,7 @@ way (without risk checks). **42 is the most that packages 1 and 2 can reach ther
 - **Does:** after a new clear failure the page shows the sentence of the **newest** diagnosis, by the unchanged rule of 76. No fitting diagnosis: no sentence.
 - **How:** a new row beside the address for each sentence, never a change of the stored one. Order, amount, end, approval and number of messages stay. The audit trail says which sentence was shown when. One migration.
 - **Not in it:** a sentence that rests only on "failed twice". `DEC-302` (a) allows a hint only for a documented cause. It is question 3 below.
-- **Accepted when:** wrong details, then limit reached: first "check your details", then "another way". A vague or risk reason after a clear one: no sentence. A stop, payment, dispute, outage or closed page: none. Two
+- **Accepted when:** `incorrect_pin`, then `insufficient_funds`: first "check your details", then "another way". A vague or risk reason after a clear one: no sentence. A stop, payment, dispute, outage or closed page: none. Two
   openings at once: one row. The switch off: as before, byte for byte. Migration up, down, up with rows.
 - **Stop if** a page ever shows the sentence of an older failure.
 
@@ -68,7 +80,8 @@ way (without risk checks). **42 is the most that packages 1 and 2 can reach ther
 
 ### Package 3: outage, count what we hold back (AR-09)
 
-- **Does:** stores for each refused opening during an outage: which way was broken, how sure the match was, whether another way was healthy as far as we know, and how the purchase ended. The answer of the page stays `cannot_check`.
+- **Details and tests:** [`PACKAGES-1-AND-3.md`](PACKAGES-1-AND-3.md). The policy is asked a second time without the outage, and the answer is only stored.
+- **Does:** stores for each step that the outage rule refuses, not only for openings: which way was broken, how sure the match was, whether another way was healthy as far as we know, and how the purchase ended. The answer of the page stays `cannot_check`.
 - **Why:** nobody knows how often this happens in real shops. Outages are probably rarer than in the simulation (report, section 7).
 - **With it:** look in the Dashboard whether the [simulator for outages](https://razorpay.com/docs/webhooks/validate-test.md) [DOC] is there. Looking changes nothing; using it needs a yes.
 - **Accepted when:** each refused opening is counted once; "not sure" is its own group; no number, name or full address of a payment account is stored.
@@ -130,9 +143,9 @@ Rules 1 and 2 stay off. Stage 2.6 stays locked. The clone of the Test Mode run s
 
 ## 5. Questions for the owner
 
-1. **Packages 1 and 3 after 76 is merged?** Recommended: yes. Neither changes a rule about money, waiting or contact.
-2. **Package 4: may a customer pay in another way while their first one is down?** Recommended: decide after package 3 has counted, not now.
-3. **May the page say "You can also pay in another way." after two clear failures with the same method, when no cause is documented?** It names no cause and states a fact, but it widens `DEC-302` (a). Recommended: not yet.
+1. **Packages 1 and 3 after 76 is merged?** **Answered: yes.**
+2. **Package 4?** **Answered: not before evidence is reviewed.** Only real customers can give it, so not before a pilot shop.
+3. **May the page say "You can also pay in another way." after two clear failures with the same method, when no cause is documented?** Open, and today without use: both clear reasons have a documented cause. Recommended: no.
 4. **Package 6: may session C prepare the repaired world and its declaration, without playing it?** Recommended: yes; it can run beside A's work and shares no file with it.
 
 ## For session A
@@ -140,4 +153,5 @@ Rules 1 and 2 stay off. Stage 2.6 stays locked. The clone of the Test Mode run s
 - Proposed tracker entries, all **open**: (i) no advice after a second failure; (ii) an outage of one way closes the page for every way; (iii) Checkout gets no display settings. Before and after: not measured. Evidence: section 2.
 - The condition of `DEC-302` for 76 was "the second pilot has run or was put off". It ran and is closed (`DEC-311`), so this condition is met. The owner merges.
 - Section 13 of the specification calls outage events in Test Mode an open blocker. Razorpay documents a simulator. Not tried.
-- If approved, each package is one branch, one pull request, at most one migration, one after the other.
+- **Please put all seven packages into `MASTER-ROADMAP.md`** with their state: 1 and 3 approved, 2 checklist only, 4 not approved, 5 to 7 open. The owner asked that none is removed.
+- Each package is one branch, one pull request, at most one migration, one after the other.

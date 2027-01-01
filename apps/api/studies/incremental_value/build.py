@@ -15,6 +15,7 @@ from pathlib import Path
 from statistics import NormalDist, median
 from typing import Any, Final
 
+from app.domain.payments.failures import DEFAULT_FAILURE_POLICY, FailureClass
 from app.simulation.commercial.assumptions import DEFAULTS, Cause
 from app.simulation.commercial.purchases import (
     CommercialPurchase,
@@ -252,6 +253,42 @@ def failed_again(saved: Saved) -> dict[str, Any]:
     return {"counts": dict(found), "by_first_reason": dict(reasons.most_common())}
 
 
+def _clear(item: CommercialPurchase) -> bool:
+    """Is the first failure over by the product's own rule today? Otherwise it waits 24 hours."""
+    error = item.hidden.error
+    return error is not None and (
+        DEFAULT_FAILURE_POLICY.classify(
+            error_code=error.code,
+            error_reason=error.reason,
+            error_source=error.source,
+            method=item.hidden.method,
+        )
+        is FailureClass.DEFINITE
+    )
+
+
+def over_at_once(saved: Saved) -> dict[str, int]:
+    """How many of these customers the product may ask again without the 24 hours and a person."""
+    found: Counter[str] = Counter()
+    for number, item in saved.each():
+        n = item.visible.number
+        if item.hidden.cause is None or not item.visible.contact_allowed:
+            continue
+        clear = _clear(item)
+        found["failed, with permission"] += 1
+        found["of these clear"] += clear
+        if item.hidden.cause is Cause.OUTAGE and not saved.cases[NOTHING][number][n]["sales"]:
+            found["hit by the outage, need help"] += 1
+            found["of these clear (outage)"] += clear
+        events = saved.events[FAST_ORDER][number][n]
+        again = any(e["what"] == "payment_failed" and e["via"] == "resume" for e in events)
+        paid = any(e["what"] == "payment_captured" for e in events)
+        if again and not paid:
+            found["came back and could not pay"] += 1
+            found["of these clear (came back)"] += clear
+    return dict(found)
+
+
 def outage(saved: Saved) -> dict[str, Any]:
     found: Counter[str] = Counter()
     for number, item in saved.each():
@@ -364,6 +401,7 @@ def build() -> dict[str, Any]:
         "what_the_best_reminder_leaves": what_is_left(saved, FAST_ORDER),
         "advice_about_the_method": advice(saved),
         "failed_again": failed_again(saved),
+        "over_at_once_by_the_products_rule": over_at_once(saved),
         "outage": outage(saved),
         "messages": {arm: messages(saved, arm) for arm in (FAST_ORDER, NEW_RULES)},
         "new_rules_minus_at_a_margin": {arm: with_a_margin(saved, arm) for arm in RIVALS},

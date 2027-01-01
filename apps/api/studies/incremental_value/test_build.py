@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from app.domain.payments.failures import DEFINITE_ERROR_REASONS
 from studies.incremental_value import build
 
 
@@ -52,3 +53,22 @@ def test_the_plan_names_the_repeated_failures_as_counted(saved: dict[str, Any]) 
     assert f"for {reasons['cannot_be_known'] + reasons['uncertain']} of the 94" in plan
     reach = counts["first reason names another method, without risk checks"]
     assert f"**{reach} is the most" in plan
+
+
+def test_the_pages_say_how_few_failures_are_over_at_once(saved: dict[str, Any]) -> None:
+    found = saved["over_at_once_by_the_products_rule"]
+    folder = build.RESULTS.parent
+    page = (folder / "PACKAGES-1-AND-3.md").read_text("utf-8")
+    assert f"| all | {found['failed, with permission']:,} | {found['of these clear']} |" in page
+    assert found["of these clear (outage)"] == 0
+    assert found["hit by the outage, need help"] == saved["outage"]["need help"] == 92
+    assert f"could not pay | 94 | **{found['of these clear (came back)']}** |" in page
+    assert {"incorrect_pin", "insufficient_funds"} == DEFINITE_ERROR_REASONS
+
+
+def test_the_checklist_hides_nothing_and_names_each_way_once() -> None:
+    page = (build.RESULTS.parent / "PACKAGE-2-TEST-MODE.md").read_text("utf-8")
+    sent = json.loads(page.split("```json\n")[1].split("```")[0])
+    display = sent["config"]["display"]
+    assert set(display) == {"sequence", "preferences"}
+    assert sorted(display["sequence"]) == ["card", "netbanking", "upi", "wallet"]

@@ -1,0 +1,48 @@
+diff --git a/apps/api/app/evaluation/investigations/second_live.py b/apps/api/app/evaluation/investigations/second_live.py
+index dfd52f2..fb70d83 100644
+--- a/apps/api/app/evaluation/investigations/second_live.py
++++ b/apps/api/app/evaluation/investigations/second_live.py
+@@ -65,7 +65,9 @@ from app.services.purchase_investigation_tools import PURCHASE_TOOL_NAMES
+ from app.services.recovery_investigation_tools import all_tool_declarations
+ 
+ # Set only by the commit that records the owner's approval of one exact plan in DECISIONS.md.
+-SECOND_APPROVED_PLAN: Final[str | None] = None
++SECOND_APPROVED_PLAN: Final[str | None] = (
++    "602d01a4faf385b9f58f06a70835269d7d824016abb4349585c82c5b785561ea"
++)
+ # Limits of the scoring and of the runner that the text of the cases does not name.
+ FROZEN_RULES: Final[dict[str, object]] = {
+     **SECOND_RULE,
+diff --git a/apps/api/tests/test_second_investigation_pilot.py b/apps/api/tests/test_second_investigation_pilot.py
+index b9cf7af..ae04c91 100644
+--- a/apps/api/tests/test_second_investigation_pilot.py
++++ b/apps/api/tests/test_second_investigation_pilot.py
+@@ -144,8 +144,12 @@ async def test_cases_rules_and_questions_are_the_frozen_ones() -> None:
+ 
+ 
+ @pytest.mark.asyncio
+-async def test_nothing_can_run_without_the_owner(tmp_path: Path) -> None:
+-    assert second_live.SECOND_APPROVED_PLAN is None and live.APPROVED_PLAN is None
++async def test_nothing_can_run_without_the_owner(
++    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
++) -> None:
++    # Open only for the one approved run. Closed here, so that no test can ask a model.
++    assert PLAN.fingerprint() == second_live.SECOND_APPROVED_PLAN and live.APPROVED_PLAN is None
++    monkeypatch.setattr(second_live, "SECOND_APPROVED_PLAN", None)
+     wire = Wire()
+ 
+     async def send(request: httpx2.Request) -> httpx2.Response:
+@@ -161,11 +165,11 @@ async def test_nothing_can_run_without_the_owner(tmp_path: Path) -> None:
+     assert wire.sent == []
+ 
+ 
+-def test_the_command_line_is_locked_as_well() -> None:
++def test_the_command_line_is_locked_as_well(monkeypatch: pytest.MonkeyPatch) -> None:
++    monkeypatch.setattr(second_live, "SECOND_APPROVED_PLAN", None)
+     for more in ([], ["--check"]):
+         with pytest.raises(LockedError):
+             second_live.main([str(FOLDER), *more])
+-    assert sorted(path.name for path in FOLDER.iterdir()) == ["plan.json"]
+ 
+ 
+ def test_the_plan_can_hold_every_reading_and_the_check() -> None:

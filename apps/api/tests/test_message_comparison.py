@@ -588,6 +588,13 @@ async def test_missed_stops_of_other_people_can_be_counted_for_each_candidate(
 
     assert await go(ours) == await go(ours) == "finished"
     assert len(asked) == 3
+    # What was read stays there by its place, for later questions. The words do not.
+    lines = [json.loads(line) for line in (run / "noticed.jsonl").read_text("utf-8").splitlines()]
+    heard = [line["reading"]["claims"] for line in lines[1:] if line["reading"]["claims"]]
+    assert [set(claim) for claims in heard for claim in claims] == [
+        {"kind", "certainty", "start", "end", "amount_minor", "payment_reference"}
+    ]
+    assert "sofa" not in json.dumps(lines)
     found = report_external(ours, run, external=outside, sealed=sealed)
     hears, deaf = (found["side_by_side"][name] for name in (GROQ, GEMINI))
     missed = "clear_stops_the_reader_alone_did_not_see"

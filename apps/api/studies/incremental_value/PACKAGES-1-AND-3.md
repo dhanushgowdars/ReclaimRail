@@ -90,7 +90,7 @@ true share can still be up to about 3 divided by *n*.
 | 1 | Switch on and off: the same page, plan, message, approval, time and audit trail of the product, over all places |
 | 2 | Writing fails, is slow or is locked: the customer's answer is the same |
 | 3 | No question to Razorpay is added. The limit of 30 for each address is used up as before |
-| 4 | A clear failure and a serious outage of its way: A. A large amount: B. `bank_not_available` in its first 24 hours: C, with that reason. The outage lasts longer than the 24 hours: not A, because a person must still agree |
+| 4 | A clear failure and a serious outage of its way: A. A large amount: B. `bank_not_available` in its first 24 hours: C, with that reason. The outage lasts longer than the 24 hours: B, because a person must still agree |
 | 5 | A small outage that pauses nobody: no row. A notice that is not sure: no row in A |
 | 6 | Ten reloads: one row, ten refusals. Two workers at once: one row |
 | 7 | A payment, stop, dispute or cancellation in the outage ends the time held |
@@ -100,6 +100,17 @@ true share can still be up to about 3 divided by *n*.
 
 **Proposal for the owner, to be fixed before the first number is read:** only payments of real customers count, at least 300 purchases whose way had a serious outage, and the whole report is shown. Test Mode, drills and simulations prove
 only that the counter works. No real customers exist today, so **this evidence cannot come before a pilot shop**, and package 4 stays unapproved until then.
+
+## Agreed with session A on 1 January 2027
+
+Session A read this page against the code, ran nothing, and takes it as its acceptance list. Made precise:
+
+1. **Package 1, time:** the opening stores the diagnosis itself by the written rules, in a savepoint of its own, without a model or a question to Razorpay. If that costs too much or meets the worker, the gap is measured and named.
+2. **Package 1, order of two failures:** a diagnosis names the failure it is about. If that is not the newest one, the page shows no sentence, and that row of the table is reported as **not met**. `hint_for` is not changed for it.
+3. **Package 3, an outage longer than 24 hours:** class **B**, because a person is needed. Never A.
+4. **Package 3, end of the time held:** it is seen only when somebody asks again. So the end of the outage is stored too, and the time is called an **upper limit**.
+5. **Package 3, the report** reads what happened after 7 days, and what the rule may have saved, from the stored payments. They are not stored with the refusal.
+6. **Package 3, the turn after an outage** is a place of its own. "Without the outage" means there "without that turn".
 
 ## Both packages
 

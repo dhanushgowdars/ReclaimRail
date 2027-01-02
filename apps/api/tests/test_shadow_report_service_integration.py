@@ -110,7 +110,10 @@ async def test_both_readings_and_the_first_decision_become_one_record(shop: Shop
     await shop.webhook("b", "captured", 2, extra={"method": "card"})
     message_id = await read_by_a_model(shop, "I paid by card", 5, PAID_BY_CARD)
     # A correction is kept and not measured.
-    await decide(shop, message_id, "nothing", payment_id=shop.payment_id("b"), later="person")
+    payment_id = shop.payment_id("b")
+    await decide(
+        shop, message_id, "nothing", payment_id=payment_id, because="sample", later="person"
+    )
     before = await rows_of_every_table(shop)
 
     found = await report(shop)
@@ -207,3 +210,33 @@ async def test_only_this_shop_and_this_period(
         assert other["messages"] == 0 and other["reports"] == {}
         with pytest.raises(ValueError, match="beginning before its end"):
             await shadow_reports(session, account_id="acc", since=at(5), until=at(5))
+
+
+@pytest.mark.parametrize(
+    ("words", "seen", "because", "told"),
+    [
+        # Marked by the rules for another reason. Only the stop of the model puts it first.
+        ("I already paid", "stop_contact", "marked", True),
+        ("I already paid", "payment_made", "marked", False),
+        # Not marked by the rules. Without a stop it stands below the sample.
+        ("Thanks", "money_debited", "marked", True),
+        # Among the first, and so is the sample.
+        ("Thanks", "stop_contact", "marked", False),
+        ("Thanks", "money_debited", "sample", False),
+        ("STOP", "stop_contact", "marked", False),
+    ],
+)
+async def test_an_answer_whose_place_in_the_list_told_it_stands_apart(
+    shop: Shop,  # noqa: F811
+    words: str,
+    seen: str,
+    because: str,
+    told: bool,
+) -> None:
+    await shop.failed_case()
+    claims = [{"kind": seen, "certainty": "stated", "quote": words}]
+    message_id = await read_by_a_model(shop, words, 5, ANSWER | {"claims": claims})
+    await decide(shop, message_id, "person", because=because)
+    reader = only(await report(shop))
+    assert reader["place_in_the_list_told_it"]["messages"] == int(told)
+    assert reader["against_people"]["messages"] == int(not told)

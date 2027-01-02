@@ -38,6 +38,7 @@ from app.evaluation.messages.shadow_report import (
     shadow_report,
 )
 from app.integrations.recorded_answers import RECORDED_PROVIDER
+from app.services.contact_permission_service import MAY_BE_A_STOP
 
 # Only these are a real model. An unknown name, such as a stand-in of a test, is a rehearsal.
 REAL_PROVIDERS: Final = frozenset({"groq", "gemini", "mistral"})
@@ -100,6 +101,32 @@ def _language(readings: Iterable[CustomerMessageReading]) -> str:
     return "not_known"
 
 
+def _place_told_it(
+    message: CustomerMessage,
+    because: str | None,
+    rules: Sequence[LinkRow] | None,
+    models: Sequence[CustomerMessageReading],
+    decided_at: datetime,
+) -> bool:
+    """The list of questions puts a possible stop first, also one that only a model saw (T-199).
+
+    A message that the rules marked for another reason stands there only for that stop. One that
+    they did not mark stands among the others only if a model marked it: the sample is at the top.
+    """
+    if because != Asked.MARKED.value or (rules and rules[0].step is Step.STOP):
+        return False
+    of_the_rules = set(message.review_reasons) - set(message.ai_review_reasons)
+    if of_the_rules & set(MAY_BE_A_STOP):
+        return False
+    before = [item for item in models if item.read_at <= decided_at and item.outcome != "failed"]
+    saw_a_stop = any(
+        claim.get("kind") == ClaimKind.STOP_CONTACT.value
+        for item in before
+        for claim in item.claims
+    )
+    return saw_a_stop if of_the_rules else bool(before) and not saw_a_stop
+
+
 class _Found:
     def __init__(self) -> None:
         self.records: dict[Evidence, list[ShadowRecord]] = defaultdict(list)
@@ -133,18 +160,19 @@ async def _add(session: AsyncSession, found: _Found, messages: Sequence[Any]) ->
         links[row.message_id, row.reader, row.reader_version].append(_row(row))
 
     for message, root_id, had_a_case, because, decided in messages:
+        rules = links.get((message.id, RuleReader.name, RuleReader.version))
+        models = [item for item in readings[message.id] if item.reader != RuleReader.name]
         decision = (
             FirstDecision(
                 payment_answer=decided.payment_answer,
                 payment_id=decided.payment_id,
                 step=Step(decided.step),
                 saw_the_model_first=decided.saw_the_model_first,
+                place_told_it=_place_told_it(message, because, rules, models, decided.decided_at),
             )
             if decided is not None
             else None
         )
-        rules = links.get((message.id, RuleReader.name, RuleReader.version))
-        models = [item for item in readings[message.id] if item.reader != RuleReader.name]
         if rules is None:
             why = LeftOut.RULES_NOT_TIED if had_a_case else LeftOut.PURCHASE_WITHOUT_A_CASE
             found.leave_out(why, decision)

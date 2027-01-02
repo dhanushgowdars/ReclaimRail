@@ -89,6 +89,13 @@ class Opinion(_Record):
 
 class PersonsDecision(Opinion):
     saw_the_model_first: bool
+    # The reading was hidden, but the place in the list of questions gave away that a model saw
+    # something. No independent answer either.
+    place_told_it: bool = False
+
+    @property
+    def is_independent(self) -> bool:
+        return not self.saw_the_model_first and not self.place_told_it
 
 
 class ShadowRecord(_Record):
@@ -289,7 +296,12 @@ def _not_enough(
 
 def _of_one_reader(records: Sequence[ShadowRecord], stops_left_out: int | None) -> dict[str, Any]:
     decided = [record for record in records if record.person is not None]
-    blind = [r for r in decided if r.person is not None and not r.person.saw_the_model_first]
+    blind = [r for r in decided if r.person is not None and r.person.is_independent]
+    told = [
+        r
+        for r in decided
+        if r.person is not None and r.person.place_told_it and not r.person.saw_the_model_first
+    ]
     seen = [r for r in decided if r.person is not None and r.person.saw_the_model_first]
     days = (max(r.received_on for r in records) - min(r.received_on for r in records)).days + 1
     answers, people = _answers(records), _against_people(blind)
@@ -343,8 +355,9 @@ def _of_one_reader(records: Sequence[ShadowRecord], stops_left_out: int | None) 
         "asked_and_not_decided": sum(
             r.person is None for r in records if r.asked is not Asked.NOT_ASKED
         ),
-        # No independent measure, so apart. Only a lost pause counts from here.
+        # No independent measures, so apart. Only a missed stop and a lost pause count from here.
         "person_saw_the_model_first": _against_people(seen),
+        "place_in_the_list_told_it": _against_people(told),
     }
 
 

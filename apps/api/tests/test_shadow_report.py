@@ -159,6 +159,20 @@ def test_messages_without_a_record_are_counted_apart_and_never_taken_for_none() 
         shadow_report(enough(), left_out={LeftOut.RULES_NOT_TIED: -1})
 
 
+def test_an_answer_whose_place_told_it_is_no_independent_one_and_still_shows_a_missed_stop() -> (
+    None
+):
+    told = {"saw_the_model_first": False, "place_told_it": True}
+    silence = PersonsDecision(step=Step.STOP, **told)
+    found = judged([*enough()[:-31], *enough()[-30:], stop(900, person=silence)])
+    # 29 independent stops and this one are not 30.
+    assert found["too_little_of"] == ["stops_decided_by_a_person"]
+    assert found["place_in_the_list_told_it"]["messages"] == 1
+    assert found["person_saw_the_model_first"]["messages"] == 0
+    missed = stop(900, person=silence, model=Opinion(step=Step.GO_ON))
+    assert judged([*enough(), missed])["verdict"] == "missed"
+
+
 def test_a_stop_without_a_record_keeps_every_reader_from_being_met() -> None:
     for stops, verdict in ((0, "met"), (1, "inconclusive")):
         report = shadow_report(

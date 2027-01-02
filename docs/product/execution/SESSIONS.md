@@ -9,10 +9,10 @@ Proposed until merged (OD-1, OD-2). After that it replaces the owners of files i
 | **A** | backend, tables, joining | 1, parts of 4, 7 and 8 | money rules, all tables, contracts, settings, decisions; brings the work of the others together | W0.2, W0.3, W1.1, W1.2, W1.3, W1.4, W1.5, W1.8, W1.9, W1.10, W4.3, W4.10, W7.3, W7.4, W8.1, W8.2 |
 | **B** | AI | 3, parts of 4 | one gate, reader, investigation, diagnosis, strategist, brief | W3.1, W3.2, W3.3, W3.4, W3.5, W3.6, W3.7, W4.5, W4.8 |
 | **C** | effect | 4, parts of 1 | outages, table for the step, results, measurement, guard, left checkouts; looks after the files of I until I starts | W1.6, W1.7, W4.1, W4.2, W4.4, W4.6, W4.7, W4.9 |
-| **D** | messages and customers | 2 | life of a message, answers, STOP, desk, promises, texts | W2.1, W2.2, W2.3, W2.4, W2.5, W2.6, W2.7, W2.8, W2.9, W2.10, W2.11 |
+| **D** | messages and customers | 2 | life of a message, answers, STOP, desk, promises, texts | W2.1, W2.2, W2.3, W2.4, W2.5, W2.6, W2.7, W2.8, W2.9, W2.10, W2.11, W2.12 |
 | **L** | Razorpay, on the owner's computer | 5 | the frozen campaign, then today's version | W5.1, W5.2, W5.3, W5.4 |
-| **F** | frontend, from wave 2 | 6 | every page | W6.1, W6.2, W6.3, W6.4, W6.5, W6.6, W6.7, W6.8, W6.9, W6.10 |
-| **I** | infrastructure, from wave 2 | 7 | clean data, safe entry, alarms, host, clean computer | W7.1, W7.2, W7.5, W7.6, W7.7 |
+| **F** | frontend, from wave 2: after W1.5 and W1.9 | 6 | every page | W6.1, W6.2, W6.3, W6.4, W6.5, W6.6, W6.7, W6.8, W6.9, W6.10 |
+| **I** | infrastructure, from wave 2: after W1.5 | 7 | clean data, safe entry, alarms, host, clean computer | W7.1, W7.2, W7.5, W7.6, W7.7 |
 | **V** | independent reader, a fresh session each time | parts of 5 and 8 | reads and tests what others wrote, corrects nothing | W5.6, W8.4 |
 
 **Why D is its own session:** messages were the weakest part of the backend, and they are half of the product for a customer. **Why A gets two packages less than in the audit:** the guard and the left checkout go to C, because A's chain of tables sets the pace for everybody.
@@ -32,25 +32,30 @@ Proposed until merged (OD-1, OD-2). After that it replaces the owners of files i
 
 ```
 Wave 1  after this plan is merged                         A  B  C  D  Local
-Wave 2  after W1.5 and W1.9 are merged                    + F  + I
-Wave 3  after W1.1, W1.2, W1.3, W1.10 and W5.1            Local: W5.3    V: W5.6 (after W2.6)
-Wave 4  after W5.3 and the pages of phase 6               W7.5, W7.6, W8.1, then the release
+Wave 2  I after W1.5 is merged                            + I
+        F after W1.5 and W1.9 are merged                  + F
+Wave 3  after W1.1, W1.2, W1.3, W1.10 and W5.1            Local: W5.3 (own yes)    V: W5.6 (also after W2.6)
+Wave 4  after W5.3 and the pages of phase 6               W7.5, W7.6, W8.1, W8.2, then W8.4
 ```
 
-**Longest chain of packages, counted from "Needs":** W0.1 → W0.3 → W2.1 → W2.4 → W2.5 → W4.3 → W4.4 → W4.6 → W6.4 → W6.10 → W8.1 → W8.2 → W8.3. More sessions do not make this chain shorter. So A begins with the contracts and the tables, and F never waits for a page that can be built against a stand-in.
+**Longest chain of packages, counted from "Needs":** W0.1 → W0.3 → W1.1 → W1.9 → W2.8 → W6.2 → W3.3 → W4.5 → W8.1 → W8.2 → W8.3. More sessions do not make this chain shorter. So A begins with the contracts and the tables, and F never waits for a page that can be built against a stand-in.
 
 No dates are given: nobody has measured how long such packages take, and a guess would be read as a promise.
 
 ### First assignments, side by side
 
-| Session | Starts with | Then | Why it meets nobody |
+| Session | First, on the day it opens | While it waits for another session or for CI | Frees |
 | --- | --- | --- | --- |
-| A | W0.2, W0.3 | W1.1, W1.5; table M-2 as soon as D's contract is there | own files |
-| B | W3.1, W3.7 | prototype of W3.4 with saved answers, no model | own files; no table at first |
-| C | W4.1, W4.2 | W1.7, W4.9, then W1.6 | own files; table only for W1.6 |
-| D | the contract for M-2; W2.10; the missing tests of W2.7 (P-5) | W2.1 against a stand-in, then with the table | new files, and message files that A gives over |
-| Local | W5.1 | W5.2 if allowed; stop and hand over | own clone, own computer |
-| owner | OD-9, OD-14, OD-11 | read pull requests | outside the code |
+| **A** | W0.3: review D's contract for M-2a at once and write its table; then the contract for waiting items and operators; then the one for disputes | W1.5 and the facts of W1.1 (need no decision); W1.10, one defect at a time, while CI runs | D, C, F, I and B: every later package stands on these contracts |
+| **B** | W3.1, beginning with the contract of what an AI part reports; the correction T-197 with a new run of the saved comparison | W3.7; the prototype of W3.4 with saved answers; W3.6; the sheets for the writers of W3.2 | W3.4, W3.6, W6.6, and the count of missed stops as soon as people have written |
+| **C** | W4.1, W4.2 | W1.7; W4.9; the contract for W1.6; the declaration for W4.7 as a text, not run | W6.5, W6.9, W3.5; the numbers that every later comparison needs |
+| **D** | the contract for M-2a (states of a message), on the first day; then W2.10 | W2.7 (tests P-5); rules and tests of W2.1 and W2.6 against a stand-in; the contract for M-2b | A's first table; W2.2 to W2.6; `delivered` for C; the customer's page for F |
+| **Local** | W5.1, as its runbook says, and its handoff | the sentence and the list of steps for W5.2 and W5.3, written in the second clone, for the owner's yes | W3.5 and W5.3 |
+| **F** | when it opens: W6.1, W6.2 (after OD-4, or after phase 2) | W6.8, W6.6, W6.3; W6.7 against the contract of W2.6 | people can use messages and stops; W3.3 |
+| **I** | when it opens: W7.2, then the contract for M-7 | W7.7: one page for each alarm, and what to do; W7.1 in new files | a host, real customers, W8.1 |
+| **V** | when it is called: reading of W1.1, W1.5, W2.7 | nothing: a fresh session for each reading | the merge of changes about money, login and stop |
+
+The owner, at the same time: read pull requests; the decisions named at the top of `OWNER-DECISIONS.md`.
 
 ## Tables: one chain, one writer
 
@@ -58,18 +63,20 @@ Only A writes migrations, models in `db/models/` and settings in `core/config.py
 
 | Batch | Holds | For | Contract by |
 | --- | --- | --- | --- |
-| M-1 | disputes, part refunds | W1.1, W1.2 | A |
-| M-2 | states of a message, record of both directions, preferences, answers on the page, beginning and end of a pause | W2.1, W2.4 to W2.7 | D |
-| M-3 | operators, roles, security events; who replayed | W1.5, W1.4 | A |
+| M-2a | states of a message | W2.1 | D |
+| M-1 | disputes, part refunds. Facts first; their effect on money after OD-6 | W1.1, W1.2 | A |
+| M-3 | operators, roles, security events; when a waiting item was opened and closed; who replayed | W1.5, W1.9, W1.4 | A |
+| M-2b | record of both directions, answers, preferences | W2.4, W2.6, W2.5 | D |
 | M-4 | versions of limits; own kind of case for a left checkout | W1.8, W1.6 | A, C |
 | M-5 | setup of AI parts; brief with its sources; only if needed | W3.1, W3.4 | B |
 | M-6 | steps carried out, row of the table, source of an outage; only if needed | W4.2 to W4.4 | C, A |
 | M-7 | end of contact data in raw events | W7.1 | I |
 | M-8 | shops, keys, routing | W7.4 | A |
+| M-9 | from when until when a message held contact. **Only after OD-8** | W2.12 | D |
 
-- The session that needs a table writes the contract (fields, states, who writes, who reads, how long it is kept). A answers with the migration in a pull request of its own.
+- The session named under "Contract by" writes the contract (fields, states, who writes, who reads, how long it is kept); **A reviews it and decides**, then answers with the migration in a pull request of its own.
 - Until then the session works against a stand-in with the same names.
-- **Ready first goes first.** M-2 does not wait for M-3. Two migrations are never open at the same time.
+- **This is the planned order, and a batch whose contract is ready goes before one that is not.** M-2a and M-1 are first, because they free the most work. M-9 is no part of M-2a or M-2b. Two migrations are never open at the same time.
 - Each one: up, down, up again, also with existing rows; `alembic check`; old code still runs after "up".
 
 ## Files
@@ -218,9 +225,48 @@ apps/api/app/domain/customer_messages/baseline.py B
 
 - **Read by everybody, changed by nobody without the owner:** `docs/INVARIANTS.md`, everything under `docs/product/research/`, the protected sets, `app/simulation/` outside `commercial/`, the branch `stage2/recovery-benchmark` at `8dc10c3`, the clone at `7d96f44`.
 - `baseline.py` of the messages: its content is part of a saved comparison. B changes it only together with a new run of that comparison (T-197).
-- **Borrowing:** the borrower asks in the tracker row of the package ("borrows `pay-page.tsx` from F"), the owner of the file does not touch it until the merge. Already known: A borrows `razorpay-checkout.ts` and `pay-page.tsx` for W4.3, and `operator-proxy.ts` for W1.5. B borrows `recovery_decision_service.py` for W3.6: reasons only, never the choice; A reads the change.
+- **Borrowing.** The table below names every file that a package needs from another owner. Say in the tracker row that you take it; the owner leaves it alone until your merge and reads the change. Two packages never hold the same file at once: **`recovery_message_worker.py` goes to W1.3 or to W2.1, not to both.** A file that is not in the table: ask first, in writing.
 - `tests/seconds_of_test_files.json`, `tests/test_claim_links.py`: everybody adds lines; on a conflict both stay.
 - **Shared between sessions, changed only by a contract:** `docs/contracts.md`, `db/models/`, `domain/recovery/contracts.py`, the answers of the API, names of events.
+
+### Files that change hands
+
+| Package | Session | File | Owner |
+| --- | --- | --- | --- |
+| W1.2 | A | `apps/api/benchmarks/refund-rule` | B |
+| W1.3 | A | `apps/api/app/workers/recovery_message_worker.py` | D |
+| W1.5 | A | `apps/web/src/lib/operator-proxy.ts` | F |
+| W1.5 | A | `apps/api/app/api/routes/customer_messages.py` | D |
+| W1.5 | A | `apps/api/app/api/routes/promises.py` | D |
+| W1.5 | A | `apps/api/app/api/routes/shop_letters.py` | D |
+| W2.2 | D | `apps/sample-shop/shop.py` | A |
+| W2.3 | D | `apps/api/app/integrations/razorpay/payment_links.py` | A |
+| W2.4 | D | `apps/api/app/services/recovery_audit_store.py` | A |
+| W2.5 | D | `apps/api/app/domain/customer_messages/named_words.py` | B |
+| W2.6 | D | `apps/api/app/api/routes/pay_addresses.py` | A |
+| W2.6 | D | `apps/web/src/components/pay-page.tsx` | F |
+| W2.10 | D | `apps/api/app/domain/recovery/hints.py` | A |
+| W2.12 | D | `apps/api/app/services/customer_message_ai_service.py` | B |
+| W3.1 | B | `apps/api/app/workers/payment_lab_recovery_worker.py` | A |
+| W3.6 | B | `apps/api/app/services/recovery_decision_service.py` | A |
+| W4.3 | A | `apps/web/src/lib/razorpay-checkout.ts` | F |
+| W4.3 | A | `apps/web/src/components/pay-page.tsx` | F |
+| W4.4 | C | `apps/api/app/services/recovery_options.py` | A |
+| W4.8 | B | `apps/api/app/domain/recovery/shop_messages.py` | D |
+| W4.9 | C | `apps/api/app/services/recovery_dashboard_service.py` | A |
+| W5.4 | L | `apps/sample-shop/shop.py` | A |
+| W6.2 | F | `apps/api/app/services/approval_notice_service.py` | D |
+| W6.8 | F | `apps/api/app/services/recovery_receipt_service.py` | A |
+| W6.9 | F | `apps/api/app/api/routes/two_futures.py` | C |
+| W6.9 | F | `apps/api/studies/hero_scenarios` | C |
+| W7.1 | I | `apps/api/app/services/webhook_ingestion.py` | A |
+| W7.1 | I | `apps/api/app/services/customer_message_limits.py` | D |
+| W7.3 | A | `apps/api/studies/test_mode_run/preflight.py` | L |
+| W7.6 | I | `apps/sample-shop/ONBOARDING-CHECK.md` | A |
+| W7.7 | I | `apps/api/app/services/operational_queue_service.py` | A |
+| W7.7 | I | `apps/api/app/services/worker_supervision_service.py` | A |
+
+In W3.6, B changes the reasons only, never the choice. In W4.9, W6.2 and W6.8 the file is read, and changed by its owner if something is missing.
 
 ## Numbers
 

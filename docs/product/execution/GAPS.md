@@ -31,7 +31,7 @@ Messages and their questions, possible stops, missed stops, promises, late payme
 | delivered, bounced | T-208 | W2.1 |
 | words for the original order | T-211 | W6.1 |
 | limits for callers, trace number | T-213 | W7.1, W7.2 |
-| stop that only a model in the shadow saw | T-200 | W2.7, if approved |
+| stop that only a model in the shadow saw | T-200 | W2.12, if approved |
 
 ## Lost from view, now restored
 

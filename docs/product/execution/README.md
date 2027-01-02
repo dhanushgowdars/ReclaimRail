@@ -38,7 +38,7 @@ If two disagree: `INVARIANTS.md` on safety, the repository on state, the newest 
 | --- | --- |
 | eight pages (`DEC-198`) or five (Stage 4) | OD-3 |
 | several shops: named as scope on 2 January 2027, and deferred in `FUTURE-FEATURES.md` | OD-19 |
-| a stop seen only by a model: contact goes on in shadow, by decision | OD-8; until then as decided |
+| a stop seen only by a model: contact goes on in shadow, by decision | OD-8, package W2.12; until then as decided |
 | Groq's own pages name different limits | look in the owner's console before W3.2 |
 | `AGENTS.md` forbids an AI as co-author; some tools add one by default | `AGENTS.md` wins |
 | the reported recovery of Rs 499 is not in the repository | handoff of W5.1 |

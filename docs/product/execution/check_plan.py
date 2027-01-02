@@ -14,14 +14,37 @@ HERE = Path(__file__).resolve().parent
 PRODUCT = HERE.parent
 ROOT = PRODUCT.parent.parent
 SESSIONS = {"A", "B", "C", "D", "L", "F", "I", "V", "O"}
+# Not needed for the release, each with its reason.
+AFTER_RELEASE = {"W4.10": "optional", "W8.3": "shows the release", "W8.5": "submission is separate"}
+STATES = {"ready", "ready in part", "waiting", "running", "in review", "merged", "accepted", "settled"}
 CLASSES = {
-    "FEASIBLE NOW", "FEASIBLE AFTER DEPENDENCIES", "NEEDS BOUNDED PROTOTYPE",
-    "NEEDS EXTERNAL PROVIDER CONFIRMATION", "NEEDS INDEPENDENT DATA",
-    "NEEDS ARCHITECTURAL CHANGE", "CURRENTLY UNSAFE", "INSUFFICIENT EVIDENCE",
+    "FEASIBLE NOW",
+    "FEASIBLE AFTER DEPENDENCIES",
+    "NEEDS BOUNDED PROTOTYPE",
+    "NEEDS EXTERNAL PROVIDER CONFIRMATION",
+    "NEEDS INDEPENDENT DATA",
+    "NEEDS ARCHITECTURAL CHANGE",
+    "CURRENTLY UNSAFE",
+    "INSUFFICIENT EVIDENCE",
 }
 OLDER = {
-    "P14": 7, "P15": 12, "P16": 17, "P17": 16, "P17B": 24, "P18": 12, "P19": 10, "P20": 10,
-    "P21": 11, "P22": 10, "P23": 12, "REG": 12, "BASE": 14, "G1": 12, "G1A": 8, "G2": 10, "RR": 18,
+    "P14": 7,
+    "P15": 12,
+    "P16": 17,
+    "P17": 16,
+    "P17B": 24,
+    "P18": 12,
+    "P19": 10,
+    "P20": 10,
+    "P21": 11,
+    "P22": 10,
+    "P23": 12,
+    "REG": 12,
+    "BASE": 14,
+    "G1": 12,
+    "G1A": 8,
+    "G2": 10,
+    "RR": 18,
 }
 PACKAGE = re.compile(r"\bW\d\.\d+\b")
 problems: list[str] = []
@@ -84,6 +107,18 @@ def main() -> int:
             break
         done |= new
 
+    # nothing is left out of the release without a word
+    release: set[str] = set()
+    look = ["W8.4"]
+    while look:
+        name = look.pop()
+        if name not in release:
+            release.add(name)
+            look.extend(needs.get(name, ()))
+    left = set(plan) - release - set(AFTER_RELEASE)
+    if left:
+        problems.append(f"the release does not wait for {sorted(left)}")
+
     # 2. tracker and feasibility hold the same packages, the same owner and the same needs
     tracker = {PACKAGE.search(r[0])[0]: r for r in rows(read(HERE / "TRACKER.md"))}  # type: ignore[index]
     fit = {PACKAGE.search(r[0])[0]: r for r in rows(read(HERE / "FEASIBILITY.md"))}  # type: ignore[index]
@@ -92,7 +127,20 @@ def main() -> int:
     for name in set(tracker) & set(plan):
         if tracker[name][1] != plan[name][7].split(";")[0]:
             problems.append(f"{name}: another owner in the tracker")
-        if set(PACKAGE.findall(tracker[name][9])) != needs[name]:
+        row = tracker[name]
+        if len(row) != 15 or row[2] not in STATES:
+            problems.append(f"{name}: unknown state or a missing step in the tracker")
+        # Phase 0 is done with the merge. "ready" means: it can start now.
+        begun = {"W0.1", "W0.2"} | {
+            n for n, r in tracker.items() if r[2] in {"merged", "accepted", "settled"}
+        }
+        if row[2] == "ready" and (needs[name] - begun or "owner: OD" in row[3] or "opens after" in row[3]):
+            problems.append(f"{name}: called ready, but waits for something")
+        if row[2] == "waiting" and row[3] == "nothing":
+            problems.append(f"{name}: waits for nothing")
+        if set(re.findall(r"OD-\d+", row[5])) != set(re.findall(r"OD-\d+", plan[name][7])):
+            problems.append(f"{name}: another own yes in the tracker")
+        if set(PACKAGE.findall(row[4])) != needs[name]:
             problems.append(f"{name}: other needs in the tracker")
     for name in plan:
         if not name.startswith("W0.") and not any(c in fit.get(name, [""])[0] for c in CLASSES):
@@ -170,6 +218,41 @@ def main() -> int:
         if "/log-" not in pattern and "shadow_report_service" not in pattern:
             problems.append(f"{pattern}: fits no file")
 
+    # a file of another owner is in the table of files that change hands
+    def owner_of(name: str) -> str:
+        fits = [
+            p
+            for p in owners
+            if name in (p, p.rstrip("/")) or (p[-1] in "/*" and name.startswith(p.rstrip("*")))
+        ]
+        return owners[max(fits, key=len)] if fits else "A"
+
+    sessions = read(HERE / "SESSIONS.md")
+    prompts = read(HERE / "KICKOFF-PROMPTS.md")
+    hands = sessions.split("### Files that change hands")[1].split("\n## ")[0]
+    for name, row in plan.items():
+        who = row[7].split(";")[0]
+        if who in {"O", "V"}:
+            continue
+        for path in re.findall(r"`((?:apps|ops|\.github|compose)[^`]*)`", row[3]):
+            if owner_of(path) not in {who, "-"} and f"| {name} | {who} | `{path}` |" not in hands:
+                problems.append(f"{name}: {path} belongs to {owner_of(path)}, and nobody lends it")
+        part = prompts.split(f"## Session {'Local' if who == 'L' else who}:")[1].split("\n## Session")[0]
+        line = re.search(rf"^- {re.escape(name)} .*$", part, re.MULTILINE)
+        if name != "W0.2" and (line is None or set(PACKAGE.findall(line[0])) - {name} != needs[name]):
+            problems.append(f"{name}: missing in the prompt of {who}, or with other needs")
+    # each batch of tables has a package, and each package of a batch exists
+    for line in sessions.splitlines():
+        if re.match(r"^\| M-\d+[ab]? \|", line) and not set(PACKAGE.findall(line)) & set(plan):
+            problems.append(f"no package for {line[:12]}")
+    # wave 2 opens at one condition only
+    for one, when in (("F", "W1.5 and W1.9"), ("I", "W1.5")):
+        for name, row in tracker.items():
+            if row[1] == one and row[2] == "waiting" and f"session {one} opens after {when}" not in row[3]:
+                problems.append(f"{name}: another opening of session {one}")
+        if f"{one} after {when} " not in sessions or f"{one} after {when}" not in prompts:
+            problems.append(f"session {one} opens at another time in SESSIONS.md or the prompts")
+
     # 6. links and paths
     texts = [HERE / n for n in sorted(p.name for p in HERE.glob("*.md"))]
     for path in [*texts, PRODUCT / "MASTER-ROADMAP.md", ROOT / "AGENTS.md"]:
@@ -194,7 +277,9 @@ def main() -> int:
                 width = len(cells(line))
 
     print(f"packages {len(plan)}, requirements {len(wanted)}: placed {placed}, deferred {deferred}")
-    print(f"open entries of the register {open_entries}, decisions asked {len(decisions)}, files {len(files) - 1}")
+    print(
+        f"open entries of the register {open_entries}, decisions asked {len(decisions)}, files {len(files) - 1}"
+    )
     for one in sorted(set(problems)):
         print("PROBLEM", one)
     print("PASSED" if not problems else f"{len(set(problems))} problems")

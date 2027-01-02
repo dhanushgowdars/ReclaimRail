@@ -12,6 +12,8 @@ Read once, on one commit, by somebody who wrote little of it (W8.4). Each line g
 
 ## Function
 - [ ] Every row of the matrix is `VERIFIED`, or open with its reason; the 17 features each have a journey that works
+- [ ] Every package is accepted, or settled with its reason and the owner's word; none is missing (`check_plan.py`)
+- [ ] No feature is called delivered because it is specified, switched off, tested with stand-ins only, or in shadow
 - [ ] Every function has a page, or a written reason why not
 - [ ] With all AI off everything passes and recovery works
 - [ ] Each AI part: gate, result, cost, fallback; parts that did not pass are off, and said so

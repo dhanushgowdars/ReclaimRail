@@ -12,6 +12,8 @@ The commands stand in `README.md` and `.github/workflows/ci.yml`. The rules of `
 | W5.3, W5.6 | Razorpay Test Mode on a named commit; stories by somebody else | Local, V |
 | release | everything, once, on one commit | W8.1, W8.4 |
 
+**Eight steps, never mixed:** designed, built, joined, tested, seen end to end, active, judged independently, in production. What each word means, and what counts as delivered, stands in [`TRACKER.md`](TRACKER.md), "The words".
+
 **A feature is finished when** its journey passes from the first event to what the shop or the customer sees, also when something fails on the way. These are the questions for each package:
 
 1. Which event starts it, and what if the event comes twice, late, or never?

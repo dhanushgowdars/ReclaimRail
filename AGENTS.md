@@ -82,12 +82,17 @@ The order of the open work is the list "Remaining priorities" in `MASTER-ROADMAP
 each priority to its features, requirement IDs and stage. It removes nothing. Inside it,
 "Execution plan M0 to M14" (`DEC-186`) names the milestones and "Final order: four passes" (`DEC-199`) is the current order.
 
-**From the merge of the plan of 2 January 2027 on** (`DEC-317`; approved by that merge as OD-1 and OD-2), these rules come before the older ones about order and ownership:
+**From the merge of the plan of 2 January 2027 on** (`DEC-317`, `DEC-319`; OD-1 and OD-2 are given by that merge), these rules come before the older ones about order and ownership:
 
 - The order of work is "Phases 0 to 8" in `MASTER-ROADMAP.md`. The lists named above stay as history and as the source of conditions.
 - Every session reads this file and `execution/TRACKER.md` first, then its packages. `execution/SESSIONS.md` says who owns which file, who writes tables, which numbers are free, and what to do after an interruption.
 - A package whose row names no own yes may start when its "Needs" are merged. Do not ask again for what is allowed. Each session edits its own rows in the tracker and its own log `execution/log-<session>.md`; every other governing document stays with session A.
 - "One approved stage only" and "stop for owner review before beginning another stage" (Required workflow, 3 and 12) then mean: one package at a time, and the owner reviews and merges each pull request. No session waits between two packages.
+- **This file is the one set of instructions for every coding agent, Claude Code and Codex alike.** The prompts in `execution/KICKOFF-PROMPTS.md` add the part of each session and replace nothing here.
+- Work on without stopping for routine engineering decisions. While CI runs or another session works, take the next independent part. During work run the focused tests; at a milestone the regression of everything joined; before a merge the full CI is green. No test is removed, skipped or made weaker to get there.
+- Commit and push every finished step, so that an ended session loses nothing. Pull requests have a size that one person can read. Say in writing, before you do it, what you change that others use.
+- **Eight steps are never mixed:** designed, built, joined, tested, seen end to end, active, judged independently, in production (`DEC-319`; words in `execution/TRACKER.md`). A specification, a function that is switched off, a test with stand-ins only, or a reading in shadow is no delivered feature.
+- No second audit and no second plan. A missing detail is decided in the package, and written down.
 - The plan changes only through a shown blocker, new verified evidence, a decision of the owner, or an original requirement that was missing; always with a row in `DECISIONS.md`.
 - **Always its own yes of the owner:** a merge, a rule about money, a request to a model, a call to Razorpay, a real message, a host or a cost, a run on protected purchases, and every switch that acts for real customers.
 - Run `python docs/product/execution/check_plan.py` after every change of the plan, the tracker or the matrix.

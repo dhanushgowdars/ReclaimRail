@@ -2,7 +2,17 @@
 
 **Proposals. None is decided by standing here.** A decision counts when it is a row in [`../DECISIONS.md`](../DECISIONS.md). Merging the pull request of this plan approves **OD-1 and OD-2 only**. Numbers under "Point" are the open points in [`../PROGRESS.md`](../PROGRESS.md), which keep their full text.
 
-**Needed to start: OD-1 and OD-2.** **Soon after: OD-6,** because disputes are the first large package of session A; it can store them without your answer, but not change the recovered money. Then OD-5. OD-4 and OD-25 when wave 2 opens. Everything else has time until the package in the last column. What costs the most time outside the project: OD-9 (people), OD-14 (Razorpay), OD-11 (domain). Begin these first.
+## The short list: before or at the start
+
+| Group | Decision | Recommended | What happens without it |
+| --- | --- | --- | --- |
+| start | **OD-1, OD-2** | yes, by merging the plan | nothing starts |
+| money | **OD-6** disputes, **OD-5** two refund rules | as in the table below | session A builds the facts and everything beside them, and stops before the recovered sum changes |
+| outside, because others need time | **OD-9** people for messages, **OD-14** one question to Razorpay | ask now | no code waits; the test of the AI reader and any date do |
+
+**Everything else is asked when its package is next,** not earlier. OD-4 when W1.5 and W1.9 are merged.
+
+## All of them
 
 | ID | Question | Point | Recommended | If yes | If no, or later | Needed for |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -13,7 +23,7 @@
 | **OD-5** | The two open refund rules: T-135 (lost events) and T-174 (an old, higher total)? | 48, 62 | **Yes to both**, built separately, each read by V. Both make the check more careful | fewer wrong totals | doubt stays visible to a person; the rest of W1.2 goes on | W1.2 |
 | **OD-6** | How does a dispute change the money? | - | Opened: still counted, marked "disputed". Lost: taken off. Won or closed: put back. The shop hears each change | our main number is right | totals carry the note "disputes not taken off" | W1.1 |
 | **OD-7** | How long do raw events keep contact data (T-166)? | 55, 8 | **30 days,** as for the text of messages (`DEC-099`); amounts and IDs stay | W7.1 can finish | data stays without an end; no real customer may come in | W7.1 |
-| **OD-8** | The precautionary pause for a stop that only a model saw (T-200): four questions of the proposal | 70, 59 | **Tests (P-5) now; P-1 to P-4 after them, off;** all five gates stay; alarm after 24 hours to the one person of OD-11 | a suspected stop is held once `assist` is allowed | shadow goes on observing, `DEC-315` and `DEC-316` stay | W2.7, second half |
+| **OD-8** | The precautionary pause for a stop that only a model saw (T-200): four questions of the proposal | 70, 59 | **Tests (P-5) now; P-1 to P-4 after them, off;** all five gates stay; alarm after 24 hours to the one person of OD-11 | a suspected stop is held once `assist` is allowed | shadow goes on observing, `DEC-315` and `DEC-316` stay | W2.12 |
 | **OD-9** | Who writes and labels the messages, and the cases for the diagnosis? | 11, 12, 39 | **Ask now:** two or three writers, two who label, one who settles; English, Hindi, Hinglish | W3.2 can run; the AI can earn its gate | rules and people only; no reader ever acts | W3.2 |
 | **OD-10** | Budget, model and the first real readings? | 7, 14, 59, 60 | **Later, step by step:** first the prototype with saved answers; then one declared run each, with a limit in requests and money | each AI part gets one fair test | AI stays off; the product works without it | W3.2, W3.4 |
 | **OD-11** | Sender, own domain and one receiver for real mails and alarms; who reads Hindi and Hinglish texts? | 37, 52 | **One domain, one receiver, yours** | delivery is proven once; notices and alarms work | stand-in only; nobody is told that something waits | W2.2 |
@@ -30,7 +40,7 @@
 | **OD-22** | Who tries the set-up, and what counts as passed? | 44 | **One person who codes but never saw the project;** passed = first recovery without our help | EFF-09 and AR-19 can close | they stay partial | W7.6 |
 | **OD-23** | Another way to pay during an outage (package 4)? | - | **Not yet.** Only after counts from package 3 | fewer held customers | the outage rule stays as it is | a later package |
 | **OD-24** | AI drafting: free text, or a choice among approved texts? | - | **Choice among approved texts;** free text is shown and never sent | a drafter that cannot promise anything wrong | fixed texts | W4.8 |
-| **OD-25** | Two more sessions (frontend, infrastructure) when wave 2 opens? | - | **Yes, both** | phases 6 and 7 start while A and D finish | C takes the infrastructure after W4.2; the frontend waits | wave 2 |
+| **OD-25** | Two more sessions (frontend, infrastructure) when wave 2 opens? | - | **Yes, both.** The owner named them as wave 2 on 2 January 2027; asked once more only when each can open | phases 6 and 7 start while A and D finish | C takes the infrastructure after W4.2; the frontend waits | wave 2 |
 | **OD-26** | The seven unmerged commits of `backup/local-latest` (`5136b19`)? | - | **Keep the branch, do not merge it.** Rebuild its two page parts on today's API in W6.3; the retry of the old investigator is replaced by W3.1 and W3.4 | nothing is lost | tell us to merge or compare it in full | W6.3 |
 | **OD-27** | What may stay open at the release? | - | Only lines that need real customers, a law firm, or an answer of Razorpay | a clear end | the release waits | W8.4 |
 

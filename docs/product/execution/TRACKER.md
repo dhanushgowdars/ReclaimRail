@@ -20,7 +20,7 @@
 
 | Package | Session | State | Built | Joined | Checked | Active | Independent | Production | Needs | Own yes | Branch or pull request; commit | Blocked by | Next |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **W0.1** The plan is reviewed and merged | O | in review | built | n/a | n/a | n/a | open | n/a | - | OD-1, OD-2 | this pull request | - | owner reads |
+| **W0.1** The plan is reviewed and merged | O | in review | built | n/a | n/a | n/a | open | n/a | - | OD-1, OD-2 | [88](https://github.com/dhanushgowdars/ReclaimRail/pull/88) | - | owner reads |
 | **W0.2** Open work is joined | A | running | built | part | TEST | off | open | no | - | - | [87](https://github.com/dhanushgowdars/ReclaimRail/pull/87), `3df47f9`, ready, CI passed; `claude/awesome-brown-yuuv8k`, `bbef3be` | - | owner merges 87, then A writes its lines |
 | **W0.3** Contract window | A | ready | none | none | none | n/a | open | no | W0.1 | - | - | - | start |
 

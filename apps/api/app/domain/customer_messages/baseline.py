@@ -439,6 +439,9 @@ def read_by_rules(text: str) -> MessageReading:
         claims += refusals
     # A stop at the end of a very long message is never the one left out.
     claims.sort(key=lambda claim: (claim.kind is not ClaimKind.STOP_CONTACT, claim.start))
+    if len(claims) > 20:
+        # Something is left out, so this is not the whole message. A person reads it.
+        complete = False
     claims = sorted(claims[:20], key=lambda claim: claim.start)
     if not claims and not complete:
         return MessageReading(

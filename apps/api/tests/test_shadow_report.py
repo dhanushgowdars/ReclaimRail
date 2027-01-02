@@ -150,9 +150,45 @@ def test_every_stop_is_detected_or_contained_or_missed_and_never_two_of_them() -
 def test_messages_without_a_record_are_counted_apart_and_never_taken_for_none() -> None:
     assert shadow_report(enough())["messages_left_out"] is None
     counted = shadow_report(enough(), left_out={LeftOut.PURCHASE_WITHOUT_A_CASE: 7})
-    assert counted["messages_left_out"] == {"purchase_without_a_case": 7, "rules_not_tied": 0}
+    assert counted["messages_left_out"] == {
+        "purchase_without_a_case": 7,
+        "rules_not_tied": 0,
+        "no_reading_of_a_model": 0,
+    }
     with pytest.raises(ValueError, match="below 0"):
         shadow_report(enough(), left_out={LeftOut.RULES_NOT_TIED: -1})
+
+
+def test_an_influenced_answer_is_no_independent_one_and_still_shows_a_missed_stop() -> None:
+    led = {"saw_the_model_first": False, "influenced": True}
+    silence = PersonsDecision(step=Step.STOP, **led)
+    found = judged([*enough()[:-31], *enough()[-30:], stop(900, person=silence)])
+    # 29 independent stops and this one are not 30.
+    assert found["too_little_of"] == ["stops_decided_by_a_person"]
+    assert found["a_model_influenced_the_question"]["messages"] == 1
+    assert found["person_saw_the_model_first"]["messages"] == 0
+    missed = stop(900, person=silence, model=Opinion(step=Step.GO_ON))
+    assert judged([*enough(), missed])["verdict"] == "missed"
+
+
+def test_an_answer_without_a_time_is_shown_and_keeps_the_reader_from_being_met() -> None:
+    found = judged([*enough(), record(900, latency_ms=None)])
+    assert (found["verdict"], found["answers"]["time_not_known"]) == ("inconclusive", 1)
+    assert found["too_little_of"] == ["every_answer_has_a_time"]
+
+
+def test_a_stop_without_a_record_keeps_every_reader_from_being_met() -> None:
+    for stops, verdict in ((0, "met"), (1, "inconclusive")):
+        report = shadow_report(
+            enough(), left_out={LeftOut.NO_READING_OF_A_MODEL: 4}, stops_left_out=stops
+        )
+        (found,) = report["readers"].values()
+        assert found["verdict"] == verdict and report["stops_left_out"] == stops
+    assert found["too_little_of"] == ["every_stop_of_a_person_has_a_record"]
+    # It never hides a missed one.
+    missed = stop(500, model=Opinion(step=Step.GO_ON))
+    (found,) = shadow_report([*enough(), missed], stops_left_out=1)["readers"].values()
+    assert found["verdict"] == "missed"
 
 
 def test_stops_that_are_not_labelled_independently_do_not_count_for_the_thirty() -> None:
@@ -321,7 +357,6 @@ def test_the_report_names_no_message_purchase_or_payment() -> None:
     [
         {"model": None},
         {"failure": "timeout"},
-        {"latency_ms": None},
         {"asked": Asked.NOT_ASKED},
         # Words of a customer have no field, and do not fit into the one for a reason either.
         {"text": "I paid"},

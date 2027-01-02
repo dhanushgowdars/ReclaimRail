@@ -120,3 +120,26 @@ why contact waits.
 - A model that read but was not tied counts as "no usable answer", never as "no payment".
 - **A limit:** the rules are tied when the message arrives and the model some seconds later. If a payment changes in between, the two saw
   different facts. `facts_as_of` shows it.
+
+## 7. The report (P5)
+
+`shadow_reports` in `services/shadow_report_service.py` reads one shop and one period. Nothing in the product calls it.
+
+- Each kind of evidence (rehearsal, saved answers, real model) gets its own report. They are never added together.
+- **Answers that a model may have influenced stand apart** as `a_model_influenced_the_question` (T-199, `DEC-315`; made stricter on
+  2 January 2027 after session C had found four cases). They count in no measure against people and not for the 30 stops. A missed stop
+  among them still fails. **To be drawn by chance is not enough.** An answer is independent only if the stored rows show all of this:
+  1. the question was asked in the moment the message came, before any reading of a model. A sample that came with a reading is there
+     only because the model found nothing;
+  2. contact never waited for a model, and no model added a reason or had an effect. People see all of that, also "no answer";
+  3. its place was fixed on arrival: it is in the sample, or the rules found a stop or a possible stop. For a message that the rules marked for
+     another reason, both places tell what the model read, so it counts only if the person decided before the reading;
+  4. no reading was visible before.
+- What this does not cover: a reading of **another** message of the same purchase can be on the page, and where other questions stand can depend
+  on a model. Neither says what a model read in this message.
+- No reader can be "met" while a stop of a person has no record, or while an answer has no measured time.
+- **Seen or asked is not protected.** A reader is judged as if it had counted. In the shadow it holds nothing, and neither does the question
+  to a person. So `safety_of_the_running_product` counts every stop of a person for which contact was possible until the decision, also of
+  messages without a record. One is enough for "missed". It says nothing about whether a message was really sent in that time.
+  A model in "assist" holds contact while it reads, and also when it gives no answer; both count as held. If a shop chose "assist" only
+  after the message had come, the time before that is not stored and not seen here.

@@ -624,7 +624,14 @@ async def load_recovery_case_detail(
     evidence_result = await session.execute(
         select(PaymentEvidenceRecord)
         .where(PaymentEvidenceRecord.payment_attempt_id == payment_attempt.id)
-        .order_by(PaymentEvidenceRecord.observed_at.desc(), PaymentEvidenceRecord.id)
+        .order_by(
+            PaymentEvidenceRecord.observed_at.desc(),
+            # One answer often brings several facts with the same time. IDs are random.
+            PaymentEvidenceRecord.fact_name,
+            PaymentEvidenceRecord.source,
+            PaymentEvidenceRecord.fact_value,
+            PaymentEvidenceRecord.id,
+        )
         .limit(MAX_PAYMENT_EVIDENCE),
     )
     truth_result = await session.execute(

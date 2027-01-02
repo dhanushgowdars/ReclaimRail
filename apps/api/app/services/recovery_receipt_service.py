@@ -24,6 +24,7 @@ from app.db.models.recovery import RecoveryAuditActor, RecoveryAuditEvent, Recov
 from app.db.models.recovery_decision import RecoveryDecisionRecord
 from app.db.models.recovery_receipt import RecoveryReceipt
 from app.domain.payments import PaymentState
+from app.services.blind_messages import waits_for_a_decision
 from app.services.recovery_audit import RecoveryAuditChainEntry, verify_recovery_audit_chain
 from app.services.recovery_audit_store import (
     RecoveryAuditAppendRequest,
@@ -431,7 +432,9 @@ def _asked_receipts(
         raise ValueError("Name exactly one of a case, a purchase or an order, or a shop")
     if subjects == 0:
         return select(RecoveryReceipt).where(
-            RecoveryReceipt.account_id == account_id, RecoveryReceipt.superseded_at.is_(None)
+            RecoveryReceipt.account_id == account_id,
+            RecoveryReceipt.superseded_at.is_(None),
+            ~waits_for_a_decision(),
         )
     if recovery_case_id is not None:
         subject = RecoveryReceipt.recovery_case_id == recovery_case_id
@@ -459,7 +462,7 @@ def _asked_receipts(
         )
         if purchase_id is not None:
             subject = or_(subject, RecoveryReceipt.purchase_id == purchase_id)
-    query = select(RecoveryReceipt).where(subject)
+    query = select(RecoveryReceipt).where(subject, ~waits_for_a_decision())
     if account_id is not None:
         query = query.where(RecoveryReceipt.account_id == account_id)
     return query

@@ -383,7 +383,7 @@ before T-182 and cannot be loaded any more; it stays as a record.
 
 **The same for every candidate:** the text after the privacy step and the day, one request, the same instructions, structure, limit of the
 answer and claim check, the same time to answer, and the same treatment of every failure. Only after "too much" with a named wait of at most 90 seconds is a message asked once more, and counted twice.
-This is the reader of the product (`p2+v2:…`). Another level of thinking or another room for the answer than the product uses is part of the version (`…:gemini-3.6-flash:medium:4096`). The product gives 2,048 tokens and names no level for Gemini.
+This is the reader of the product (`p2+v2:…`). Another level of thinking or another room for the answer than the product uses is part of the version (`…:gemini-3.6-flash:medium:4096`). The product gives 2,048 tokens and names no level for Gemini. **Changed on 1 January 2027 (`DEC-306`):** the product gives 4,096 tokens.
 **So with `draft-2.json` no result passes a gate for the product as it is set today**, also not for Groq. The equal names of failures, the named wait and the cut-off line exist only here; the product behaves as before T-182.
 The report puts beside each other: exactly right, also for each language and in pairs; precision, recall and F1 for each intention; missed stops, by the reader alone
 and in the product; unsafe readings; messages kept here or not understood; needless pauses; quotes that are not in the message; cut-off answers; tokens, failures; time, once for whole answers and once for every message that was sent, where a timeout counts in full. Each count has its number of messages, and mistakes have the names of the messages.

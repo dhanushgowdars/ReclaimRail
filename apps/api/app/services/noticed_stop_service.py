@@ -22,6 +22,7 @@ from app.db.models.recovery import RecoveryAuditActor
 from app.domain.customer_messages.baseline import RuleReader
 from app.domain.customer_messages.claims import ClaimKind
 from app.domain.promises.promise import PromiseReason
+from app.services.blind_messages import blind, is_blind
 from app.services.contact_permission_service import record_customer_stop
 from app.services.customer_message_service import audit_message, lock_subject
 
@@ -59,7 +60,8 @@ class NoticedStop:
     review: NoticedStopReview | None
 
 
-async def _seen_by(session: AsyncSession, message_id: UUID) -> tuple[str, ...]:
+async def seen_by_a_model(session: AsyncSession, message_id: UUID) -> tuple[str, ...]:
+    """Empty: no reading and no named day noticed a stop."""
     rows = await session.execute(
         select(CustomerMessageReading.reader, CustomerMessageReading.reader_version)
         .where(
@@ -69,7 +71,12 @@ async def _seen_by(session: AsyncSession, message_id: UUID) -> tuple[str, ...]:
         )
         .order_by(CustomerMessageReading.read_at, CustomerMessageReading.id)
     )
-    return tuple(f"{reader}/{version}" for reader, version in rows.tuples()) or ("promise",)
+    found = tuple(f"{reader}/{version}" for reader, version in rows.tuples())
+    if found or not await session.scalar(
+        select(CustomerMessage.id).where(CustomerMessage.id == message_id, _SEEN_WITH_A_PROMISE)
+    ):
+        return found
+    return ("promise",)
 
 
 async def list_noticed_stops(
@@ -85,6 +92,9 @@ async def list_noticed_stops(
         if open_only
         else query.where(or_(review.message_id.is_not(None), *_ONLY_NOTICED[1:]))
     )
+    # To stand here tells already that a model saw a stop. Until a person has decided, such a
+    # message stands in the list of questions, among the first.
+    query = query.where(~blind())
     rows = await session.execute(
         query.order_by(CustomerMessage.received_at, CustomerMessage.id).limit(limit)
     )
@@ -97,7 +107,7 @@ async def list_noticed_stops(
             text=message.text if message.text_expires_at > now else None,
             sent_at=message.sent_at,
             received_at=message.received_at,
-            seen_by=await _seen_by(session, message.id),
+            seen_by=await seen_by_a_model(session, message.id),
             review=said,
         )
         for message, said in rows.tuples().all()
@@ -122,6 +132,9 @@ async def review_noticed_stop(
     if purchase_id is None:
         raise LookupError("There is no such customer message")
     subject = await lock_subject(session, purchase_id)
+    if await is_blind(session, message_id):
+        # The same for every such message, whatever a model saw.
+        raise NoticedStopConflictError("Answer the question about this message first")
     message = await session.scalar(
         select(CustomerMessage)
         .where(CustomerMessage.id == message_id, *_ONLY_NOTICED)
@@ -135,7 +148,7 @@ async def review_noticed_stop(
         .values(
             message_id=message.id,
             account_id=message.account_id,
-            seen_by=list(await _seen_by(session, message.id)),
+            seen_by=list(await seen_by_a_model(session, message.id)),
             decision=decision,
             reviewed_by=operator,
             note=said,

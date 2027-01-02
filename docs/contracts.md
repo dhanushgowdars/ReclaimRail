@@ -1271,6 +1271,25 @@ GPT-OSS 120B is the selected candidate (`DEC-117`), connected behind closed gate
 
 The API gives each reading with who made it: rules, a named AI, or rules after an AI failed.
 
+### Which payment a reading means, and a person's answer before a model's is shown
+
+Two switches, both off, and neither has an effect on money or contact (`DEC-314`). Design: `apps/api/studies/ai_headroom/SHADOW-TABLES.md`.
+
+- `RECLAIMRAIL_CUSTOMER_MESSAGE_LINKS_ENABLED`: for every reading, of the rules and of a model, `message_payment_links` keeps which known payments fit each claim, why, and where the reading leads (`step`). Nothing decides by it. An error there costs the row, never the message.
+- `RECLAIMRAIL_CUSTOMER_MESSAGE_DECISIONS_ENABLED`: a person is asked about every marked message, and about one in ten of the others, chosen by its ID. Being asked about sets no pause and no deadline. Switched off again, no new question is asked; open ones stay open and can be decided.
+
+| Call | What it does |
+| --- | --- |
+| `GET /recovery/customer-messages/undecided` | the open questions: a possible stop and the sample first, then the longest waiting. Listing is not opening. **The place can tell that a model saw a stop,** and it is no opt-out: `effect_of_the_order` is `none` (`DEC-315`) |
+| `POST /recovery/customer-messages/{id}/open` | `operator_id`. The first opening counts. The server notes whether a model's reading could be seen before, and looks once more at the first decision |
+| `POST /recovery/customer-messages/{id}/decision` | `operator_id`, `meant` (kinds of claim), `payment_answer` (`one`, `none`, `cannot_be_told`), `payment_id` only with `one`, `step` (`stop`, `person`, `wait`, `nothing`, `go_on`). 409 before the opening |
+
+Number 1 is measured and never changes; a correction gets the next number. **Only `stop` has an effect,** at once and through the same way as every other stop. `go_on` ends no pause (that stays `…/resolve`), and no correction ends a stop.
+
+**Until the first decision** no answer tells what a model without an effect read, or that it read: the message shows the rules only and the line "What a model read is shown after your decision.", the same for a message that no model read. Also hidden: the message in `noticed-stops` (409 for its review), what a promise noticed and why it waits, the record of readings in a decision, and the event of the comparison in the history of a case; meanwhile the events there are counted as listed and do not name the one before them. A receipt issued after such a message is in no list, and answers 409, also its check and the shop's question, whether or not a model read the message; an agent gets `a_person_decides_about_a_message_first`. One with a part left out could not be checked. The decision report counts such a case as `after_a_person_decides`. `GET /recovery/missed-stops` says how many it does not count yet (`counted_after_a_person_decides`). A reading **with** an effect (`assist`) stays visible, since a person must see why contact waits; such a decision says `saw_the_model_first`.
+
+The version of a reader names the room for its answer if it is not 2,048 tokens, and the level of thinking if it is not the measured one. The default of the product is 4,096. Who changes one of them closes the gate and the stored mode. The longest name of a model is 48 letters with Groq and 46 with Gemini; a longer one keeps the reader off and says so in the log.
+
 ## 29. Purchase Investigation Contract
 
 An investigation looks at one whole purchase, not only at the payment that opened the case. It is advice. Planning, approval and

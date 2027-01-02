@@ -103,6 +103,8 @@ from app.services.customer_message_service import (
     lock_subject,
     save_reading,
 )
+from app.services.message_link_store import keep_links
+from app.services.message_question import ask_about
 from app.services.payment_promise_store import StoredModes, without_long_waits
 from app.services.provider_requests import (
     FailureClass,
@@ -734,6 +736,26 @@ async def _finish(
                 ).hexdigest(),
             },
             occurred_at=now,
+        )
+        await keep_links(
+            session,
+            message_id=claim.message_id,
+            account_id=claim.account_id,
+            reader=outside.reader.name,
+            reader_version=outside.reader.version,
+            text=claim.request.text,
+            sent_at=claim.request.sent_at,
+            reading=reading,
+            caution=caution_for(reading, ai_checked),
+            cases=subject.cases,
+            at=now,
+        )
+        await ask_about(
+            session,
+            message_id=claim.message_id,
+            account_id=claim.account_id,
+            caution=caution_for(reading, ai_checked),
+            at=now,
         )
         return JobResult.COMPARED
 

@@ -43,6 +43,11 @@ from app.db.models.investigation import (
     RecoveryInvestigationSession,
     RecoveryInvestigationStep,
 )
+from app.db.models.message_shadow import (
+    MessageDecision,
+    MessagePaymentLink,
+    MessageReviewRequest,
+)
 from app.db.models.order_registration import (
     OrderRegistration,
     OrderRegistrationEvent,
@@ -171,6 +176,9 @@ __all__ = [
     "MerchantDelivery",
     "RecoveryCredit",
     "ResumeSession",
+    "MessageDecision",
+    "MessagePaymentLink",
+    "MessageReviewRequest",
     "OutageHold",
     "ResumeSessionHint",
     "OutboxMessage",

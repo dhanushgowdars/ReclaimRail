@@ -14,6 +14,7 @@ from app.api.reviewer_access import ShopQuery, require_reviewer_access
 from app.api.routes.customer_messages import signed_shop_body
 from app.core.database import get_database_session
 from app.db.models.recovery_receipt import RecoveryReceipt
+from app.services.blind_messages import receipt_waits
 from app.services.evidence_origin import EvidenceOrigin, load_origins
 from app.services.recovery_receipt_document import (
     CheckResult,
@@ -165,6 +166,15 @@ def _not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, "Receipt not found")
 
 
+async def _wait_for_the_decision(session: AsyncSession, receipt: RecoveryReceipt) -> None:
+    """A receipt with a part left out could not be checked. So it waits as a whole."""
+    if await receipt_waits(session, receipt.id):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "A person decides first about a message of this purchase. Then the receipt is shown",
+        )
+
+
 @router.get(
     "",
     response_model=ReceiptPageResponse,
@@ -229,6 +239,7 @@ async def get_receipt(receipt_id: UUID, session: DatabaseSessionDependency) -> R
     receipt = await load_receipt(session, receipt_id=receipt_id)
     if receipt is None:
         raise _not_found()
+    await _wait_for_the_decision(session, receipt)
     return ReceiptResponse.model_validate(receipt)
 
 
@@ -245,6 +256,7 @@ async def get_verification(
     receipt = await load_receipt(session, receipt_id=receipt_id)
     if receipt is None:
         raise _not_found()
+    await _wait_for_the_decision(session, receipt)
     return _verified(
         receipt, await verify_receipt(session, receipt, expected_sha256=expected_sha256)
     )
@@ -299,6 +311,7 @@ async def ask_for_receipts(
     receipt = await load_receipt(session, receipt_id=asked.receipt_id, account_id=account_id)
     if receipt is None:
         raise _not_found()
+    await _wait_for_the_decision(session, receipt)
     result = await verify_receipt(session, receipt, expected_sha256=asked.expected_sha256)
     return ShopReceiptResponse(
         receipt=ReceiptResponse.model_validate(receipt), verification=_verified(receipt, result)

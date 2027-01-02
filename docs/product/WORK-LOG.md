@@ -3412,3 +3412,23 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 - **Recorded:** the no-go beside AR-07 and EFF-06, which both stay `NOT IMPLEMENTED`; the letter, which was **not sent**; the nine conditions of any later opening by reference.
 - **Changed in the product:** nothing. The wait, its rule and its settings are as before.
 - **Not run:** Razorpay, a model, a simulation. The document is in `main` only after the owner has merged [82](https://github.com/dhanushgowdars/ReclaimRail/pull/82).
+
+## 2 January 2027: P3 and P4 of the message reader in the shadow (session A with session B)
+
+**Start:** owner, 2 January 2027 (`DEC-314`). AR-14, AR-17, EFF-07; T-84. Base: package 3 (`2f421c2`) and [83](https://github.com/dhanushgowdars/ReclaimRail/pull/83) at `c3c2e83`. Design by session B, `SHADOW-TABLES.md`. Commits `2424158`, `071b4e0`, `aa4a738`.
+
+- **Built:** migration `d9e2a47b60c3` with three tables; `message_link_store.py`; `message_question.py`, `message_decision_service.py`, `blind_messages.py`; three routes; two switches, off.
+- **New tests:** `test_message_link_store_integration.py` 14, `test_message_decision_integration.py` 16, one for the migration. `alembic check`, ruff and mypy clean.
+- **Found on the way and corrected:** a reading in `assist` was hidden from the list of noticed stops, and the answer about it would have counted as independent. A day and the reason of a waiting promise could tell what a model read. The count of missed stops would have been too small without saying so.
+- **Both switches on, older tests:** failures only where a test expects what is now hidden, or lists the tables that may change.
+- **Not run:** a model, Razorpay, the whole suite, GitHub Actions on this branch. No real person has decided about a message.
+
+**Review by session B of `aa4a738`, the same day.** Five findings, each reproduced there with a stand-in; no model was asked.
+
+- **Corrected, with tests:** the first decision now looks again whether a reading with an effect is shown (also in the guard of the migration, which is in no other branch yet); a failed try no longer opens what another reader read; the history of a case leaves the event out without showing the gap; every receipt issued after such a message waits, whether or not a model read it; the decision report counts these cases apart. Found while correcting: the address for agents gave out the whole receipt.
+- **Not corrected:** the place in the list can tell that a model saw a stop (T-199). The entry of this morning claimed otherwise.
+- **New test:** the same case twice, with and without a model; seven whole pages are equal without IDs, hashes and times.
+- **Found by session B in the new test:** it failed at random (19 of 42 runs, three at once). No leak: two facts of one payment with the same time stood on the case page in the order of their random IDs. The page now orders them by name, source and value. After it: 42 of 42, three at once.
+- **Owner's decision about T-199** (`DEC-315`): the order stays. The list says `effect_of_the_order: none`; two new tests show that standing first writes no stop, before and after a person says that it is none.
+- **P3 and P4 on the new base** (`e1c57f0`): package 3 and `main` at `1830769` brought in; only `PROGRESS.md` needed a hand. Whole backend suite in four parts, both switches off: 1,323 + 3,041 + 1,294 + 1,385 passed, 1 failed. `test_deciding_code_never_names_a_hidden_fact` refused a variable called `hidden` in `recovery_case_detail_service.py`. The variable was renamed, the guard was not touched; that test and those of the case page pass. No model, no Razorpay.
+- **[86](https://github.com/dhanushgowdars/ReclaimRail/pull/86) opened as a draft**, on `main` at `873c38a`, merged without a conflict. 64 focused tests, `alembic check`, `ruff` and `mypy app` pass on it.

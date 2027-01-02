@@ -78,6 +78,7 @@ from app.services.ai_contribution import (
     ReadClaim,
     describe_contribution,
 )
+from app.services.blind_messages import cases_with_blind_messages
 from app.services.contact_permission_service import (
     MAY_BE_A_STOP,
     PERMISSION_WAIT,
@@ -936,6 +937,7 @@ async def load_decision_report(
     report.decisions = len(listed)
     cases = {case.id: case for _, case in listed}
     report.cases = len(cases)
+    waiting = await cases_with_blind_messages(session, cases)
     seen: dict[str, dict[str, set[UUID]]] = defaultdict(lambda: defaultdict(set))
     hours: dict[str, float] = defaultdict(float)
     shadow: dict[UUID, str] = {}
@@ -960,7 +962,8 @@ async def load_decision_report(
         if item.hold == HoldKind.LANGUAGE_ONLY.value:
             told = item.ai_advice.get("message_shadow")
             answers = told.get("answers") if isinstance(told, dict) else None
-            shadow.setdefault(case.id, _weakest(answers if isinstance(answers, list) else ()))
+            answer = _weakest(answers if isinstance(answers, list) else ())
+            shadow.setdefault(case.id, "after_a_person_decides" if case.id in waiting else answer)
         if item.hold == HoldKind.OUTAGE.value and item.ended_at is None:
             outages = item.verified_facts.get("outages")
             for outage in outages if isinstance(outages, list) else ():

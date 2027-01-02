@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
@@ -21,6 +22,11 @@ from app.db.models.recovery import (
     RecoveryCase,
 )
 from app.db.models.recovery_outcome import RecoveryOutcome
+from app.domain.customer_messages.ai_modes import AIMode
+from app.services.blind_messages import (
+    COMPARED_EVENT,
+    blind_messages_of_case,
+)
 from app.services.decision_source import DecisionSource, investigation_source, plan_source
 from app.services.recovery_ai_trace import RecoveryAiTrace, build_recovery_ai_trace
 from app.services.recovery_audit import (
@@ -509,8 +515,26 @@ def build_audit_chain_summary(
     *,
     entries: tuple[RecoveryAuditChainEntry, ...],
     verification: RecoveryAuditVerification,
+    blind: Collection[UUID] = (),
 ) -> RecoveryAuditChainSummary:
-    timeline_entries = entries[:MAX_AUDIT_EVENTS]
+    """``blind``: messages about which a person decides before a model's reading is shown.
+
+    While there is one, the event of a comparison is left out, and so is what would show the gap:
+    the events are counted as they are listed, and none names the one before it. Each keeps its own
+    hash. The chain is checked in full, as always.
+    """
+    waits = bool(blind)
+    not_shown_yet = {str(item) for item in blind}
+    shown = [
+        entry
+        for entry in entries
+        if not (
+            entry.event_type == COMPARED_EVENT
+            and entry.event_data.get("mode") != AIMode.ASSIST.value
+            and entry.event_data.get("message_id") in not_shown_yet
+        )
+    ]
+    timeline_entries = shown[:MAX_AUDIT_EVENTS]
 
     def event_string(entry: RecoveryAuditChainEntry, key: str) -> str | None:
         value = entry.event_data.get(key)
@@ -519,24 +543,28 @@ def build_audit_chain_summary(
     return RecoveryAuditChainSummary(
         valid=verification.valid,
         reason=verification.reason.value,
-        checked_event_count=verification.checked_event_count,
+        checked_event_count=(
+            verification.checked_event_count - (len(entries) - len(shown))
+            if verification.valid
+            else verification.checked_event_count
+        ),
         broken_sequence_number=verification.broken_sequence_number,
-        total_event_count=len(entries),
-        timeline_truncated=len(entries) > MAX_AUDIT_EVENTS,
+        total_event_count=len(shown),
+        timeline_truncated=len(shown) > MAX_AUDIT_EVENTS,
         events=tuple(
             RecoveryAuditEventSummary(
-                sequence_number=entry.sequence_number,
+                sequence_number=place if waits else entry.sequence_number,
                 event_type=entry.event_type,
                 actor_type=entry.actor_type,
                 recovery_action_id=entry.recovery_action_id,
-                previous_event_hash=entry.previous_event_hash,
+                previous_event_hash=None if waits else entry.previous_event_hash,
                 event_hash=entry.event_hash,
                 hash_algorithm=entry.hash_algorithm,
                 occurred_at=entry.occurred_at,
                 provider_status=event_string(entry, "provider_status"),
                 outcome_status=event_string(entry, "outcome_status"),
             )
-            for entry in timeline_entries
+            for place, entry in enumerate(timeline_entries, start=1)
         ),
     )
 
@@ -596,7 +624,14 @@ async def load_recovery_case_detail(
     evidence_result = await session.execute(
         select(PaymentEvidenceRecord)
         .where(PaymentEvidenceRecord.payment_attempt_id == payment_attempt.id)
-        .order_by(PaymentEvidenceRecord.observed_at.desc(), PaymentEvidenceRecord.id)
+        .order_by(
+            PaymentEvidenceRecord.observed_at.desc(),
+            # One answer often brings several facts with the same time. IDs are random.
+            PaymentEvidenceRecord.fact_name,
+            PaymentEvidenceRecord.source,
+            PaymentEvidenceRecord.fact_value,
+            PaymentEvidenceRecord.id,
+        )
         .limit(MAX_PAYMENT_EVIDENCE),
     )
     truth_result = await session.execute(
@@ -758,5 +793,6 @@ async def load_recovery_case_detail(
         audit_chain=build_audit_chain_summary(
             entries=audit_entries,
             verification=audit_verification,
+            blind=await blind_messages_of_case(session, recovery_case_id),
         ),
     )

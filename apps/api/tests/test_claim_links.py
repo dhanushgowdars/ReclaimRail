@@ -63,17 +63,30 @@ def _users_of(modules: str) -> set[str]:
     }
 
 
-def test_nothing_in_the_product_uses_the_links() -> None:
-    """The parts of P3 stand ready. Nobody calls them: no API, no worker and no other service."""
+def test_only_the_record_uses_the_links() -> None:
+    """They are kept for comparing readers. No decision, API or worker reads them."""
     assert _users_of("claim_links") == {
         "domain/purchase_investigation/link_records.py",
         "domain/purchase_investigation/message_step.py",
     }
     assert _users_of("link_records") == {
+        "services/message_link_store.py",
         "services/message_payment_links.py",
         "evaluation/messages/shadow_records.py",
     }
-    assert _users_of("message_payment_links|shadow_records") == set()
+    assert _users_of("message_shadow") == {
+        "db/models/__init__.py",
+        "services/blind_messages.py",
+        "services/message_decision_service.py",
+        "services/message_link_store.py",
+        "services/message_question.py",
+    }
+    assert _users_of("message_link_store") == {
+        "services/customer_message_ai_service.py",
+        "services/customer_message_service.py",
+    }
+    assert _users_of("message_payment_links") == {"services/message_link_store.py"}
+    assert _users_of("shadow_records") == set()
 
 
 def _message_check(text: str, paid: PaymentRecord) -> tuple[list[ClaimVerdict], bool]:

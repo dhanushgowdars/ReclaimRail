@@ -59,6 +59,7 @@ from app.domain.customer_messages.claims import (
     with_added_caution,
 )
 from app.domain.customer_messages.explanation import (
+    SHOWN_AFTERWARDS,
     MessageExplanation,
     MessageState,
     explain,
@@ -73,6 +74,7 @@ from app.services.awaited_readings import (
     reading_is_abandoned,
     shop_lets_a_model_add_care,
 )
+from app.services.blind_messages import HIDDEN_REASON, is_blind
 from app.services.contact_permission_service import (
     MAY_BE_A_STOP,
     newer_yes,
@@ -81,6 +83,8 @@ from app.services.contact_permission_service import (
 from app.services.customer_message_limits import MessageLimits, message_uses, next_utc_day, take
 from app.services.customer_message_readers import BoundedLookup, attempt_reading
 from app.services.decision_source import DecisionSource, reading_source
+from app.services.message_link_store import keep_links
+from app.services.message_question import ask_about
 from app.services.payment_truth_reconciliation import request_payment_checks
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, merchant_purchase_reference
 from app.services.recovery_audit_store import (
@@ -533,7 +537,7 @@ async def ingest_customer_message(
         sent_at=message.sent_at,
         checked_at=received_at,
     )
-    caution = caution_for(reading, checked)
+    caution = alone = caution_for(reading, checked)
     # Counted after reading, so that a clear stop works however many messages came before it.
     over = await take(
         session,
@@ -604,6 +608,23 @@ async def ingest_customer_message(
             "over_limit": over.name if over is not None else None,
         },
         occurred_at=received_at,
+    )
+    # Last, when everything is done: an error in it takes nothing along.
+    await keep_links(
+        session,
+        message_id=message_id,
+        account_id=account_id,
+        reader=RuleReader.name,
+        reader_version=RuleReader.version,
+        text=redacted.text,
+        sent_at=message.sent_at,
+        reading=reading,
+        caution=alone,
+        cases=subject.cases,
+        at=received_at,
+    )
+    await ask_about(
+        session, message_id=message_id, account_id=account_id, caution=caution, at=received_at
     )
     return IngestedMessage(
         message_id=message_id,
@@ -794,16 +815,34 @@ async def add_reading(
             receipt=attempt.receipt(),
         ):
             return False
-        if shadow or reading is None:
+        if reading is None:
             return True
-        await add_caution(
+        caution = caution_for(reading, checked)
+        if not shadow:
+            await add_caution(
+                session,
+                message_id=message_id,
+                reader=f"{reader.name}/{reader.version}",
+                subject=subject,
+                caution=caution,
+                at=read_at,
+                pause_limit=pause_limit,
+            )
+        await keep_links(
             session,
             message_id=message_id,
-            reader=f"{reader.name}/{reader.version}",
-            subject=subject,
-            caution=caution_for(reading, checked),
+            account_id=account_id,
+            reader=reader.name,
+            reader_version=reader.version,
+            text=text,
+            sent_at=sent_at,
+            reading=reading,
+            caution=caution,
+            cases=subject.cases,
             at=read_at,
-            pause_limit=pause_limit,
+        )
+        await ask_about(
+            session, message_id=message_id, account_id=account_id, caution=caution, at=read_at
         )
     return True
 
@@ -1098,7 +1137,10 @@ class CustomerMessageView:
     ai_review_reasons: tuple[str, ...]
     ai_comparison: AIComparisonView | None
     # What came of asking an AI, in one word. The reasons stand in the comparison and the reading.
-    ai_outcome: str
+    # None: hidden until a person has decided.
+    ai_outcome: str | None
+    # The same line for every such message, also if no model read it.
+    shown_after_the_decision: str | None
     needs_person: bool
     person_decides: tuple[OpenDecisionView, ...]
     # As far as this message goes: "ended", "waits" or "goes_on".
@@ -1200,7 +1242,7 @@ async def list_customer_messages(
         }[order]
     )
     return [
-        await _view(session, stored, viewed_at=viewed_at)
+        await view_customer_message(session, stored, viewed_at=viewed_at)
         for stored in (await session.scalars(query.limit(limit).offset(offset))).all()
     ]
 
@@ -1278,6 +1320,7 @@ async def _left_for_a_person(
     purchase_ids: Collection[UUID],
     *,
     awaited: bool,
+    blind: bool,
 ) -> tuple[tuple[OpenDecisionView, ...], str, bool]:
     """What is still open about this message, whether contact goes on meanwhile, and whether a
     person has decided about a stop that only a model saw."""
@@ -1295,10 +1338,20 @@ async def _left_for_a_person(
     ]
     if promise is not None and promise.noticed == PromiseReason.STOP_FIRST.value:
         seen_by = seen_by or ["promise"]
-    if seen_by and reviewed is None and not stored.contact_stopped:
+    if blind and not stored.contact_stopped:
+        # Every such message gets this question. Otherwise the question would be the answer.
+        decisions.append(OpenDecisionView("is_it_a_stop", ("asked_about_every_message",)))
+    elif seen_by and reviewed is None and not stored.contact_stopped:
         decisions.append(OpenDecisionView("is_it_a_stop", tuple(seen_by)))
-    if promise is not None and promise.state in _DAY_IS_OPEN:
-        decisions.append(OpenDecisionView("which_day", (promise.reason,)))
+    if (
+        promise is not None
+        and promise.state in _DAY_IS_OPEN
+        # Only a model read this day.
+        and not (blind and promise.state == PromiseState.PROPOSED.value)
+    ):
+        decisions.append(
+            OpenDecisionView("which_day", (HIDDEN_REASON if blind else promise.reason,))
+        )
     if stored.contact_stopped and not await newer_yes(session, purchase_ids=purchase_ids):
         contact = "ended"
     elif (
@@ -1312,7 +1365,7 @@ async def _left_for_a_person(
     return tuple(decisions), contact, reviewed is not None
 
 
-async def _view(
+async def view_customer_message(
     session: AsyncSession, stored: CustomerMessage, *, viewed_at: datetime
 ) -> CustomerMessageView:
     purchase_ids = await _whole_purchase(session, stored.purchase_id)
@@ -1336,12 +1389,15 @@ async def _view(
             item, text, stored=stored, facts=facts, purchase_ids=purchase_ids, viewed_at=viewed_at
         )
 
+    blind = await is_blind(session, stored.id)
+    if blind:
+        readings = [item for item in readings if item.reader == RuleReader.name]
     others = [item for item in readings if item.reader != RuleReader.name]
     awaited = await is_held_for_its_reading(session, stored.id)
     decisions, contact, decided = await _left_for_a_person(
-        session, stored, others, purchase_ids, awaited=awaited
+        session, stored, others, purchase_ids, awaited=awaited, blind=blind
     )
-    compared = (job.receipt or {}) if job is not None else {}
+    compared = (job.receipt or {}) if job is not None and not blind else {}
     ai_outcome = outcome_of(
         reading=(others[-1].outcome, others[-1].reason) if others else None,
         job=(job.state, job.reason, job.attempt_count) if job is not None else None,
@@ -1364,6 +1420,7 @@ async def _view(
             decided_about_stop=decided,
             waits_for_the_model=awaited,
             unread=tuple(str(item) for item in unread) if isinstance(unread, list) else (),
+            shown_afterwards=blind,
         ),
         rules=claims_of(reading) if reading is not None else (),
         model=claims_of(others[-1]) if others else (),
@@ -1421,10 +1478,11 @@ async def _view(
         ai_review_reasons=tuple(stored.ai_review_reasons),
         ai_comparison=(
             AIComparisonView(job.state, job.reason, job.attempt_count, job.receipt)
-            if job is not None
+            if job is not None and not blind
             else None
         ),
-        ai_outcome=ai_outcome,
+        ai_outcome=None if blind else ai_outcome,
+        shown_after_the_decision=SHOWN_AFTERWARDS if blind else None,
         needs_person=_needs_person(stored),
         person_decides=decisions,
         contact=contact,

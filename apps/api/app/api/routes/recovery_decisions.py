@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.reviewer_access import require_reviewer_access
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
+from app.services.blind_messages import advice_without_readings, blind_messages_of_case
 from app.services.recovery_decision_service import (
     DecisionCaseNotFoundError,
     load_decision_report,
@@ -121,7 +122,11 @@ async def get_decisions(
         )
     except DecisionCaseNotFoundError as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Recovery case not found") from error
-    return DecisionHistoryResponse.model_validate(history)
+    shown = DecisionHistoryResponse.model_validate(history)
+    if await blind_messages_of_case(session, recovery_case_id):
+        for decision in shown.decisions:
+            decision.ai_advice = advice_without_readings(decision.ai_advice)
+    return shown
 
 
 @router.get(

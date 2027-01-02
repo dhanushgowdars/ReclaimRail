@@ -1,6 +1,6 @@
 # Proposal: a precautionary pause for a stop that only an AI saw
 
-**Status: a proposal. Nothing here is built, approved or switched on.** The owner asked for it on 2 January 2027 (`DEC-316`). It goes into the next reconciliation of the roadmap. Looked at: `main` at `c81ea4a`.
+**Status: a proposal. Nothing here is built, approved or switched on.** The owner asked for it on 2 January 2027 (`DEC-316`). It goes into the next reconciliation of the roadmap. Looked at: `main` at `c81ea4a`. Since then only P5 was merged ([87](https://github.com/dhanushgowdars/ReclaimRail/pull/87), `8a3038a`); it changes nothing in how contact works.
 Requirements: AR-14, AR-17; gap T-200; decisions `DEC-241`, `DEC-284`, `DEC-289`, `DEC-293`, `DEC-312` to `DEC-315`; invariants 10 and 27.
 
 ## The gap
@@ -145,7 +145,7 @@ For each message without an alarm: contact waits while the model reads. Usually 
 | What | State |
 | --- | --- |
 | P3 and P4 on `main` | done, `c81ea4a` |
-| P5, the report of session B | draft [87](https://github.com/dhanushgowdars/ReclaimRail/pull/87). E9 needs it |
+| P5, the report of session B | done, [87](https://github.com/dhanushgowdars/ReclaimRail/pull/87), `8a3038a`. E9 uses it |
 | A page for the list of questions | **missing**, only the API exists. Stage 4. Needed before switching on |
 | Messages of independent people, with at least 30 clear stops as a first sample (`DEC-312`) | **missing** (point 39) |
 | The five gates: budget, quality, missed stops, reviewed shadow run, the owner's yes | none has passed. **This package changes none of them** |

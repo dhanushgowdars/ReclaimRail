@@ -3446,3 +3446,14 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 - **Looked up again in the code of `c81ea4a`:** all thirteen, T-201 to T-213. Each still holds. For T-201: the "recovered" branch checks a second payment, refunds, an ended purchase and a changed amount, but never a dispute.
 - **Checked:** `check_plan.py` passed: 69 packages, 352 requirement IDs (345 with a package, 7 deferred by the owner), 68 open entries of the register, each file with one owner. Eight errors put into a copy (lost requirement, other owner, dropped package, other needs, two owners, dead link, unknown defect, new requirement) were all found. It checks that things are mapped and agree, not that a plan is good.
 - **Not run:** the product, its tests here, a model, Razorpay, a simulation, a message. No rule, setting or switch changed.
+
+## P5, the report of the shadow, is merged (session A, for session B)
+
+Owner's merge of [87](https://github.com/dhanushgowdars/ReclaimRail/pull/87), 2 January 2027: `main` at `8a3038a`, head `0bd0dc3`, base `c81ea4a`. AR-14, AR-17, EFF-07; T-84, T-199. Kind of evidence: TEST.
+
+- **Built by session B:** `shadow_reports` in `services/shadow_report_service.py`. One shop, one period, from stored rows. It only reads. No migration, setting, worker, dependency or API. `test_claim_links.py` keeps the product from using it.
+- **Faults found before the merge, and corrected there:** influenced answers counted as independent (four cases of session C, one of session A; `DEC-318`); contact counted as possible while a model in `assist` read or had given no answer (session B). `_influenced` in the code of `0bd0dc3` was read by session A; its tests were not run again here.
+- **Limits that stay:** `SHADOW-TABLES.md`, section 7. A reading of another message of the same purchase can be on the page, and where other questions stand can depend on a model. So fewer answers are independent, and 30 stops take longer.
+- **Session B reports** for `0bd0dc3`: 78 tests of the report and the decisions, 665 that read the source code, 157 of the rules, links and guards; lint and types clean. GitHub Actions on `0bd0dc3`: 28 checks passed.
+- **GitHub Actions on `main` at `8a3038a`:** run [53281695698](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/53281695698). The job "Containers" failed: Docker Hub answered 502 while the PostgreSQL image was loaded, before anything of ours ran. The other jobs were still running when this was written. So `main` is not confirmed as green yet; its content is that of `0bd0dc3`.
+- **Not run:** a model, a provider, Razorpay, a message, the product. No gate has passed and EFF-07 stays open.

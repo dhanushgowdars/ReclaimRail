@@ -93,7 +93,8 @@ Before the full set is opened, the text of "When an AI is good enough" must be f
   in the real path. **It shows no quality and no gain,** and it changes no contact, pause or payment.
 - **Proposed budget, the limits that exist:** 60 questions and 120,000 tokens a day for a shop, 90 and 180,000 for the provider. Free with Groq;
   if it were paid, at most about $0.13 a day at the higher price.
-- **Reader:** `p2+v2:groq:openai/gpt-oss-120b`, the one that read 31 of 40 right, there still without the privacy step.
+- **Reader:** `p2+v2:groq:openai/gpt-oss-120b`, the one that read 31 of 40 right, there still without the privacy step. **Since P1 (1 January 2027)
+  the product's reader is `p2+v2:groq:openai/gpt-oss-120b:4096`.** The sentence below names the old one and must be renewed before it is used.
 - **Needed from session A:** one `GatePass` for exactly this reader, handed to the worker and the services, with its test. Then the settings and the key where it runs, and the mode `shadow` stored for the shop; both ways exist.
 - Invented messages only, until you decide about texts of real customers. Not in the clone of the Test Mode run.
 

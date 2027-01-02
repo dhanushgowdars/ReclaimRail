@@ -70,6 +70,23 @@ Clock = Callable[[], datetime]
 
 # As it was measured (docs/product/MESSAGE-EVALUATION.md). Other models may not know the field.
 MEASURED_EFFORT: Final = {"openai/gpt-oss-120b": "medium"}
+# The stored results of December 2026 have this room for an answer and do not name it. So it is a
+# fixed number and never the default of a setting: an old name must not stand for a new reader.
+ROOM_WITHOUT_A_NAME: Final = 2_048
+
+
+def variant_of(
+    provider: str, model: str, *, max_output_tokens: int, thinking: str | None = None
+) -> str | None:
+    """How a model is asked otherwise than in those results: thinking, and room for the answer.
+
+    It is part of a reader's version, and a gate is passed for one version. So whoever changes one
+    of them closes the gate.
+    """
+    usual = MEASURED_EFFORT.get(model) if provider == "groq" else None
+    parts = [thinking] if thinking is not None and thinking != usual else []
+    parts += [str(max_output_tokens)] if max_output_tokens != ROOM_WITHOUT_A_NAME else []
+    return ":".join(parts) or None
 
 
 def connection_to(
@@ -87,6 +104,7 @@ def connection_to(
     secret = keys.get(provider or "")
     if provider is None or model is None or secret is None:
         raise ValueError("A provider, its model and its key are needed")
+    variant = variant_of(provider, model, max_output_tokens=max_output_tokens, thinking=thinking)
     if provider == "gemini":
         return GeminiTransport(
             api_key=secret.get_secret_value(),
@@ -95,6 +113,7 @@ def connection_to(
             timeout_seconds=timeout_seconds,
             thinking_level=thinking,
             transport=http,
+            variant=variant,
         )
     if provider != "groq":
         raise ValueError("There is no connection to this provider")
@@ -105,6 +124,7 @@ def connection_to(
         timeout_seconds=timeout_seconds,
         reasoning_effort=thinking or MEASURED_EFFORT.get(model),
         transport=http,
+        variant=variant,
     )
 
 

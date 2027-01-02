@@ -89,10 +89,13 @@ class ChatCompletionsTransport:
         # None leaves it to the provider's default.
         reasoning_effort: str | None = None,
         transport: httpx2.AsyncBaseTransport | None = None,
+        # Part of the reader's version (``provider_requests.variant_of``).
+        variant: str | None = None,
     ) -> None:
         if not api_key.strip() or not model_name.strip():
             raise ValueError("A provider key and a model name are needed")
         self.provider_name, self.model_name = provider_name, model_name.strip()
+        self.variant = variant
         self._base_url, self._api_key = base_url, api_key.strip()
         self._settings: dict[str, object] = {output_limit_field: max_output_tokens}
         if reasoning_effort is not None:
@@ -152,6 +155,7 @@ def groq_transport(
     timeout_seconds: float = 20.0,
     reasoning_effort: str | None = None,
     transport: httpx2.AsyncBaseTransport | None = None,
+    variant: str | None = None,
 ) -> ChatCompletionsTransport:
     return ChatCompletionsTransport(
         provider_name="groq",
@@ -162,6 +166,7 @@ def groq_transport(
         timeout_seconds=timeout_seconds,
         reasoning_effort=reasoning_effort,
         transport=transport,
+        variant=variant,
     )
 
 
@@ -212,10 +217,11 @@ class GeminiTransport:
         client: genai.Client | None = None,
         # For tests and rehearsals: every request goes here and not over the network.
         transport: httpx2.AsyncBaseTransport | None = None,
+        variant: str | None = None,
     ) -> None:
         if not api_key.strip() or not model_name.strip():
             raise ValueError("A provider key and a model name are needed")
-        self.model_name = model_name.strip()
+        self.model_name, self.variant = model_name.strip(), variant
         self._api_key, self._timeout = api_key.strip(), timeout_seconds
         self._max_output_tokens, self._given_client = max_output_tokens, client
         self._transport = transport

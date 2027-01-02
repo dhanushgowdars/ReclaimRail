@@ -384,7 +384,7 @@ class Settings(BaseSettings):
     customer_message_ai_provider: Literal["groq", "gemini"] | None = None
     # Longer names do not fit the version that is stored with each reading.
     customer_message_ai_model: str | None = Field(default=None, min_length=1, max_length=51)
-    customer_message_ai_max_output_tokens: int = Field(default=2_048, ge=256, le=4_096)
+    customer_message_ai_max_output_tokens: int = Field(default=4_096, ge=256, le=4_096)
     customer_message_ai_daily_calls_per_purchase: int = Field(default=6, ge=1, le=100)
     customer_message_ai_daily_calls_per_shop: int = Field(default=60, ge=1, le=100_000)
     customer_message_ai_daily_tokens_per_shop: int = Field(default=120_000, ge=1_000)

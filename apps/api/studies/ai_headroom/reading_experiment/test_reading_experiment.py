@@ -12,10 +12,15 @@ from typing import Any
 from xml.etree import ElementTree
 
 import pytest
+from pydantic import SecretStr
 
+from app.core.config import Settings
 from app.evaluation.messages import live
 from app.evaluation.messages.compare_plan import is_approved, load_plan, missing_before_a_run
+from app.evaluation.messages.compare_run import reader_for
 from app.evaluation.missed_stops.external import ExternalSetError
+from app.services.customer_message_ai_service import reader_from
+from app.services.provider_requests import connection_to
 from studies.ai_headroom.reading_experiment import __main__ as command
 from studies.ai_headroom.reading_experiment import excel, kit, people
 from studies.ai_headroom.reading_experiment.arms import Arm, decide, way_named
@@ -295,6 +300,35 @@ def test_the_draft_of_the_run_is_locked() -> None:
     assert live.APPROVED_PLAN is None and plan.decision is None and not is_approved(plan)
     assert plan.seal_sha256 == "0" * 64, "no messages exist, so nothing can be sealed"
     assert "the number of the owner's decision" in missing_before_a_run(plan)
+
+
+def test_the_run_would_measure_the_reader_of_the_product() -> None:
+    """A gate holds for one exact version. Another one would be a run that opens nothing."""
+    plan = load_plan(HERE / "draft-plan.json")
+    (one,) = plan.candidates
+    keys = {"groq": SecretStr("invented")}
+    asked = reader_for(
+        connection_to(
+            one.provider,
+            one.model,
+            keys,
+            max_output_tokens=plan.max_output_tokens,
+            timeout_seconds=plan.timeout_seconds,
+            thinking=one.thinking,
+        )
+    )
+    settings = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        razorpay_key_id=SecretStr("rzp_test_invented"),
+        customer_message_ai_mode="shadow",
+        customer_message_ai_provider="groq",
+        customer_message_ai_model=one.model,
+        groq_api_key=keys["groq"],
+    )
+    product = reader_from(settings)
+    assert product is not None and product.version == f"{asked.name}/{asked.version}"
+    assert settings.customer_message_ai_max_output_tokens == plan.max_output_tokens
+    assert settings.customer_message_ai_timeout_seconds == plan.timeout_seconds
 
 
 def test_the_commands_print_counts_and_no_trace(

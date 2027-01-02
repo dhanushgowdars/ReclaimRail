@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +16,14 @@ import httpx2
 import pytest
 from pydantic import SecretStr, ValidationError
 
+from app.core.config import Settings
+from app.domain.customer_messages.ai_modes import (
+    AIMode,
+    AIPart,
+    Gate,
+    GatePass,
+    missing_gates,
+)
 from app.evaluation.messages import compare, compare_limits, compare_run, live
 from app.evaluation.messages.compare_limits import CountedConnection, RunInUseError, only_one
 from app.evaluation.messages.compare_plan import (
@@ -32,7 +40,8 @@ from app.evaluation.messages.invented_providers import asked_text, invented_prov
 from app.evaluation.messages.live import LiveCallsLockedError
 from app.evaluation.messages.runner import OtherRunError, saved_lines
 from app.integrations.investigator import EvidenceInvestigatorProviderError
-from app.services.customer_message_ai_service import outside_reader
+from app.services.customer_message_ai_modes import no_gate_has_passed
+from app.services.customer_message_ai_service import outside_reader, reader_from
 from app.services.provider_requests import PausePolicy, _failure_of, connection_to
 
 FREE = {"x-ratelimit-limit-requests": "100", "x-ratelimit-limit-tokens": "8000"}
@@ -104,6 +113,8 @@ def refused(name: str, wait: str | None, quota: str = "PerMinute") -> httpx2.Res
     return httpx2.Response(429, json={"error": said})
 
 
+SIZES = (256, 512, 2_048, 4_096)
+
 # --- Thinking. ----------------------------------------------------------------------------------
 
 
@@ -139,8 +150,8 @@ async def test_the_level_of_thinking_reaches_the_request_the_hash_and_the_reader
     else:
         thinking = sent["generationConfig"]["thinkingConfig"]
         assert thinking == {"thinking_level": level.upper()}  # As the library of Google writes it.
-    # A gate of the product counts for one version. Only the product's own way has its name.
-    product = connection_to(provider, model, KEYS, max_output_tokens=256, timeout_seconds=5)
+    # A gate of the product counts for one version: the way that was measured has the short name.
+    product = connection_to(provider, model, KEYS, max_output_tokens=2_048, timeout_seconds=5)
     version = outside_reader(product).reader.version
     header = json.loads((tmp_path / "results.jsonl").read_text("utf-8").splitlines()[0])
     assert header["approaches"] == {name: f"stand_in/{version}{suffix}"}
@@ -148,6 +159,45 @@ async def test_the_level_of_thinking_reaches_the_request_the_hash_and_the_reader
     assert other.fingerprint() != ours.fingerprint()
     with pytest.raises(OtherRunError):
         await play(other, tmp_path, KEYS, instead={name: place}, sleep=lambda s: None)
+
+
+def product_version(**changes: Any) -> str:
+    given = {
+        "razorpay_key_id": "rzp_test_invented",
+        "customer_message_ai_mode": "shadow",
+        "customer_message_ai_provider": "groq",
+        "customer_message_ai_model": "openai/gpt-oss-120b",
+        "groq_api_key": "invented",
+    }
+    outside = reader_from(Settings(_env_file=None, **(given | changes)))  # type: ignore[call-arg]
+    assert outside is not None
+    return outside.version
+
+
+def test_another_room_for_the_answer_is_another_reader_and_an_old_name_stays_old() -> None:
+    usual = product_version()
+    assert usual == "single_call/p2+v2:groq:openai/gpt-oss-120b:4096"
+    rooms = {room: product_version(customer_message_ai_max_output_tokens=room) for room in SIZES}
+    assert len(set(rooms.values())) == len(SIZES) and rooms[4_096] == usual
+    # The results of December 2026 have this name. It never means the reader of today.
+    assert rooms[2_048] == "single_call/p2+v2:groq:openai/gpt-oss-120b"
+    measured = GatePass(
+        Gate.BUDGET, AIPart.MESSAGE_READER, rooms[2_048], "a test", "nobody", datetime.now(UTC)
+    )
+    for room, version in rooms.items():
+        missing = missing_gates(
+            AIMode.SHADOW, part=AIPart.MESSAGE_READER, reader_version=version, passed=[measured]
+        )
+        assert bool(missing) is (room != 2_048)
+
+
+def test_no_gate_passes_for_the_reader_with_more_room() -> None:
+    assert missing_gates(
+        AIMode.SHADOW,
+        part=AIPart.MESSAGE_READER,
+        reader_version=product_version(),
+        passed=no_gate_has_passed(AIPart.MESSAGE_READER),
+    ) == (Gate.BUDGET,)
 
 
 @pytest.mark.asyncio
@@ -169,7 +219,7 @@ async def test_the_product_asks_gemini_without_a_level_as_before() -> None:
     )
     answer = await line.ask(instruction="i", prompt="p", schema={"type": "object"})
     assert "thinkingConfig" not in bodies[0]["generationConfig"]
-    assert reader_for(line).version.endswith(model)
+    assert reader_for(line).version.endswith(f"{model}:256")
     assert answer.output_tokens == 30
 
 

@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from app.domain.payments.failures import DEFINITE_ERROR_REASONS
+from app.simulation.commercial.assumptions import DEFAULTS
 from studies.incremental_value import build
 
 
@@ -72,3 +73,47 @@ def test_the_checklist_hides_nothing_and_names_each_way_once() -> None:
     display = sent["config"]["display"]
     assert set(display) == {"sequence", "preferences"}
     assert sorted(display["sequence"]) == ["card", "netbanking", "upi", "wallet"]
+
+
+def test_the_specification_of_the_table_says_what_the_logs_say(saved: dict[str, Any]) -> None:
+    page = (build.RESULTS.parent / "PACKAGE-5-DECISION-TABLE.md").read_text("utf-8")
+    found = saved["within_todays_waits"]
+    clear, other = found["customers"]["clear"], found["customers"]["not clear"]
+    rows = {
+        "customers": "failed, with permission",
+        "would not buy without help": "need help",
+        "of these, still want it 24 hours later": "still want it 24 hours later",
+        "sales won by the reminder after 5 minutes": "won by order_reminders_5",
+        "sales won by today's product": "won by todays_rules",
+    }
+    for words, key in rows.items():
+        assert f"| {words} | {clear[key]:,} | {other[key]:,} |" in page.replace("**", "")
+    gap = found["todays_rules_minus_order_reminders_5_a_set"]
+    assert gap == [-3835, -6244, -1425]
+    assert "Rs 3,835 a set behind** the fast reminder (range -6,244 to -1,425)" in page
+    assert found["of_the_gap_from_those_who_need_help"] == {"clear": -5, "not clear": -3817}
+    assert "**Rs 3,817 of it** comes from the 882" in page
+    helped = found["advice_followed_and_worth_a_set"]["todays_rules"]["clear"]
+    assert helped == {"customers": 6, "rupees": [372, -162, 907]}
+    assert "Rs 372 a set (range -162 to +907), from **6 customers" in page
+    minutes = saved["minutes_by_task"]["todays_rules"]["approval"]
+    assert f"{minutes:,} minutes" in page and minutes / DEFAULTS.approval_minutes == 735
+    assert round(minutes / other["won by todays_rules"]) == 61
+
+
+def test_when_a_question_to_a_person_pays_for_its_time() -> None:
+    page = (build.RESULTS.parent / "PACKAGE-5-DECISION-TABLE.md").read_text("utf-8")
+    question = DEFAULTS.approval_minutes * DEFAULTS.person_cost_minor_per_minute
+    for rupees in (300, 1_000, 10_000):
+        worth = rupees * 100 * (0.2 - DEFAULTS.payment_fee)
+        assert f"| Rs {rupees:,} | {question / worth:.1%}"[:-1] in page
+
+
+def test_the_size_that_the_specification_asks_for(saved: dict[str, Any]) -> None:
+    page = (build.RESULTS.parent / "PACKAGE-5-DECISION-TABLE.md").read_text("utf-8")
+    gain, low, high = saved["within_todays_waits"]["advice_followed_and_worth_a_set"][
+        "todays_rules"
+    ]["clear"]["rupees"]
+    # 2.045: 95% with 30 sets. 2.8: two-sided 5% and a chance of 80% to see it.
+    sets = (2.8 * (high - low) / 2 / 2.045 / gain) ** 2 * 30
+    assert f"about **{round(sets)} sets**" in page

@@ -53,7 +53,7 @@ way (without risk checks). **42 is the most that packages 1 and 2 can reach ther
 | **2** | The fitting way first in Checkout | no | 1; one look in Test Mode | A |
 | **3** | Outage: count what we hold back. **Approved** | no, it only counts | 1 | A |
 | **4** | Outage: pay in another way now. **Not approved** | **yes** | 2 and 3; evidence reviewed; **owner's decision about the rule** | A |
-| **5** | One fixed table chooses the step | no | 1, 2; 4 only if approved | A, table by C |
+| **5** | One fixed table chooses the step | no | 1, 2; 4 only if approved | table B (`DEC-300`), rest A |
 | **6** | Measure it fairly | no | world repaired, frozen plan, **approval for one run** | C |
 | **7** | Learning, then a strategist | no | 6 passed, real outcomes | A and B |
 
@@ -105,6 +105,9 @@ This **loosens a safety rule** (`INCIDENT_CIRCUIT_BREAKER`), not only a text. An
 - **Stop if** one undecided payment leads to an open page.
 
 ### Package 5: one fixed table chooses the step (AR-03, AR-04)
+
+**Specified in [`PACKAGE-5-DECISION-TABLE.md`](PACKAGE-5-DECISION-TABLE.md). The owner agreed to recording in the shadow as its first form, after the dependencies. Not to be built yet.** It replaces the sketch below, which stays as it was. New there: with today's waits the table alone is expected to lose against a fast reminder in total sales;
+only failures that are surely over can show a gain.
 
 Today the rules stand in several places. One table, written down and versioned, makes them comparable. **First match wins.** It can only choose among what the policy allowed before.
 

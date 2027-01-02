@@ -1134,3 +1134,36 @@ async def test_the_counts_of_outages_come_and_go_without_touching_a_purchase(cop
     assert await copy.read(rows) == stored
     copy.alembic("upgrade", "head")
     copy.alembic("check")
+
+
+@pytest.mark.asyncio
+async def test_what_messages_mean_comes_and_goes_only_while_nobody_wrote_it(copy: Copy) -> None:
+    before = "c5b8f20d61ae"
+    copy.alembic("upgrade", before)
+    purchase = await copy.add("purchases", reference_type="order", currency="INR")
+    message = await copy.add(
+        "customer_messages",
+        purchase_id=purchase,
+        account_id="acc_test",
+        removed_details="{}",
+        sent_at=NOW,
+        received_at=NOW,
+        text_expires_at=NOW + timedelta(days=1),
+    )
+    reading = {"message_id": message, "reader": "rules", "reader_version": "v1"}
+    await copy.add(
+        "customer_message_readings", **reading, outcome="read", languages=[], claims="[]"
+    )
+    rows = "SELECT id, to_jsonb(t) FROM customer_message_readings AS t"
+    stored = await copy.read(rows)
+    for step in (("upgrade", "head"), ("downgrade", before), ("upgrade", "head"), ("check",)):
+        copy.alembic(*step)
+        assert await copy.read(rows) == stored
+
+    link = reading | {"links_version": "v1", "claim_number": 0, "fits": "none"}
+    link |= {"why": "about_no_payment", "doubts": [], "payment_ids": [], "step": "go_on"}
+    with pytest.raises(IntegrityError):
+        await copy.add("message_payment_links", **link | {"reader": "nobody"})
+    await copy.add("message_payment_links", **link)
+    copy.alembic("downgrade", before, refused_with="message_payment_links")
+    assert len(await copy.read("SELECT id, step FROM message_payment_links")) == 1

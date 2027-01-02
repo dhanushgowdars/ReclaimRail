@@ -81,6 +81,7 @@ from app.services.contact_permission_service import (
 from app.services.customer_message_limits import MessageLimits, message_uses, next_utc_day, take
 from app.services.customer_message_readers import BoundedLookup, attempt_reading
 from app.services.decision_source import DecisionSource, reading_source
+from app.services.message_link_store import keep_links
 from app.services.payment_truth_reconciliation import request_payment_checks
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, merchant_purchase_reference
 from app.services.recovery_audit_store import (
@@ -533,7 +534,7 @@ async def ingest_customer_message(
         sent_at=message.sent_at,
         checked_at=received_at,
     )
-    caution = caution_for(reading, checked)
+    caution = alone = caution_for(reading, checked)
     # Counted after reading, so that a clear stop works however many messages came before it.
     over = await take(
         session,
@@ -604,6 +605,20 @@ async def ingest_customer_message(
             "over_limit": over.name if over is not None else None,
         },
         occurred_at=received_at,
+    )
+    # Last, when everything is done: an error in it takes nothing along.
+    await keep_links(
+        session,
+        message_id=message_id,
+        account_id=account_id,
+        reader=RuleReader.name,
+        reader_version=RuleReader.version,
+        text=redacted.text,
+        sent_at=message.sent_at,
+        reading=reading,
+        caution=alone,
+        cases=subject.cases,
+        at=received_at,
     )
     return IngestedMessage(
         message_id=message_id,
@@ -794,16 +809,31 @@ async def add_reading(
             receipt=attempt.receipt(),
         ):
             return False
-        if shadow or reading is None:
+        if reading is None:
             return True
-        await add_caution(
+        caution = caution_for(reading, checked)
+        if not shadow:
+            await add_caution(
+                session,
+                message_id=message_id,
+                reader=f"{reader.name}/{reader.version}",
+                subject=subject,
+                caution=caution,
+                at=read_at,
+                pause_limit=pause_limit,
+            )
+        await keep_links(
             session,
             message_id=message_id,
-            reader=f"{reader.name}/{reader.version}",
-            subject=subject,
-            caution=caution_for(reading, checked),
+            account_id=account_id,
+            reader=reader.name,
+            reader_version=reader.version,
+            text=text,
+            sent_at=sent_at,
+            reading=reading,
+            caution=caution,
+            cases=subject.cases,
             at=read_at,
-            pause_limit=pause_limit,
         )
     return True
 

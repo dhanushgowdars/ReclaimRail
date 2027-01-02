@@ -86,6 +86,7 @@
   "test_message_explanation.py": 0.0,
   "test_message_format.py": 1.3,
   "test_message_handover.py": 9.6,
+  "test_message_link_store_integration.py": 5.0,
   "test_message_links.py": 0.3,
   "test_message_payment_links_integration.py": 4.8,
   "test_message_pilot.py": 0.8,

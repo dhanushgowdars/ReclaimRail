@@ -440,7 +440,7 @@ READ FIRST, IN THIS ORDER
 Then compare the tracker with git (branches, pull requests, main). The repository is right.
 
 START FROM
-the clone at `7d96f44`, unchanged, for W5.1; later a new clone of a named commit of `main`. Write the exact commit into your first tracker row.
+a second clone of `main` for the plan and the documents, and the frozen clone at `7d96f44`, unchanged, for W5.1; later a new clone of a named commit of `main`. Write the exact commit into your first tracker row.
 
 YOUR PACKAGES
 - W5.1 Finish the campaign on the frozen version. Needs: nothing.
@@ -458,6 +458,7 @@ Do not change: every file outside `apps/api/studies/test_mode_run/` and `apps/ap
 clone at 7d96f44, protected sets, saved results.
 
 RULES OF YOUR PART
+- Two folders, never mixed. The frozen clone at `7d96f44` runs the campaign; it does not hold this plan, and nobody fetches, pulls or switches in it to get it. Read the plan, and write tracker, log and pull requests, in a second clone of `main` in another folder, with no keys in it. Redacted result files are copied from the first to the second.
 - Test Mode only. Keys stay on this computer and are never shown, copied or committed.
 - Keep to the limits of the approved sentence: orders, links, refunds, payments, requests, days. HTTP 429 means: stop, wait, write it down.
 - Write each result at once, also a bad one. A defect is reported to session A and not corrected in this clone.

@@ -2,7 +2,7 @@
 
 **Proposals. None is decided by standing here.** A decision counts when it is a row in [`../DECISIONS.md`](../DECISIONS.md). Merging the pull request of this plan approves **OD-1 and OD-2 only**. Numbers under "Point" are the open points in [`../PROGRESS.md`](../PROGRESS.md), which keep their full text.
 
-**Needed to start: OD-1 and OD-2.** OD-4 and OD-25 when wave 2 opens. Everything else has time until the package in the last column. What costs the most time outside the project: OD-9 (people), OD-14 (Razorpay), OD-11 (domain). Begin these first.
+**Needed to start: OD-1 and OD-2.** **Soon after: OD-6,** because disputes are the first large package of session A; it can store them without your answer, but not change the recovered money. Then OD-5. OD-4 and OD-25 when wave 2 opens. Everything else has time until the package in the last column. What costs the most time outside the project: OD-9 (people), OD-14 (Razorpay), OD-11 (domain). Begin these first.
 
 | ID | Question | Point | Recommended | If yes | If no, or later | Needed for |
 | --- | --- | --- | --- | --- | --- | --- |

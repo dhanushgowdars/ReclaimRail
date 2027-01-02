@@ -108,10 +108,11 @@ def _place_told_it(
     models: Sequence[CustomerMessageReading],
     decided_at: datetime,
 ) -> bool:
-    """The list of questions puts a possible stop first, also one that only a model saw (T-199).
+    """Did a model decide where this question stood, or that it was asked at all? (T-199)
 
-    A message that the rules marked for another reason stands there only for that stop. One that
-    they did not mark stands among the others only if a model marked it: the sample is at the top.
+    The owner keeps a stop that only a model saw at the top of the list. So the place can influence
+    the person, and the answer is no independent one. The sample and what the rules take for a
+    possible stop stand at the top in any case, whatever a model saw.
     """
     if because != Asked.MARKED.value or (rules and rules[0].step is Step.STOP):
         return False
@@ -119,12 +120,13 @@ def _place_told_it(
     if of_the_rules & set(MAY_BE_A_STOP):
         return False
     before = [item for item in models if item.read_at <= decided_at and item.outcome != "failed"]
-    saw_a_stop = any(
+    if not of_the_rules:
+        return bool(before)
+    return any(
         claim.get("kind") == ClaimKind.STOP_CONTACT.value
         for item in before
         for claim in item.claims
     )
-    return saw_a_stop if of_the_rules else bool(before) and not saw_a_stop
 
 
 class _Found:

@@ -110,6 +110,7 @@ class ShadowRecord(_Record):
     # None: no usable answer. Then the rules stood alone, and ``failure`` says why.
     model: Opinion | None
     failure: str | None = Field(default=None, pattern=r"^[a-z0-9_:]{1,80}$")
+    # None: nobody measured it.
     latency_ms: int | None = Field(default=None, ge=0)
     # None: the provider did not say.
     tokens: int | None = Field(default=None, ge=0)
@@ -120,8 +121,6 @@ class ShadowRecord(_Record):
     def _fits_together(self) -> Self:
         if (self.model is None) != (self.failure is not None):
             raise ValueError("Either an answer or a reason why there is none")
-        if self.model is not None and self.latency_ms is None:
-            raise ValueError("An answer took some time")
         if self.person is not None and self.asked is Asked.NOT_ASKED:
             raise ValueError("A person decided, so somebody asked them")
         return self
@@ -260,6 +259,7 @@ def _answers(records: Sequence[ShadowRecord]) -> dict[str, Any]:
         "slowest_of_95_in_100_ms": _slowest_of_95(
             [r.latency_ms for r in records if r.model is not None and r.latency_ms is not None]
         ),
+        "time_not_known": sum(r.model is not None and r.latency_ms is None for r in records),
         "tokens": {"sum": sum(tokens) if tokens else None, "not_known": len(records) - len(tokens)},
     }
 
@@ -285,6 +285,10 @@ def _not_enough(
             and record.model is not None
             and (record.rules.step is Step.STOP) != (record.model.step is Step.STOP)
             for record in records
+        ),
+        # Else a slow answer could hide behind a missing time.
+        "every_answer_has_a_time": not any(
+            r.model is not None and r.latency_ms is None for r in records
         ),
         # A stop without a record could be a missed one, and nobody would see it here.
         "every_stop_of_a_person_has_a_record": not stops_left_out,

@@ -173,6 +173,12 @@ def test_an_answer_whose_place_told_it_is_no_independent_one_and_still_shows_a_m
     assert judged([*enough(), missed])["verdict"] == "missed"
 
 
+def test_an_answer_without_a_time_is_shown_and_keeps_the_reader_from_being_met() -> None:
+    found = judged([*enough(), record(900, latency_ms=None)])
+    assert (found["verdict"], found["answers"]["time_not_known"]) == ("inconclusive", 1)
+    assert found["too_little_of"] == ["every_answer_has_a_time"]
+
+
 def test_a_stop_without_a_record_keeps_every_reader_from_being_met() -> None:
     for stops, verdict in ((0, "met"), (1, "inconclusive")):
         report = shadow_report(
@@ -353,7 +359,6 @@ def test_the_report_names_no_message_purchase_or_payment() -> None:
     [
         {"model": None},
         {"failure": "timeout"},
-        {"latency_ms": None},
         {"asked": Asked.NOT_ASKED},
         # Words of a customer have no field, and do not fit into the one for a reason either.
         {"text": "I paid"},

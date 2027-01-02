@@ -120,3 +120,14 @@ why contact waits.
 - A model that read but was not tied counts as "no usable answer", never as "no payment".
 - **A limit:** the rules are tied when the message arrives and the model some seconds later. If a payment changes in between, the two saw
   different facts. `facts_as_of` shows it.
+
+## 7. The report (P5)
+
+`shadow_reports` in `services/shadow_report_service.py` reads one shop and one period. Nothing in the product calls it.
+
+- Each kind of evidence (rehearsal, saved answers, real model) gets its own report. They are never added together.
+- **Answers whose place told something** (T-199, decided by the owner on 2 January 2027): a stop that only a model saw stands at the top of
+  the list of questions. If a model decided where a question stood, or that it was asked at all, the person's answer stands apart as
+  `place_in_the_list_told_it`. It counts in no measure against people and not for the 30 stops. A missed stop among them still fails.
+- Independent stay the sample and what the rules take for a possible stop. They stand at the top without a model, too.
+- No reader can be "met" while a stop of a person has no record, or while an answer has no measured time.

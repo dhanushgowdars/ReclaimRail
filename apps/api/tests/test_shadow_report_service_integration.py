@@ -9,8 +9,10 @@ from sqlalchemy import update
 from app.core.config import get_settings
 from app.db.models.customer_message import CustomerMessageReading
 from app.db.models.message_shadow import MessageDecision, MessageReviewRequest
+from app.domain.customer_messages.baseline import RuleReader
 from app.services import message_link_store, shadow_report_service
 from app.services.customer_message_ai_service import JobResult, OutsideReader
+from app.services.customer_message_service import add_reading
 from app.services.shadow_report_service import shadow_reports
 from tests.test_customer_message_ai_integration import (
     ANSWER,
@@ -218,10 +220,12 @@ async def test_only_this_shop_and_this_period(
         # Marked by the rules for another reason. Only the stop of the model puts it first.
         ("I already paid", "stop_contact", "marked", True),
         ("I already paid", "payment_made", "marked", False),
-        # Not marked by the rules. Without a stop it stands below the sample.
+        # Not marked by the rules. Only a model is why anybody was asked.
         ("Thanks", "money_debited", "marked", True),
-        # Among the first, and so is the sample.
-        ("Thanks", "stop_contact", "marked", False),
+        ("Thanks", "stop_contact", "marked", True),
+        # The sample and a possible stop of the rules stand first without a model, too.
+        ("Thanks", "stop_contact", "sample", False),
+        ("hmm kal dekhta hoon yaar", "stop_contact", "marked", False),
         ("Thanks", "money_debited", "sample", False),
         ("STOP", "stop_contact", "marked", False),
     ],
@@ -240,3 +244,25 @@ async def test_an_answer_whose_place_in_the_list_told_it_stands_apart(
     reader = only(await report(shop))
     assert reader["place_in_the_list_told_it"]["messages"] == int(told)
     assert reader["against_people"]["messages"] == int(not told)
+
+
+async def test_a_missed_stop_fails_also_if_the_place_told_it(shop: Shop) -> None:  # noqa: F811
+    """One version saw the stop and put it first. Another one missed it, and contact went on."""
+    await shop.failed_case()
+    words = "Thanks"
+    claims = [{"kind": "stop_contact", "certainty": "stated", "quote": words}]
+    message_id = await read_by_a_model(shop, words, 5, ANSWER | {"claims": claims})
+
+    class Second(RuleReader):
+        name = "second"
+
+    await add_reading(
+        shop.sessions, message_id=message_id, reader=Second(), read_at=at(7), shadow=True
+    )
+    await decide(shop, message_id, "stop")
+    readers = (await report(shop))["reports"]["rehearsal"]["readers"]
+    verdicts = {name.split("/")[0]: found["verdict"] for name, found in readers.items()}
+    assert verdicts.pop("second") == "missed" and set(verdicts.values()) == {"inconclusive"}
+    for found in readers.values():
+        assert found["place_in_the_list_told_it"]["messages"] == 1
+        assert found["against_people"]["messages"] == 0

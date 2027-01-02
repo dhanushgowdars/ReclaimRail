@@ -60,12 +60,12 @@
 | Package | Session | State | Built | Joined | Checked | Active | Independent | Production | Needs | Own yes | Branch or pull request; commit | Blocked by | Next |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **W3.1** One gate, one setup and one watch for all AI | B | ready | part | part | TEST | off | open | no | W0.2 | OD-10 | - | - | start |
-| **W3.2** Independent test of the reader, rules first | B | waiting | built | n/a | REAL MODEL | off | open | no | W3.1 | OD-9, OD-10 | - | people | wait for "Needs" |
+| **W3.2** Independent test of the reader, rules first | B | waiting | built | n/a | REAL MODEL | off | open | no | W0.2 | OD-9, OD-10 | - | people | wait for "Needs" |
 | **W3.3** Reader in real use: shadow, then assist | B | waiting | built | joined | TEST | off | open | no | W3.2, W2.7, W2.8, W6.2 | OD-10 | - | - | wait for "Needs" |
 | **W3.4** Investigation: code gathers, AI explains, code checks | B | waiting | part | part | REAL MODEL | off | open | no | W3.1 | OD-10 | - | - | wait for "Needs" |
 | **W3.5** Diagnosis that changes a step | B | waiting | built | part | TEST | off | open | no | W5.1, W4.2 | OD-9 | - | - | wait for "Needs" |
-| **W3.6** Explanations and confidence a shop can read | B | waiting | part | part | TEST | on | open | no | W3.5 | - | - | - | wait for "Needs" |
-| **W3.7** Attacks on the AI parts | B | waiting | part | joined | TEST | off | open | no | W3.1 | - | - | - | wait for "Needs" |
+| **W3.6** Explanations and confidence a shop can read | B | waiting | part | part | TEST | on | open | no | W3.1 | - | - | - | wait for "Needs" |
+| **W3.7** Attacks on the AI parts | B | ready | part | joined | TEST | off | open | no | W0.1 | - | - | - | start |
 
 ## Phase 4: Strategy, outages, effect
 

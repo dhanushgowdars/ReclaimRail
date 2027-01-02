@@ -108,15 +108,15 @@ START FROM
 
 YOUR PACKAGES
 - W3.1 One gate, one setup and one watch for all AI. Needs: W0.2. Own yes: OD-10.
-- W3.2 Independent test of the reader, rules first. Needs: W3.1. Own yes: OD-9, OD-10.
+- W3.2 Independent test of the reader, rules first. Needs: W0.2. Own yes: OD-9, OD-10.
 - W3.3 Reader in real use: shadow, then assist. Needs: W3.2, W2.7, W2.8, W6.2. Own yes: OD-10.
 - W3.4 Investigation: code gathers, AI explains, code checks. Needs: W3.1. Own yes: OD-10.
 - W3.5 Diagnosis that changes a step. Needs: W5.1, W4.2. Own yes: OD-9.
-- W3.6 Explanations and confidence a shop can read. Needs: W3.5.
-- W3.7 Attacks on the AI parts. Needs: W3.1.
+- W3.6 Explanations and confidence a shop can read. Needs: W3.1.
+- W3.7 Attacks on the AI parts. Needs: W0.1.
 - W4.5 Strategist on top of the table. Needs: W4.4, W3.3. Own yes: OD-10, OD-16.
 - W4.8 Brief for the shop, and drafting. Needs: W3.5, W2.10, W4.2. Own yes: OD-24, OD-10.
-Order: W3.1, W3.7, the prototype of W3.4 with saved answers only, W3.6, W3.5 once W5.1 and W4.2 are merged. Prepare W3.2 until only the people are missing. Later W4.8, W3.3, W4.5.
+Order: W3.1, W3.7, T-197 (first step of W3.2, before new messages are read), the prototype of W3.4 with saved answers only, W3.6, W3.5 once W5.1 and W4.2 are merged. W3.2 runs for the rules as soon as the labelled messages are there; it does not wait for W3.1. Later W4.8, W3.3, W4.5.
 
 YOUR FILES
 - apps/api/app/domain/strategy/
@@ -168,6 +168,8 @@ Do not change: migrations, settings, policy, money, approvals, message services 
 clone at 7d96f44, protected sets, saved results.
 
 RULES OF YOUR PART
+- `recovery_decision_service.py` belongs to A. For W3.6 you borrow it, for the reasons only, never for the choice; A reads the change.
+- The prototype of W3.4 is never scored on cases of the two pilots: their answers were read. New cases, criterion first.
 - No request to a model without a separate yes of the owner for that run: model, cases, number of requests, tokens, money, output path.
 - Both pilots of the old investigator failed. Keep them as they are and do not repeat them. W3.4 is another design: code gathers, a model explains, code checks.
 - Shadow only observes (`DEC-241`, `DEC-315`, `DEC-316`). `assist` is a mode of its own and stays closed by its five gates.

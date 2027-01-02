@@ -218,7 +218,7 @@ apps/api/app/domain/customer_messages/baseline.py B
 
 - **Read by everybody, changed by nobody without the owner:** `docs/INVARIANTS.md`, everything under `docs/product/research/`, the protected sets, `app/simulation/` outside `commercial/`, the branch `stage2/recovery-benchmark` at `8dc10c3`, the clone at `7d96f44`.
 - `baseline.py` of the messages: its content is part of a saved comparison. B changes it only together with a new run of that comparison (T-197).
-- **Borrowing:** the borrower asks in the tracker row of the package ("borrows `pay-page.tsx` from F"), the owner of the file does not touch it until the merge. Already known: A borrows `razorpay-checkout.ts` and `pay-page.tsx` for W4.3, and `operator-proxy.ts` for W1.5. B borrows nothing.
+- **Borrowing:** the borrower asks in the tracker row of the package ("borrows `pay-page.tsx` from F"), the owner of the file does not touch it until the merge. Already known: A borrows `razorpay-checkout.ts` and `pay-page.tsx` for W4.3, and `operator-proxy.ts` for W1.5. B borrows `recovery_decision_service.py` for W3.6: reasons only, never the choice; A reads the change.
 - `tests/seconds_of_test_files.json`, `tests/test_claim_links.py`: everybody adds lines; on a conflict both stay.
 - **Shared between sessions, changed only by a contract:** `docs/contracts.md`, `db/models/`, `domain/recovery/contracts.py`, the answers of the API, names of events.
 

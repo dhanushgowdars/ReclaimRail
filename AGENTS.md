@@ -57,6 +57,7 @@ Each document has one job. Do not record the same fact in two of them.
 | `docs/product/research/RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md` | the final specification, adopted as reference for implementation (`DEC-198`). Never edited. **Always read it with its corrections `DEC-200` to `DEC-209`, which win** |
 | `docs/product/research/a4-audit-2026-12-28/` | the audit of A4 with its scripts and raw results, and the trial about changed amounts. Never edited. It approves nothing (`DEC-245`) |
 | `docs/product/TEST-MODE-RUN.md` | the runbook for one Razorpay Test Mode run: steps, what is certain, what must be observed, fallbacks. It records no result |
+| `docs/product/STOP-PROTECTION-PROPOSAL.md` | a proposal, not approved: a pause for a stop that only an AI saw (T-200). It approves nothing |
 | `docs/product/SAME-ORDER-PROOF.md` | plan, limits and result of the same-order proof (M1), and the open questions for Razorpay |
 | `docs/product/ENGINEERING-EVIDENCE.md` | the index of all evidence since Phase 1: results, failed experiments, commits, pull requests, CI runs, raw files. It plans nothing and decides no status |
 

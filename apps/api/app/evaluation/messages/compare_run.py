@@ -18,7 +18,6 @@ from typing import Any, Final
 import httpx2
 from pydantic import SecretStr
 
-from app.core.config import Settings
 from app.domain.customer_messages.claims import MessageReader, MessageReading, ReadingRequest
 from app.domain.customer_messages.model_output import prompt_fingerprint
 from app.domain.customer_messages.privacy import PrivateReader
@@ -66,7 +65,7 @@ from app.evaluation.missed_stops.hearing import Noticed, noticed_in
 from app.evaluation.missed_stops.measure import Stop
 from app.integrations.structured_output import StructuredTransport
 from app.services.customer_message_readers import SingleCallReader, attempt_reading
-from app.services.provider_requests import MEASURED_EFFORT, connection_to
+from app.services.provider_requests import connection_to, variant_of
 
 # What the runner does not cover with its own hash.
 MORE_CODE: Final = (
@@ -77,8 +76,6 @@ MORE_CODE: Final = (
     "evaluation/messages/compare_run.py",
     "evaluation/missed_stops/hearing.py",
 )
-# With this room for an answer the product asks, unless an operator sets another one.
-PRODUCT_ROOM: Final = Settings.model_fields["customer_message_ai_max_output_tokens"].default
 # The provider took no message, so nothing is known about the candidate. It is asked again later.
 NOT_TAKEN: Final = frozenset(
     {"provider_quota_exhausted", "provider_access_denied", "provider_configuration"}
@@ -91,12 +88,11 @@ def reader_for(connection: StructuredTransport) -> MessageReader:
 
 
 def _variant(plan: ComparisonPlan, one: Candidate) -> str | None:
-    """How a candidate is asked otherwise than by the product: thinking, and room for the answer.
-    It stands in the reader's version, so the result counts for no reader of the product."""
-    usual = MEASURED_EFFORT.get(one.model) if one.provider == "groq" else None
-    other: list[str] = [one.thinking] if one.thinking != usual else []
-    other += [str(plan.max_output_tokens)] if plan.max_output_tokens != PRODUCT_ROOM else []
-    return ":".join(other) or None
+    """The same ending as in the product. So a result counts for the product's reader only if both
+    give the model the same room for its answer and the same thinking."""
+    return variant_of(
+        one.provider, one.model, max_output_tokens=plan.max_output_tokens, thinking=one.thinking
+    )
 
 
 def _ledger_of(folder: Path, one: Candidate) -> Path:

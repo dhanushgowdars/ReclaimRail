@@ -11,7 +11,8 @@ for each purchase. No model and no rule can do that. A real chooser earns less, 
 
 1 January 2027. Prepared, not run: the experiment that compares rules, a model and people with the same links
 ([`reading_experiment/`](reading_experiment/README.md)); the refund that gets two answers ([`REFUND-LABEL.md`](REFUND-LABEL.md));
-the plan for the shadow ([`SHADOW-PLAN.md`](SHADOW-PLAN.md)); and the other places for AI ([`AI-VALUE.md`](AI-VALUE.md)).
+the plan for the shadow
+([`SHADOW-PLAN.md`](SHADOW-PLAN.md)) with its approved packages ([`SHADOW-PACKAGES.md`](SHADOW-PACKAGES.md)); and the other places for AI ([`AI-VALUE.md`](AI-VALUE.md)).
 
 ## 1. Strategist: SIMULATION, 120 invented purchases
 

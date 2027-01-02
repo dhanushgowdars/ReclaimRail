@@ -3,6 +3,14 @@
 1 January 2027, `main` at `245dcad`. `AR-02`, `AR-14`; EFF-01, EFF-02, T-84. **A plan. Nothing is switched on, and no gate has
 passed.** It uses what exists and adds as little as possible.
 
+> **Corrected on 1 January 2027, after reading the code.** What is built and what comes next: [`SHADOW-PACKAGES.md`](SHADOW-PACKAGES.md).
+>
+> - Section 2, "the person sees no AI answer": today the API does show it. Package P4 hides it.
+> - Section 3, S2: the settings allow the shadow only with a Test Mode key and never in production. So 300 real messages need an own
+>   decision about production first.
+> - Section 4, "95% certainty fewer than about 1 in 100": this is about 300 **stops**, not 300 messages.
+> - Section 5, point 2: the words of pull request 76 name how a customer wants to pay. A link needs the way of the past payment.
+
 ## 1. What exists already
 
 | Piece | Where |

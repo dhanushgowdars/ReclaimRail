@@ -308,6 +308,71 @@
   "came back and could not pay": 94,
   "of these clear (came back)": 24
  },
+ "within_todays_waits": {
+  "customers": {
+   "clear": {
+    "failed, with permission": 269,
+    "need help": 225,
+    "still want it 24 hours later": 41,
+    "won by order_reminders_5": 8,
+    "won by todays_rules": 8
+   },
+   "not clear": {
+    "failed, with permission": 1089,
+    "need help": 882,
+    "still want it 24 hours later": 176,
+    "won by order_reminders_5": 65,
+    "won by todays_rules": 24
+   }
+  },
+  "of_the_gap_from_those_who_need_help": {
+   "clear": -5,
+   "not clear": -3817
+  },
+  "todays_rules_minus_order_reminders_5_a_set": [
+   -3835,
+   -6244,
+   -1425
+  ],
+  "advice_followed_and_worth_a_set": {
+   "order_reminders_5": {
+    "clear": {
+     "customers": 6,
+     "rupees": [
+      372,
+      -162,
+      907
+     ]
+    },
+    "not clear": {
+     "customers": 8,
+     "rupees": [
+      294,
+      -496,
+      1084
+     ]
+    }
+   },
+   "todays_rules": {
+    "clear": {
+     "customers": 6,
+     "rupees": [
+      372,
+      -162,
+      907
+     ]
+    },
+    "not clear": {
+     "customers": 2,
+     "rupees": [
+      -2,
+      -118,
+      114
+     ]
+    }
+   }
+  }
+ },
  "outage": {
   "need help": 92,
   "still want it when the outage ends": 65,

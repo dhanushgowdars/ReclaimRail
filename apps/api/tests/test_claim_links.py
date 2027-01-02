@@ -68,10 +68,12 @@ def test_only_the_record_uses_the_links() -> None:
     assert _users_of("claim_links") == {
         "domain/purchase_investigation/link_records.py",
         "domain/purchase_investigation/message_step.py",
+        "services/shadow_report_service.py",
     }
     assert _users_of("link_records") == {
         "services/message_link_store.py",
         "services/message_payment_links.py",
+        "services/shadow_report_service.py",
         "evaluation/messages/shadow_records.py",
     }
     assert _users_of("message_shadow") == {
@@ -80,13 +82,16 @@ def test_only_the_record_uses_the_links() -> None:
         "services/message_decision_service.py",
         "services/message_link_store.py",
         "services/message_question.py",
+        "services/shadow_report_service.py",
     }
+    # The report is read by people. Nothing in the product asks for it.
+    assert _users_of("shadow_report_service") == set()
     assert _users_of("message_link_store") == {
         "services/customer_message_ai_service.py",
         "services/customer_message_service.py",
     }
     assert _users_of("message_payment_links") == {"services/message_link_store.py"}
-    assert _users_of("shadow_records") == set()
+    assert _users_of("shadow_records") == {"services/shadow_report_service.py"}
 
 
 def _message_check(text: str, paid: PaymentRecord) -> tuple[list[ClaimVerdict], bool]:

@@ -268,6 +268,7 @@
   "test_sequence_diagnosis_task.py": 0.0,
   "test_shadow_parts_integration.py": 19.1,
   "test_shadow_report.py": 2.0,
+  "test_shadow_report_service_integration.py": 5.0,
   "test_shop_acceptance_integration.py": 191.1,
   "test_shop_letters_integration.py": 57.8,
   "test_shop_runtime_integration.py": 15.9,

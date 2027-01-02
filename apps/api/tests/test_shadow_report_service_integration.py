@@ -12,7 +12,7 @@ from app.db.models.message_shadow import MessageDecision, MessageReviewRequest
 from app.domain.customer_messages.baseline import RuleReader
 from app.services import message_link_store, shadow_report_service
 from app.services.customer_message_ai_service import JobResult, OutsideReader
-from app.services.customer_message_service import add_reading
+from app.services.customer_message_service import add_reading, resolve_customer_message
 from app.services.shadow_report_service import shadow_reports
 from tests.test_customer_message_ai_integration import (
     ANSWER,
@@ -266,3 +266,56 @@ async def test_a_missed_stop_fails_also_if_the_place_told_it(shop: Shop) -> None
     for found in readers.values():
         assert found["place_in_the_list_told_it"]["messages"] == 1
         assert found["against_people"]["messages"] == 0
+
+
+@pytest.mark.parametrize(
+    ("words", "seen", "possible"),
+    [
+        # Only the shadow saw it. It was right, a person was asked, and nobody was protected.
+        ("yaar again and again", True, 1),
+        ("yaar again and again", False, 1),
+        ("hmm kal dekhta hoon yaar", True, 0),
+        ("I already paid", True, 0),
+        ("STOP", True, 0),
+    ],
+)
+async def test_seen_or_asked_is_not_protected(
+    shop: Shop,  # noqa: F811
+    words: str,
+    seen: bool,
+    possible: int,
+) -> None:
+    await shop.failed_case()
+    claims = [{"kind": "stop_contact", "certainty": "stated", "quote": words}] if seen else []
+    message_id = await read_by_a_model(shop, words, 5, ANSWER | {"claims": claims})
+    await decide(shop, message_id, "stop")
+    found = await report(shop)
+    assert found["safety_of_the_running_product"] == {
+        "stops_decided_by_a_person": 1,
+        "contact_was_possible_before_the_decision": possible,
+        "verdict": "missed" if possible else "inconclusive",
+    }
+    # The reader is judged for itself.
+    missed = not seen and possible
+    assert only(found)["verdict"] == ("missed" if missed else "inconclusive")
+
+
+async def test_a_stop_without_a_record_and_an_ended_pause_count_for_safety(
+    shop: Shop,  # noqa: F811
+) -> None:
+    await shop.failed_case()
+    plain = await say(shop, "Thanks", 5)
+    await decide(shop, plain.message_id, "stop")
+    ended = await say(shop, "hmm kal dekhta hoon yaar", 6)
+    async with shop.sessions.begin() as session:
+        await resolve_customer_message(
+            session,
+            message_id=ended.message_id,
+            operator_id="ravi",
+            reason="Nothing to do",
+            resolved_at=at(50),
+        )
+    await decide(shop, ended.message_id, "stop")
+    found = await report(shop)
+    assert found["reports"] == {} and found["stops_left_out"] == 2
+    assert found["safety_of_the_running_product"]["contact_was_possible_before_the_decision"] == 2

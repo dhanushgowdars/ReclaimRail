@@ -131,3 +131,6 @@ why contact waits.
   `place_in_the_list_told_it`. It counts in no measure against people and not for the 30 stops. A missed stop among them still fails.
 - Independent stay the sample and what the rules take for a possible stop. They stand at the top without a model, too.
 - No reader can be "met" while a stop of a person has no record, or while an answer has no measured time.
+- **Seen or asked is not protected.** A reader is judged as if it had counted. In the shadow it holds nothing, and neither does the question
+  to a person. So `safety_of_the_running_product` counts every stop of a person for which contact was possible until the decision, also of
+  messages without a record. One is enough for "missed". It says nothing about whether a message was really sent in that time.

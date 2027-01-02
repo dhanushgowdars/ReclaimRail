@@ -20,7 +20,7 @@ from app.db.models.message_shadow import MessageDecision, MessagePaymentLink, Me
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryCase
 from app.domain.customer_messages.baseline import RuleReader
-from app.domain.customer_messages.claims import ClaimKind
+from app.domain.customer_messages.claims import ClaimKind, ReviewReason, pause_kind
 from app.domain.purchase_investigation.claim_links import Doubt, Fits, Money, Why
 from app.domain.purchase_investigation.link_records import LINKS_VERSION, LinkRow
 from app.domain.purchase_investigation.message_step import Step
@@ -31,10 +31,12 @@ from app.evaluation.messages.shadow_records import (
     shadow_record,
 )
 from app.evaluation.messages.shadow_report import (
+    RULES,
     Asked,
     Evidence,
     LeftOut,
     ShadowRecord,
+    Verdict,
     shadow_report,
 )
 from app.integrations.recorded_answers import RECORDED_PROVIDER
@@ -129,8 +131,37 @@ def _place_told_it(
     )
 
 
+def _contact_was_possible(
+    message: CustomerMessage, readings: Sequence[CustomerMessageReading], decided_at: datetime
+) -> bool:
+    """Did nothing about this message hold contact until the person decided?
+
+    What really happened, and not what a reader in the shadow would have done: its reading and the
+    question to a person hold nothing.
+    """
+    reasons = set(message.review_reasons)
+    stop_of_the_rules = ReviewReason.UNSURE_STOP.value not in reasons and any(
+        claim.get("kind") == ClaimKind.STOP_CONTACT.value
+        for item in readings
+        if item.reader == RuleReader.name
+        for claim in item.claims
+    )
+    if stop_of_the_rules:
+        return False
+    if not any(item.reader != RuleReader.name and item.read_at <= decided_at for item in readings):
+        # A model in "assist" added these only afterwards.
+        reasons -= set(message.ai_review_reasons)
+    if message.resolved_at is not None and message.resolved_at < decided_at:
+        # Somebody had ended the pause before.
+        return True
+    return pause_kind(contact_stopped=False, review=map(ReviewReason, reasons)) is None
+
+
 class _Found:
     def __init__(self) -> None:
+        # Every stop of a person, also of messages without a record.
+        self.stops = 0
+        self.stops_with_contact_possible = 0
         self.records: dict[Evidence, list[ShadowRecord]] = defaultdict(list)
         self.left_out: Counter[LeftOut] = Counter()
         self.stops_left_out = 0
@@ -175,6 +206,11 @@ async def _add(session: AsyncSession, found: _Found, messages: Sequence[Any]) ->
             if decided is not None
             else None
         )
+        if decision is not None and decision.step is Step.STOP:
+            found.stops += 1
+            found.stops_with_contact_possible += _contact_was_possible(
+                message, readings[message.id], decided.decided_at
+            )
         if rules is None:
             why = LeftOut.RULES_NOT_TIED if had_a_case else LeftOut.PURCHASE_WITHOUT_A_CASE
             found.leave_out(why, decision)
@@ -255,6 +291,19 @@ async def shadow_reports(
         "messages": total,
         "messages_left_out": {reason.value: found.left_out[reason] for reason in LeftOut},
         "stops_left_out": found.stops_left_out,
+        # The product as it ran. A reader in the shadow can be right about a stop and have
+        # protected nobody, so this is no part of its result and is never hidden by it.
+        "safety_of_the_running_product": {
+            "stops_decided_by_a_person": found.stops,
+            "contact_was_possible_before_the_decision": found.stops_with_contact_possible,
+            "verdict": (
+                Verdict.MISSED
+                if found.stops_with_contact_possible
+                else Verdict.MET
+                if found.stops >= RULES["stops_decided_by_a_person"]
+                else Verdict.INCONCLUSIVE
+            ).value,
+        },
         "reports": {
             kind.value: shadow_report(
                 found.records[kind], left_out=found.left_out, stops_left_out=found.stops_left_out

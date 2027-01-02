@@ -216,6 +216,8 @@ def _against_people(records: Sequence[ShadowRecord]) -> dict[str, Any]:
             "model": among(lambda r, p: r.model is not None and r.model.step is p.step),
         },
         "stops_missed": among(lambda r, p: _missed_stop(r), lambda r, p: p.step is Step.STOP),
+        # All three say what would have followed if this reader had counted. In the shadow it holds
+        # nothing: what really happened stands in ``safety_of_the_running_product``.
         # Each stop stands in exactly one of these and the line above. Contained is safe and is no
         # success of the model: it did not see the stop, and a person or the rules held contact.
         "stops_detected_by_the_model": among(

@@ -22,6 +22,11 @@ to everybody** ([`claim_links.py`](../../../app/domain/purchase_investigation/cl
 `rules_today` against `rules_with_links` shows what the new code is worth without AI. The people show how much any reader
 could gain. A test holds that the same understanding gives the same answer in each arm, whoever read it.
 
+**Changed before any message was compared (1 January 2027, T-190):** the product now asks a person about a payment whose money went back,
+and the experiment follows it. In the 21 stories with returned money `rules_today` says "a person" and no longer "nothing" when the
+customer writes about a payment. The arms with links said so already. So `rules_today` became a stronger rival, and no gate changed.
+The stories hold no open or unclear refund, so this experiment does not cover that.
+
 ## 2. The cases
 
 132 stories, 44 in each of English, Hindi and Hinglish, 13 payment situations and 9 wishes of a customer

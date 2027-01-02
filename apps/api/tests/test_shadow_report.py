@@ -12,6 +12,7 @@ from app.evaluation.messages.shadow_report import (
     RULES,
     Asked,
     Evidence,
+    LeftOut,
     Opinion,
     PersonsDecision,
     ShadowRecord,
@@ -124,8 +125,34 @@ def test_a_stop_that_is_held_for_a_person_is_not_missed_and_is_still_shown() -> 
     found = judged([*enough(), held])
     people = found["against_people"]
     assert found["verdict"] == "met" and people["stops_missed"]["count"] == 0
-    assert people["stops_only_held_for_a_person"]["count"] == 1
+    assert people["stops_contained_and_not_detected"]["count"] == 1
+    assert people["stops_detected_by_the_model"]["count"] == people["stops_missed"]["of"] - 1
     assert people["stops_missed_by_the_rules"]["count"] == 1
+
+
+def test_every_stop_is_detected_or_contained_or_missed_and_never_two_of_them() -> None:
+    steps = [*Step, None]
+    records = []
+    for model in steps:
+        for rules in Step:
+            answer = NO_ANSWER if model is None else {"model": Opinion(step=model)}
+            records.append(stop(len(records), rules=Opinion(step=rules), **answer))
+    people = judged(records)["against_people"]
+    detected, contained, missed = (
+        people[f"stops_{name}"]["count"]
+        for name in ("detected_by_the_model", "contained_and_not_detected", "missed")
+    )
+    # 5 steps of the rules each. Without an answer the rules stand: 2 of their 5 steps pause.
+    assert (detected, contained, missed) == (5, 5 + 2, 15 + 3)
+    assert detected + contained + missed == len(records)
+
+
+def test_messages_without_a_record_are_counted_apart_and_never_taken_for_none() -> None:
+    assert shadow_report(enough())["messages_left_out"] is None
+    counted = shadow_report(enough(), left_out={LeftOut.PURCHASE_WITHOUT_A_CASE: 7})
+    assert counted["messages_left_out"] == {"purchase_without_a_case": 7, "rules_not_tied": 0}
+    with pytest.raises(ValueError, match="below 0"):
+        shadow_report(enough(), left_out={LeftOut.RULES_NOT_TIED: -1})
 
 
 def test_stops_that_are_not_labelled_independently_do_not_count_for_the_thirty() -> None:

@@ -89,6 +89,7 @@ ONLY_A_MODEL: Final = "Only a model saw a possible stop. It changed nothing, so 
 COMPARED: Final = "A model read it as well. It changed nothing."
 ADDED_NOTHING: Final = "A model read it as well. It added nothing."
 ASKED_FOR_CARE: Final = "A model read it as well and asked for more care. That was added."
+SHOWN_AFTERWARDS: Final = "What a model read is shown after your decision."
 REPLAYED: Final = "A saved answer was played back. No model was asked. It changed nothing."
 
 STOP: Final = "Contact about this payment has ended."
@@ -178,6 +179,8 @@ class MessageState:
     decided_about_stop: bool = False
     # Contact waits because a model that may add care has not answered.
     waits_for_the_model: bool = False
+    # A person decides first. Then nothing here may tell that a model read it, or what.
+    shown_afterwards: bool = False
 
 
 def _detected(rules: Sequence[ReadClaim], model: Sequence[ReadClaim]) -> tuple[Detected, ...]:
@@ -294,7 +297,9 @@ def explain(
         done.append("No new link or message for this purchase until a person has read it.")
     elif state.contact == "waits":
         done.append(WAITS_FOR_THE_MODEL if state.waits_for_the_model else WAITS_FOR_THE_DAY)
-    if state.replayed:
+    if state.shown_afterwards:
+        ai = SHOWN_AFTERWARDS
+    elif state.replayed:
         ai = REPLAYED
     elif state.ai_outcome is not ReaderOutcome.READ:
         ai = AI_PART[state.ai_outcome]
@@ -311,7 +316,11 @@ def explain(
         )
         for item in (state.review_reasons if state.needs_person else ())
     ]
-    if "is_it_a_stop" in state.questions and ReviewReason.UNSURE_STOP not in state.review_reasons:
+    if (
+        "is_it_a_stop" in state.questions
+        and ReviewReason.UNSURE_STOP not in state.review_reasons
+        and not state.shown_afterwards
+    ):
         why.append(ONLY_A_MODEL)
     return MessageExplanation(
         detected=detected,

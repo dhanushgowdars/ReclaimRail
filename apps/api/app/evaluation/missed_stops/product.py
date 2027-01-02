@@ -23,6 +23,7 @@ from app.domain.customer_messages.baseline import RuleReader
 from app.domain.customer_messages.claims import PauseKind, ReviewReason, pause_kind
 from app.evaluation.guard.pairs import counted
 from app.evaluation.missed_stops.hearing import Heard
+from app.services.blind_messages import blind
 from app.services.noticed_stop_service import list_noticed_stops
 
 # More than this is not listed. The report then says that its counts are too small.
@@ -69,6 +70,8 @@ async def count_in_product(
     }
     noticed = await list_noticed_stops(session, open_only=True, now=until, limit=MOST_OPEN)
     open_ids = [item.message_id for item in noticed if item.message_id in messages]
+    # What a model saw in these is shown, and counted, after a person has decided.
+    waiting = set(await session.scalars(select(CustomerMessage.id).where(*of_the_time, blind())))
     languages: dict[UUID, str] = {}
     read_by_a_model: set[UUID] = set()
     for message_id, reader, outcome, spoken in await session.execute(
@@ -83,7 +86,7 @@ async def count_in_product(
     ):
         if reader == RuleReader.name:
             languages[message_id] = "+".join(sorted(spoken)) or "not_known"
-        elif outcome != "failed":
+        elif outcome != "failed" and message_id not in waiting:
             read_by_a_model.add(message_id)
 
     def part(ids: Sequence[UUID]) -> dict[str, Any]:
@@ -103,6 +106,7 @@ async def count_in_product(
             "of_those_waited_for_another_reason": meanwhile[Heard.WAITS_FOR_A_PERSON],
             "noticed_wrongly": said["no_stop"],
             "noticed_and_not_decided": sum(i in open_set for i in ids),
+            "counted_after_a_person_decides": sum(i in waiting for i in ids),
             "purchases_with_such_a_stop": len({messages[i][0] for i in confirmed}),
             # Only of the stops that somebody saw. With the unseen ones the shares can be larger
             # or smaller. The counts can only be larger.

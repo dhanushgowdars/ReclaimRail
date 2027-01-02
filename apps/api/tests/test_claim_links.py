@@ -76,7 +76,10 @@ def test_only_the_record_uses_the_links() -> None:
     }
     assert _users_of("message_shadow") == {
         "db/models/__init__.py",
+        "services/blind_messages.py",
+        "services/message_decision_service.py",
         "services/message_link_store.py",
+        "services/message_question.py",
     }
     assert _users_of("message_link_store") == {
         "services/customer_message_ai_service.py",

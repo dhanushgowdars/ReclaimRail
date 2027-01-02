@@ -9,7 +9,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import case, select
+from sqlalchemy import case, or_, select
 
 from app.api.reviewer_access import require_reviewer_access
 from app.api.routes.approval_notices import SessionFactoryDependency
@@ -27,6 +27,7 @@ from app.domain.promises.promise import Promise, PromiseState
 from app.evaluation.missed_stops.__main__ import saved_results
 from app.evaluation.missed_stops.product import count_in_product
 from app.services.ai_part_runtime import ceiling_of, has_use_of, installed_reader
+from app.services.blind_messages import HIDDEN_REASON, blind, is_blind
 from app.services.customer_message_ai_modes import (
     AIModes,
     ModeConflictError,
@@ -73,18 +74,21 @@ class PromiseListResponse(BaseModel):
     promises: list[PromiseResponse]
 
 
-def _promise(promise: Promise, text: str | None) -> PromiseResponse:
+def _promise(promise: Promise, text: str | None, *, blind: bool) -> PromiseResponse:
+    # Readings can be why it waits, and the day can be theirs.
+    hidden = blind and promise.state is PromiseState.NEEDS_PERSON
     return PromiseResponse(
         promise_id=promise.promise_id,
         account_id=promise.account_id,
         purchase_id=promise.purchase_id,
         message_id=promise.message_id,
         state=promise.state.value,
-        reason=promise.reason.value,
-        day=promise.day,
-        due_at=promise.due_at,
+        reason=HIDDEN_REASON if hidden else promise.reason.value,
+        day=None if hidden else promise.day,
+        due_at=None if hidden else promise.due_at,
         holds_contact=promise.holds,
-        noticed=promise.noticed.value if promise.noticed is not None else None,
+        # Shown after a person has decided about the message.
+        noticed=promise.noticed.value if promise.noticed is not None and not blind else None,
         text=text,
         sent_at=promise.sent_at,
         created_at=promise.created_at,
@@ -105,12 +109,15 @@ async def get_promises(
     open_only: bool = True,
     limit: Limit = 50,
 ) -> PromiseListResponse:
+    hidden = blind()
     query = (
-        select(PaymentPromiseRecord, CustomerMessage.text, CustomerMessage.text_expires_at)
+        select(PaymentPromiseRecord, CustomerMessage.text, CustomerMessage.text_expires_at, hidden)
         .join(CustomerMessage, CustomerMessage.id == PaymentPromiseRecord.message_id)
+        # Only a model read this day, so the day itself would tell.
+        .where(or_(~hidden, PaymentPromiseRecord.state != PromiseState.PROPOSED.value))
         .order_by(
             # A noticed stop, dispute or payment first: it is what must not wait.
-            case((PaymentPromiseRecord.noticed.is_not(None), 0), else_=1),
+            case((PaymentPromiseRecord.noticed.is_not(None) & ~hidden, 0), else_=1),
             PaymentPromiseRecord.created_at,
             PaymentPromiseRecord.promise_id,
         )
@@ -122,8 +129,8 @@ async def get_promises(
     return PromiseListResponse(
         enabled=settings.payment_promises_enabled,
         promises=[
-            _promise(promise_of(row), text if until > now else None)
-            for row, text, until in (await session.execute(query)).tuples()
+            _promise(promise_of(row), text if until > now else None, blind=is_hidden)
+            for row, text, until, is_hidden in (await session.execute(query)).tuples()
         ],
     )
 
@@ -166,7 +173,9 @@ async def decide_promise(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
     if not promise.holds:
         await look_at_the_case_now(sessions, purchase_id=promise.purchase_id, now=datetime.now(UTC))
-    return _promise(promise, None)
+    async with sessions() as session:
+        is_hidden = await is_blind(session, promise.message_id)
+    return _promise(promise, None, blind=is_hidden)
 
 
 # --- Stops that only a reading noticed. ---------------------------------------------------------

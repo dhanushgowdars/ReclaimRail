@@ -260,6 +260,9 @@ class Settings(BaseSettings):
     # Keep which payment each reading of a customer's message means, for comparing readers (AR-17).
     # It changes no pause, permission, plan or message.
     customer_message_links_enabled: bool = False
+    # Ask a person about each marked message and one in ten others, and show what a model without
+    # an effect read only after the first answer. Being asked about holds nothing back.
+    customer_message_decisions_enabled: bool = False
     # How long a customer can use an address. A start value that nobody has measured.
     original_order_address_minutes: int = Field(default=60, ge=5, le=24 * 60)
     # So much of that time must be left when a customer is written to (the owner, DEC-279). Not

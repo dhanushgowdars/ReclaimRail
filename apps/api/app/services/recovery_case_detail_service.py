@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
@@ -21,6 +22,12 @@ from app.db.models.recovery import (
     RecoveryCase,
 )
 from app.db.models.recovery_outcome import RecoveryOutcome
+from app.domain.customer_messages.ai_modes import AIMode
+from app.services.blind_messages import (
+    COMPARED_EVENT,
+    HIDDEN_EVENT,
+    blind_messages_of_case,
+)
 from app.services.decision_source import DecisionSource, investigation_source, plan_source
 from app.services.recovery_ai_trace import RecoveryAiTrace, build_recovery_ai_trace
 from app.services.recovery_audit import (
@@ -509,7 +516,10 @@ def build_audit_chain_summary(
     *,
     entries: tuple[RecoveryAuditChainEntry, ...],
     verification: RecoveryAuditVerification,
+    blind: Collection[UUID] = (),
 ) -> RecoveryAuditChainSummary:
+    """``blind``: messages about which a person decides before a model's reading is shown."""
+    hidden = {str(item) for item in blind}
     timeline_entries = entries[:MAX_AUDIT_EVENTS]
 
     def event_string(entry: RecoveryAuditChainEntry, key: str) -> str | None:
@@ -526,7 +536,13 @@ def build_audit_chain_summary(
         events=tuple(
             RecoveryAuditEventSummary(
                 sequence_number=entry.sequence_number,
-                event_type=entry.event_type,
+                event_type=(
+                    HIDDEN_EVENT
+                    if entry.event_type == COMPARED_EVENT
+                    and entry.event_data.get("mode") != AIMode.ASSIST.value
+                    and entry.event_data.get("message_id") in hidden
+                    else entry.event_type
+                ),
                 actor_type=entry.actor_type,
                 recovery_action_id=entry.recovery_action_id,
                 previous_event_hash=entry.previous_event_hash,
@@ -758,5 +774,6 @@ async def load_recovery_case_detail(
         audit_chain=build_audit_chain_summary(
             entries=audit_entries,
             verification=audit_verification,
+            blind=await blind_messages_of_case(session, recovery_case_id),
         ),
     )

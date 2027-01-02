@@ -81,6 +81,7 @@ async def test_the_product_counts_a_lower_bound_and_says_what_it_cannot_see(shop
         "of_those_waited_for_another_reason": 0,
         "noticed_wrongly": 1,
         "noticed_and_not_decided": 1,
+        "counted_after_a_person_decides": 0,
         "purchases_with_such_a_stop": 1,
         "seen_by": {"a-model/1": 2},
         "complete": True,

@@ -16,6 +16,8 @@ from app.api.routes.recovery_approvals import OperatorTokenHeader, require_opera
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session, get_session_factory
 from app.domain.customer_messages.ai_modes import AIMode, ReaderOutcome
+from app.domain.customer_messages.claims import ClaimKind
+from app.domain.purchase_investigation.message_step import Step
 from app.services.customer_message_limits import limits_from
 from app.services.customer_message_service import (
     AskedMessages,
@@ -29,6 +31,14 @@ from app.services.customer_message_service import (
     ingest_customer_message,
     list_customer_messages,
     resolve_customer_message,
+)
+from app.services.message_decision_service import (
+    DecisionOrderError,
+    PaymentAnswer,
+    PersonsAnswer,
+    decide,
+    list_undecided,
+    open_message,
 )
 from app.services.promise_runtime import consider_message
 
@@ -278,7 +288,9 @@ class CustomerMessageResponse(_View):
     pause_escalated_at: datetime | None
     ai_review_reasons: list[str]
     ai_comparison: AIComparisonResponse | None
-    ai_outcome: ReaderOutcome
+    # Null: hidden until a person has decided about the message.
+    ai_outcome: ReaderOutcome | None
+    shown_after_the_decision: str | None
     needs_person: bool
     person_decides: list[OpenDecisionResponse]
     # As far as this message goes. Every other rule about contact still counts.
@@ -375,3 +387,148 @@ async def resolve_message(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
         ) from error
+
+
+# --- A person decides before they see what a model read. -----------------------------------------
+
+
+class PaymentChoiceResponse(_View):
+    payment_id: str
+    truth: str | None
+    amount_minor: int
+
+
+class MessageDecisionResponse(_View):
+    number: int
+    meant: list[ClaimKind]
+    payment_answer: PaymentAnswer
+    payment_id: str | None
+    step: Step
+    saw_the_model_first: bool
+    decided_by: str
+    decided_at: datetime
+
+
+class OpenedMessageResponse(_View):
+    message: CustomerMessageResponse
+    opened_at: datetime
+    opened_by: str
+    payments: list[PaymentChoiceResponse]
+    decisions: list[MessageDecisionResponse]
+
+
+class UndecidedListResponse(BaseModel):
+    """Being asked about holds nothing back. A reading alone changes nothing either."""
+
+    asks_people: bool
+    messages: list[CustomerMessageResponse]
+    total_count: int = Field(ge=0)
+    limit: int = Field(ge=1, le=100)
+    offset: int = Field(ge=0, le=MAXIMUM_OFFSET)
+
+
+class OpenMessageRequest(BaseModel):
+    operator_id: str = Field(min_length=1, max_length=128)
+
+
+class DecideMessageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operator_id: str = Field(min_length=1, max_length=128)
+    # Empty: none of these meanings.
+    meant: list[ClaimKind] = Field(max_length=len(ClaimKind))
+    payment_answer: PaymentAnswer
+    payment_id: str | None = Field(default=None, min_length=1, max_length=64)
+    step: Step
+
+
+@operator_router.get(
+    "/undecided",
+    response_model=UndecidedListResponse,
+    summary="Messages a person was asked about and has not decided. Listing is not opening",
+    dependencies=[Depends(require_reviewer_access)],
+)
+async def get_undecided_messages(
+    session: DatabaseSessionDependency,
+    settings: SettingsDependency,
+    account_id: ShopQuery = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=MAXIMUM_OFFSET)] = 0,
+) -> UndecidedListResponse:
+    views, total = await list_undecided(
+        session, account_id=account_id, viewed_at=datetime.now(UTC), limit=limit, offset=offset
+    )
+    return UndecidedListResponse(
+        asks_people=settings.customer_message_decisions_enabled,
+        messages=[CustomerMessageResponse.model_validate(view) for view in views],
+        total_count=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@operator_router.post(
+    "/{message_id}/open",
+    response_model=OpenedMessageResponse,
+    summary="Open a message to decide about it. The first opening counts",
+)
+async def open_for_decision(
+    message_id: UUID,
+    request: OpenMessageRequest,
+    session: DatabaseSessionDependency,
+    settings: SettingsDependency,
+    access_token: OperatorTokenHeader = None,
+) -> OpenedMessageResponse:
+    require_operator_access(settings, access_token)
+    try:
+        async with session.begin():
+            opened = await open_message(
+                session,
+                message_id=message_id,
+                operator_id=request.operator_id,
+                now=datetime.now(UTC),
+            )
+            return OpenedMessageResponse.model_validate(opened)
+    except LookupError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Customer message not found") from error
+    except DecisionOrderError as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
+
+
+@operator_router.post(
+    "/{message_id}/decision",
+    response_model=MessageDecisionResponse,
+    summary="Say what the customer means. Only 'stop' has an effect, and it takes effect at once",
+)
+async def decide_about_message(
+    message_id: UUID,
+    request: DecideMessageRequest,
+    session: DatabaseSessionDependency,
+    settings: SettingsDependency,
+    access_token: OperatorTokenHeader = None,
+) -> MessageDecisionResponse:
+    require_operator_access(settings, access_token)
+    try:
+        answer = PersonsAnswer(
+            meant=tuple(request.meant),
+            payment_answer=request.payment_answer,
+            payment_id=request.payment_id,
+            step=request.step,
+        )
+        async with session.begin():
+            decision = await decide(
+                session,
+                message_id=message_id,
+                answer=answer,
+                operator_id=request.operator_id,
+                now=datetime.now(UTC),
+            )
+            return MessageDecisionResponse.model_validate(decision)
+    except LookupError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Customer message not found") from error
+    except DecisionOrderError as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error

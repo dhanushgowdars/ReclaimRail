@@ -48,7 +48,7 @@ A package goes through eight steps. **Each is its own column, and none stands in
 | Package | Session | State | Waits for | Needs | Own yes | Designed | Built | Joined | Tested | End to end | Active | Independent | Production | Branch or pull request; commit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **W0.1** The plan is reviewed and merged | O | in review | owner: reads and merges | - | OD-1, OD-2 | yes | built | n/a | n/a | n/a | n/a | open | n/a | [88](https://github.com/dhanushgowdars/ReclaimRail/pull/88) |
-| **W0.2** Open work is joined | A | in review | the merge of this plan, which holds the lines of A about 87 | - | - | yes | built | part | TEST | n/a | off | open | no | [87](https://github.com/dhanushgowdars/ReclaimRail/pull/87) merged, `8a3038a`; its lines in the documents: [88](https://github.com/dhanushgowdars/ReclaimRail/pull/88) |
+| **W0.2** Open work is joined | A | in review | the merge of this plan, which holds the lines of A about 87; then a green run on `main` | - | - | yes | built | part | TEST | n/a | off | open | no | [87](https://github.com/dhanushgowdars/ReclaimRail/pull/87) merged, `8a3038a`; its lines in the documents: [88](https://github.com/dhanushgowdars/ReclaimRail/pull/88) |
 | **W0.3** Contract window | A | ready | nothing | W0.1 | - | none | none | none | none | n/a | n/a | open | no | - |
 
 ## Phase 1: Money, backend, safety, reliability

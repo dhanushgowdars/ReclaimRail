@@ -3457,3 +3457,12 @@ Owner's merge of [87](https://github.com/dhanushgowdars/ReclaimRail/pull/87), 2 
 - **Session B reports** for `0bd0dc3`: 78 tests of the report and the decisions, 665 that read the source code, 157 of the rules, links and guards; lint and types clean. GitHub Actions on `0bd0dc3`: 28 checks passed.
 - **GitHub Actions on `main` at `8a3038a`:** run [53281695698](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/53281695698). The job "Containers" failed: Docker Hub answered 502 while the PostgreSQL image was loaded, before anything of ours ran. The other jobs were still running when this was written. So `main` is not confirmed as green yet; its content is that of `0bd0dc3`.
 - **Not run:** a model, a provider, Razorpay, a message, the product. No gate has passed and EFF-07 stays open.
+
+## 2 January 2027: the plan in its final form (session C)
+
+**Start:** owner, 2 January 2027: direction approved, last corrections, no new audit (`DEC-319`). Base: `main` at `8a3038a`, with [87](https://github.com/dhanushgowdars/ReclaimRail/pull/87) and the lines of session A (`4b10c8e`) brought in by normal merges. The numbers of the entry above are those of the first version.
+
+- **Found in the plan and corrected:** the release did not wait for 26 packages, so they could have been left out unseen; now it waits for every one except three with a reason (W4.10, W8.3, W8.5). "Ready" did not mean that work can start. Infrastructure had three different starts; now it opens after W1.5, the frontend after W1.5 and W1.9. W6.4 had a need that it does not have. The pause for a stop is its own package (W2.12), so a no to OD-8 stops neither the tests nor the shadow. The tables of phase 2 are two batches. Most of the last two points come from session A.
+- **87 checked against `DEC-318`** with a throwaway test through the real services, a stand-in for the model and a local database: on `3df47f9` three of eight cases failed (an influenced answer counted as independent); on `0bd0dc3`, with three more cases, all eleven are as the rule says. TEST; the throwaway test is not in the repository, the tests of session B are.
+- **Checked:** `check_plan.py` passed: 70 packages, 352 requirement IDs (345 with a package, 7 deferred by the owner). New in it: states of the tracker, the release, files that change hands, needs in the prompts, one opening of wave 2. Seven more errors put into a copy were all found.
+- **Not run:** the suite of the product here, a model, Razorpay, a simulation, a message. No rule, setting or switch changed.

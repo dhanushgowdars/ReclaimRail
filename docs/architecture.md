@@ -1,5 +1,7 @@
 # ReclaimRail System Architecture
 
+> **Note of 2 January 2027.** This page is the first design and is partly behind the product. Two things are different today: no AI planner takes part in a normal recovery (rules decide, each AI part is off behind its gates), and no correlation number follows an event through all workers yet (T-213). What is true stands in [`contracts.md`](contracts.md) and [`INVARIANTS.md`](INVARIANTS.md). The page is rewritten in package W8.2.
+
 ## 1. Purpose
 
 ReclaimRail is an incident-aware payment recovery control plane for Razorpay merchants.

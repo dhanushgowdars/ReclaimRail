@@ -30,6 +30,17 @@ Nothing here is authorized. Moving an item back needs an owner decision in
 | Hinglish voice | OP-11 | consent, cost and outside accounts |
 | Second payment provider | OP-12 | only the interface is prepared. Until one works, say "designed for", never "works with" |
 
+## Asked about again on 2 January 2027
+
+Nothing in this file moved. The plan asks the owner about two of its items:
+
+| Item | Question |
+| --- | --- |
+| Setup of a shop by itself; several shops | the owner named both as scope. The guided check for one shop is package W7.3. Several shops, without sign-in through Razorpay, wait for OD-19 |
+| Ask the shop right before the first message; retry of a link that never arrived | stay here |
+
+F-35, P19-09 and OP-08 to OP-12 stay deferred. Their strongest way back stands in part 8.25 of the [audit](research/roadmap-reconciliation-2027-01-02/RECLAIMRAIL-FULL-ROADMAP-RECONCILIATION.md).
+
 ## Moved back into active work
 
 | Feature | Original ID | Moved |

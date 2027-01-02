@@ -3436,3 +3436,13 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 - **A stop that only a model in `shadow` saw, followed to the sending** (T-200). A throwaway test outside the repository, on `873c38a` and on `2a7b188`: 12 and 14 stories, the same results on both. In `shadow` the first message and the reminder left, with the questions to people off and on; in `assist` none left. So P4 made nothing worse. Also seen in `assist`: a message that arrives during the last look at Razorpay holds (0 sent); the same words under a new ID wait by themselves after "harmless" about the first; the reviewer sees the reading at once, and their answer counts as not independent; "go on" releases nothing, "harmless" does. One probe failed first because it was set up wrongly. TEST, simulated Razorpay, prepared answers.
 - **How many known messages a pause could hold:** `heard_by_rules` over both known sets and the 60 pairs. Of 203 messages without a stop contact goes on for 4, of 44 clear stops for none, of the 120 of the pairs for none. A first count of mine was wrong, because it left out the claims; it was not used.
 - The proposal: `STOP-PROTECTION-PROPOSAL.md`. No code, setting, gate or rule changed.
+
+## 2 January 2027: the proposed plan to the finished product (session C)
+
+**Start:** owner, 2 January 2027 (`DEC-317`). Base: `main` at `c81ea4a`, with the branches `claude/awesome-brown-yuuv8k` (`bbef3be`, documents) and `research/roadmap-reconciliation` (`2a44860`) brought in by normal merges. Pull request 87 was read and not brought in, because it holds code. All requirement IDs; no ID was removed.
+
+- **Agreed by message** with sessions A and B: who edits what, free numbers, open work. Both said that nothing finished is unpushed.
+- **Written:** "Phases 0 to 8" in the roadmap, the folder `execution/`, AR-22 to AR-33, T-201 to T-213, two corrected sentences in the matrix, a note in `docs/architecture.md`, rules in `AGENTS.md`.
+- **Looked up again in the code of `c81ea4a`:** all thirteen, T-201 to T-213. Each still holds. For T-201: the "recovered" branch checks a second payment, refunds, an ended purchase and a changed amount, but never a dispute.
+- **Checked:** `check_plan.py` passed: 69 packages, 352 requirement IDs (345 with a package, 7 deferred by the owner), 68 open entries of the register, each file with one owner. Eight errors put into a copy (lost requirement, other owner, dropped package, other needs, two owners, dead link, unknown defect, new requirement) were all found. It checks that things are mapped and agree, not that a plan is good.
+- **Not run:** the product, its tests here, a model, Razorpay, a simulation, a message. No rule, setting or switch changed.

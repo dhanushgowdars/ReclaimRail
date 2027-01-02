@@ -57,6 +57,10 @@ Each document has one job. Do not record the same fact in two of them.
 | `docs/product/research/RECLAIMRAIL-FLAGSHIP-SPECIFICATION-2026-12-27.md` | the final specification, adopted as reference for implementation (`DEC-198`). Never edited. **Always read it with its corrections `DEC-200` to `DEC-209`, which win** |
 | `docs/product/research/a4-audit-2026-12-28/` | the audit of A4 with its scripts and raw results, and the trial about changed amounts. Never edited. It approves nothing (`DEC-245`) |
 | `docs/product/TEST-MODE-RUN.md` | the runbook for one Razorpay Test Mode run: steps, what is certain, what must be observed, fallbacks. It records no result |
+| `docs/product/execution/TRACKER.md` | **read it right after this file:** the state of each package of the plan, its owner, branch, blocker and next step |
+| `docs/product/execution/` | the rest of the plan: mapping of every requirement, gaps, feasibility, sessions and owners of files, tests, release, questions for the owner, prompts. Its `README.md` says which fact stands where |
+| `docs/product/research/roadmap-reconciliation-2027-01-02/` | the audit behind the plan. Never edited. It approves nothing |
+| `docs/product/STOP-PROTECTION-PROPOSAL.md` | a proposal, not approved: a pause for a stop that only an AI saw (T-200). It approves nothing |
 | `docs/product/SAME-ORDER-PROOF.md` | plan, limits and result of the same-order proof (M1), and the open questions for Razorpay |
 | `docs/product/ENGINEERING-EVIDENCE.md` | the index of all evidence since Phase 1: results, failed experiments, commits, pull requests, CI runs, raw files. It plans nothing and decides no status |
 
@@ -78,6 +82,21 @@ The order of the open work is the list "Remaining priorities" in `MASTER-ROADMAP
 each priority to its features, requirement IDs and stage. It removes nothing. Inside it,
 "Execution plan M0 to M14" (`DEC-186`) names the milestones and "Final order: four passes" (`DEC-199`) is the current order.
 
+**From the merge of the plan of 2 January 2027 on** (`DEC-317`, `DEC-319`; OD-1 and OD-2 are given by that merge), these rules come before the older ones about order and ownership:
+
+- The order of work is "Phases 0 to 8" in `MASTER-ROADMAP.md`. The lists named above stay as history and as the source of conditions.
+- Every session reads this file and `execution/TRACKER.md` first, then its packages. `execution/SESSIONS.md` says who owns which file, who writes tables, which numbers are free, and what to do after an interruption.
+- A package whose row names no own yes may start when its "Needs" are merged. Do not ask again for what is allowed. Each session edits its own rows in the tracker and its own log `execution/log-<session>.md`; every other governing document stays with session A.
+- "One approved stage only" and "stop for owner review before beginning another stage" (Required workflow, 3 and 12) then mean: one package at a time, and the owner reviews and merges each pull request. No session waits between two packages.
+- **This file is the one set of instructions for every coding agent, Claude Code and Codex alike.** The prompts in `execution/KICKOFF-PROMPTS.md` add the part of each session and replace nothing here.
+- Work on without stopping for routine engineering decisions. While CI runs or another session works, take the next independent part. During work run the focused tests; at a milestone the regression of everything joined; before a merge the full CI is green. No test is removed, skipped or made weaker to get there.
+- Commit and push every finished step, so that an ended session loses nothing. Pull requests have a size that one person can read. Say in writing, before you do it, what you change that others use.
+- **Eight steps are never mixed:** designed, built, joined, tested, seen end to end, active, judged independently, in production (`DEC-319`; words in `execution/TRACKER.md`). A specification, a function that is switched off, a test with stand-ins only, or a reading in shadow is no delivered feature.
+- No second audit and no second plan. A missing detail is decided in the package, and written down.
+- The plan changes only through a shown blocker, new verified evidence, a decision of the owner, or an original requirement that was missing; always with a row in `DECISIONS.md`.
+- **Always its own yes of the owner:** a merge, a rule about money, a request to a model, a call to Razorpay, a real message, a host or a cost, a run on protected purchases, and every switch that acts for real customers.
+- Run `python docs/product/execution/check_plan.py` after every change of the plan, the tracker or the matrix.
+
 **The research phase is closed** (`DEC-198`). Follow the adopted specification and the roadmap. Investigate only a concrete blocker of the task in hand; never
 reopen the whole product, and never write another roadmap.
 
@@ -86,7 +105,7 @@ contract; the documents asked for below stand in their pull request under "For s
 
 **Permanent rules for joining the work** (`DEC-230`, set by the owner):
 
-- Session A alone changes shared migrations, database models, configuration, webhook routing, decision services and the governing documents. Every session stays on its own branch and files.
+- Session A alone changes shared migrations, database models, configuration, webhook routing, decision services and the governing documents (from the merge of the plan on: except a session's own rows in the tracker and its own log). Every session stays on its own branch and files.
 - Every batch records its base commit, dependencies, requirement IDs and changed files.
 - Before a batch is joined, bring in the newest `main` with a normal merge and keep all commits. Solve a conflict by bringing both implementations together, never by taking one side blindly.
 - Compare the shared interfaces and run the required checks on the updated branch. Results of separate branches do not prove that they work together.

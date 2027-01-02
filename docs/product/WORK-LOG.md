@@ -3432,3 +3432,37 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 - **Owner's decision about T-199** (`DEC-315`): the order stays. The list says `effect_of_the_order: none`; two new tests show that standing first writes no stop, before and after a person says that it is none.
 - **P3 and P4 on the new base** (`e1c57f0`): package 3 and `main` at `1830769` brought in; only `PROGRESS.md` needed a hand. Whole backend suite in four parts, both switches off: 1,323 + 3,041 + 1,294 + 1,385 passed, 1 failed. `test_deciding_code_never_names_a_hidden_fact` refused a variable called `hidden` in `recovery_case_detail_service.py`. The variable was renamed, the guard was not touched; that test and those of the case page pass. No model, no Razorpay.
 - **[86](https://github.com/dhanushgowdars/ReclaimRail/pull/86) opened as a draft**, on `main` at `873c38a`, merged without a conflict. 64 focused tests, `alembic check`, `ruff` and `mypy app` pass on it.
+- **[86](https://github.com/dhanushgowdars/ReclaimRail/pull/86) is merged,** `main` at `c81ea4a`. Session B was told that P5 can follow.
+- **A stop that only a model in `shadow` saw, followed to the sending** (T-200). A throwaway test outside the repository, on `873c38a` and on `2a7b188`: 12 and 14 stories, the same results on both. In `shadow` the first message and the reminder left, with the questions to people off and on; in `assist` none left. So P4 made nothing worse. Also seen in `assist`: a message that arrives during the last look at Razorpay holds (0 sent); the same words under a new ID wait by themselves after "harmless" about the first; the reviewer sees the reading at once, and their answer counts as not independent; "go on" releases nothing, "harmless" does. One probe failed first because it was set up wrongly. TEST, simulated Razorpay, prepared answers.
+- **How many known messages a pause could hold:** `heard_by_rules` over both known sets and the 60 pairs. Of 203 messages without a stop contact goes on for 4, of 44 clear stops for none, of the 120 of the pairs for none. A first count of mine was wrong, because it left out the claims; it was not used.
+- The proposal: `STOP-PROTECTION-PROPOSAL.md`. No code, setting, gate or rule changed.
+
+## 2 January 2027: the proposed plan to the finished product (session C)
+
+**Start:** owner, 2 January 2027 (`DEC-317`). Base: `main` at `c81ea4a`, with the branches `claude/awesome-brown-yuuv8k` (`bbef3be`, documents) and `research/roadmap-reconciliation` (`2a44860`) brought in by normal merges. Pull request 87 was read and not brought in, because it holds code. All requirement IDs; no ID was removed.
+
+- **Agreed by message** with sessions A and B: who edits what, free numbers, open work. Both said that nothing finished is unpushed.
+- **Written:** "Phases 0 to 8" in the roadmap, the folder `execution/`, AR-22 to AR-33, T-201 to T-213, two corrected sentences in the matrix, a note in `docs/architecture.md`, rules in `AGENTS.md`.
+- **Looked up again in the code of `c81ea4a`:** all thirteen, T-201 to T-213. Each still holds. For T-201: the "recovered" branch checks a second payment, refunds, an ended purchase and a changed amount, but never a dispute.
+- **Checked:** `check_plan.py` passed: 69 packages, 352 requirement IDs (345 with a package, 7 deferred by the owner), 68 open entries of the register, each file with one owner. Eight errors put into a copy (lost requirement, other owner, dropped package, other needs, two owners, dead link, unknown defect, new requirement) were all found. It checks that things are mapped and agree, not that a plan is good.
+- **Not run:** the product, its tests here, a model, Razorpay, a simulation, a message. No rule, setting or switch changed.
+
+## P5, the report of the shadow, is merged (session A, for session B)
+
+Owner's merge of [87](https://github.com/dhanushgowdars/ReclaimRail/pull/87), 2 January 2027: `main` at `8a3038a`, head `0bd0dc3`, base `c81ea4a`. AR-14, AR-17, EFF-07; T-84, T-199. Kind of evidence: TEST.
+
+- **Built by session B:** `shadow_reports` in `services/shadow_report_service.py`. One shop, one period, from stored rows. It only reads. No migration, setting, worker, dependency or API. `test_claim_links.py` keeps the product from using it.
+- **Faults found before the merge, and corrected there:** influenced answers counted as independent (four cases of session C, one of session A; `DEC-318`); contact counted as possible while a model in `assist` read or had given no answer (session B). `_influenced` in the code of `0bd0dc3` was read by session A; its tests were not run again here.
+- **Limits that stay:** `SHADOW-TABLES.md`, section 7. A reading of another message of the same purchase can be on the page, and where other questions stand can depend on a model. So fewer answers are independent, and 30 stops take longer.
+- **Session B reports** for `0bd0dc3`: 78 tests of the report and the decisions, 665 that read the source code, 157 of the rules, links and guards; lint and types clean. GitHub Actions on `0bd0dc3`: 28 checks passed.
+- **GitHub Actions on `main` at `8a3038a`:** run [53281695698](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/53281695698). The job "Containers" failed: Docker Hub answered 502 while the PostgreSQL image was loaded, before anything of ours ran. The other jobs were still running when this was written. So `main` is not confirmed as green yet; its content is that of `0bd0dc3`.
+- **Not run:** a model, a provider, Razorpay, a message, the product. No gate has passed and EFF-07 stays open.
+
+## 2 January 2027: the plan in its final form (session C)
+
+**Start:** owner, 2 January 2027: direction approved, last corrections, no new audit (`DEC-319`). Base: `main` at `8a3038a`, with [87](https://github.com/dhanushgowdars/ReclaimRail/pull/87) and the lines of session A (`4b10c8e`) brought in by normal merges. The numbers of the entry above are those of the first version.
+
+- **Found in the plan and corrected:** the release did not wait for 26 packages, so they could have been left out unseen; now it waits for every one except three with a reason (W4.10, W8.3, W8.5). "Ready" did not mean that work can start. Infrastructure had three different starts; now it opens after W1.5, the frontend after W1.5 and W1.9. W6.4 had a need that it does not have. The pause for a stop is its own package (W2.12), so a no to OD-8 stops neither the tests nor the shadow. The tables of phase 2 are two batches. Most of the last two points come from session A.
+- **87 checked against `DEC-318`** with a throwaway test through the real services, a stand-in for the model and a local database: on `3df47f9` three of eight cases failed (an influenced answer counted as independent); on `0bd0dc3`, with three more cases, all eleven are as the rule says. TEST; the throwaway test is not in the repository, the tests of session B are.
+- **Checked:** `check_plan.py` passed: 70 packages, 352 requirement IDs (345 with a package, 7 deferred by the owner). New in it: states of the tracker, the release, files that change hands, needs in the prompts, one opening of wave 2. Seven more errors put into a copy were all found.
+- **Not run:** the suite of the product here, a model, Razorpay, a simulation, a message. No rule, setting or switch changed.

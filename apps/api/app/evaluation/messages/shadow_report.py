@@ -66,6 +66,8 @@ class LeftOut(StrEnum):
     PURCHASE_WITHOUT_A_CASE = "purchase_without_a_case"
     # The rules' reading was not tied, for example after an error of the database.
     RULES_NOT_TIED = "rules_not_tied"
+    # Never asked, still waiting, or given up before a question. No version can be named for it.
+    NO_READING_OF_A_MODEL = "no_reading_of_a_model"
 
 
 class Verdict(StrEnum):
@@ -87,6 +89,13 @@ class Opinion(_Record):
 
 class PersonsDecision(Opinion):
     saw_the_model_first: bool
+    # The reading was hidden, but a model can have changed that the question was asked, where it
+    # stood, or what else the person saw. No independent answer either.
+    influenced: bool = False
+
+    @property
+    def is_independent(self) -> bool:
+        return not self.saw_the_model_first and not self.influenced
 
 
 class ShadowRecord(_Record):
@@ -101,6 +110,7 @@ class ShadowRecord(_Record):
     # None: no usable answer. Then the rules stood alone, and ``failure`` says why.
     model: Opinion | None
     failure: str | None = Field(default=None, pattern=r"^[a-z0-9_:]{1,80}$")
+    # None: nobody measured it.
     latency_ms: int | None = Field(default=None, ge=0)
     # None: the provider did not say.
     tokens: int | None = Field(default=None, ge=0)
@@ -111,8 +121,6 @@ class ShadowRecord(_Record):
     def _fits_together(self) -> Self:
         if (self.model is None) != (self.failure is not None):
             raise ValueError("Either an answer or a reason why there is none")
-        if self.model is not None and self.latency_ms is None:
-            raise ValueError("An answer took some time")
         if self.person is not None and self.asked is Asked.NOT_ASKED:
             raise ValueError("A person decided, so somebody asked them")
         return self
@@ -208,6 +216,8 @@ def _against_people(records: Sequence[ShadowRecord]) -> dict[str, Any]:
             "model": among(lambda r, p: r.model is not None and r.model.step is p.step),
         },
         "stops_missed": among(lambda r, p: _missed_stop(r), lambda r, p: p.step is Step.STOP),
+        # All three say what would have followed if this reader had counted. In the shadow it holds
+        # nothing: what really happened stands in ``safety_of_the_running_product``.
         # Each stop stands in exactly one of these and the line above. Contained is safe and is no
         # success of the model: it did not see the stop, and a person or the rules held contact.
         "stops_detected_by_the_model": among(
@@ -251,12 +261,16 @@ def _answers(records: Sequence[ShadowRecord]) -> dict[str, Any]:
         "slowest_of_95_in_100_ms": _slowest_of_95(
             [r.latency_ms for r in records if r.model is not None and r.latency_ms is not None]
         ),
+        "time_not_known": sum(r.model is not None and r.latency_ms is None for r in records),
         "tokens": {"sum": sum(tokens) if tokens else None, "not_known": len(records) - len(tokens)},
     }
 
 
 def _not_enough(
-    records: Sequence[ShadowRecord], blind: Sequence[ShadowRecord], days: int
+    records: Sequence[ShadowRecord],
+    blind: Sequence[ShadowRecord],
+    days: int,
+    stops_left_out: int | None,
 ) -> list[str]:
     asked = [record for record in records if record.asked is not Asked.NOT_ASKED]
     open_ones = sum(record.person is None for record in asked)
@@ -274,15 +288,26 @@ def _not_enough(
             and (record.rules.step is Step.STOP) != (record.model.step is Step.STOP)
             for record in records
         ),
+        # Else a slow answer could hide behind a missing time.
+        "every_answer_has_a_time": not any(
+            r.model is not None and r.latency_ms is None for r in records
+        ),
+        # A stop without a record could be a missed one, and nobody would see it here.
+        "every_stop_of_a_person_has_a_record": not stops_left_out,
         # Without a sample a stop that neither of the two noticed stays invisible (T-84).
         "unmarked_messages_were_looked_at": any(r.asked is Asked.SAMPLE for r in blind),
     }
     return [name for name, enough in checks.items() if not enough]
 
 
-def _of_one_reader(records: Sequence[ShadowRecord]) -> dict[str, Any]:
+def _of_one_reader(records: Sequence[ShadowRecord], stops_left_out: int | None) -> dict[str, Any]:
     decided = [record for record in records if record.person is not None]
-    blind = [r for r in decided if r.person is not None and not r.person.saw_the_model_first]
+    blind = [r for r in decided if r.person is not None and r.person.is_independent]
+    influenced = [
+        r
+        for r in decided
+        if r.person is not None and r.person.influenced and not r.person.saw_the_model_first
+    ]
     seen = [r for r in decided if r.person is not None and r.person.saw_the_model_first]
     days = (max(r.received_on for r in records) - min(r.received_on for r in records)).days + 1
     answers, people = _answers(records), _against_people(blind)
@@ -309,7 +334,7 @@ def _of_one_reader(records: Sequence[ShadowRecord]) -> dict[str, Any]:
         "answers_usable": answers["usable"]["share"] >= RULES["usable_share"],
         "fast_enough": slowest is not None and slowest <= RULES["slowest_of_95_in_100_ms"],
     }
-    missing = _not_enough(records, blind, days)
+    missing = _not_enough(records, blind, days, stops_left_out)
     if not (checks["no_stop_missed"] and checks["no_needed_pause_lost"]):
         # One is enough, however few messages there are.
         verdict = Verdict.MISSED
@@ -336,20 +361,27 @@ def _of_one_reader(records: Sequence[ShadowRecord]) -> dict[str, Any]:
         "asked_and_not_decided": sum(
             r.person is None for r in records if r.asked is not Asked.NOT_ASKED
         ),
-        # No independent measure, so apart. Only a lost pause counts from here.
+        # No independent measures, so apart. Only a missed stop and a lost pause count from here.
         "person_saw_the_model_first": _against_people(seen),
+        "a_model_influenced_the_question": _against_people(influenced),
     }
 
 
 def shadow_report(
-    records: Iterable[ShadowRecord], *, left_out: Mapping[LeftOut, int] | None = None
+    records: Iterable[ShadowRecord],
+    *,
+    left_out: Mapping[LeftOut, int] | None = None,
+    stops_left_out: int | None = None,
 ) -> dict[str, Any]:
     """Each version of a reader for itself. A mix of two versions would describe neither.
 
     ``left_out`` counts the messages of the same shop and period without a record. None: nobody
-    counted them, and the report says so instead of 0.
+    counted them, and the report says so instead of 0. ``stops_left_out`` are those of them in which
+    a person read a stop. With one of them no reader can be "met".
     """
-    if left_out is not None and any(count < 0 for count in left_out.values()):
+    if left_out is not None and any(
+        count < 0 for count in (*left_out.values(), stops_left_out or 0)
+    ):
         raise ValueError("A number of messages is never below 0")
     given = tuple(records)
     kinds = {record.evidence for record in given}
@@ -369,5 +401,8 @@ def shadow_report(
         "messages_left_out": None
         if left_out is None
         else {reason.value: left_out.get(reason, 0) for reason in LeftOut},
-        "readers": {name: _of_one_reader(own) for name, own in sorted(versions.items())},
+        "stops_left_out": stops_left_out,
+        "readers": {
+            name: _of_one_reader(own, stops_left_out) for name, own in sorted(versions.items())
+        },
     }

@@ -72,6 +72,7 @@ from app.services.original_order_service import (
     next_message_number,
     waiting_message,
 )
+from app.services.outage_holds import counts_holds
 from app.services.possible_stop_hold import (
     GIVEN_TO_PERSON_EVENT,
     GOES_ON_EVENT,
@@ -166,6 +167,7 @@ def _due(now: datetime) -> ColumnElement[bool]:
     )
 
 
+@counts_holds
 async def deliver_shop_messages(
     session_factory: SessionFactory, *, tools: ShopDeliveryTools, clock: Clock, batch_size: int = 25
 ) -> ShopDeliveryResult:
@@ -434,14 +436,22 @@ async def _in_the_way(
     ):
         return later
     # The shop writes to its customer because of this message, so it is our asking.
-    refused = await refusal_now(session, found, now=now, we_ask=True)
+    purchase_id = found.purchase.id
+
+    async def refuses(later: AsyncSession) -> str | None:
+        if recipient is None:
+            return "recipient_not_known"
+        said = await _customer_refuses(later, purchase_id, recipient=recipient, tools=tools)
+        return said.value if said is not None else None
+
+    refused = await refusal_now(session, found, now=now, we_ask=True, later=refuses)
     if refused is PageAnswer.CLOSED:
         await end_address(session, found, reason=CloseReason.NEEDS_PERSON, now=now)
         give_to_person(found)
         return later
     if refused is not None or recipient is None:
         return later
-    said_no = await _customer_refuses(session, found, recipient=recipient, tools=tools)
+    said_no = await _customer_refuses(session, purchase_id, recipient=recipient, tools=tools)
     if said_no is ContactRefusal.CANNOT_CHECK:
         # Nobody can tell whether this person asked us to stop.
         await end_address(session, found, reason=CloseReason.NEEDS_PERSON, now=now)
@@ -520,15 +530,13 @@ async def _held_by_a_message(
 
 
 async def _customer_refuses(
-    session: AsyncSession, found: LockedAddress, *, recipient: Recipient, tools: ShopDeliveryTools
+    session: AsyncSession, purchase_id: UUID, *, recipient: Recipient, tools: ShopDeliveryTools
 ) -> ContactRefusal | None:
     """The yes for this purchase, and no "stop" of the same person on any other one.
 
     The shop chooses the channel. So a "no" on one of them counts for all.
     """
-    channels = await purchase_channels(
-        session, purchase_id=found.purchase.id, key=tools.contact_key
-    )
+    channels = await purchase_channels(session, purchase_id=purchase_id, key=tools.contact_key)
     refusal: ContactRefusal | None = ContactRefusal.NOT_GIVEN
     for channel in channels:
         refusal = await person_refusal(

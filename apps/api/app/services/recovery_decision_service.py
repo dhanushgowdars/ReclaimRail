@@ -9,7 +9,7 @@ is not planned a second time.
 import logging
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID
@@ -65,6 +65,13 @@ from app.domain.recovery.intervention import (
     decide_intervention,
     undecidable,
 )
+from app.domain.recovery.models import RecoveryGuardrail
+from app.domain.recovery.outage_holds import (
+    HoldClass,
+    SecondAnswer,
+    rule_that_held,
+    without_outage,
+)
 from app.services.ai_contribution import (
     AIReading,
     InvestigatorWork,
@@ -83,6 +90,7 @@ from app.services.purchase_evidence import (
     PurchaseTooLargeError,
     load_ai_statements,
     load_purchase_state,
+    policy_answers,
 )
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES
 from app.services.recovery_approval_service import (
@@ -352,8 +360,12 @@ async def make_decision(
     approval_threshold_minor: int = DEFAULT_APPROVAL_THRESHOLD_MINOR,
     contact_hours: ContactHoursPolicy | None = None,
     look_again: timedelta = LOOK_AGAIN,
+    no_outage: bool = False,
 ) -> DraftDecision:
-    """Decide from what is stored now. Nothing is written and no provider is asked."""
+    """Decide from what is stored now. Nothing is written and no provider is asked.
+
+    ``no_outage``: as if none was known. Only a count uses it (``outage_holds.py``), never a step.
+    """
     try:
         facts, snapshot = await load_purchase_state(
             session, recovery_case_id=recovery_case_id, as_of=as_of
@@ -365,6 +377,9 @@ async def make_decision(
             else "more_payments_than_can_be_judged"
         )
         return DraftDecision(undecidable(reason, evidence_id=f"case:{recovery_case_id}"))
+    if no_outage:
+        snapshot = without_outage(snapshot)
+        facts = replace(facts, incidents=(), policy=policy_answers(snapshot, as_of=as_of))
     recovery_case = await session.get_one(RecoveryCase, recovery_case_id)
     messages = await _messages(session, facts.purchase_id)
     advice, investigator = await _latest_advice(session, recovery_case_id)
@@ -421,6 +436,57 @@ async def make_decision(
         suggested=suggested,
         readings=readings,
         investigator=investigator,
+    )
+
+
+async def decide_without_outage(
+    session: AsyncSession,
+    *,
+    recovery_case_id: UUID,
+    as_of: datetime,
+    approval_threshold_minor: int,
+    contact_hours: ContactHoursPolicy | None = None,
+) -> SecondAnswer | None:
+    """What the product would do without the outage. None: no outage holds this case back now."""
+    try:
+        facts, _ = await load_purchase_state(
+            session, recovery_case_id=recovery_case_id, as_of=as_of
+        )
+    except (ForeignEvidenceError, PurchaseTooLargeError):
+        return None
+    rule = rule_that_held(
+        [item for answer in (facts.policy or {}).values() for item in answer.guardrails]
+    )
+    if rule is None or facts.money_kept:
+        return None
+    draft = await make_decision(
+        session,
+        recovery_case_id=recovery_case_id,
+        as_of=as_of,
+        approval_threshold_minor=approval_threshold_minor,
+        contact_hours=contact_hours,
+        no_outage=True,
+    )
+    chosen = draft.decision.selected
+    if chosen.intervention in {Intervention.SUGGEST_LINK, Intervention.SUGGEST_MESSAGE}:
+        if chosen.intervention is Intervention.SUGGEST_MESSAGE and contact_hours is not None:
+            # The decision only puts its next look off, and the message waits for the morning.
+            account_id = await session.scalar(
+                select(PaymentAttempt.account_id)
+                .join(RecoveryCase, RecoveryCase.payment_attempt_id == PaymentAttempt.id)
+                .where(RecoveryCase.id == recovery_case_id)
+            )
+            if not contact_hours.of(account_id).is_open(as_of):
+                return SecondAnswer(rule, HoldClass.OTHER_REASON, ("outside_contact_hours",))
+        needed = draft.decision.required_approval
+        return SecondAnswer(
+            rule, HoldClass.AND_PERSON if needed else HoldClass.ONLY_OUTAGE, tuple(needed)
+        )
+    only_a_person = set(chosen.reasons) == {RecoveryGuardrail.AUTOMATIC_AMOUNT_LIMIT.value}
+    return SecondAnswer(
+        rule,
+        HoldClass.AND_PERSON if only_a_person else HoldClass.OTHER_REASON,
+        tuple(chosen.reasons),
     )
 
 

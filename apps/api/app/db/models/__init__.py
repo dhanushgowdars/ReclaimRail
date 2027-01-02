@@ -57,6 +57,7 @@ from app.db.models.original_order import (
     ResumeSession,
     ResumeSessionHint,
 )
+from app.db.models.outage_hold import OutageHold
 from app.db.models.outbox import (
     OutboxMessage,
     OutboxMessageStatus,
@@ -170,6 +171,7 @@ __all__ = [
     "MerchantDelivery",
     "RecoveryCredit",
     "ResumeSession",
+    "OutageHold",
     "ResumeSessionHint",
     "OutboxMessage",
     "OutboxMessageStatus",

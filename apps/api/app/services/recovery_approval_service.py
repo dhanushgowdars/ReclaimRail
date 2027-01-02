@@ -41,6 +41,7 @@ from app.services.link_withdrawal import (
     stop_case,
 )
 from app.services.order_registration_facts import load_registered_orders
+from app.services.outage_holds import HoldPlace, note_refusal
 from app.services.payment_truth_service import canonical_sha256
 from app.services.purchase_report_store import load_shop_standing
 from app.services.purchase_service import TERMINAL_CASE_STATUS_VALUES, lock_purchase_for_attempt
@@ -567,18 +568,25 @@ async def _load_current_approval_state(
             account_id=payment_attempt.account_id,
         ),
     )
-    decision = evaluate_recovery_proposal(
-        snapshot,
-        RecoveryActionProposal(
-            action_type=RecoveryActionType(action.action_type),
-            reason=action.proposal_reason,
-            amount_minor=action.amount_minor,
-            currency=action.currency,
-            channel=RecoveryChannel(action.channel) if action.channel is not None else None,
-            target_payment_method=action.target_payment_method,
-            execute_after=action.execute_after,
-        ),
-        evaluated_at=evaluated_at,
+    proposal = RecoveryActionProposal(
+        action_type=RecoveryActionType(action.action_type),
+        reason=action.proposal_reason,
+        amount_minor=action.amount_minor,
+        currency=action.currency,
+        channel=RecoveryChannel(action.channel) if action.channel is not None else None,
+        target_payment_method=action.target_payment_method,
+        execute_after=action.execute_after,
+    )
+    decision = evaluate_recovery_proposal(snapshot, proposal, evaluated_at=evaluated_at)
+    note_refusal(
+        HoldPlace.APPROVAL,
+        recovery_case_id=recovery_case.id,
+        snapshot=snapshot,
+        proposal=proposal,
+        decision=decision,
+        at=evaluated_at,
+        # Somebody is just saying yes.
+        person_needed=True,
     )
     facts = await load_approval_facts(
         session,

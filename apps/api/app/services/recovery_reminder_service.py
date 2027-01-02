@@ -10,6 +10,7 @@ import asyncio
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from uuid import UUID, uuid4
 
 from sqlalchemy import Select, func, or_, select, update
@@ -41,6 +42,7 @@ from app.domain.recovery import (
     evaluate_recovery_proposal,
 )
 from app.domain.recovery.contact_permission import ContactRefusal
+from app.domain.recovery.outage_holds import HoldClass, SecondAnswer, without_outage
 from app.domain.recovery.reminder import later
 from app.integrations.razorpay.orders import RazorpayOrderProvider
 from app.integrations.razorpay.payment_customers import (
@@ -62,6 +64,7 @@ from app.services.contact_permission_service import (
     Recipient,
     current_contact_refusal,
 )
+from app.services.outage_holds import HoldPlace, counts_holds, note_refusal
 from app.services.outside_collection import lock_against_other_agents
 from app.services.payment_check_service import check_purchase_payments_now
 from app.services.pre_contact_check import (
@@ -262,9 +265,8 @@ async def _load_facts(
     rules = evaluate_recovery_proposal(snapshot, proposal, evaluated_at=now)
     first_message_at = first_message.delivery_started_at or first_message.completed_at
     assert first_message_at is not None
-    decision = decide_reminder(
-        snapshot,
-        rules,
+    decide = partial(
+        decide_reminder,
         first_message_at=first_message_at,
         link_was_sent=(
             link is not None
@@ -279,6 +281,29 @@ async def _load_facts(
             if contact_hours is not None
             else policy
         ),
+    )
+    decision = decide(snapshot, rules)
+
+    def also(answer: SecondAnswer) -> SecondAnswer:
+        """A reminder has times of its own, which the policy does not know."""
+        free = without_outage(snapshot)
+        second = decide(free, evaluate_recovery_proposal(free, proposal, evaluated_at=now))
+        if second.outcome is ReminderOutcome.SEND or second.reason is None:
+            return answer
+        return SecondAnswer(
+            answer.rule, HoldClass.OTHER_REASON, answer.others or (second.reason.value,)
+        )
+
+    note_refusal(
+        HoldPlace.REMINDER,
+        recovery_case_id=recovery_case.id,
+        snapshot=snapshot,
+        proposal=proposal,
+        decision=rules,
+        at=now,
+        # Without a yes after an unclear failure no reminder goes out.
+        needs_a_yes=snapshot.uncertain_failure_until is not None,
+        also=also,
     )
     if decision.reason is ReminderReason.PERMISSION_MISSING and refusal is not None:
         decision = _never(
@@ -538,6 +563,7 @@ async def _send(
     return None, None
 
 
+@counts_holds
 async def run_one_reminder(
     session_factory: SessionFactory,
     *,

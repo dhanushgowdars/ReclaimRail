@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
 from app.db.models.recovery import RecoveryApproval, RecoveryApprovalStatus
+from app.services.outage_holds import counting_holds
 from app.services.recovery_approval_service import (
     RecoveryApprovalConflictError,
     RecoveryApprovalDecision,
@@ -145,7 +146,7 @@ async def decide_recovery_approval_endpoint(
 ) -> RecoveryApprovalDecisionResponse:
     require_operator_access(settings, access_token)
     try:
-        async with session.begin():
+        async with counting_holds(session), session.begin():
             result = await decide_recovery_approval(
                 session,
                 approval_id=approval_id,

@@ -110,6 +110,7 @@
   "test_original_order_recovery_integration.py": 43.9,
   "test_original_order_settings.py": 0.2,
   "test_original_order_storage_integration.py": 19.5,
+  "test_outage_holds_integration.py": 60.0,
   "test_outage_resumption_integration.py": 6.6,
   "test_outage_review_integration.py": 1.6,
   "test_outbox_dispatcher.py": 0.0,

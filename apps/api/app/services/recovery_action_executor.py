@@ -42,6 +42,7 @@ from app.services.link_withdrawal import (
     stop_case,
     withdraw_link_past_deadline,
 )
+from app.services.outage_holds import HoldPlace, counts_holds, note_refusal
 from app.services.outside_collection import lock_against_other_agents
 from app.services.payment_check_service import razorpay_is_being_asked
 from app.services.purchase_service import (
@@ -612,6 +613,17 @@ async def recheck_locked_action(
     action.policy_evaluated_at = decision.evaluated_at
 
     if decision.outcome is not RecoveryPolicyOutcome.ALLOW:
+        note_refusal(
+            HoldPlace.OFFER,
+            recovery_case_id=recovery_case.id,
+            snapshot=snapshot,
+            proposal=proposal,
+            decision=decision,
+            at=executed_at,
+            # A yes that was given already asks nobody again. A step without tries left asks one.
+            person_needed=(approval is None and bool(person_needed_for))
+            or used_execution_attempts(action) >= maximum_attempts,
+        )
         action.status = _policy_status(
             decision.outcome,
         ).value
@@ -1543,6 +1555,7 @@ async def attach_transient_customer_to_payment_link_request(
     )
 
 
+@counts_holds
 async def execute_recovery_payment_link_action(
     session_factory: SessionFactory,
     *,

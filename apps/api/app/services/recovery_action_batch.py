@@ -27,6 +27,7 @@ from app.services.original_order_service import (
     discover_due_original_order_actions,
     make_pay_address,
 )
+from app.services.outage_holds import counts_holds
 from app.services.recovery_action_executor import (
     DEFAULT_ACTION_CLAIM_TIMEOUT,
     DEFAULT_MAXIMUM_EXECUTION_ATTEMPTS,
@@ -246,6 +247,7 @@ async def discover_due_link_search_ids(
     return tuple(result.scalars())
 
 
+@counts_holds
 async def run_recovery_action_batch(
     session_factory: SessionFactory,
     *,

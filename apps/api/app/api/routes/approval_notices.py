@@ -28,6 +28,7 @@ from app.services.approval_notice_service import (
     take_link,
 )
 from app.services.approval_notice_store import StoredNotices
+from app.services.outage_holds import counting_holds
 from app.services.recovery_approval_service import (
     RecoveryApprovalConflictError,
     RecoveryApprovalDecision,
@@ -138,7 +139,7 @@ async def decide_through_notice(
     _allowed(settings, access_token)
 
     async def decide(question: Question) -> RecoveryApprovalDecisionDisposition:
-        async with sessions.begin() as session:
+        async with counting_holds(sessions), sessions.begin() as session:
             result = await decide_recovery_approval(
                 session,
                 approval_id=question.approval_id,

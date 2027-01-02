@@ -55,6 +55,7 @@ from app.services.contact_permission_service import (
 from app.services.decision_intelligence import DecisionIntelligence
 from app.services.link_withdrawal import AMOUNT_CHANGED_REASON
 from app.services.original_order_service import OriginalOrderRules
+from app.services.outage_holds import count_planning
 from app.services.outage_resumption import join_resumption
 from app.services.payment_check_service import check_purchase_payments_now
 from app.services.payment_lab_recovery_service import reschedule_active_incident_wait
@@ -717,6 +718,13 @@ async def run_failed_payment_recovery_batch(
             LOGGER.exception("Could not plan recovery case %s", recovery_case_id)
             failed.append(recovery_case_id)
 
+    await count_planning(
+        session_factory,
+        [*opened, *waiting_case_ids],
+        at=reference_time,
+        approval_threshold_minor=approval_threshold_minor,
+        contact_hours=contact_hours,
+    )
     return FailedPaymentRecoveryBatchResult(
         opened_case_ids=tuple(opened),
         planned_case_ids=tuple(planned),

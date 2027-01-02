@@ -195,7 +195,7 @@ proved with a simulated Razorpay. Provider-backed verification is still pending.
 
 ## Latest checks
 
-**P3 and P4, 2 January 2027** (`DEC-314`). Automated tests, no model asked. 34 new tests in two files and one for the migration. The files that reach the changed code passed here with both switches off, about 880 tests, in parts. With both on, the only failures are tests that expect what is now hidden, or that list which tables may change. The whole suite and GitHub Actions have not run on this branch.
+**P3 and P4, 2 January 2027** (`DEC-314`). Automated tests, no model asked. 34 new tests in two files and one for the migration. The files that reach the changed code passed here with both switches off, about 880 tests, in parts. With both on, the only failures are tests that expect what is now hidden, or that list which tables may change. On `e1c57f0`, joined with package 3 and `main` at `1830769`, the whole backend suite ran once here in four parts: 7,043 passed and 1 failed. The failure was a variable named like a hidden fact of the simulation; it was renamed and that test passes. The suite was not repeated after it. GitHub Actions has not run on this branch.
 
 **Package 3, 2 January 2027** (`DEC-308`). Automated tests with a simulated Razorpay. 52 new tests in the new file and one for the migration. After joining with package 1 and `main` at `361d4a1`, 461 tests of the changed and neighbouring files passed here, in parts. It was joined with `main` at `1830769` (83 and 84) without a conflict; the result for that state is the run of GitHub Actions on the page of the pull request. GitHub Actions: on the page of the pull request.
 

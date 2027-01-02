@@ -107,32 +107,41 @@ def _language(readings: Iterable[CustomerMessageReading]) -> str:
     return "not_known"
 
 
-def _place_told_it(
+def _influenced(
     message: CustomerMessage,
-    because: str | None,
+    request: MessageReviewRequest,
     rules: Sequence[LinkRow] | None,
     models: Sequence[CustomerMessageReading],
+    job: CustomerMessageAIJob | None,
     decided_at: datetime,
 ) -> bool:
-    """Did a model decide where this question stood, or that it was asked at all? (T-199)
+    """Can a model have changed that this was asked, where it stood, or what the person saw?
 
-    The owner keeps a stop that only a model saw at the top of the list. So the place can influence
-    the person, and the answer is no independent one. The sample and what the rules take for a
-    possible stop stand at the top in any case, whatever a model saw.
+    False only if the stored rows show that it did not. To be drawn by chance is not enough: a
+    question that came with the reading of a model is there because of what it found or did not.
     """
-    if because != Asked.MARKED.value or (rules and rules[0].step is Step.STOP):
-        return False
-    of_the_rules = set(message.review_reasons) - set(message.ai_review_reasons)
-    if of_the_rules & set(MAY_BE_A_STOP):
-        return False
-    before = [item for item in models if item.read_at <= decided_at and item.outcome != "failed"]
-    if not of_the_rules:
-        return bool(before)
-    return any(
-        claim.get("kind") == ClaimKind.STOP_CONTACT.value
-        for item in before
-        for claim in item.claims
+    asked_with_the_arrival = request.asked_at == message.received_at and not any(
+        item.read_at <= request.asked_at for item in models
     )
+    if not asked_with_the_arrival:
+        return True
+    if (
+        # People see that contact waits for a model, that it gave no answer, and what it added.
+        (job is not None and job.holds_contact)
+        or message.ai_review_reasons
+        or any(not item.shadow for item in models)
+    ):
+        return True
+    if (
+        request.because == Asked.SAMPLE.value
+        or (rules and rules[0].step is Step.STOP)
+        or set(message.review_reasons) & set(MAY_BE_A_STOP)
+    ):
+        # Its place is fixed on arrival, whatever a model sees.
+        return False
+    # Only a stop that a model saw moves it up. So both places tell what the model read, and to
+    # leave out only the upper one would keep just those in which the model saw no stop.
+    return any(item.read_at <= decided_at for item in models)
 
 
 def _contact_was_possible(
@@ -212,7 +221,7 @@ async def _add(session: AsyncSession, found: _Found, messages: Sequence[Any]) ->
     ):
         links[row.message_id, row.reader, row.reader_version].append(_row(row))
 
-    for message, root_id, had_a_case, because, decided in messages:
+    for message, root_id, had_a_case, request, decided in messages:
         rules = links.get((message.id, RuleReader.name, RuleReader.version))
         models = [item for item in readings[message.id] if item.reader != RuleReader.name]
         decision = (
@@ -221,7 +230,9 @@ async def _add(session: AsyncSession, found: _Found, messages: Sequence[Any]) ->
                 payment_id=decided.payment_id,
                 step=Step(decided.step),
                 saw_the_model_first=decided.saw_the_model_first,
-                place_told_it=_place_told_it(message, because, rules, models, decided.decided_at),
+                influenced=_influenced(
+                    message, request, rules, models, jobs.get(message.id), decided.decided_at
+                ),
             )
             if decided is not None
             else None
@@ -243,7 +254,7 @@ async def _add(session: AsyncSession, found: _Found, messages: Sequence[Any]) ->
             purchase_id=str(root_id),
             received_on=message.received_at.date(),
             language=_language(readings[message.id]),
-            asked=Asked(because) if because is not None else Asked.NOT_ASKED,
+            asked=Asked(request.because) if request is not None else Asked.NOT_ASKED,
             decision=decision,
         )
         for reading in models:
@@ -281,7 +292,7 @@ async def shadow_reports(
     total = 0
     while True:
         query = (
-            select(CustomerMessage, root, had_a_case, MessageReviewRequest.because, MessageDecision)
+            select(CustomerMessage, root, had_a_case, MessageReviewRequest, MessageDecision)
             .join(Purchase, Purchase.id == CustomerMessage.purchase_id)
             .outerjoin(MessageReviewRequest, MessageReviewRequest.message_id == CustomerMessage.id)
             .outerjoin(

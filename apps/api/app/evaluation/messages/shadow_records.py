@@ -29,7 +29,7 @@ class FirstDecision:
     payment_id: str | None
     step: Step
     saw_the_model_first: bool
-    place_told_it: bool = False
+    influenced: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +71,7 @@ def _persons(decision: FirstDecision) -> PersonsDecision:
         payment=decision.payment_id,
         step=decision.step,
         saw_the_model_first=decision.saw_the_model_first,
-        place_told_it=decision.place_told_it,
+        influenced=decision.influenced,
     )
 
 

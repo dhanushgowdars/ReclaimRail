@@ -126,10 +126,17 @@ why contact waits.
 `shadow_reports` in `services/shadow_report_service.py` reads one shop and one period. Nothing in the product calls it.
 
 - Each kind of evidence (rehearsal, saved answers, real model) gets its own report. They are never added together.
-- **Answers whose place told something** (T-199, decided by the owner on 2 January 2027): a stop that only a model saw stands at the top of
-  the list of questions. If a model decided where a question stood, or that it was asked at all, the person's answer stands apart as
-  `place_in_the_list_told_it`. It counts in no measure against people and not for the 30 stops. A missed stop among them still fails.
-- Independent stay the sample and what the rules take for a possible stop. They stand at the top without a model, too.
+- **Answers that a model may have influenced stand apart** as `a_model_influenced_the_question` (T-199, `DEC-315`; made stricter on
+  2 January 2027 after session C had found four cases). They count in no measure against people and not for the 30 stops. A missed stop
+  among them still fails. **To be drawn by chance is not enough.** An answer is independent only if the stored rows show all of this:
+  1. the question was asked in the moment the message came, before any reading of a model. A sample that came with a reading is there
+     only because the model found nothing;
+  2. contact never waited for a model, and no model added a reason or had an effect. People see all of that, also "no answer";
+  3. its place was fixed on arrival: it is in the sample, or the rules found a stop or a possible stop. For a message that the rules marked for
+     another reason, both places tell what the model read, so it counts only if the person decided before the reading;
+  4. no reading was visible before.
+- What this does not cover: a reading of **another** message of the same purchase can be on the page, and where other questions stand can depend
+  on a model. Neither says what a model read in this message.
 - No reader can be "met" while a stop of a person has no record, or while an answer has no measured time.
 - **Seen or asked is not protected.** A reader is judged as if it had counted. In the shadow it holds nothing, and neither does the question
   to a person. So `safety_of_the_running_product` counts every stop of a person for which contact was possible until the decision, also of

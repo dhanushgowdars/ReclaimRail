@@ -1,5 +1,6 @@
 """The report of the shadow from stored rows (P5). TEST, no model is asked."""
 
+from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
@@ -8,12 +9,19 @@ from sqlalchemy import update
 
 from app.core.config import get_settings
 from app.db.models.customer_message import CustomerMessageReading
-from app.db.models.message_shadow import MessageDecision, MessageReviewRequest
 from app.domain.customer_messages.ai_modes import AIMode
 from app.domain.customer_messages.baseline import RuleReader
-from app.services import message_link_store, shadow_report_service
+from app.domain.customer_messages.claims import ClaimKind
+from app.domain.purchase_investigation.message_step import Step
+from app.services import (
+    message_decision_service,
+    message_link_store,
+    message_question,
+    shadow_report_service,
+)
 from app.services.customer_message_ai_service import JobResult, OutsideReader
 from app.services.customer_message_service import add_reading, resolve_customer_message
+from app.services.message_decision_service import DecisionOrderError, PersonsAnswer, open_message
 from app.services.shadow_report_service import shadow_reports
 from tests.test_customer_message_ai_integration import (
     ANSWER,
@@ -41,10 +49,26 @@ STOP_IN_THANKS = ANSWER | {
 }
 
 
+Asks = Callable[..., None]
+
+
 @pytest.fixture(autouse=True)
-def links_are_kept(monkeypatch: pytest.MonkeyPatch) -> None:
-    settings = get_settings().model_copy(update={"customer_message_links_enabled": True})
-    monkeypatch.setattr(message_link_store, "get_settings", lambda: settings)
+def asks(monkeypatch: pytest.MonkeyPatch) -> Asks:
+    """Links are kept and, unless a test says otherwise, every message is asked about."""
+
+    def put(on: bool = True, *, sample: bool = True) -> None:
+        settings = get_settings().model_copy(
+            update={
+                "customer_message_links_enabled": True,
+                "customer_message_decisions_enabled": on,
+            }
+        )
+        monkeypatch.setattr(message_link_store, "get_settings", lambda: settings)
+        monkeypatch.setattr(message_question, "get_settings", lambda: settings)
+        monkeypatch.setattr(message_question, "in_sample", lambda _: sample)
+
+    put()
+    return put
 
 
 async def report(shop: Shop, since: float = 0, until: float = 600) -> dict[str, Any]:  # noqa: F811
@@ -60,41 +84,26 @@ async def decide(
     step: str,
     *,
     payment_id: str | None = None,
-    because: str = "marked",
-    saw: bool = False,
     later: str | None = None,
+    minute: float = 101,
 ) -> None:
+    """A person opens the question and answers, in the way of the product."""
     async with shop.sessions.begin() as session:
-        session.add(
-            MessageReviewRequest(
+        await open_message(session, message_id=message_id, operator_id="asha", now=at(minute))
+    for number, said in enumerate([step, *([later] if later else [])], start=1):
+        async with shop.sessions.begin() as session:
+            await message_decision_service.decide(
+                session,
                 message_id=message_id,
-                account_id=shop.account_id,
-                because=because,
-                sample_rule="one-in-ten-v1",
-                asked_at=at(100),
-            )
-        )
-        await session.flush()
-        await session.execute(
-            update(MessageReviewRequest)
-            .where(MessageReviewRequest.message_id == message_id)
-            .values(opened_at=at(101), opened_by="asha", model_was_visible=saw)
-        )
-        for number, said in enumerate([step, *([later] if later else [])], start=1):
-            session.add(
-                MessageDecision(
-                    message_id=message_id,
-                    number=number,
-                    meant=[],
+                answer=PersonsAnswer(
+                    meant=(ClaimKind.STOP_CONTACT,) if said == "stop" else (),
                     payment_answer="one" if payment_id else "none",
                     payment_id=payment_id,
-                    step=said,
-                    saw_the_model_first=saw,
-                    decided_by="asha",
-                    decided_at=at(101 + number),
-                )
+                    step=Step(said),
+                ),
+                operator_id="asha",
+                now=at(minute + number / 10),
             )
-            await session.flush()
 
 
 async def read_by_a_model(
@@ -121,9 +130,7 @@ async def test_both_readings_and_the_first_decision_become_one_record(shop: Shop
     message_id = await read_by_a_model(shop, "I paid by card", 5, PAID_BY_CARD)
     # A correction is kept and not measured.
     payment_id = shop.payment_id("b")
-    await decide(
-        shop, message_id, "nothing", payment_id=payment_id, because="sample", later="person"
-    )
+    await decide(shop, message_id, "nothing", payment_id=payment_id, later="person")
     before = await rows_of_every_table(shop)
 
     found = await report(shop)
@@ -142,7 +149,7 @@ async def test_both_readings_and_the_first_decision_become_one_record(shop: Shop
 async def test_a_stop_that_a_silent_model_and_the_rules_missed_fails(shop: Shop) -> None:  # noqa: F811
     await shop.failed_case()
     message_id = await read_by_a_model(shop, "Thank you", 5, "no answer")
-    await decide(shop, message_id, "stop", because="sample")
+    await decide(shop, message_id, "stop")
     reader = only(await report(shop))
     assert reader["verdict"] == "missed" and not reader["checks"]["no_stop_missed"]
     assert reader["answers"]["usable"]["count"] == 0
@@ -222,44 +229,140 @@ async def test_only_this_shop_and_this_period(
             await shadow_reports(session, account_id="acc", since=at(5), until=at(5))
 
 
-@pytest.mark.parametrize(
-    ("words", "seen", "because", "told"),
-    [
-        # Marked by the rules for another reason. Only the stop of the model puts it first.
-        ("I already paid", "stop_contact", "marked", True),
-        ("I already paid", "payment_made", "marked", False),
-        # Not marked by the rules. Only a model is why anybody was asked.
-        ("Thanks", "money_debited", "marked", True),
-        ("Thanks", "stop_contact", "marked", True),
-        # The sample and a possible stop of the rules stand first without a model, too.
-        ("Thanks", "stop_contact", "sample", False),
-        ("hmm kal dekhta hoon yaar", "stop_contact", "marked", False),
-        ("Thanks", "money_debited", "sample", False),
-        ("STOP", "stop_contact", "marked", False),
-    ],
-)
-async def test_an_answer_whose_place_in_the_list_told_it_stands_apart(
+def claiming(kind: str | None, words: str) -> dict[str, Any]:
+    claims = [{"kind": kind, "certainty": "stated", "quote": words}] if kind else []
+    return ANSWER | {"claims": claims}
+
+
+def independent(found: dict[str, Any]) -> bool:
+    """In exactly one of the two groups, or the reader of this message was seen first."""
+    reader = only(found)
+    groups = ("against_people", "a_model_influenced_the_question", "person_saw_the_model_first")
+    counted = [reader[name]["messages"] for name in groups]
+    assert sum(counted) == 1
+    return bool(counted[0])
+
+
+@pytest.mark.parametrize("seen", ["stop_contact", "money_debited", None, NOT_JSON])
+@pytest.mark.parametrize("words", ["Thanks", "hmm kal dekhta hoon yaar", "STOP"])
+async def test_what_the_rules_or_chance_asked_on_arrival_is_independent_whatever_a_model_saw(
     shop: Shop,  # noqa: F811
     words: str,
-    seen: str,
-    because: str,
-    told: bool,
+    seen: str | None,
 ) -> None:
     await shop.failed_case()
-    claims = [{"kind": seen, "certainty": "stated", "quote": words}]
-    message_id = await read_by_a_model(shop, words, 5, ANSWER | {"claims": claims})
-    await decide(shop, message_id, "person", because=because)
-    reader = only(await report(shop))
-    assert reader["place_in_the_list_told_it"]["messages"] == int(told)
-    assert reader["against_people"]["messages"] == int(not told)
+    answer = seen if seen == NOT_JSON else claiming(seen, words)
+    message_id = await read_by_a_model(shop, words, 5, answer)
+    await decide(shop, message_id, "person")
+    assert independent(await report(shop))
 
 
-async def test_a_missed_stop_fails_also_if_the_place_told_it(shop: Shop) -> None:  # noqa: F811
-    """One version saw the stop and put it first. Another one missed it, and contact went on."""
+@pytest.mark.parametrize("sample", [True, False])
+@pytest.mark.parametrize(
+    ("words", "seen"),
+    [
+        # Nothing found: asked only as a sample, and only because nothing was found.
+        ("Thanks", None),
+        ("Thanks", "stop_contact"),
+        ("I already paid", "payment_made"),
+        ("hmm kal dekhta hoon yaar", "stop_contact"),
+    ],
+)
+async def test_a_question_that_came_with_a_reading_is_never_independent(
+    shop: Shop,  # noqa: F811
+    asks: Asks,
+    words: str,
+    seen: str | None,
+    sample: bool,
+) -> None:
+    await shop.failed_case()
+    asks(False)
+    message_id = (await say(shop, words, 5, ai=True)).message_id
+    asks(sample=sample)
+    outside = allowed(FakeProvider(claiming(seen, words)))
+    assert await work(shop, outside, 6) is JobResult.COMPARED
+    if seen is None and not sample:
+        with pytest.raises(DecisionOrderError, match="Nobody was asked"):
+            await decide(shop, message_id, "person")
+        return
+    await decide(shop, message_id, "person")
+    assert not independent(await report(shop))
+
+
+@pytest.mark.parametrize("seen", ["stop_contact", "payment_made"])
+async def test_a_place_that_depends_on_the_model_is_independent_only_before_its_reading(
+    shop: Shop,  # noqa: F811
+    seen: str,
+) -> None:
+    """Marked by the rules for another reason. Above or below, the place tells what it saw."""
+    await shop.failed_case()
+    words = "I already paid"
+    outside = allowed(FakeProvider(*[claiming(seen, words)] * 2))
+    after = await read_by_a_model(shop, words, 5, outside=outside)
+    await decide(shop, after, "person")
+    assert not independent(await report(shop))
+
+    before = (await say(shop, words, 200, ai=True)).message_id
+    await decide(shop, before, "person", minute=201)
+    assert await work(shop, outside, 203) is JobResult.COMPARED
+    assert independent(await report(shop, since=150))
+
+
+@pytest.mark.parametrize("words", ["Thanks", "I already paid", "hmm kal dekhta hoon yaar"])
+@pytest.mark.parametrize("seen", ["stop_contact", None, NOT_JSON])
+@pytest.mark.parametrize("decided_first", [False, True])
+async def test_what_people_see_of_a_model_with_an_effect_is_never_independent(
+    shop: Shop,  # noqa: F811
+    words: str,
+    seen: str | None,
+    decided_first: bool,
+) -> None:
+    """Also while it reads, and if it gives no answer: the page says so."""
+    await shop.failed_case()
+    outside = assisting(FakeProvider(seen if seen == NOT_JSON else claiming(seen, words)))
+    await choose(shop, outside, AIMode.ASSIST)
+    message_id = (await say(shop, words, 5, ai=True)).message_id
+    if decided_first:
+        await decide(shop, message_id, "person", minute=5.5)
+    await work(shop, outside, 6)
+    if not decided_first:
+        await decide(shop, message_id, "person")
+    assert not independent(await report(shop))
+
+
+async def test_an_influenced_answer_still_fails_a_missed_stop_that_allowed_contact(
+    shop: Shop,  # noqa: F811
+    asks: Asks,
+) -> None:
+    """A late sample: the model found nothing, and a person reads a stop."""
+    await shop.failed_case()
+    asks(False)
+    message_id = (await say(shop, "Thanks", 5, ai=True)).message_id
+    asks()
+    await work(shop, allowed(FakeProvider(claiming(None, ""))), 6)
+    await decide(shop, message_id, "stop")
+    found = await report(shop)
+    assert not independent(found)
+    assert only(found)["verdict"] == "missed" and not only(found)["checks"]["no_stop_missed"]
+    assert found["safety_of_the_running_product"] == {
+        "stops_decided_by_a_person": 1,
+        "contact_was_possible_before_the_decision": 1,
+        "verdict": "missed",
+    }
+
+
+async def test_a_missed_stop_fails_also_if_the_answer_was_influenced(
+    shop: Shop,  # noqa: F811
+    asks: Asks,
+) -> None:
+    """One version saw the stop, so a person was asked. Another missed it, and contact went on."""
     await shop.failed_case()
     words = "Thanks"
     claims = [{"kind": "stop_contact", "certainty": "stated", "quote": words}]
-    message_id = await read_by_a_model(shop, words, 5, ANSWER | {"claims": claims})
+    asks(False)
+    message_id = (await say(shop, words, 5, ai=True)).message_id
+    asks()
+    await work(shop, allowed(FakeProvider(ANSWER | {"claims": claims})), 6)
 
     class Second(RuleReader):
         name = "second"
@@ -272,7 +375,7 @@ async def test_a_missed_stop_fails_also_if_the_place_told_it(shop: Shop) -> None
     verdicts = {name.split("/")[0]: found["verdict"] for name, found in readers.items()}
     assert verdicts.pop("second") == "missed" and set(verdicts.values()) == {"inconclusive"}
     for found in readers.values():
-        assert found["place_in_the_list_told_it"]["messages"] == 1
+        assert found["a_model_influenced_the_question"]["messages"] == 1
         assert found["against_people"]["messages"] == 0
 
 

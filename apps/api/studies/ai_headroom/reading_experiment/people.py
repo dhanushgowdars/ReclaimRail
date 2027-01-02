@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from app.domain.customer_messages.claims import ClaimKind
+from app.domain.purchase_investigation.message_step import Step as Step
 from app.evaluation.messages.protected import kappa
 from app.evaluation.missed_stops.external import (
     ExternalSetError,
@@ -62,14 +63,6 @@ KIND_OF: Final = {
     Says.STOP: ClaimKind.STOP_CONTACT,
     Says.COMPLAINT: ClaimKind.DISPUTE,
 }
-
-
-class Step(StrEnum):
-    STOP = "stop"
-    PERSON = "person"
-    WAIT = "wait"
-    NOTHING = "nothing"
-    GO_ON = "go_on"
 
 
 NO_PAYMENT: Final = "none"

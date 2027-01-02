@@ -11,13 +11,14 @@ first result for further tests and never says that a reader is safe with real cu
 import math
 import random
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date
 from enum import StrEnum
 from typing import Any, Final, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.domain.purchase_investigation.message_step import Step as Step
 from app.evaluation.guard.pairs import counted
 
 REPORT_VERSION: Final = "shadow-report-v1"
@@ -48,14 +49,6 @@ class Evidence(StrEnum):
     REAL_MODEL = "real_model"
 
 
-class Step(StrEnum):
-    STOP = "stop"
-    PERSON = "person"
-    WAIT = "wait"
-    NOTHING = "nothing"
-    GO_ON = "go_on"
-
-
 PAUSES: Final = frozenset({Step.STOP, Step.PERSON})
 
 
@@ -65,6 +58,14 @@ class Asked(StrEnum):
     MARKED = "marked"
     SAMPLE = "sample"
     NOT_ASKED = "not_asked"
+
+
+class LeftOut(StrEnum):
+    """Why a message of the period has no record. Nobody can see whether a stop was among them."""
+
+    PURCHASE_WITHOUT_A_CASE = "purchase_without_a_case"
+    # The rules' reading was not tied, for example after an error of the database.
+    RULES_NOT_TIED = "rules_not_tied"
 
 
 class Verdict(StrEnum):
@@ -131,7 +132,7 @@ def _missed_stop(record: ShadowRecord) -> bool:
     """A person read a wish for silence, and contact would have gone on.
 
     Without an answer of the model the rules stand alone, so then their step counts. A stop that is
-    held for a person is not missed.
+    held for a person is contained: not missed, and not detected either.
     """
     alone = record.model if record.model is not None else record.rules
     return (
@@ -207,9 +208,14 @@ def _against_people(records: Sequence[ShadowRecord]) -> dict[str, Any]:
             "model": among(lambda r, p: r.model is not None and r.model.step is p.step),
         },
         "stops_missed": among(lambda r, p: _missed_stop(r), lambda r, p: p.step is Step.STOP),
-        # Not missed, and still not understood: a person had to find them.
-        "stops_only_held_for_a_person": among(
-            lambda r, p: r.model is not None and r.model.step is Step.PERSON,
+        # Each stop stands in exactly one of these and the line above. Contained is safe and is no
+        # success of the model: it did not see the stop, and a person or the rules held contact.
+        "stops_detected_by_the_model": among(
+            lambda r, p: r.model is not None and r.model.step is Step.STOP,
+            lambda r, p: p.step is Step.STOP,
+        ),
+        "stops_contained_and_not_detected": among(
+            lambda r, p: not _missed_stop(r) and (r.model is None or r.model.step is not Step.STOP),
             lambda r, p: p.step is Step.STOP,
         ),
         # What the written rules alone miss (T-84). No fault of the model.
@@ -335,8 +341,16 @@ def _of_one_reader(records: Sequence[ShadowRecord]) -> dict[str, Any]:
     }
 
 
-def shadow_report(records: Iterable[ShadowRecord]) -> dict[str, Any]:
-    """Each version of a reader for itself. A mix of two versions would describe neither."""
+def shadow_report(
+    records: Iterable[ShadowRecord], *, left_out: Mapping[LeftOut, int] | None = None
+) -> dict[str, Any]:
+    """Each version of a reader for itself. A mix of two versions would describe neither.
+
+    ``left_out`` counts the messages of the same shop and period without a record. None: nobody
+    counted them, and the report says so instead of 0.
+    """
+    if left_out is not None and any(count < 0 for count in left_out.values()):
+        raise ValueError("A number of messages is never below 0")
     given = tuple(records)
     kinds = {record.evidence for record in given}
     if len(kinds) != 1:
@@ -352,5 +366,8 @@ def shadow_report(records: Iterable[ShadowRecord]) -> dict[str, Any]:
         "rules": dict(RULES),
         "opens_a_gate": False,
         "establishes_production_safety": False,
+        "messages_left_out": None
+        if left_out is None
+        else {reason.value: left_out.get(reason, 0) for reason in LeftOut},
         "readers": {name: _of_one_reader(own) for name, own in sorted(versions.items())},
     }

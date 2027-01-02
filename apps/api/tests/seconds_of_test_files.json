@@ -82,6 +82,7 @@
   "test_message_assist_integration.py": 14.8,
   "test_message_comparison.py": 7.2,
   "test_message_comparison_limits.py": 26.9,
+  "test_message_decision_integration.py": 9.0,
   "test_message_evaluation.py": 4.1,
   "test_message_explanation.py": 0.0,
   "test_message_format.py": 1.3,

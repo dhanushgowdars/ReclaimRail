@@ -3412,3 +3412,13 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 - **Recorded:** the no-go beside AR-07 and EFF-06, which both stay `NOT IMPLEMENTED`; the letter, which was **not sent**; the nine conditions of any later opening by reference.
 - **Changed in the product:** nothing. The wait, its rule and its settings are as before.
 - **Not run:** Razorpay, a model, a simulation. The document is in `main` only after the owner has merged [82](https://github.com/dhanushgowdars/ReclaimRail/pull/82).
+
+## 2 January 2027: P3 and P4 of the message reader in the shadow (session A with session B)
+
+**Start:** owner, 2 January 2027 (`DEC-314`). AR-14, AR-17, EFF-07; T-84. Base: package 3 (`2f421c2`) and [83](https://github.com/dhanushgowdars/ReclaimRail/pull/83) at `c3c2e83`. Design by session B, `SHADOW-TABLES.md`. Commits `2424158`, `071b4e0`, `aa4a738`.
+
+- **Built:** migration `d9e2a47b60c3` with three tables; `message_link_store.py`; `message_question.py`, `message_decision_service.py`, `blind_messages.py`; three routes; two switches, off.
+- **New tests:** `test_message_link_store_integration.py` 14, `test_message_decision_integration.py` 16, one for the migration. `alembic check`, ruff and mypy clean.
+- **Found on the way and corrected:** a reading in `assist` was hidden from the list of noticed stops, and the answer about it would have counted as independent. A day and the reason of a waiting promise could tell what a model read. The count of missed stops would have been too small without saying so.
+- **Both switches on, older tests:** failures only where a test expects what is now hidden, or lists the tables that may change.
+- **Not run:** a model, Razorpay, the whole suite, GitHub Actions on this branch. No real person has decided about a message.

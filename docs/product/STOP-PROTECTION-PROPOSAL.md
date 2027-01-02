@@ -56,7 +56,7 @@ Why: a shop has 60 readings a day today. In `assist` every further harmless mess
 
 What stays visible: the place in the list (`DEC-315`), and that no message left. So an answer stays **out of the independent evaluation** if a model decided the place or that it was asked at all. The pause costs no independent answer, because these do not count already. The sample and the possible stops of the rules stay independent only with P-2; **without it `assist` would spoil them too.**
 
-**The evaluation never counts a pause as a success of the rules.** Three facts are stored apart: what the rules alone would have done, what the model saw, and whether contact was possible before the decision. For the third, a stored row says from when until when the pause held contact, so that the report need not guess (session B). It matters where a shop chooses `assist` after the message came in: contact was possible until then, and P5 alone would call such a stop held too early. A stop that only the pause caught is still a stop that the rules missed. It counts as held (`DEC-313`). One that let contact go on still fails.
+**The evaluation never counts a pause as a success of the rules.** Three facts are stored apart: what the rules alone would have done, what the model saw, and whether contact was possible before the decision. For the third, a stored row says from when until when contact was held, while the reading was open and in the pause after it, so that the report need not guess (session B). It matters where a shop chooses `assist` after the message came in: contact was possible until then, and P5 alone would call such a stop held too early. A stop that only the pause caught is still a stop that the rules missed. It counts as held (`DEC-313`). One that let contact go on still fails.
 
 **P-3. Repeats.** The same words of the same customer under a new ID are shown together with the first. One look can answer them. Each message keeps its own decision, and **a "harmless" about one never releases another by itself.** More than 20 messages a day for a purchase: as today, the first one over the limit is kept and holds.
 
@@ -95,7 +95,7 @@ If the gates, the mode or the database cannot be read, contact waits for this cu
 | E6 | The message arrives during the last look at Razorpay; 5 workers at once; the answer comes after the person | never sent; one effect; the late answer changes nothing |
 | E7 | The same ID twice; the same words under a new ID; "harmless" about one of two | one message / two waits / the other one still waits |
 | E8 | The whole pages for a message with a pause, without one, and never read by a model | the same until the decision |
-| E9 | What the evaluation counts for E2 | missed by the rules, held, not independent |
+| E9 | What the evaluation counts for E2 | missed by the rules and held, both times. Not independent if only the model's mark led to the question; independent if the message is in the sample, because it was asked about on arrival |
 | E10 | Each gate missing, one at a time; a live key | nobody is asked; nothing is held by a model |
 
 E5 and E6 exist in large part for the first message (`test_contact_waits_for_the_model_integration.py`, `test_abandoned_readings_integration.py`). They are extended and not written again.

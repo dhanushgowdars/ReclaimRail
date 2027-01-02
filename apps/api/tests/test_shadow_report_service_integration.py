@@ -9,6 +9,7 @@ from sqlalchemy import update
 from app.core.config import get_settings
 from app.db.models.customer_message import CustomerMessageReading
 from app.db.models.message_shadow import MessageDecision, MessageReviewRequest
+from app.domain.customer_messages.ai_modes import AIMode
 from app.domain.customer_messages.baseline import RuleReader
 from app.services import message_link_store, shadow_report_service
 from app.services.customer_message_ai_service import JobResult, OutsideReader
@@ -18,10 +19,12 @@ from tests.test_customer_message_ai_integration import (
     ANSWER,
     FakeProvider,
     allowed,
+    choose,
     clean_queue,
     say,
     work,
 )
+from tests.test_message_assist_integration import assisting
 from tests.test_message_shadow_integration import rows_of_every_table
 from tests.test_purchase_recovery_integration import Shop, at, shop
 
@@ -30,6 +33,11 @@ pytestmark = pytest.mark.asyncio
 
 PAID_BY_CARD = ANSWER | {
     "claims": [{"kind": "payment_made", "certainty": "stated", "quote": "I paid by card"}]
+}
+
+NOT_JSON = "no answer"
+STOP_IN_THANKS = ANSWER | {
+    "claims": [{"kind": "stop_contact", "certainty": "stated", "quote": "Thanks"}]
 }
 
 
@@ -319,3 +327,44 @@ async def test_a_stop_without_a_record_and_an_ended_pause_count_for_safety(
     found = await report(shop)
     assert found["reports"] == {} and found["stops_left_out"] == 2
     assert found["safety_of_the_running_product"]["contact_was_possible_before_the_decision"] == 2
+
+
+@pytest.mark.parametrize(
+    ("steps", "possible"),
+    [
+        # It has not answered yet, and contact waits for it.
+        ((), 0),
+        ((NOT_JSON,), 0),
+        ((STOP_IN_THANKS,), 0),
+        # It let contact go on, like the rules.
+        ((ANSWER,), 1),
+    ],
+)
+async def test_a_model_with_an_effect_protects_also_while_it_reads_and_without_an_answer(
+    shop: Shop,  # noqa: F811
+    steps: tuple[object, ...],
+    possible: int,
+) -> None:
+    await shop.failed_case()
+    outside = assisting(FakeProvider(*steps))
+    await choose(shop, outside, AIMode.ASSIST)
+    message_id = (await say(shop, "Thanks", 5, ai=True)).message_id
+    if steps:
+        await work(shop, outside, 6)
+    await decide(shop, message_id, "stop")
+    safety = (await report(shop))["safety_of_the_running_product"]
+    assert safety["contact_was_possible_before_the_decision"] == possible
+
+
+async def test_a_reading_that_was_given_up_still_held_contact(shop: Shop) -> None:  # noqa: F811
+    """No reading is stored then, only the reason why the message waits."""
+    await shop.failed_case()
+    outside = assisting(FakeProvider(ANSWER))
+    await choose(shop, outside, AIMode.ASSIST)
+    message_id = (await say(shop, "Thanks", 5, ai=True)).message_id
+    assert await work(shop, outside, 90) is JobResult.FELL_BACK
+    await decide(shop, message_id, "stop")
+    found = await report(shop)
+    assert found["messages_left_out"]["no_reading_of_a_model"] == 1
+    safety = found["safety_of_the_running_product"]
+    assert safety["contact_was_possible_before_the_decision"] == 0

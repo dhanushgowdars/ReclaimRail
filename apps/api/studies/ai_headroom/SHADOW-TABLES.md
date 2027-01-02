@@ -134,3 +134,5 @@ why contact waits.
 - **Seen or asked is not protected.** A reader is judged as if it had counted. In the shadow it holds nothing, and neither does the question
   to a person. So `safety_of_the_running_product` counts every stop of a person for which contact was possible until the decision, also of
   messages without a record. One is enough for "missed". It says nothing about whether a message was really sent in that time.
+  A model in "assist" holds contact while it reads, and also when it gives no answer; both count as held. If a shop chose "assist" only
+  after the message had come, the time before that is not stored and not seen here.

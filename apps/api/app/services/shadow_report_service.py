@@ -15,7 +15,11 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.db.models.customer_message import CustomerMessage, CustomerMessageReading
+from app.db.models.customer_message import (
+    CustomerMessage,
+    CustomerMessageAIJob,
+    CustomerMessageReading,
+)
 from app.db.models.message_shadow import MessageDecision, MessagePaymentLink, MessageReviewRequest
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryCase
@@ -132,7 +136,10 @@ def _place_told_it(
 
 
 def _contact_was_possible(
-    message: CustomerMessage, readings: Sequence[CustomerMessageReading], decided_at: datetime
+    message: CustomerMessage,
+    readings: Sequence[CustomerMessageReading],
+    job: CustomerMessageAIJob | None,
+    decided_at: datetime,
 ) -> bool:
     """Did nothing about this message hold contact until the person decided?
 
@@ -148,8 +155,15 @@ def _contact_was_possible(
     )
     if stop_of_the_rules:
         return False
-    if not any(item.reader != RuleReader.name and item.read_at <= decided_at for item in readings):
-        # A model in "assist" added these only afterwards.
+    waited = job is not None and job.holds_contact
+    ended = job is not None and job.finished_at is not None and job.finished_at <= decided_at
+    if waited and not ended:
+        # Contact waits for the answer of a model in "assist".
+        return False
+    if not (waited and ended) and not any(
+        item.reader != RuleReader.name and item.read_at <= decided_at for item in readings
+    ):
+        # A model in "assist" added these only afterwards. Without an answer no reading is stored.
         reasons -= set(message.ai_review_reasons)
     if message.resolved_at is not None and message.resolved_at < decided_at:
         # Somebody had ended the pause before.
@@ -180,6 +194,12 @@ async def _add(session: AsyncSession, found: _Found, messages: Sequence[Any]) ->
         .order_by(CustomerMessageReading.read_at, CustomerMessageReading.id)
     ):
         readings[reading.message_id].append(reading)
+    jobs = {
+        job.message_id: job
+        for job in await session.scalars(
+            select(CustomerMessageAIJob).where(CustomerMessageAIJob.message_id.in_(ids))
+        )
+    }
     links: dict[tuple[UUID, str, str], list[LinkRow]] = defaultdict(list)
     for row in await session.scalars(
         select(MessagePaymentLink)
@@ -209,7 +229,7 @@ async def _add(session: AsyncSession, found: _Found, messages: Sequence[Any]) ->
         if decision is not None and decision.step is Step.STOP:
             found.stops += 1
             found.stops_with_contact_possible += _contact_was_possible(
-                message, readings[message.id], decided.decided_at
+                message, readings[message.id], jobs.get(message.id), decided.decided_at
             )
         if rules is None:
             why = LeftOut.RULES_NOT_TIED if had_a_case else LeftOut.PURCHASE_WITHOUT_A_CASE

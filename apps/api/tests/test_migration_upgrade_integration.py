@@ -312,6 +312,9 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
         "guard_purchase_status_reports",
         # Since a7d3e95b14c6.
         "guard_resume_session_hints",
+        # Since d9e2a47b60c3.
+        "guard_message_decisions",
+        "guard_message_review_requests",
     }
     # Nothing is guessed afterwards for recoveries from before.
     for table in ("resume_sessions", "recovery_credits", "merchant_deliveries"):
@@ -327,7 +330,7 @@ async def test_original_order_tables_change_no_old_row_and_never_lose_a_new_one(
     copy.alembic("downgrade", before, refused_with="purchases paid on a resumed order")
     sources = await copy.read("SELECT id, paid_source FROM purchases")
     assert sources[resumed] == "resumed_order"
-    assert len(await guards()) == 22
+    assert len(await guards()) == 24
 
 
 @pytest.mark.asyncio

@@ -59,6 +59,7 @@ from app.services.order_registration_facts import (
 )
 from app.services.original_order_credit import MONEY_TAKEN, lock_cases_with_actions
 from app.services.original_order_service import OriginalOrderLimits, OriginalOrderRules
+from app.services.page_sentences import sentence_now
 from app.services.payment_locks import lock_payment_after_its_recovery
 from app.services.pre_contact_check import (
     Clock,
@@ -370,17 +371,24 @@ class AddressDesk:
             decided = await self._decide(session, found.id, answer=answer, clock=clock)
             hint = (
                 await self._hint(session, found.id, now=clock())
-                if decided is PageAnswer.OPEN
+                if decided is PageAnswer.OPEN and not self._newest_hint
                 else Hint.NONE
             )
         if decided is not PageAnswer.OPEN:
             return address_page(decided, order=order)
+        if self._newest_hint:
+            # The opening is stored and no lock is held. This can only cost the sentence.
+            hint = await sentence_now(self.session_factory, found.id, now=clock())
         return address_page(
             decided,
             order=order,
             checkout=CheckoutStart(key_id=self.key_id, order_id=found.provider_order_id),
             hint=hint,
         )
+
+    @property
+    def _newest_hint(self) -> bool:
+        return self.rules.hints and self.rules.newest_hint
 
     async def _hint(self, session: AsyncSession, address_id: UUID, *, now: datetime) -> Hint:
         """The hint that was stored with the address, while what it rests on is still the newest

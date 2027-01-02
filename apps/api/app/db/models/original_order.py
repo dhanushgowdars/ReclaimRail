@@ -209,6 +209,42 @@ class ResumeSession(Base):
     )
 
 
+class ResumeSessionHint(Base):
+    """One sentence that an open page gave about the newest failure. Never changed afterwards.
+
+    The address keeps the hint it was made with. This stands beside it: one row for each diagnosis,
+    however often the page is opened.
+    """
+
+    __tablename__ = "resume_session_hints"
+    __table_args__ = (
+        UniqueConstraint(
+            "resume_session_id", "diagnosis_id", name="uq_resume_session_hints_diagnosis"
+        ),
+        CheckConstraint(
+            "hint IN ('other_method', 'correct_details')", name="ck_resume_session_hints_hint"
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    resume_session_id: Mapped[UUID] = mapped_column(
+        ForeignKey(
+            "resume_sessions.id", name="fk_resume_session_hints_address", ondelete="RESTRICT"
+        ),
+        nullable=False,
+    )
+    diagnosis_id: Mapped[UUID] = mapped_column(
+        ForeignKey(
+            "failure_diagnoses.id", name="fk_resume_session_hints_diagnosis", ondelete="RESTRICT"
+        ),
+        nullable=False,
+    )
+    hint: Mapped[str] = mapped_column(String(24), nullable=False)
+    given_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class RecoveryCredit(Base):
     """One confirmed payment that came back by one of our routes. At most one per purchase.
 

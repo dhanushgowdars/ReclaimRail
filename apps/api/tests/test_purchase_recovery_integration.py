@@ -28,7 +28,12 @@ from app.db.models.intelligence import (
     StrategyChoice,
 )
 from app.db.models.order_registration import OrderRegistration
-from app.db.models.original_order import MerchantDelivery, RecoveryCredit, ResumeSession
+from app.db.models.original_order import (
+    MerchantDelivery,
+    RecoveryCredit,
+    ResumeSession,
+    ResumeSessionHint,
+)
 from app.db.models.payment import PaymentAttempt, PaymentStateTransition
 from app.db.models.payment_lab import PaymentLabRun
 from app.db.models.payment_truth import MissingPaymentCheck
@@ -457,6 +462,7 @@ class Shop:
                         select(FailureDiagnosis.id).where(FailureDiagnosis.purchase_id.in_(ours))
                     )
                 ),
+                delete(ResumeSessionHint).where(ResumeSessionHint.resume_session_id.in_(sessions)),
                 delete(FailureDiagnosis).where(FailureDiagnosis.purchase_id.in_(ours)),
                 delete(DecisionLook).where(DecisionLook.recovery_case_id.in_(cases)),
                 delete(MissingPaymentCheck).where(MissingPaymentCheck.purchase_id.in_(ours)),

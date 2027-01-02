@@ -183,3 +183,5 @@ Added on 27 December 2026 with the final specification. Still nothing was sent.
 | 11, 12 | M11 in Test Mode; M4 |
 
 None of them stops building M3.
+
+**A shorter letter, 1 January 2027: written, NOT sent.** Section 7 of `apps/api/studies/incremental_value/HOLD-24-HOURS.md` ([82](https://github.com/dhanushgowdars/ReclaimRail/pull/82)) holds one letter that replaces questions 1, 2, 3, 9 and 10 for the 24 hours, with the meaning of each answer fixed before asking. The owner decided on 2 January 2027 that it is not sent now (`DEC-309`). Its pages of Razorpay say that a payment authorised late on a **paid order** is returned. That answers most of question 1 on paper; **nobody here has seen it happen.**

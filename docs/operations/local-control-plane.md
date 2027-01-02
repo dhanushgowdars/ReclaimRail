@@ -173,6 +173,7 @@ RECLAIMRAIL_RECOVERY_GENERAL_INTAKE_ENABLED=false      must stay off
 
 `RECLAIMRAIL_ORIGINAL_ORDER_HINTS_ENABLED` stays `false`. It adds one fixed sentence to our page when the cause is known and
 Razorpay advises that step. It also needs `RECLAIMRAIL_SHADOW_DIAGNOSIS_ENABLED=true`; otherwise the start is stopped and says so.
+`RECLAIMRAIL_ORIGINAL_ORDER_NEWEST_HINT_ENABLED` stays `false` too. With it the sentence follows a newer failure; it needs the one above.
 
 At least 15 minutes must be left when a customer is written to (`RECLAIMRAIL_ORIGINAL_ORDER_MINIMUM_MINUTES_LEFT`), and the address must
 live longer than that. The letter itself is written by the shop. The sample shop does it only with its three settings for the

@@ -102,6 +102,8 @@ class OriginalOrderRules:
     minimum_left: timedelta = timedelta(minutes=15)
     # Whether our page may add one fixed sentence that fits a known cause.
     hints: bool = False
+    # Whether that sentence follows the newest failure instead of the one the address was made for.
+    newest_hint: bool = False
 
     def pay_url(self, session_id: UUID) -> str:
         return f"{self.page_url.rstrip('/')}/r/{address_token(self.address_key, session_id)}"
@@ -135,6 +137,7 @@ def original_order_rules(settings: Settings) -> OriginalOrderRules | None:
         limits=original_order_limits(settings),
         minimum_left=timedelta(minutes=settings.original_order_minimum_minutes_left),
         hints=settings.original_order_hints_enabled,
+        newest_hint=settings.original_order_newest_hint_enabled,
     )
 
 

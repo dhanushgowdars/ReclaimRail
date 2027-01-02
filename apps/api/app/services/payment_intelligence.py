@@ -46,6 +46,7 @@ from app.domain.payments.sequence import (
     Answer,
     AnswerReason,
     Fact,
+    PaymentSequence,
     diagnose_sequence,
 )
 from app.integrations.razorpay.downtimes import (
@@ -624,6 +625,8 @@ class KnownFailure:
 
     diagnosis_id: UUID
     failure: AttemptDiagnosis
+    # The newest try is the one that was made last. An earlier one can still fail after it.
+    failed_last: bool
 
 
 async def load_known_failure(
@@ -640,7 +643,31 @@ async def load_known_failure(
     if found.answer is not Answer.KNOWN_CAUSE or found.purchase is None:
         return None
     about = [item for item in found.purchase.attempts if item.attempt.label == found.about]
-    return KnownFailure(newest.diagnosis_id, about[0]) if len(about) == 1 else None
+    if len(about) != 1:
+        return None
+    return KnownFailure(
+        newest.diagnosis_id, about[0], _surely_failed_last(stored.sequence, about[0].attempt.label)
+    )
+
+
+def _surely_failed_last(sequence: PaymentSequence, label: str) -> bool:
+    """Whether every other failed try failed earlier. What we cannot tell counts as no.
+
+    Only an event of Razorpay says when a try failed. A read of a payment carries the time at which
+    it was made.
+    """
+    failed_at = {
+        item.label: min(
+            (report.reported_at for report in item.reports if report.source == "webhook"),
+            default=None,
+        )
+        for item in sequence.attempts
+        if item.failed
+    }
+    this = failed_at.pop(label, None)
+    return not failed_at or (
+        this is not None and all(other is not None and other < this for other in failed_at.values())
+    )
 
 
 async def load_diagnosis_evidence(

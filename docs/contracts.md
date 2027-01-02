@@ -1280,7 +1280,7 @@ Two switches, both off, and neither has an effect on money or contact (`DEC-314`
 
 | Call | What it does |
 | --- | --- |
-| `GET /recovery/customer-messages/undecided` | the open questions: a possible stop and the sample first, then the longest waiting. Listing is not opening. **The place can tell that a model saw a stop** (T-199) |
+| `GET /recovery/customer-messages/undecided` | the open questions: a possible stop and the sample first, then the longest waiting. Listing is not opening. **The place can tell that a model saw a stop,** and it is no opt-out: `effect_of_the_order` is `none` (`DEC-315`) |
 | `POST /recovery/customer-messages/{id}/open` | `operator_id`. The first opening counts. The server notes whether a model's reading could be seen before, and looks once more at the first decision |
 | `POST /recovery/customer-messages/{id}/decision` | `operator_id`, `meant` (kinds of claim), `payment_answer` (`one`, `none`, `cannot_be_told`), `payment_id` only with `one`, `step` (`stop`, `person`, `wait`, `nothing`, `go_on`). 409 before the opening |
 

@@ -85,9 +85,11 @@ async def list_undecided(
 ) -> tuple[Sequence[CustomerMessageView], int]:
     """A possible stop first, then the longest waiting.
 
-    So no stop waits behind other questions, also one that only a model saw. The price: the place
-    can tell. A message that our rules marked for another reason and that stands at the top was
-    seen as a stop by a model. The sample hides that only for messages without a mark (T-199).
+    So no stop waits behind other questions, also one that only a model saw. To stand first is no
+    opt-out: only a person's answer, or a stop that the rules understood, ends contact. The price:
+    the place can tell. A message that our rules marked for another reason and that stands at the
+    top was seen as a stop by a model, so such an answer is not counted as independent (T-199,
+    ``DEC-315``). The sample hides it only for messages without a mark.
     """
     of_shop = CustomerMessage.account_id == account_id if account_id is not None else None
     asked = and_(undecided(), *([of_shop] if of_shop is not None else []))

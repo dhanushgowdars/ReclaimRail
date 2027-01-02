@@ -3429,3 +3429,4 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 - **Not corrected:** the place in the list can tell that a model saw a stop (T-199). The entry of this morning claimed otherwise.
 - **New test:** the same case twice, with and without a model; seven whole pages are equal without IDs, hashes and times.
 - **Found by session B in the new test:** it failed at random (19 of 42 runs, three at once). No leak: two facts of one payment with the same time stood on the case page in the order of their random IDs. The page now orders them by name, source and value. After it: 42 of 42, three at once.
+- **Owner's decision about T-199** (`DEC-315`): the order stays. The list says `effect_of_the_order: none`; two new tests show that standing first writes no stop, before and after a person says that it is none.

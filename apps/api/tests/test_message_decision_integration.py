@@ -284,6 +284,40 @@ async def test_a_stop_only_the_model_saw_stands_first_and_a_person_ends_contact(
     assert (await shown(runtime, seen))["contact"] == "ended"
 
 
+@pytest.mark.parametrize("refused", [False, True], ids=["before_the_answer", "no_stop"])
+async def test_standing_first_is_no_opt_out(
+    runtime: Runtime,  # noqa: F811
+    asks: Callable[..., None],
+    refused: bool,
+) -> None:
+    """A model saw a stop in a message that the rules marked for another reason (T-199)."""
+    shop = runtime.shop
+    asks()
+    await shop.failed_case()
+    await shop.allow_contact()
+    older = await said(shop, "I already paid", ai=False)
+    before = (await money_and_contact(shop), await rows_of_every_table(shop))
+    words = "I already paid"
+    first = await said(shop, words, quoting(("stop_contact", words)))
+    found = await runtime.look(f"{PATH}/undecided", account_id=shop.account_id)
+    assert found["effect_of_the_order"] == "none"
+    assert [item["message_id"] for item in found["messages"]] == [str(first), str(older)]
+    # The place is all that differs. The answer itself is as hidden as everywhere.
+    one, other = found["messages"]
+    assert _same_words(one) == _same_words(other)
+    if refused:
+        await opened(runtime, first)
+        answer = await runtime.act(f"{PATH}/{first}/decision", **(NOTHING | {"step": "person"}))
+        assert answer.status_code == 200, answer.text
+    # No stop is written. The message holds contact for the reason that the rules gave.
+    assert await money_and_contact(shop) == before[0]
+    after = await rows_of_every_table(shop)
+    for table in ("contact_permissions", "noticed_stop_reviews"):
+        assert after[table] == before[1][table]
+    now = await shown(runtime, first)
+    assert (now["contact_stopped"], now["contact"]) == (False, "waits")
+
+
 async def test_only_a_stop_has_an_effect_and_going_on_ends_no_pause(
     runtime: Runtime,  # noqa: F811
     asks: Callable[..., None],

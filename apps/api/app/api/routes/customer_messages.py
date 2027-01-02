@@ -421,6 +421,8 @@ class UndecidedListResponse(BaseModel):
     """Being asked about holds nothing back. A reading alone changes nothing either."""
 
     asks_people: bool
+    # A possible stop comes first so that a person looks soon. Only their answer is a stop.
+    effect_of_the_order: Literal["none"] = "none"
     messages: list[CustomerMessageResponse]
     total_count: int = Field(ge=0)
     limit: int = Field(ge=1, le=100)

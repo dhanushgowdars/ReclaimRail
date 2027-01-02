@@ -524,14 +524,14 @@ def build_audit_chain_summary(
     hash. The chain is checked in full, as always.
     """
     waits = bool(blind)
-    hidden = {str(item) for item in blind}
+    not_shown_yet = {str(item) for item in blind}
     shown = [
         entry
         for entry in entries
         if not (
             entry.event_type == COMPARED_EVENT
             and entry.event_data.get("mode") != AIMode.ASSIST.value
-            and entry.event_data.get("message_id") in hidden
+            and entry.event_data.get("message_id") in not_shown_yet
         )
     ]
     timeline_entries = shown[:MAX_AUDIT_EVENTS]

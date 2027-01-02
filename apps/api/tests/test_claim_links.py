@@ -97,7 +97,18 @@ def _message_check(text: str, paid: PaymentRecord) -> tuple[list[ClaimVerdict], 
     checked = [
         check_claim(
             item,
-            [PaymentFact(("e-1",), "acc", purchase, paid.payment_id, decision.state, AMOUNT, NOW)],
+            [
+                PaymentFact(
+                    ("e-1",),
+                    "acc",
+                    purchase,
+                    paid.payment_id,
+                    decision.state,
+                    AMOUNT,
+                    NOW,
+                    returned_minor=paid.refunded_minor,
+                )
+            ],
             account_id="acc",
             purchase_ids=frozenset({purchase}),
             sent_at=NOW,
@@ -109,10 +120,11 @@ def _message_check(text: str, paid: PaymentRecord) -> tuple[list[ClaimVerdict], 
 
 
 def test_two_parts_of_the_product_answer_differently_about_a_refunded_payment() -> None:
-    """T-190, as it is today. One part says "confirmed" and asks nobody, the other "not backed".
+    """T-190. The check of messages says "confirmed" and, since 1 January 2027, asks a person. The
+    investigation, which is off, still says "not backed", because the frozen pilot rests on it.
 
-    The link says what both leave out: the money left, and it went back. If this test fails
-    because one of the two was corrected, correct REFUND-LABEL.md too.
+    The link says what happened: the money left, and it went back. If this test fails because one
+    of them was corrected, correct REFUND-LABEL.md too.
     """
     returned = payment("RF", PaymentState.CAPTURED, refunded_minor=AMOUNT, hours=5)
     returned = PaymentRecord(**{**returned.__dict__, "state": PaymentState.REFUNDED})
@@ -120,7 +132,7 @@ def test_two_parts_of_the_product_answer_differently_about_a_refunded_payment() 
     statement = purchase.statements[0]
 
     verdicts, a_person_is_asked = _message_check("Money was debited from my account.", returned)
-    assert (verdicts, a_person_is_asked) == ([ClaimVerdict.SUPPORTED], False)
+    assert (verdicts, a_person_is_asked) == ([ClaimVerdict.SUPPORTED], True)
     assert purchase.supports(statement) is False
     assert link_payments(purchase, [said_in(statement)])[0].money is Money.RETURNED
 

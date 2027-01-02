@@ -31,6 +31,16 @@ SAYS: Final = {
 # By the reason that the claim checker gives.
 CHECKED: Final = {
     "a_payment_succeeded": "Our records show a successful payment.",
+    "the_payment_was_returned": (
+        "Our records show a successful payment, and that all of it was returned."
+    ),
+    "some_money_was_returned": (
+        "Our records show a successful payment, and that some of the money was returned."
+    ),
+    "a_refund_is_not_clear": (
+        "Our records show a successful payment. A refund is open or unclear, so we cannot say "
+        "how much was returned."
+    ),
     "every_known_payment_failed": "Every payment that we know for this purchase failed.",
     "sources_disagree": "Our records about this payment disagree with each other.",
     "amount_differs": "A payment succeeded, but not with the amount that the customer names.",
@@ -56,6 +66,10 @@ WHY: Final = {
     ReviewReason.TOO_MANY_MESSAGES: "Very many messages came today.",
     ReviewReason.NOT_UNDERSTOOD: "Not everything in the message was understood.",
     ReviewReason.MODEL_GAVE_NO_ANSWER: ("Contact waited for the model, and no usable answer came."),
+    ReviewReason.MONEY_RETURNED: (
+        "The customer paid. When the message was read, our records showed a refund, or one that "
+        "was open or unclear."
+    ),
 }
 UNREAD: Final = {
     UnreadReason.INSTRUCTION: "A part of it tries to give orders to a system. Nobody follows it.",
@@ -218,6 +232,11 @@ def _next_step(state: MessageState) -> str:
         ReviewReason.CONTRADICTS_ITSELF,
     }:
         return "Look at the payment check. Do not ask for the money before this is clear."
+    if ReviewReason.MONEY_RETURNED in reasons:
+        return (
+            "Check at Razorpay whether and how much was returned. Then answer the customer as the "
+            "shop. Nothing is refunded here."
+        )
     if reasons:
         return "Read the message and answer the customer as the shop."
     if state.needs_person:

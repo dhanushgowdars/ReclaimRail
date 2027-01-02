@@ -8,7 +8,7 @@ can allow an action: the results can only make recovery more careful.
 
 import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -165,6 +165,15 @@ class PaymentFact:
     amount_minor: int
     # When verified evidence last described this payment, not when it changed. None: never.
     seen_at: datetime | None
+    # How much of it went back to the customer. None: a refund has no end yet or is unclear, so
+    # nobody can say how much. It is never taken for 0. If the success is the one of our recovery,
+    # it is about the payment that recovered the purchase.
+    returned_minor: int | None = 0
+
+    @property
+    def money_went_back(self) -> bool:
+        """All, a part, or perhaps. Only a payment without any open or done refund says no."""
+        return self.returned_minor != 0
 
     def usable_at(self, moment: datetime) -> bool:
         return bool(self.evidence_ids) and self.seen_at is not None and self.seen_at <= moment
@@ -235,6 +244,9 @@ class CheckedClaim:
     verdict: ClaimVerdict
     reason: str
     evidence_ids: tuple[str, ...] = ()
+    # The claim is right, and money of such a payment went back or may be on its way. Somebody has
+    # to say so. It never makes the claim wrong.
+    money_returned: bool = False
 
     def __post_init__(self) -> None:
         cites = self.verdict in {
@@ -250,7 +262,7 @@ class ForeignEvidenceError(ValueError):
     """Evidence of another shop or purchase reached the checker. That is a programming error."""
 
 
-_SUCCESS: Final = frozenset(
+SUCCESS_TRUTHS: Final = frozenset(
     {
         PaymentTruthState.PAYMENT_CONFIRMED,
         PaymentTruthState.LATE_AUTHORIZATION,
@@ -263,7 +275,7 @@ def _cite(facts: Iterable[PaymentFact]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(item for fact in facts for item in fact.evidence_ids))
 
 
-def check_claim(
+def _compare(
     claim: CustomerClaim,
     facts: Sequence[PaymentFact],
     *,
@@ -296,7 +308,7 @@ def check_claim(
     if conflicts:
         return result(ClaimVerdict.CONFLICTING, "sources_disagree", conflicts)
 
-    paid = [fact for fact in facts if fact.truth in _SUCCESS]
+    paid = [fact for fact in facts if fact.truth in SUCCESS_TRUTHS]
     if claim.kind is ClaimKind.PAID_ANOTHER_WAY and claim.payment_reference is None:
         # Our records name no route. That some payment succeeded does not show that this one did,
         # and a second payment would mean that the customer paid twice.
@@ -332,6 +344,44 @@ def check_claim(
     if claim.kind in PAID_KINDS:
         return result(ClaimVerdict.NOT_SUPPORTED, "every_known_payment_failed", facts)
     return result(ClaimVerdict.SUPPORTED, "every_known_payment_failed", facts)
+
+
+def check_claim(
+    claim: CustomerClaim,
+    facts: Sequence[PaymentFact],
+    *,
+    account_id: str,
+    purchase_ids: frozenset[UUID],
+    sent_at: datetime,
+    checked_at: datetime,
+) -> CheckedClaim:
+    """Compare one claim with the stored evidence of its own purchase.
+
+    If money of any known payment of the purchase went back, or may have, a person is asked about
+    every word on payments (T-190). The customer may name an ID or an amount of a payment that was
+    kept: that proves nothing about the rest of the message. So there is no exception.
+    """
+    checked = _compare(
+        claim,
+        facts,
+        account_id=account_id,
+        purchase_ids=purchase_ids,
+        sent_at=sent_at,
+        checked_at=checked_at,
+    )
+    back = [fact for fact in facts if fact.money_went_back]
+    if not back or claim.kind in OWN_WORD_KINDS:
+        return checked
+    if checked.reason != "a_payment_succeeded" or checked.verdict is not ClaimVerdict.SUPPORTED:
+        return replace(checked, money_returned=True)
+    paid = [fact for fact in facts if fact.truth in SUCCESS_TRUTHS and fact.usable_at(checked_at)]
+    if any(fact.returned_minor is None for fact in back):
+        reason = "a_refund_is_not_clear"
+    elif all(fact.returned_minor == fact.amount_minor for fact in [*paid, *back]):
+        reason = "the_payment_was_returned"
+    else:
+        reason = "some_money_was_returned"
+    return replace(checked, reason=reason, money_returned=True)
 
 
 # --- A model's own opinion about the evidence. -------------------------------------------------
@@ -413,6 +463,8 @@ class ReviewReason(StrEnum):
     NOT_UNDERSTOOD = "not_understood"
     # Contact waited for a model that may add care, and no usable answer came ("assist" only).
     MODEL_GAVE_NO_ANSWER = "model_gave_no_answer"
+    # The customer paid, and our records showed a refund, or one that was open or unclear.
+    MONEY_RETURNED = "money_returned"
 
 
 class PauseKind(StrEnum):
@@ -483,6 +535,8 @@ def caution_for(reading: MessageReading, checked: Sequence[CheckedClaim]) -> Cau
             reasons.add(ReviewReason.EVIDENCE_CONFLICT)
         elif kind in PAID_KINDS and item.verdict is not ClaimVerdict.SUPPORTED:
             reasons.add(ReviewReason.SAYS_PAID)
+        if item.money_returned:
+            reasons.add(ReviewReason.MONEY_RETURNED)
     return Caution(
         stop_contact=any(
             item.claim.kind is ClaimKind.STOP_CONTACT and item.claim.certainty is Certainty.STATED

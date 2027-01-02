@@ -453,8 +453,10 @@ def test_6_a_message_of_the_customer_stops_or_holds_and_is_no_proof(world: World
     wait_for("the confirmed messages", heard)
     for customer in customers.values():
         customer.pays("failed", age=EARLIER)
-    stored = sql(world.database, "SELECT * FROM customer_messages ORDER BY received_at")
-    assert [row["contact_stopped"] for row in stored] == [True, False, False]
+    # By its words: one that was sent again can arrive after the next one.
+    stored = sql(world.database, "SELECT * FROM customer_messages")
+    stopped = {row["text"]: row["contact_stopped"] for row in stored}
+    assert stopped == {text: name == "stop" for name, text in said.items()}
     world.one_whole_round()
     for customer in customers.values():
         assert ASKS not in customer.text and customer.rows("addresses") == []

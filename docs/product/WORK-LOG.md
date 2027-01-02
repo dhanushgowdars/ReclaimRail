@@ -3343,3 +3343,34 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 
 - **The saved pilot with the changed files:** raw answers unchanged by hash, and its report is rebuilt exactly. No case, label, criterion or raw file was touched, and no model was asked.
 - The whole run on the joined branch: GitHub Actions, on the page of the pull request.
+
+## 1 January 2027: paid, and the money went back (T-190, session A)
+
+**Start:** owner, 1 January 2027 (`DEC-304`). Base: `main` at `aa51f15`, later `029de1f` with 77 and 78 joined in. Branch `claude/awesome-brown-yuuv8k`, [81](https://github.com/dhanushgowdars/ReclaimRail/pull/81). Requirements F-13, AR-14. Agreed with session B, who found it. It depends on nothing that is open.
+
+| Payment | Before | Now |
+| --- | --- | --- |
+| returned in full | confirmed, nobody is asked | confirmed, "all of it was returned", a person |
+| returned in part | the same | confirmed, a person |
+| of our recovery link, returned | the same, or "may have paid" | as above |
+| refund started or unclear | the same | confirmed, how much is "not known", a person |
+| refund failed, or none | confirmed, nobody | unchanged |
+
+- **Reproduced:** the new tests on a copy of the code of `aa51f15`: the three refund cases give no reason for a person.
+- **Changed:** `claims.py`, `explanation.py`, `load_payment_facts`. A claim about money was compared with the success only. No migration, setting, payment truth, amount or stored answer changed.
+- **Results** (TEST, PostgreSQL, simulated Razorpay): 198 new tests; the files about messages, promises, refunds, receipts, decisions, guard, model readers and saved comparisons passed in parts. `ruff`, `mypy app`: clean.
+- **Review** by somebody who did not write it: an AI helper, with the real services. Six findings, all corrected and tested: a refunded payment **on our recovery link** was missed, because it belongs to an order of its own; the shop was told to announce a refund that was open, unclear or had failed later; in `assist` a refund of our records was called the finding of a model; an old row "refunded" without an amount asked nobody; an amount that names the kept payment was not used.
+- **Setup lines checked** (`AGENTS.md`): no setting, worker, migration, dependency or image. The new test file has a time in the list and runs in CI.
+
+**Not run:** Razorpay, a model, e-mail or SMS, the Test Mode run. Its clone was not touched. `PurchaseFacts.supports`, the frozen pilot and its label are unchanged. No page (`DEC-133`).
+
+**A test that depended on the order of arrival, corrected on the same branch.** `test_6` of `test_shop_acceptance_integration.py` failed in one of two runs of `8b606ac` ([53167696916](https://github.com/dhanushgowdars/ReclaimRail/actions/runs/53167696916)) and passed in the other. Cause: it took the three messages by the time of arrival, but the shop sends one again when its purchase is not known yet. The product was right: exactly the stop had stopped. The old check fails when the stop comes last; the new one goes by the words and passes in both orders.
+
+**The exception for a named ID or amount, checked on the owner's word and taken out.** With one payment returned and one kept, a message that named the kept one asked nobody. Tried with real sentences, in two steps:
+
+- **The amount.** "Rs 2000 was debited" passed when 2,000 was also the size of a part refund or what was left after one, and when the refunded amount was missing. "I paid Rs 2000 and also Rs 3499" passed too. Two payments of the same amount went to a person already. A refunded payment whose evidence was not ready was not looked at at all.
+- **The ID.** The amount was taken out first (`8da0e97`). A second AI helper that did not write it then found three more ways past: one ID excused every sentence ("I paid pay_KEPT. Rs 2000 was debited again"), a second ID with a typing error was ignored, and a refunded payment on our link was not seen when the original order had been paid first. The last one was reproduced with the database.
+- **Now** there is no exception. 17 wordings against 9 kinds of refund, and every kind of statement with every amount and ID, all reach a person. Where no money went back, nothing changed.
+- A message with more than 20 statements was cut and still counted as read in full. Now it counts as not understood.
+- **Cost:** a customer who names exactly the kept payment also waits for a person, if another payment of the purchase was returned.
+- **Seen and left open (T-197):** the written rules do not recognise "I did the payment of Rs 2000" as a word about money.

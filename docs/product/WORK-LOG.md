@@ -3422,3 +3422,9 @@ Documents only, on `claude/awesome-brown-yuuv8k` from `2cb3aa6`. Nothing is buil
 - **Found on the way and corrected:** a reading in `assist` was hidden from the list of noticed stops, and the answer about it would have counted as independent. A day and the reason of a waiting promise could tell what a model read. The count of missed stops would have been too small without saying so.
 - **Both switches on, older tests:** failures only where a test expects what is now hidden, or lists the tables that may change.
 - **Not run:** a model, Razorpay, the whole suite, GitHub Actions on this branch. No real person has decided about a message.
+
+**Review by session B of `aa4a738`, the same day.** Five findings, each reproduced there with a stand-in; no model was asked.
+
+- **Corrected, with tests:** the first decision now looks again whether a reading with an effect is shown (also in the guard of the migration, which is in no other branch yet); a failed try no longer opens what another reader read; the history of a case leaves the event out without showing the gap; every receipt issued after such a message waits, whether or not a model read it; the decision report counts these cases apart. Found while correcting: the address for agents gave out the whole receipt.
+- **Not corrected:** the place in the list can tell that a model saw a stop (T-199). The entry of this morning claimed otherwise.
+- **New test:** the same case twice, with and without a model; seven whole pages are equal without IDs, hashes and times.

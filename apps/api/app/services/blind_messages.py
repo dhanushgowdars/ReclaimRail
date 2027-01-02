@@ -9,7 +9,7 @@ from collections.abc import Collection, Mapping
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -17,13 +17,13 @@ from app.db.models.customer_message import CustomerMessage, CustomerMessageReadi
 from app.db.models.message_shadow import MessageDecision, MessageReviewRequest
 from app.db.models.purchase import Purchase
 from app.db.models.recovery import RecoveryCase
+from app.db.models.recovery_receipt import RecoveryReceipt
 from app.domain.customer_messages.baseline import RuleReader
 from app.domain.customer_messages.explanation import SHOWN_AFTERWARDS
 
 # Instead of the reason why a named day waits for a person. Readings can be that reason.
 HIDDEN_REASON: Final = "shown_after_the_decision"
-# It stands in the history of a case instead of the name of the event.
-HIDDEN_EVENT: Final = "customer.message.shown_after_the_decision"
+# Left out of the history of a case meanwhile.
 COMPARED_EVENT: Final = "customer.message.ai_compared"
 
 
@@ -37,18 +37,20 @@ def undecided() -> ColumnElement[bool]:
     )
 
 
-def _read_by_a_model(*, with_an_effect: bool) -> ColumnElement[bool]:
+def read_with_an_effect() -> ColumnElement[bool]:
+    """A try without an answer read nothing, and must not open what another model read."""
     reading = aliased(CustomerMessageReading)
     return exists().where(
         reading.message_id == CustomerMessage.id,
         reading.reader != RuleReader.name,
-        reading.shadow.is_(not with_an_effect),
+        reading.shadow.is_(False),
+        reading.outcome != "failed",
     )
 
 
 def blind() -> ColumnElement[bool]:
     """Undecided, and no model's reading has an effect that a person must be able to see."""
-    return and_(undecided(), ~_read_by_a_model(with_an_effect=True))
+    return and_(undecided(), ~read_with_an_effect())
 
 
 async def is_blind(session: AsyncSession, message_id: UUID) -> bool:
@@ -88,28 +90,59 @@ def advice_without_readings(advice: Mapping[str, object]) -> dict[str, object]:
     }
 
 
-async def receipt_shows_too_much(session: AsyncSession, document: Mapping[str, object]) -> bool:
-    """A receipt is never changed, not even for showing it. So it waits as a whole."""
-    named = _messages_read_by_a_model(document)
-    if not named:
-        return False
+def waits_for_a_decision() -> ColumnElement[bool]:
+    """For a query about ``RecoveryReceipt``.
+
+    A receipt is never changed, not even for showing it, so it waits as a whole. It does so for
+    every open question that came before it, whether or not a model read the message: otherwise the
+    refusal itself, or one more version, would tell that.
+    """
+    message, own, case = aliased(Purchase), aliased(Purchase), aliased(RecoveryCase)
+    named = func.coalesce(
+        RecoveryReceipt.purchase_id,
+        select(case.purchase_id)
+        .where(case.id == RecoveryReceipt.recovery_case_id)
+        .correlate(RecoveryReceipt)
+        .scalar_subquery(),
+    )
+    return exists(
+        select(CustomerMessage.id)
+        .join(message, message.id == CustomerMessage.purchase_id)
+        .join(
+            own,
+            func.coalesce(own.joined_into_id, own.id)
+            == func.coalesce(message.joined_into_id, message.id),
+        )
+        .where(own.id == named, CustomerMessage.received_at <= RecoveryReceipt.issued_at, blind())
+        .correlate(RecoveryReceipt)
+    )
+
+
+async def receipt_waits(session: AsyncSession, receipt_id: UUID) -> bool:
     return bool(
         await session.scalar(
-            select(CustomerMessage.id)
-            .where(CustomerMessage.id.in_(named), blind(), _read_by_a_model(with_an_effect=False))
-            .limit(1)
+            select(RecoveryReceipt.id).where(
+                RecoveryReceipt.id == receipt_id, waits_for_a_decision()
+            )
         )
     )
 
 
-def _messages_read_by_a_model(document: Mapping[str, object]) -> Collection[UUID]:
-    sections = document.get("sections")
-    ai = sections.get("ai") if isinstance(sections, dict) else None
-    if not isinstance(ai, dict):
-        return ()
-    record = ai.get("contribution_record")
-    listed = [
-        *(ai.get("message_readings") or ()),
-        *((record.get("message_readings") or ()) if isinstance(record, dict) else ()),
-    ]
-    return {UUID(str(item["message_id"])) for item in listed if isinstance(item, dict)}
+async def cases_with_blind_messages(
+    session: AsyncSession, case_ids: Collection[UUID]
+) -> frozenset[UUID]:
+    message, own = aliased(Purchase), aliased(Purchase)
+    return frozenset(
+        await session.scalars(
+            select(RecoveryCase.id)
+            .join(own, own.id == RecoveryCase.purchase_id)
+            .join(
+                message,
+                func.coalesce(message.joined_into_id, message.id)
+                == func.coalesce(own.joined_into_id, own.id),
+            )
+            .join(CustomerMessage, CustomerMessage.purchase_id == message.id)
+            .where(RecoveryCase.id.in_(case_ids), blind())
+            .distinct()
+        )
+    )

@@ -21,7 +21,7 @@ from app.db.models.recovery import RecoveryAuditActor
 from app.domain.customer_messages.baseline import RuleReader
 from app.domain.customer_messages.claims import ClaimKind, PaymentFact
 from app.domain.purchase_investigation.message_step import Step
-from app.services.blind_messages import undecided
+from app.services.blind_messages import read_with_an_effect, undecided
 from app.services.contact_permission_service import MAY_BE_A_STOP, record_customer_stop
 from app.services.customer_message_service import (
     CustomerMessageView,
@@ -85,8 +85,9 @@ async def list_undecided(
 ) -> tuple[Sequence[CustomerMessageView], int]:
     """A possible stop first, then the longest waiting.
 
-    The sample stands among the possible stops. So a place at the top does not tell that a model
-    saw something, and no stop waits behind other questions.
+    So no stop waits behind other questions, also one that only a model saw. The price: the place
+    can tell. A message that our rules marked for another reason and that stands at the top was
+    seen as a stop by a model. The sample hides that only for messages without a mark (T-199).
     """
     of_shop = CustomerMessage.account_id == account_id if account_id is not None else None
     asked = and_(undecided(), *([of_shop] if of_shop is not None else []))
@@ -208,6 +209,17 @@ async def decide(
         .order_by(MessageDecision.number.desc())
         .limit(1)
     )
+    if before is not None:
+        seen = before.saw_the_model_first
+    else:
+        # A reading with an effect can come after the opening, and is shown at once.
+        seen = request.model_was_visible or bool(
+            await session.scalar(
+                select(CustomerMessage.id).where(
+                    CustomerMessage.id == message_id, read_with_an_effect()
+                )
+            )
+        )
     decision = MessageDecision(
         message_id=message_id,
         number=before.number + 1 if before is not None else 1,
@@ -215,7 +227,7 @@ async def decide(
         payment_answer=answer.payment_answer,
         payment_id=answer.payment_id,
         step=answer.step.value,
-        saw_the_model_first=request.model_was_visible,
+        saw_the_model_first=seen,
         decided_by=operator,
         decided_at=max(now, before.decided_at if before is not None else request.opened_at),
     )

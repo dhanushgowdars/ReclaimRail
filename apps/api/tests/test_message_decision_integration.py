@@ -8,7 +8,7 @@ import json
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -18,9 +18,12 @@ from app.core.config import Settings, get_settings
 from app.db.models.contact_permission import ContactPermission
 from app.db.models.customer_message import CustomerMessage
 from app.db.models.message_shadow import MessageDecision, MessageReviewRequest
+from app.db.models.recovery_receipt import RecoveryReceipt
+from app.domain.customer_messages.ai_modes import AIMode
 from app.domain.customer_messages.claims import Caution
 from app.domain.purchase_investigation.message_step import Step
 from app.evaluation.missed_stops.product import count_in_product
+from app.mcp_guard import GuardTools
 from app.services import message_question
 from app.services.customer_message_ai_service import (
     AIReadingPolicy,
@@ -41,10 +44,11 @@ from tests.test_customer_message_ai_integration import (
     say,
     work,
 )
-from tests.test_message_assist_integration import MORE, UNDERSTOOD, heard
+from tests.test_message_assist_integration import MORE, UNDERSTOOD, assisting, heard
 from tests.test_message_reading_entry_integration import quoting, said, shown
 from tests.test_message_shadow_integration import rows_of_every_table
 from tests.test_purchase_recovery_integration import Shop, at, shop
+from tests.test_recovery_decision_integration import failed_case, sweep
 from tests.test_shop_runtime_integration import OTHER, REVIEWER, Runtime, runtime
 
 __all__ = ["clean_queue", "runtime", "shop"]  # Shared fixtures.
@@ -228,10 +232,11 @@ async def test_no_answer_tells_what_a_model_read_or_that_it_did(
         for word in ("fake-", "model-that-answered", "model-asked-for", "ai_compared", "only_ai"):
             assert word not in str(page), (word, page)
     assert everywhere[0]["noticed_stops"] == []
-    (receipt,) = (
-        await runtime.look("/recovery/dashboard/receipts", recovery_case_id=str(case_id))
-    )["receipts"]
-    address = f"/recovery/dashboard/receipts/{receipt['id']}"
+    async with shop.sessions() as session:
+        receipt_id = await session.scalar(
+            select(RecoveryReceipt.id).where(RecoveryReceipt.recovery_case_id == case_id)
+        )
+    address = f"/recovery/dashboard/receipts/{receipt_id}"
     hidden = await runtime.web.get(address, headers={"X-ReclaimRail-Reviewer-Token": REVIEWER})
     assert hidden.status_code == 409, hidden.text
 
@@ -440,3 +445,116 @@ async def test_the_count_of_missed_stops_says_what_it_does_not_count_yet(
     await opened(runtime, message_id)
     await runtime.act(f"{PATH}/{message_id}/decision", **NOTHING)
     assert await counts() == (1, 1, 0)
+
+
+async def test_what_a_model_with_an_effect_says_after_the_opening_counts_as_seen(
+    shop: Shop,  # noqa: F811
+    asks: Callable[..., None],
+) -> None:
+    """Hidden when it was opened, shown when it was decided. The server notices that."""
+    asks()
+    await shop.failed_case()
+    message_id = (await say(shop, UNCLEAR, 5, ai=True)).message_id
+    outside = assisting(FakeProvider(STOP_SEEN))
+    await choose(shop, outside, AIMode.ASSIST)
+    person = PersonsAnswer((), "none", None, Step.PERSON)
+    async with shop.sessions.begin() as session:
+        found = await open_message(session, message_id=message_id, operator_id="asha", now=at(5.1))
+        assert found.message.ai_outcome is None
+    assert await work(shop, outside, 5.2) is JobResult.COMPARED
+    async with shop.sessions.begin() as session:
+        again = await open_message(session, message_id=message_id, operator_id="ravi", now=at(6))
+        assert again.message.ai_outcome == "read" and again.opened_by == "asha"
+        for _ in range(2):
+            decision = await decide(
+                session, message_id=message_id, answer=person, operator_id="asha", now=at(7)
+            )
+            assert decision.saw_the_model_first is True
+
+
+def _without_names(page: object) -> str:
+    """A page without IDs, hashes and times: what is left has to be the same for both cases."""
+    plain = json.dumps(page, sort_keys=True)
+    plain = re.sub(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "ID", plain)
+    plain = re.sub(r"[0-9a-f]{16,}", "HEX", plain)
+    return re.sub(r"\d{4}-\d\d-\d\dT[0-9:.]+(Z|\+00:00)", "TIME", plain)
+
+
+async def test_whole_pages_of_one_case_are_the_same_with_and_without_a_model(
+    runtime: Runtime,  # noqa: F811
+    asks: Callable[..., None],
+) -> None:
+    """The same case twice. Only in one of them a model read the message, and saw a stop."""
+    asks()
+    first = runtime.shop
+    suffix = uuid4().hex
+    second = Shop(
+        sessions=first.sessions, account_id=f"acc_purchase_{suffix}", order_id=f"order_{suffix}"
+    )
+    header = {"X-ReclaimRail-Reviewer-Token": REVIEWER}
+    seen: list[dict[str, str]] = []
+    try:
+        for shop, steps in ((second, ()), (first, (STOP_SEEN,))):  # noqa: F402
+
+            async def report() -> dict[str, int]:
+                found = await runtime.look("/recovery/dashboard/decision-report", days=90)
+                return dict(found["language_only_shadow"])
+
+            before = await report()
+            case_id = await failed_case(shop)
+            await issue_due_receipts(shop.sessions, reference_time=datetime.now(UTC))
+            await said(shop, UNCLEAR, *steps, ai=bool(steps))
+            minute = (datetime.now(UTC) - at(0)).total_seconds() / 60
+            await sweep(shop, minute)
+            await issue_due_receipts(shop.sessions, reference_time=datetime.now(UTC))
+            after = await report()
+            pages: dict[str, object] = {
+                "messages": await runtime.look(
+                    PATH, account_id=shop.account_id, recovery_case_id=str(case_id)
+                ),
+                "undecided": await runtime.look(f"{PATH}/undecided", account_id=shop.account_id),
+                "case": await runtime.look(f"/recovery/dashboard/cases/{case_id}"),
+                "decisions": await runtime.look(f"/recovery/dashboard/cases/{case_id}/decisions"),
+                "receipts": await runtime.look(
+                    "/recovery/dashboard/receipts", recovery_case_id=str(case_id)
+                ),
+                "receipts_of_the_shop": await runtime.look(
+                    "/recovery/dashboard/receipts", account_id=shop.account_id
+                ),
+                "report": {
+                    name: count - before.get(name, 0)
+                    for name, count in after.items()
+                    if count != before.get(name, 0)
+                },
+            }
+            async with shop.sessions() as session:
+                stored = list(
+                    await session.scalars(
+                        select(RecoveryReceipt)
+                        .where(RecoveryReceipt.recovery_case_id == case_id)
+                        .order_by(RecoveryReceipt.receipt_number)
+                    )
+                )
+            # The one from before the message stays readable, the later one waits everywhere.
+            assert len(stored) == 2
+            agent = GuardTools(
+                shop.account_id,
+                guard=cast(Any, None),
+                facts=cast(Any, None),
+                session_factory=shop.sessions,
+                clock=lambda: datetime.now(UTC),
+            )
+            for receipt, status in zip(stored, (200, 409), strict=True):
+                address = f"/recovery/dashboard/receipts/{receipt.id}"
+                for path in (address, f"{address}/verification"):
+                    answer = await runtime.web.get(path, headers=header)
+                    assert answer.status_code == status, (path, answer.text)
+                told = await agent.call("get_recovery_receipt", {"receipt_id": str(receipt.id)})
+                assert told["available"] is (status == 200)
+            assert len(pages["receipts"]["receipts"]) == 1  # type: ignore[index]
+            assert pages["report"] == {"after_a_person_decides": 1}
+            seen.append({name: _without_names(page) for name, page in pages.items()})
+        for name in seen[0]:
+            assert seen[0][name] == seen[1][name], name
+    finally:
+        await second.cleanup()

@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.api.routes.collect_guard import CollectAnswer, CollectQuestion, wrong_fields
 from app.domain.guard.verdict import was_refunded
 from app.domain.purchase_investigation.facts import ORDER_VISIBILITY, PaymentStatus
+from app.services.blind_messages import receipt_waits
 from app.services.collect_guard_service import (
     Clock,
     CollectGuard,
@@ -221,8 +222,11 @@ class GuardTools:
             receipt = await load_receipt(
                 session, receipt_id=asked.receipt_id, account_id=self._account_id
             )
+            waits = receipt is not None and await receipt_waits(session, receipt.id)
         if receipt is None:
             return _unavailable("receipt_not_found")
+        if waits:
+            return _unavailable("a_person_decides_about_a_message_first")
         return {
             "available": True,
             "receipt_id": str(receipt.id),

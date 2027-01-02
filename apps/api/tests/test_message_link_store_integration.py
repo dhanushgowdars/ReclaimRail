@@ -214,12 +214,12 @@ async def test_a_person_opens_first_and_decides_in_order(shop: Shop) -> None:  #
         async with shop.sessions.begin() as session:
             session.add(MessageDecision(**decision | changes))
 
-    async def open_it(minute: float) -> None:
+    async def open_it(minute: float, *, visible: bool = False) -> None:
         async with shop.sessions.begin() as session:
             await session.execute(
                 update(MessageReviewRequest)
                 .where(MessageReviewRequest.message_id == message_id)
-                .values(opened_at=at(minute), opened_by="asha", model_was_visible=False)
+                .values(opened_at=at(minute), opened_by="asha", model_was_visible=visible)
             )
 
     async with shop.sessions.begin() as session:
@@ -237,7 +237,6 @@ async def test_a_person_opens_first_and_decides_in_order(shop: Shop) -> None:  #
     await open_it(7)
     for wrong in (
         {"decided_at": at(6)},
-        {"saw_the_model_first": True},
         {"number": 2},
         {"payment_answer": "one"},
         {"meant": ["a secret"]},
@@ -246,6 +245,8 @@ async def test_a_person_opens_first_and_decides_in_order(shop: Shop) -> None:  #
         with pytest.raises(IntegrityError):
             await add(**wrong)
     await add()
+    with pytest.raises(IntegrityError):  # A correction says the same about it as number 1.
+        await add(number=2, saw_the_model_first=True, decided_at=at(9))
     await add(number=2, step="person", decided_at=at(9))
     with pytest.raises(IntegrityError):
         await add()

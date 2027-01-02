@@ -14,7 +14,7 @@ from app.api.reviewer_access import ShopQuery, require_reviewer_access
 from app.api.routes.customer_messages import signed_shop_body
 from app.core.database import get_database_session
 from app.db.models.recovery_receipt import RecoveryReceipt
-from app.services.blind_messages import receipt_shows_too_much
+from app.services.blind_messages import receipt_waits
 from app.services.evidence_origin import EvidenceOrigin, load_origins
 from app.services.recovery_receipt_document import (
     CheckResult,
@@ -168,7 +168,7 @@ def _not_found() -> HTTPException:
 
 async def _wait_for_the_decision(session: AsyncSession, receipt: RecoveryReceipt) -> None:
     """A receipt with a part left out could not be checked. So it waits as a whole."""
-    if await receipt_shows_too_much(session, receipt.document):
+    if await receipt_waits(session, receipt.id):
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "A person decides first about a message of this purchase. Then the receipt is shown",
@@ -256,6 +256,7 @@ async def get_verification(
     receipt = await load_receipt(session, receipt_id=receipt_id)
     if receipt is None:
         raise _not_found()
+    await _wait_for_the_decision(session, receipt)
     return _verified(
         receipt, await verify_receipt(session, receipt, expected_sha256=expected_sha256)
     )

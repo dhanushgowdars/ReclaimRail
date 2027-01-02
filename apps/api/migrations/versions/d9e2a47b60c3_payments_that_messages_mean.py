@@ -64,15 +64,16 @@ LANGUAGE plpgsql AS $guard$
 BEGIN
     PERFORM 1 FROM message_review_requests AS asked
     WHERE asked.message_id = NEW.message_id AND asked.opened_at <= NEW.decided_at
-      AND asked.model_was_visible = NEW.saw_the_model_first;
+      AND (NEW.saw_the_model_first OR NOT asked.model_was_visible);
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'A decision follows an opening and repeats what was visible then'
+        RAISE EXCEPTION 'A decision follows an opening and never hides what was visible then'
             USING ERRCODE = '23514';
     END IF;
     IF NEW.number > 1 AND NOT EXISTS (
         SELECT 1 FROM message_decisions AS earlier
         WHERE earlier.message_id = NEW.message_id AND earlier.number = NEW.number - 1
           AND earlier.decided_at <= NEW.decided_at
+          AND earlier.saw_the_model_first = NEW.saw_the_model_first
     ) THEN
         RAISE EXCEPTION 'A correction follows the decision before it' USING ERRCODE = '23514';
     END IF;

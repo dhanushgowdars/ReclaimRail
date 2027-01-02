@@ -1,6 +1,6 @@
 # Execution tracker
 
-**The one place for the state of each package.** Plan: [`../MASTER-ROADMAP.md`](../MASTER-ROADMAP.md), "Phases 0 to 8". Everybody reads this file first, right after `AGENTS.md`. **Nothing of it starts before the owner has merged the plan.** The states below are those of the day of the merge; `main` was at `c81ea4a` when they were written.
+**The one place for the state of each package.** Plan: [`../MASTER-ROADMAP.md`](../MASTER-ROADMAP.md), "Phases 0 to 8". Everybody reads this file first, right after `AGENTS.md`. **Nothing of it starts before the owner has merged the plan.** The states below are those of the day of the merge; `main` was at `8a3038a` when they were written.
 
 **Who writes:** each session its own rows, in the pull request that changes them (OD-2). One package is one row, so two sessions rarely meet. The requirement status in the matrix is written by A.
 
@@ -48,7 +48,7 @@ A package goes through eight steps. **Each is its own column, and none stands in
 | Package | Session | State | Waits for | Needs | Own yes | Designed | Built | Joined | Tested | End to end | Active | Independent | Production | Branch or pull request; commit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **W0.1** The plan is reviewed and merged | O | in review | owner: reads and merges | - | OD-1, OD-2 | yes | built | n/a | n/a | n/a | n/a | open | n/a | [88](https://github.com/dhanushgowdars/ReclaimRail/pull/88) |
-| **W0.2** Open work is joined | A | running | 87 with the rule of `DEC-318`, its merge by the owner, then the lines of A | - | - | yes | built | part | TEST | n/a | off | open | no | [87](https://github.com/dhanushgowdars/ReclaimRail/pull/87), `claude/awesome-brown-yuuv8k` |
+| **W0.2** Open work is joined | A | in review | the merge of this plan, which holds the lines of A about 87 | - | - | yes | built | part | TEST | n/a | off | open | no | [87](https://github.com/dhanushgowdars/ReclaimRail/pull/87) merged, `8a3038a`; its lines in the documents: [88](https://github.com/dhanushgowdars/ReclaimRail/pull/88) |
 | **W0.3** Contract window | A | ready | nothing | W0.1 | - | none | none | none | none | n/a | n/a | open | no | - |
 
 ## Phase 1: Money, backend, safety, reliability

@@ -1063,6 +1063,9 @@ async def test_a_choice_that_nobody_was_asked_about_has_the_time_of_the_look_to_
 ) -> None:
     """Somebody holds the table for longer than the shortest time to store anything."""
     monkeypatch.setattr(decision_intelligence, "SECONDS_FOR_ALL_QUESTIONS", 0.5)
+    # However slow this computer is, more of the look is left than the shortest time of 1 second.
+    monkeypatch.setattr(decision_intelligence, "SECONDS_FOR_A_LOOK", 30.0)
+    monkeypatch.setattr(decision_intelligence, "SECONDS_FOR_A_ROUND", 30.0)
     real = decision_intelligence.store_waiting
     holding: list[asyncio.Task[None]] = []
 

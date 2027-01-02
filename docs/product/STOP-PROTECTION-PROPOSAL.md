@@ -56,7 +56,7 @@ Why: a shop has 60 readings a day today. In `assist` every further harmless mess
 
 What stays visible: the place in the list (`DEC-315`), and that no message left. So an answer stays **out of the independent evaluation** if a model decided the place or that it was asked at all. The pause costs no independent answer, because these do not count already. The sample and the possible stops of the rules stay independent only with P-2; **without it `assist` would spoil them too.**
 
-**The evaluation never counts a pause as a success of the rules.** Three facts are stored apart: what the rules alone would have done, what the model saw, and whether contact was possible before the decision. A stop that only the pause caught is still a stop that the rules missed. It counts as held (`DEC-313`). One that let contact go on still fails.
+**The evaluation never counts a pause as a success of the rules.** Three facts are stored apart: what the rules alone would have done, what the model saw, and whether contact was possible before the decision. For the third, a stored row says from when until when the pause held contact, so that the report need not guess (session B). A stop that only the pause caught is still a stop that the rules missed. It counts as held (`DEC-313`). One that let contact go on still fails.
 
 **P-3. Repeats.** The same words of the same customer under a new ID are shown together with the first. One look can answer them. Each message keeps its own decision, and **a "harmless" about one never releases another by itself.** More than 20 messages a day for a purchase: as today, the first one over the limit is kept and holds.
 
@@ -118,6 +118,8 @@ For each false alarm:
 - a payment link or the best moment for a reminder can pass. Money that was never recovered because of it is not measured;
 - a person reads one more message. How long that takes is not measured.
 
+**Measure first, without any effect** (session B): as soon as a model may read in `shadow`, the stored rows tell how often a pause would have begun, and how often a person then said "stop". P5 has what it needs for that. The reading itself needs the budget gate and the owner's yes.
+
 For each message without an alarm: contact waits while the model reads. Usually seconds, at most 60 minutes. Not measured with this package.
 
 ## Risks
@@ -143,11 +145,11 @@ For each message without an alarm: contact waits while the model reads. Usually 
 | What | State |
 | --- | --- |
 | P3 and P4 on `main` | done, `c81ea4a` |
-| P5, the report of session B | its draft comes next. E9 needs it |
+| P5, the report of session B | draft [87](https://github.com/dhanushgowdars/ReclaimRail/pull/87). E9 needs it |
 | A page for the list of questions | **missing**, only the API exists. Stage 4. Needed before switching on |
 | Messages of independent people, with at least 30 clear stops as a first sample (`DEC-312`) | **missing** (point 39) |
 | The five gates: budget, quality, missed stops, reviewed shadow run, the owner's yes | none has passed. **This package changes none of them** |
-| A migration | likely one, for "contact was possible before the decision". Session A |
+| A migration | likely one: when the pause began and ended. Session A |
 
 Session A: P-1 to P-4, migration, contracts. Session B: what the report counts (E9).
 
